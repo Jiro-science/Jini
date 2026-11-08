@@ -74,3 +74,17 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 
 ## Commandes
 À compléter à la fin du lot 0 (lancer l'environnement, tests, lint, migrations).
+
+## Agent skills
+
+### Issue tracker
+
+Tickets dans les GitHub Issues de `Jiro-science/Jini`, via la CLI `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Les cinq labels par défaut : `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context : `GLOSSARY.md` et `docs/adr/` à la racine, créés au fil de l'eau. See `docs/agents/domain.md`.
