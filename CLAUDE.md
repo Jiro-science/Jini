@@ -58,6 +58,7 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 
 ## Base de données
 - Toute modification de schéma : migration Alembic revue dans la PR, non destructive par défaut ; une suppression ou transformation de données exige une validation explicite et un plan de retour arrière.
+- **Chaque migration reste compatible avec la version précédente du code** (le retour arrière la relance sans migrer) : ajouter d'abord, retirer ou renommer dans une livraison ultérieure (`deploy/README.md`).
 - Aucune commande sur la base de production sans demande explicite.
 
 ## Définition de « terminé »

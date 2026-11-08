@@ -1,0 +1,56 @@
+# Déploiement de Jini
+
+État : **préparé mais désactivé** jusqu'à la commande du VPS (ADR-0002). Activation : ticket
+« Mise en place du staging » (#26).
+
+## Chaîne
+
+```text
+fusion sur main ──> workflow Images : construit api/proxy/db, Trivy (vulnérabilités + secrets),
+                    publie ghcr.io/jiro-science/jini-*:<commit>   (jamais d'étiquette mobile)
+                └─> workflow Déploiement (si DEPLOIEMENT_ACTIF=true) ──> staging automatiquement
+production : déclenchement manuel du workflow Déploiement par le porteur, avec un commit déjà
+             validé sur le staging
+```
+
+Sur le serveur, `deploy.sh <env> <commit>` : sauvegarde de la base (`pg_dump`), téléchargement
+des images, migrations et démarrage (`--wait`), contrôle de santé ; en cas d'échec, retour
+automatique à la version précédente du code. **La base n'est jamais restaurée automatiquement**
+(cela effacerait les écritures faites depuis la sauvegarde) : la commande de restauration est
+affichée, la décision est humaine.
+
+## Règle pour les migrations
+
+Le retour arrière relance l'ancienne version **sans** ses migrations. Chaque migration doit donc
+rester compatible avec la version précédente du code : ajouter d'abord (colonne, table), ne
+retirer ou renommer que dans une livraison ultérieure, une fois la précédente stabilisée.
+
+## Serveur (à préparer au ticket #26)
+
+```text
+/opt/jini/deploy.sh                 copie de deploy/deploy.sh (root:root, 755)
+/opt/jini/<staging|production>/
+  compose.yaml, compose.deploy.yaml copies du dépôt
+  .env                              secrets de l'environnement (600), jamais dans Git
+  backups/                          sauvegardes (700), copiées hors du serveur (SPEC §12.3)
+  version                           commit déployé (écrit par deploy.sh)
+```
+
+- Utilisateur `deploiement` dédié, membre du groupe `docker`, SSH par clé uniquement ;
+  la clé autorisée peut être limitée à `command="/opt/jini/deploy.sh ..."`.
+- Accès au registre : `docker login ghcr.io` avec un jeton en lecture seule (`read:packages`).
+- Staging et production : ports `JINI_HTTP_PORT` distincts dans chaque `.env`.
+
+## Activation (ticket #26)
+
+Secrets du dépôt : `DEPLOY_SSH_KEY`, `DEPLOY_SSH_KNOWN_HOSTS`, `CF_ACCESS_CLIENT_ID`,
+`CF_ACCESS_CLIENT_SECRET`. Variables : `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, puis
+`DEPLOIEMENT_ACTIF=true` en dernier.
+
+## Essai local du script
+
+```bash
+# Images locales étiquetées ghcr.io/jiro-science/jini-*:<commit>, dossier staging préparé :
+JINI_RACINE=/chemin/essai JINI_PULL=0 JINI_SANTE_URL=http://127.0.0.1:18080/api/health \
+  bash deploy/deploy.sh staging <commit>
+```

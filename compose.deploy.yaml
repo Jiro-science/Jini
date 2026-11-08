@@ -1,0 +1,12 @@
+# Surcharge de déploiement (staging, production) : images publiées dans le registre privé,
+# étiquetées par commit (JINI_VERSION), jamais construites sur le serveur.
+# Usage : docker compose -f compose.yaml -f compose.deploy.yaml up -d --no-build --wait
+services:
+  proxy:
+    image: ghcr.io/jiro-science/jini-proxy:${JINI_VERSION:?Définir JINI_VERSION (commit à déployer)}
+  api:
+    image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+  migrate:
+    image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+  db:
+    image: ghcr.io/jiro-science/jini-db:${JINI_VERSION:?Définir JINI_VERSION}
