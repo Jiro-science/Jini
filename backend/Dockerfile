@@ -14,7 +14,14 @@ RUN uv sync --locked --no-dev --no-editable
 
 # Étape 2 : image d'exécution minimale, sans uv ni outils de build, utilisateur non root.
 FROM python:3.13.18-slim-trixie AS runtime
-RUN groupadd --system --gid 10001 jini \
+# Correctifs de sécurité Debian publiés après l'image de base ; pip et ses copies embarquées
+# (urllib3, msgpack…) sont inutiles à l'exécution : retirés (Trivy).
+RUN apt-get update \
+ && apt-get -y --no-install-recommends upgrade \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall --yes pip \
+ && rm -rf /usr/local/lib/python3.13/ensurepip \
+ && groupadd --system --gid 10001 jini \
  && useradd --system --uid 10001 --gid jini --no-create-home --shell /usr/sbin/nologin jini
 WORKDIR /app
 COPY --from=build --chown=root:root /app/.venv /app/.venv
