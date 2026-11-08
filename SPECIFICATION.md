@@ -1,0 +1,797 @@
+# Jini : spécification fonctionnelle et technique
+
+> **Document de référence** de l'outil interne de TaxiPay. Il décrit ce qu'il faut construire. Le **pourquoi** de chaque choix est dans [`docs/DECISIONS.md`](docs/DECISIONS.md) ; chaque règle cite sa décision (`Dxx`).
+>
+> Statuts des exigences :
+> - **[VALIDÉ]** : décidé, à respecter tel quel.
+> - **[PROVISOIRE]** : appliqué maintenant, révision attendue ; le code doit rendre le changement facile (D24).
+> - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
+> - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
+>
+> Dernière mise à jour : 8 novembre 2026 (refonte complète après la séance de cadrage, D1 à D52).
+
+---
+
+## Sommaire
+
+1. Contexte et objectifs
+2. Lexique
+3. Acteurs et pouvoirs
+4. Règles transverses
+5. Circuits de validation
+6. Modules fonctionnels (A à K)
+7. Paramètres statutaires et réglages
+8. Modèle de données
+9. Règles de gestion
+10. Sécurité
+11. Données personnelles et conformité
+12. Architecture et exploitation
+13. Lots
+14. Définition de « terminé » et workflow
+15. Points ouverts
+
+---
+
+## 1. Contexte et objectifs
+
+### 1.1 Constat
+Les associés de TaxiPay, fondateurs compris, n'ont pas de visibilité réelle sur ce qui se passe dans l'entreprise : flux financiers, acquisitions, part de chacun, investissements, dépenses.
+
+### 1.2 Objectif [VALIDÉ]
+Un outil interne de gestion, **Jini**, qui apporte :
+- **transparence** : chacun voit ce qu'il doit voir selon son rôle ;
+- **traçabilité** : qui a fait quoi, quand, pourquoi, avant / après, de façon **vérifiable** (D4, D13) ;
+- **meilleure gestion et structuration** de l'entreprise ;
+- **sans ingérence ni désordre** : des droits limités et cohérents avec les responsabilités.
+
+L'outil doit être **pratique, agréable, simple** et réellement adopté. Le principal risque du projet est l'adoption, pas la technique : si saisir une dépense prend plus de temps qu'un message WhatsApp, l'outil restera vide.
+
+### 1.3 Contexte de l'entreprise [VALIDÉ]
+- **SAS de droit gabonais** (droit OHADA). Formalités : ANPI, RCCM.
+- Certains fondateurs et associés **résident en France**.
+- **Devise de référence et d'affichage : XAF**. Saisie en EUR possible (D27).
+- **Moins de 100 utilisateurs**, croissance incertaine.
+- **Pôles actuels** : technique, communication, finance. Juridique et autres possibles plus tard. Les pôles sont des données configurables.
+- **Un compte bancaire** : BGFI Gabon.
+- **4 fondateurs** après la refonte des statuts et du pacte, en cours (points ouverts).
+- **Pas d'avocat** : les choix juridiques sont prudents et révisables (D47, D51).
+- Pas de droits de vote différenciés hors des mécanismes statutaires : **% du capital = % des droits de vote**, sauf pondérations prévues par les statuts (actions « non diluables » pour l'élection du Président, section 7).
+
+### 1.4 Stratégie produit [VALIDÉ]
+- **Développement sur mesure**, sans abonnement à un logiciel tiers (D1).
+- **Web d'abord**, responsive, utilisable sur téléphone via le navigateur.
+- **Application mobile ensuite** (React Native + Expo envisagé) sur **la même API**. Toutes les règles métier vivent dans le backend, jamais uniquement dans le frontend.
+- **Tout le périmètre** est construit (D7), lot par lot, avec une mise en service réelle du capital dès qu'il est prêt puis une livraison à la fin de chaque lot (D14).
+
+### 1.5 Conditions de réussite [VALIDÉ]
+- L'outil est plus rapide que l'habitude actuelle (photo du justificatif depuis le téléphone, pré-remplissage).
+- La direction décide la règle « pas de paiement ni de remboursement sans saisie dans l'outil » (D3).
+- Chaque livraison est réellement utilisée avant d'élargir.
+
+---
+
+## 2. Lexique
+
+| Terme | Sens dans Jini |
+|---|---|
+| Qualité | Statut lié au capital : `fondateur` ou `associe_exterieur`. Ouvre des droits tant que la personne détient au moins une action. |
+| Fonction | Poste daté et transmissible, rattaché à une décision : `president`, `directeur_general` (optionnel), `finance`, `responsable_pole`, `employe`, `admin_technique`, `rh` (futur). |
+| Pouvoir | Fonction donnant un pouvoir de validation : `president`, `finance`, `responsable_pole` (et `directeur_general` si créé). |
+| Pôle | Unité de l'organisation (technique, communication, finance…), configurable. |
+| Mouvement | Opération sur le capital : `souscription`, `liberation`, `cession`, `apport_numeraire`, `apport_nature`, `correction`. |
+| Souscription / libération | La souscription donne les actions et les droits de vote ; la libération enregistre le versement effectif, avec échéance (D41). |
+| Levée | Opération de financement avec son prix de référence par action. |
+| Programme d'investissement | Ce que finance l'argent levé (exemple : « Application »), découpé en phases. |
+| Proposition / validation | Les deux temps d'un circuit : une personne propose, une **autre** valide (section 5). |
+| Délai d'opposition | Période après validation pendant laquelle tout fondateur peut suspendre une opération sensible ; l'opération n'est **effective** qu'à son issue (D29). |
+| Effectif | Se dit d'une opération validée dont le délai d'opposition est écoulé sans suspension. |
+| Chaîne | Suite d'entrées en ajout seul où chaque entrée contient l'empreinte SHA-256 de la précédente (D4, D42). |
+| Ancrage | Copie de l'empreinte de tête d'une chaîne hors du serveur (bucket verrouillé, mail aux fondateurs) (D4, D13). |
+| Alerte d'intégrité | Alerte levée quand une chaîne recalculée ne correspond plus à ses ancrages, ou quand un accès de secours est utilisé. |
+| Engagement récurrent | Dépense qui revient ou a une échéance : loyer, abonnement, assurance, salaires. |
+| Rapprochement | Association d'une ligne du relevé bancaire à une dépense ou une recette justifiée. |
+| Clôture | Fin du mois M+1 : le mois M est figé, plus de signalement, seulement des corrections (D17). |
+| Signalement | Contestation, erreur, oubli ou anomalie déclaré sur une ligne, examiné sans modifier la donnée. |
+| Écriture de correction | Nouvelle entrée liée à celle qu'elle corrige, avec pourquoi ; l'ancienne reste. |
+| Paramètre statutaire | Valeur issue des statuts ou du pacte (date, délai, majorité, seuil), modifiable seulement par le circuit de la section 5.5 (D37). |
+| Réglage courant | Seuil ou délai opérationnel (dépenses, rappels), modifiable avec audit (D37). |
+| Initialisation | Commande à usage unique qui crée les premiers comptes et rôles (D34). |
+| Journal d'audit | Historique chaîné de qui a fait quoi, quand, sur quoi, avant, après, pourquoi. |
+| Analyse des menaces | Court examen, avant de coder un module : qui pourrait voir ou modifier ce qu'il ne doit pas, et comment (D6). |
+
+---
+
+## 3. Acteurs et pouvoirs
+
+### 3.1 Qualités et fonctions [VALIDÉ]
+Une personne cumule des **qualités** (liées au capital) et des **fonctions** (liées à un poste). **Ses droits sont la somme de ses qualités actives et de ses fonctions en cours**, calculés côté serveur à chaque requête (RG-01).
+
+- Les fonctions sont **datées** (début, fin) et rattachées à la **décision de nomination**. L'historique garde qui occupait quelle fonction à quelle date : on sait toujours à quel titre une validation a été faite.
+- Le **Président n'est pas forcément un fondateur** et peut changer. Un Président fondateur cumule les deux ensembles de droits.
+- Le **comptable fait partie du pôle finance** et exerce la fonction `finance` ; il est **interne uniquement** (D21). D'autres postes pourront s'ajouter au pôle finance.
+- `directeur_general` : fonction optionnelle, droits **[À DÉFINIR selon les nouveaux statuts]** (D40).
+- `rh` : fonction future, qui pourra demander l'inscription d'employés (D33).
+- **Fin de mandat** : les droits de la fonction disparaissent, les validations en attente passent au nouveau titulaire, la personne garde ses qualités.
+- **Sortie du capital** : un associé ou fondateur qui cède **toutes** ses actions perd ses droits liés à la qualité ; s'il n'a aucune fonction, son compte est désactivé. L'historique reste intact (« ancien associé », « ancien fondateur »). Il reçoit une copie des documents qui le concernent. La sortie est déclenchée automatiquement quand la cession de ses dernières actions devient effective (RG-29).
+
+### 3.2 Matrice de visibilité [VALIDÉ]
+
+| Rôle | Voit | Peut faire |
+|---|---|---|
+| **Fondateur** | Tout, en détail, **sauf** le détail des salaires par poste, les fiches contrat et les fiches de paie | S'opposer à une opération sensible pendant le délai d'opposition (D29) ; traiter, à tour de rôle, les signalements sur le capital (D39) ; exporter le registre du capital ; voir les objectifs et documents de niveau « fondateurs » ; recevoir les ancrages et traiter les alertes d'intégrité (à deux) |
+| **Associé extérieur** | Répartition du capital ; **ses** investissements en détail (souscrit, libéré, reste à libérer, justificatifs) ; registre des décisions ; finances **en totaux** (mois, catégorie, pôle) ; utilisation de son argent par programme ; dépenses **au-dessus du seuil de visibilité** (totaux seulement tant que le seuil n'est pas fixé, D28) ; rapport mensuel | Consulter ; vérifier ses lignes ; signaler sur **ses propres** lignes d'investissement |
+| **Président** | Finances en détail (tous les pôles), postes et rémunérations en détail, fiches contrat et fiches de paie, capital (répartition, mouvements, justificatifs) | Valider les mouvements de capital (D22) et les attributions de pouvoirs (D33) ; seconde validation des dépenses au-dessus du seuil (D23) ; modifier les réglages courants (tracé, avec pourquoi) ; demander l'inscription d'employés ; **n'accède pas** aux objectifs et documents « fondateurs » ni à l'export du registre, sauf s'il est fondateur |
+| **Finance** | Dépenses, recettes, relevés, budgets, postes et rémunérations, fiches contrat et fiches de paie, registre du capital et justificatifs, RIB des employés (D47) | Proposer et valider les mouvements de capital (D21, D22) ; valider des dépenses en recours (D23) ; payer, marquer payé, importer le relevé, rapprocher, saisir les recettes ; préparer la paie ; traiter les signalements sur les dépenses (D39) ; proposer les corrections après clôture (D32) |
+| **Responsable de pôle** | Dépenses et budget **de son pôle**, objectifs visibles | Valider ou refuser (avec motif) les dépenses de son pôle, sauf les siennes |
+| **Employé** | **Ses propres** dépenses, ses fiches de paie, objectifs visibles selon confidentialité, ses documents et actions | Saisir ses dépenses et notes de frais, signer, réaliser ses actions assignées, signaler une anomalie sur ce qu'il voit |
+| **Administrateur technique** | Comptes, rôles, paramètres techniques | Inscrire des employés à la demande du Président ; proposer les attributions de pouvoirs et de qualités ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
+
+### 3.3 Salaires [VALIDÉ]
+- **Jamais nominatifs** dans les vues partagées.
+- Fondateurs et associés : masse salariale **totale et par pôle**, budget comparé au réel.
+- Détail par poste, fiches contrat, fiches de paie : uniquement le **Président** et la fonction **finance** (et l'employé pour les siennes). Raison : dans une petite équipe, un poste correspond à une personne identifiable.
+
+### 3.4 Inscription des personnes [VALIDÉ]
+Jini **ne gère pas le recrutement** : le Président (plus tard la fonction RH) recrute, l'outil inscrit (D33).
+
+| Cas | Comment | Contrôle |
+|---|---|---|
+| **Initialisation** (une seule fois) | Commande à usage unique, à partir d'un fichier relu par le Président et au moins un fondateur : premiers comptes, qualités et fonctions (dont la fonction finance, D30) | Entièrement tracée et ancrée, puis désactivée définitivement (D34) |
+| **Fondateur ou associé connu** | Listé dans le fichier d'initialisation ; invitation par mail ; la personne active elle-même son compte (mot de passe et **deux passkeys**) | D52 |
+| **Fondateur ou associé non listé** | S'inscrit via un **lien d'inscription à durée limitée** partagé par le Président ; le compte n'a **aucun droit** et reste en attente ; rattaché ensuite à sa ligne d'actionnaire, la qualité est attribuée selon le circuit 5.4 | D52 ; inscriptions en double ou inconnues signalées et rejetées avec motif |
+| **Employé sans pouvoir** | Inscrit par l'administrateur technique à la demande du Président (ou de la fonction RH) ; invitation par mail ; rattachement à un pôle | Tracé ; pas de double validation ni de délai d'opposition |
+| **Attribution d'un pouvoir ou d'une qualité** | Voir le circuit 5.4 | Décision liée, validation par une autre personne, délai d'opposition, ancrage |
+
+Pas d'inscription libre en dehors du lien à durée limitée. La désactivation d'un compte se fait dans Zitadel **et** dans l'application.
+
+### 3.5 Départ d'un collaborateur [VALIDÉ]
+Avant la fermeture du compte, l'outil liste ses **biens attribués**, ses **validations en attente**, ses **partenariats** (référent) et ses **actions assignées** pour réattribution. L'employé reçoit une copie de toutes ses fiches de paie. Le compte est désactivé ; ses données personnelles sont anonymisées à l'issue de la durée de conservation (D48).
+
+---
+
+## 4. Règles transverses
+
+### 4.1 Le « pourquoi » [VALIDÉ]
+- **Obligatoire** (une phrase suffit) partout où l'argent bouge ou une décision est prise : dépense, dépense à venir, acquisition de bien, poste budgété, engagement récurrent, programme d'investissement, levée et prix de référence, prêt d'associé, refus d'une validation, opposition, écriture de correction, changement de réglage ou de paramètre statutaire, passage d'un bien à « hors service » ou « vendu », abandon d'un objectif, intérêt d'un partenariat, prime et avance sur salaire.
+- **Optionnel** ailleurs.
+- **Exception** : les dividendes n'ont pas de pourquoi libre ; ils portent un **lien obligatoire vers la décision** qui les a votés.
+- Une dépense ou un achat peut être rattaché à un **objectif** ou à un **programme d'investissement** (« à quoi a servi l'argent ? »).
+- Un pourquoi qui ne change pas (engagement récurrent) est saisi **une seule fois** et réutilisé.
+- L'interface propose des **suggestions** tirées de l'historique.
+- Les champs libres inscrits dans une chaîne (motifs, pourquoi) affichent un rappel : **pas de données personnelles** (D48).
+
+### 4.2 Rien ne s'efface [VALIDÉ]
+- Aucune donnée métier n'est supprimée ni réécrite. Une erreur se corrige par une **écriture de correction** liée, avec pourquoi (RG-03).
+- La suppression est **interdite par les droits de la base**, pas seulement par le code (D42).
+- Le capital fonctionne comme un **registre d'événements** : la répartition est **calculée** à partir des mouvements effectifs, jamais stockée comme un nombre modifiable.
+- La rectification de données personnelles passe aussi par une correction (D48).
+
+### 4.3 Journal d'audit [VALIDÉ]
+- Toute action sensible est tracée : **qui, quoi, quand, sur quelle ressource, état avant, état après, pourquoi**, adresse IP, appareil.
+- Inclut les **consultations et téléchargements** de documents confidentiels, de fiches de paie et les exports.
+- **Chaîné** et **ancré** (section 10.4) ; ne contient que des identifiants internes (D48).
+- Trois catégories séparées : événements métier, événements de sécurité, journaux techniques (ces derniers hors chaîne).
+
+### 4.4 Signalements [VALIDÉ]
+- Bouton **« Signaler »** :
+  - sur les **lignes d'investissement** : `contestation` (montant, prix, date, nombre d'actions), `erreur`, `oubli` ;
+  - sur les **dépenses et recettes** : `anomalie` (doublon, montant différent du justificatif, justificatif manquant ou incohérent).
+- **Qui peut signaler** : chaque actionnaire sur ses propres lignes d'investissement, les fondateurs sur toutes ; pour les finances, les personnes qui voient la ligne.
+- **Pourquoi obligatoire**, justificatif possible.
+- Statuts : `ouvert` → `en_examen` → `resolu` ou `rejete` (motif obligatoire). Fil de discussion.
+- **La donnée n'est pas modifiée pendant l'examen** ; badge « contestée » visible par ceux qui la voient.
+- **Qui traite** : section 5.6 (D39).
+- Résolution acceptée → **écriture de correction** par le circuit de l'objet corrigé.
+- Un **oubli** ne s'enregistre jamais tout seul : il suit le circuit normal d'un nouveau mouvement.
+- Sans réponse après un délai : rappel, puis remontée au registre des décisions. Délai **[À DÉFINIR]**.
+- **Hors périmètre** : contester l'**opportunité** d'une dépense. Ce désaccord se traite en direction ou en assemblée et peut finir au registre des décisions.
+
+### 4.5 Clôture mensuelle [VALIDÉ] (D17)
+- **Clôture calendaire** : le mois M est clôturé à la **fin du mois M+1** (délai réglable).
+- Avant la clôture, une dépense ou une recette du mois M peut être signalée ; après, le mois est **figé** et seule une écriture de correction est possible (circuit 5.3).
+- Rapport mensuel **provisoire**, puis **définitif** à la clôture.
+- Une dépense validée après la clôture de son mois est rattachée au **mois ouvert**.
+- Délai de signalement sur les **investissements** : **[À DÉFINIR]**.
+
+### 4.6 Saisie minimale [VALIDÉ]
+Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut savoir.**
+- Pré-remplissage : date du jour, auteur, pôle de l'utilisateur, devise XAF, catégorie suggérée d'après l'historique.
+- Une saisie, plusieurs effets : un achat crée la dépense **et** le bien ; un engagement récurrent génère seul ses dépenses.
+- **Brouillons** : commencer sur téléphone, terminer plus tard.
+- Chaque champ obligatoire justifie sa présence, sinon il disparaît.
+- Plus tard : lecture automatique des factures pour pré-remplir montant et date.
+
+### 4.7 Fichiers et justificatifs [VALIDÉ]
+- Téléversables depuis ordinateur et téléphone (photo).
+- Formats : **PDF, JPG, PNG, HEIC, DOCX, XLSX** ; tout le reste est refusé.
+- Vérification du **type réel** (magic bytes), taille maximale **[À DÉFINIR, proposer 20 Mo]**, nom régénéré, jamais exécutés, stockage privé, aperçu direct pour PDF et images.
+- Servis par **liens temporaires** après vérification des droits ; chaque téléchargement de document confidentiel est audité (RG-19).
+
+### 4.8 Interface par rôle [VALIDÉ]
+- Le **menu n'affiche que les modules accessibles**.
+- **Accueil** = **« À faire pour moi »** (validations, oppositions possibles, justificatifs manquants, documents à signer, démarches, signalements à traiter, lignes à vérifier, confirmations de renouvellement, échéances de libération) + **tableau de bord court adapté au rôle** :
+  - Employé : mes dépenses en attente, mes justificatifs manquants, objectifs de mon pôle.
+  - Responsable de pôle : dépenses à valider, budget du pôle, objectifs.
+  - Associé extérieur : répartition du capital, mes investissements (souscrit, libéré, reste), dernières décisions, rapport mensuel.
+  - Fondateur : trésorerie, alertes (dont intégrité), opérations en délai d'opposition, signalements ouverts.
+  - Président : trésorerie, validations en attente, budgets des pôles, alertes, avancement des objectifs, signalements ouverts.
+  - Finance : paiements à faire, rapprochements, mouvements de capital à proposer ou valider, paie du mois.
+- Vue simple par défaut, détail en un clic. Interface en **français**, montants en XAF avec séparateurs de milliers.
+
+### 4.9 Mode d'emploi par rôle [VALIDÉ]
+- **Un seul guide**, découpé par fonctionnalité ; chaque section est associée à une **permission** ; l'application n'affiche que les sections correspondant aux droits, sans doublon pour les rôles cumulés.
+- **Visite guidée** à la première connexion (3 ou 4 étapes, adaptée au rôle), avec la **notice d'information** sur les données personnelles (section 11).
+- **Aide contextuelle** : icône « ? » ouvrant la bonne section.
+- Une fonctionnalité n'est **pas terminée** tant que sa section du guide n'est pas écrite.
+
+### 4.10 Notifications [VALIDÉ]
+- Dans l'outil et par mail, via une **interface d'envoi remplaçable** (Netim au départ, D26).
+- Les mails ne contiennent **pas de données sensibles** : un lien vers l'outil. Exceptions : le code de signature des externes, l'empreinte d'ancrage envoyée aux fondateurs, la copie du document signé envoyée à chaque signataire (D15).
+
+---
+
+## 5. Circuits de validation [PROVISOIRE]
+
+> Tous les circuits sont **provisoires** et vont évoluer. Ils sont codés dans **un seul module de politiques**, testés par **tableaux de cas** (D24). Un changement de circuit = une PR qui met à jour cette section, le module et ses tests.
+
+### 5.1 Principe commun [VALIDÉ, définitif]
+1. **Personne ne valide sa propre opération.**
+2. Quand deux validations sont exigées, elles viennent de **deux personnes différentes**, toutes deux différentes de l'auteur.
+3. **Personne d'éligible** → l'opération est **bloquée** et une **alerte** est envoyée. Jamais de validation automatique.
+4. Chaque proposition, validation, refus, opposition est une **entrée d'événement chaînée** (D42) ; le statut est calculé.
+5. Chaque validation sensible exige une **authentification récente avec second facteur** (RG-22).
+
+### 5.2 Capital (D20, D22, D29, D31)
+Un seul circuit pour **tous** les mouvements : import initial, souscription, libération, cession, apport, correction.
+
+| Étape | Qui |
+|---|---|
+| Proposition | Fonction `finance` |
+| Validation | `president` |
+| Opposition | Tout fondateur, pendant **7 jours** (réglable) ; suspension avec motif → renvoi au registre des décisions |
+| Effectif | À l'issue du délai sans suspension ; ancrage immédiat |
+| Vérification | L'associé concerné vérifie sa ligne avec les justificatifs ; peut contester ou signaler. Sans réponse : relances, la ligne reste « non vérifiée ». **Jamais de confirmation automatique.** |
+
+**Cas particuliers**
+
+| Situation | Règle |
+|---|---|
+| Le Président ou la personne finance est **partie** au mouvement (cession, souscription…) | L'autre valide, avec un **second membre du pôle finance** s'il existe ; sinon blocage et alerte |
+| Fonction finance vacante | Recours au Président ou à un autre membre du pôle finance, dans le respect de 5.1 ; sinon blocage et alerte (D30) |
+| Opération suspendue | Reste suspendue jusqu'à une décision inscrite au registre, qui la lève ou l'annule |
+
+### 5.3 Dépenses (D23) et corrections (D32)
+
+| Situation | Premier valideur | Second valideur (au-dessus du seuil) |
+|---|---|---|
+| Cas normal | Responsable du pôle | Président |
+| L'auteur est le responsable du pôle, ou le pôle n'a pas de responsable | Un membre du pôle finance | Président |
+| Le Président est l'auteur ou a déjà validé | (selon les lignes ci-dessus) | Un membre du pôle finance |
+
+- Les deux valideurs sont toujours deux personnes différentes de l'auteur. Personne d'éligible → blocage et alerte.
+- **Pas de fondateur** dans le circuit des dépenses.
+- Refus : **motif obligatoire**.
+- Seuil de double validation : réglage courant **[À DÉFINIR]**.
+- **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2.
+
+### 5.4 Pouvoirs et qualités (D33, D52)
+
+| Opération | Proposition | Validation | Délai d'opposition | Ancrage |
+|---|---|---|---|---|
+| Inscription d'un employé sans pouvoir | Administrateur technique (à la demande du Président ou de la fonction RH) | — | — | — |
+| Attribution d'un pouvoir (`finance`, `responsable_pole`, `directeur_general`) | Administrateur technique, avec décision liée | `president` | Oui | Immédiat |
+| Nomination du Président | Administrateur technique, avec décision liée | `finance` | Oui | Immédiat |
+| Attribution d'une qualité (fondateur, associé), dont le rattachement d'un compte inscrit par lien | Administrateur technique, avec décision liée | `president` | Oui | Immédiat |
+| Fin d'une fonction | Comme l'attribution | Comme l'attribution | Oui | Immédiat |
+
+- L'administrateur technique **ne peut jamais** s'attribuer une fonction métier ni un pouvoir de validation, ni valider une attribution.
+- Le mode d'élection et la durée du mandat du Président sont des **paramètres statutaires** (section 7) ; l'outil enregistre la décision et la fin de mandat.
+
+### 5.5 Paramètres statutaires (D37)
+Modifier un paramètre statutaire (section 7.1) exige : **lien vers une décision**, circuit 5.2 (finance propose, Président valide), **délai d'opposition**, **ancrage immédiat**. Les **réglages courants** (section 7.2) sont modifiés par le Président, avec pourquoi, audités et ancrés.
+
+### 5.6 Traitement des signalements (D39)
+Un signalement est traité par une personne qui **n'a ni proposé ni validé** l'opération visée.
+
+| Objet | Qui traite | Recours |
+|---|---|---|
+| Capital | Un **fondateur non concerné**, désigné par l'outil à tour de rôle | Personne d'éligible → registre des décisions |
+| Dépense ou recette | Un membre du pôle finance qui n'a pas validé, sinon le Président s'il n'a pas validé (**pas de fondateur**) | Personne d'éligible → registre des décisions |
+
+Les fondateurs sont notifiés des signalements visant la finance ou le Président.
+
+---
+
+## 6. Modules fonctionnels
+
+Chaque module applique les règles transverses (section 4) et les circuits (section 5). Chaque module commence par une **analyse des menaces** (D6) et indique, pour chaque nouvelle donnée personnelle, sa finalité, qui y accède et sa durée de conservation (D51).
+
+### A. Socle commun [VALIDÉ]
+- Connexion via **Zitadel** (section 10.2) : double authentification obligatoire ; **passkeys imposées aux rôles sensibles** (au moins deux), TOTP accepté pour les autres ; pas de SMS ; codes de secours à l'activation.
+- Initialisation, invitations, lien d'inscription à durée limitée (section 3.4).
+- Annuaire et organigramme (personnes, pôles, rôles).
+- « À faire pour moi », tableau de bord par rôle, notifications (sections 4.8, 4.10).
+- Guide filtré par permission, visite guidée, notice d'information.
+- Départ d'un collaborateur (section 3.5) et sortie du capital (section 3.1).
+- Fichiers (section 4.7), audit chaîné et ancrage (section 10.4).
+
+### B. Capital et associés [VALIDÉ]
+**Actionnaires**
+- Liste et **fiche par actionnaire** : investissements (dates, prix, montants, justificatifs), **capital souscrit, libéré, reste à libérer avec échéance** (D41), part actuelle, programmes financés, droits de vote.
+- Le type d'actionnaire (fondateur, associé extérieur) est saisi à l'enregistrement (il détermine le prix de référence applicable) mais n'est pas mis en avant dans les vues principales. Statut éventuel de « Fondateur principal » si les nouveaux statuts le conservent **[À DÉFINIR]**.
+
+**Registre des mouvements**
+- Types : `souscription`, `liberation` (rattachée à une souscription, avec justificatif bancaire), `cession`, `apport_numeraire`, `apport_nature` (technologique ou matériel), `correction`.
+- Chaque mouvement : actionnaire(s), nombre d'actions, catégorie d'actions éventuelle, **prix unitaire figé**, montant d'origine, devise, montant XAF, levée et programme liés, justificatifs, pourquoi.
+- Circuit : section 5.2. La répartition ne change que quand le mouvement devient **effectif**.
+- Un apport en nature **matériel** crée la fiche du bien dans le patrimoine. Valorisation des apports en nature : **[À DÉFINIR]**.
+- **Alerte** à l'associé (et à la finance) avant chaque échéance de libération.
+- Registre **chaîné et ancré** (section 10.4).
+
+**Programmes d'investissement**
+- Ce que finance l'argent levé, découpé en **phases**, avec pourquoi. L'utilisation de l'argent d'un associé par programme est calculée à partir des **libérations**.
+
+**Levées et prix de référence**
+- Une levée a un **prix de référence par action**, fixé par une **décision**. Catégorie optionnelle (`fondateur`) ; catégorie vide = « s'applique à tous » (RG-08).
+- Valorisation de l'entreprise optionnelle.
+- Règle de décision pour l'augmentation de capital : paramètre statutaire (section 7).
+
+**Prêts d'associés** (comptes courants)
+- Uniquement dans le sens **associé → entreprise** (RG-38). Montant, date, conditions, échéancier, remboursements, pourquoi. **Distincts du capital.**
+
+**Dividendes**
+- Saisis en **choisissant la décision** d'assemblée (procès-verbal joint).
+- Dotation à la **réserve légale** d'abord (taux et plafond : paramètres statutaires), puis répartition selon la règle des statuts (par défaut au prorata du capital **à la date de la décision**). L'utilisateur vérifie et confirme.
+
+**Graphiques** : répartition, évolution dans le temps, souscrit et libéré.
+
+**Import / export**
+- **Import de l'Excel existant** : prévisualisation ligne par ligne, détection des problèmes (montant manquant, actionnaire inconnu), correction avant enregistrement. Les lignes importées sont des **mouvements proposés** qui suivent le circuit 5.2 ; chaque associé vérifie ensuite ses lignes (D20).
+- **Export Excel** du registre : à la demande, **réservé aux fondateurs**, **chiffré par mot de passe** (vrai chiffrement Excel), auteur et date dans le fichier, audité et **ancré immédiatement**. Pas d'envoi par mail.
+
+**Cession** : workflow complet au module H et section 7.1 ; au lot 2, une cession peut être inscrite comme mouvement avec ses justificatifs.
+
+### C. Finances [VALIDÉ]
+**Dépenses**
+- Champs : pôle, catégorie, montant, devise (XAF ou EUR), date, description, **pourquoi**, justificatif(s), lien optionnel objectif / programme.
+- Deux cas : **payée par l'entreprise** ou **avancée par un employé** (note de frais, remboursement sur le **RIB de l'employé**, visible par la finance seule).
+- Circuit : section 5.3, puis paiement et rapprochement par la finance.
+- Statuts de validation : `brouillon`, `soumise`, `validee`, `refusee`, `bloquee`. Statuts de paiement : `a_payer`, `payee`, `en_retard`, `annulee`.
+- **Dépenses à venir** : échéance et pourquoi.
+
+**Règles automatiques**
+- Seuil de double validation (réglage **[À DÉFINIR]**).
+- **Justificatif manquant** : alerte à l'auteur après quelques jours, puis au valideur. Délais **[À DÉFINIR]**.
+- **Dépassement de budget** : alerte quand un pôle approche ou dépasse son budget.
+- Réglages modifiables par le Président, **chaque modification tracée avec pourquoi** (RG-18).
+
+**Recettes** : saisie **mensuelle** du chiffre d'affaires par la finance : montant, catégorie (chiffre d'affaires, levée de fonds, autre), période, justificatif.
+
+**Relevé bancaire et rapprochement**
+- **Import manuel** du relevé BGFI ; format **[À DÉFINIR]** : import **adaptable** (correspondance des colonnes configurable) pour CSV / Excel ; PDF seul → saisie manuelle.
+- **Rapprochement assisté** : proposition par montant et date, confirmation en un clic par la finance.
+- Chaque sortie d'argent est **justifiée** ou **non justifiée** ; les non justifiées sont mises en évidence pour les fondateurs.
+
+**Pilotage**
+- **Trésorerie prévisionnelle à 3 mois** : solde + recettes attendues − engagements − dépenses à venir ; alerte si le solde estimé devient négatif.
+- **Budget par pôle**, comparaison budget / réel.
+- **Postes budgétés** avec pourquoi ; visibilité section 3.3.
+- Graphiques par jour, mois, année.
+- **Export comptable** (dépenses et recettes par période, avec justificatifs).
+- **Rapport mensuel** pour les associés : dépenses, recettes, décisions, avancement des objectifs ; provisoire puis définitif à la clôture ; notification avec lien le 1er du mois, pas de données sensibles en pièce jointe.
+
+### D. Engagements récurrents [VALIDÉ]
+- Tout ce qui revient ou a une échéance : loyer, salaires, assurances, téléphonie, logiciels, hébergement, nom de domaine, contrats de service, location de matériel, adhésions.
+- Champs : nom, type, référent, pôle, **pourquoi** (saisi une fois), périodicité, prochaine échéance, renouvellement automatique ou non, date limite de résiliation, délai de rappel, statut (`actif`, `suspendu`, `arrete`).
+- **Montants datés** ; une occurrence utilise le montant en vigueur à sa date (RG-15).
+- Génère automatiquement les dépenses `a_payer` (qui suivent le circuit 5.3) et alimente la trésorerie prévisionnelle.
+- **Avant chaque renouvellement**, le référent reçoit « Toujours utile ? » : oui → renouvelé ; non → arrêté avant la date limite de résiliation.
+
+### E. Patrimoine [VALIDÉ]
+- Fiche par bien : nom, catégorie, photos, justificatifs, valeur, date, **état** (`neuf`, `bon`, `a_reparer`, `hors_service`, `vendu`), **personne attributaire**, **pourquoi de l'acquisition**, lien optionnel vers un objectif.
+- **Origine** : `achat` (crée la dépense, même transaction, RG-14) ; `don` (valeur estimée, pas de dépense) ; `apport_nature` (lié au mouvement de capital) ; autres **[À DÉFINIR si nécessaire]**.
+- Passage à `hors_service` ou `vendu` : pourquoi obligatoire ; historique des états.
+- Plus tard : véhicules et équipements liés à l'activité (entretien, assurance, kilométrage).
+
+### F. Coffre-fort documentaire [VALIDÉ]
+- Documents de l'entreprise (statuts, pacte, RCCM, contrats, assurances, pièces officielles), téléversés progressivement.
+- **Niveau de confidentialité** par document, droits par rôle, dates d'expiration et **alertes**.
+- Chaque consultation et téléchargement est audité.
+- Seul endroit où des pièces d'identité peuvent être conservées, et uniquement comme documents officiels à accès restreint (D47).
+- L'application n'est **jamais la seule copie** des documents fondamentaux.
+
+### G. Objectifs et décisions [VALIDÉ]
+**Objectifs**
+- Objectifs globaux avec **pôles concernés** ; déclinaisons optionnelles ; avancement calculé si elles existent.
+- **Statut** : `a_faire`, `en_cours`, `bloque`, `atteint`, `abandonne`. **Priorité** : `basse`, `moyenne`, `haute`, `urgente`. Les deux affichés.
+- **Pourquoi** (impact attendu) ; abandon : pourquoi obligatoire ; historique de chaque modification.
+- **Confidentialité** : `tous` (par défaut), `direction_associes`, `fondateurs`.
+- Seuls le porteur et les pôles concernés modifient ; les autres consultent.
+
+**Registre des décisions** (D38)
+- Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.
+- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Jini **calcule les droits de vote** (actions effectives, pondérations statutaires) pour préparer chaque décision.
+- Version légère au lot 2 (prix de référence, dividendes, nominations, suspensions), complète au lot 6.
+
+### H. Documents, signature et cession [VALIDÉ]
+**Documents et modèles**
+- Import **Word ou PDF** ; Word converti en PDF pour signature (Gotenberg, D45).
+- **Modèles DOCX** remplis avec `docxtpl`, versionnés, statut `provisoire` / `valide` ; filigrane **« PROVISOIRE, à valider »** ajouté après conversion tant que le modèle n'est pas validé (RG-28). L'outil remplit des modèles, il ne rédige pas le droit.
+
+**Signature électronique maison** (D8, D15, D46)
+- Signataires **internes** (comptes) ou **externes** (mail, sans compte). Invitation par mail et dans l'outil ; une seule signature suffit.
+- Preuve :
+  - interne : **ré-authentification récente avec second facteur via Zitadel** ;
+  - externe : **code à usage unique envoyé par mail** ;
+  - **consentement explicite**, texte exact horodaté ;
+  - **empreinte SHA-256** du PDF, horodatage, IP, appareil, inscrites dans la **chaîne d'audit** et ancrées immédiatement ;
+  - **scellement** du PDF final avec `pyHanko` (certificat de l'entreprise) et **horodatage RFC 3161** par une autorité tierce gratuite ; si l'autorité ne répond pas, la signature est enregistrée et l'horodatage retenté automatiquement, alerte en cas d'échec prolongé ;
+  - **certificat de preuve** joint ;
+  - **copie du PDF signé et du certificat envoyée immédiatement à chaque signataire**.
+- La signature dessinée est purement visuelle.
+- **Actions assignées** sur un document : `signer`, `demarche`, `information` ; personne, échéance, statut.
+- **Code de vérification** permettant à un tiers de contrôler qu'un document est authentique et non modifié.
+- Limite assumée : la valeur juridique repose sur la prémisse de D8 (traçabilité jusqu'à la personne), non vérifiée par un avocat **[PROVISOIRE]**.
+
+**Cession** (D31) : workflow configuré par les paramètres statutaires (section 7.1)
+1. Déclaration d'intention par le cédant (nombre d'actions, prix).
+2. Contrôle de l'**inaliénabilité** : pendant la période, accord unanime requis.
+3. **Agrément** si cession à un tiers (majorité paramétrable) et adhésion de l'acquéreur au pacte ; cession entre actionnaires libre ou non selon paramètre.
+4. **Préemption** par ordre de priorité (fondateurs, puis autres actionnaires), au même prix, délai réglable ; désaccord sur le prix → statut `expertise`.
+5. **Sortie conjointe** (totale ou proportionnelle) et **sortie forcée** au-delà du seuil.
+6. Désignation de l'acquéreur ; génération de l'acte de cession et de l'ordre de mouvement à partir des modèles.
+7. Signature.
+8. Inscription au registre : circuit 5.2 (cas particuliers si le Président ou la finance est partie).
+9. Formalités : acte écrit déposé, **signification à la société**, suivi de l'enregistrement au **RCCM** jusqu'au récépissé (dépôt ANPI).
+10. Sortie automatique du capital si le cédant n'a plus d'actions.
+
+Statuts : `intention`, `inalienabilite`, `agrement`, `preemption`, `expertise`, `sortie_conjointe`, `acquereur_designe`, `documents_generes`, `signe`, `propose_registre`, `en_opposition`, `inscrit`, `formalites`, `termine`, `annule`.
+
+### I. Partenaires [VALIDÉ]
+- Statuts : `vise`, `en_discussion`, `a_signer`, `signe`, `termine`.
+- **Pourquoi** : intérêt du partenariat.
+- Un **référent** (met à jour le statut) ; les autres suivent et commentent.
+- La signature passe par le module H ; une fois signé, le partenariat passe à `signe` et le document est rangé dans le coffre-fort.
+- Visibilité : fondateurs et direction voient tout ; les pôles voient ce qui les concerne.
+
+### J. Paie [VALIDÉ] (D9)
+**Principe** : l'outil **ne calcule aucune cotisation ni aucun impôt** (RG-27). Le comptable (fonction finance) calcule avec son propre outil. Jini prépare, met en forme, distribue et archive. Les trois étapes sont construites ; l'usage commence quand l'ensemble est en place.
+
+**Étape 1 : distribution et archivage**
+- Dépôt par la finance : un PDF par employé et par mois, ou un lot associé automatiquement à chaque employé.
+- Chaque employé consulte et télécharge **uniquement ses propres** fiches ; notification à chaque dépôt.
+- Accès : l'employé, la finance, le Président (RG-25). Pas les fondateurs ni les associés.
+- Dépôts, consultations et téléchargements audités. Accusé de réception : **[À DÉFINIR]**.
+- **Correction** : fiche rectificative liée, jamais de remplacement (RG-26).
+- **Départ** : copie de toutes ses fiches à l'employé.
+- Conservation : 10 ans par défaut (réglage, D47).
+
+**Étape 2 : préparation**
+- **Fiche contrat** par employé : poste, pôle, date d'embauche, type de contrat, salaire de base ; accès comme les fiches de paie.
+- **Éléments variables du mois** : primes, heures supplémentaires, absences, congés, avances, entrées et sorties ; saisis par la finance ou le Président, **sans circuit de validation au début**, tracés, avec pourquoi pour les primes et avances.
+- **Export mensuel** vers le comptable (Excel, format **[À DÉFINIR]**), audité.
+- Les montants alimentent la masse salariale et le budget comparé au réel.
+
+**Étape 3 : génération des bulletins**
+- Import des **montants calculés** par le comptable (Excel, correspondance des colonnes configurable).
+- Contrôles : employé inconnu, période incorrecte, champ obligatoire manquant, total incohérent (net ≠ brut − retenues selon les colonnes fournies) ; **prévisualisation**.
+- Génération d'un PDF par employé à partir d'un **modèle de bulletin** (moteur commun, D45) ; chaque bulletin enregistre la version du modèle ; filigrane « PROVISOIRE » tant que le modèle n'est pas validé.
+- Les PDF produits par l'outil du comptable peuvent aussi être déposés directement (étape 1).
+
+**Point d'attention** : la remise d'un bulletin de paie est très probablement obligatoire au Gabon ; à confirmer avec le comptable.
+
+### K. Consultations [VALIDÉ] (D38)
+- Organisation des votes dans l'outil : lancement d'une consultation écrite, collecte des votes, pondération statutaire, **délai minimal** et **règle de non-réponse** (paramètres, section 7.1), résultat inscrit au registre des décisions.
+- Construit après le module G, **uniquement quand les nouveaux statuts autorisent la consultation électronique**. D'ici là : **[À DÉFINIR]** dans le détail.
+
+---
+
+## 7. Paramètres statutaires et réglages
+
+### 7.1 Paramètres statutaires [PROVISOIRE pour les valeurs] (D31, D37)
+Les **mécanismes** sont codés dans le module de politiques et testés. Les **valeurs** ci-dessous sont des données, modifiables uniquement par le circuit 5.5. Toutes sont **à revoir** après la refonte des statuts et du pacte.
+
+| Paramètre | Valeur actuelle |
+|---|---|
+| Liste des fondateurs | 4 (liste modifiable) |
+| Statut de « Fondateur principal » | **[À DÉFINIR]** selon les nouveaux statuts |
+| Catégories ou attributs d'actions | Actions « non diluables » (pondèrent l'élection du Président) |
+| Fin de la période d'inaliénabilité | 28/10/2030 (accord unanime pendant la période) |
+| Cession entre actionnaires | Libre ou non : **[À DÉFINIR]** |
+| Majorité d'agrément pour une cession à un tiers | **[À DÉFINIR]** (divergence actuelle entre statuts et pacte) |
+| Adhésion de l'acquéreur au pacte | Obligatoire |
+| Ordre de priorité de la préemption | Fondateurs, puis autres actionnaires |
+| Délai de préemption | **[À DÉFINIR]** |
+| Sortie conjointe | Totale ou proportionnelle : **[À DÉFINIR]** |
+| Seuil de sortie forcée | 80 % |
+| Règle de décision pour l'augmentation de capital | Unanimité |
+| Réserve légale | Taux et plafond **[À DÉFINIR]** |
+| Règle de répartition des dividendes | Au prorata du capital à la date de la décision |
+| Consultation écrite : délai minimal | 15 jours |
+| Consultation écrite : règle de non-réponse | Abstention |
+| Élection du Président | Par les cofondateurs, pondérée par les actions non diluables |
+| Durée du mandat du Président | 4 ans |
+| Délai d'opposition des fondateurs | 7 jours |
+
+### 7.2 Réglages courants [À DÉFINIR sauf mention]
+Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
+
+| Réglage | Valeur |
+|---|---|
+| Seuil de double validation des dépenses | **[À DÉFINIR]** |
+| Seuil de visibilité des dépenses pour les associés extérieurs | **[À DÉFINIR]** ; tant qu'il n'est pas fixé : totaux seulement (D28) |
+| Rappels de justificatif manquant | **[À DÉFINIR]** |
+| Délai de réponse aux signalements | **[À DÉFINIR]** |
+| Délai de signalement sur les investissements | **[À DÉFINIR]** |
+| Délai de clôture | Fin du mois M+1 |
+| Taille maximale des fichiers | **[À DÉFINIR, proposer 20 Mo]** |
+| Durée de validité de la ré-authentification | **[À DÉFINIR, proposer 5 minutes]** |
+| Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
+| Durées de conservation | Section 11.3 |
+
+---
+
+## 8. Modèle de données [RECOMMANDÉ]
+
+> Proposition de départ, affinée à chaque lot par des migrations Alembic. Toutes les tables ont `id` (UUID) et `created_at` ; montants en **NUMERIC**, jamais en float ; montant d'origine + devise + montant XAF.
+
+### 8.1 Deux familles de tables (D42)
+- **Zones chaînées, en ajout seul** : journal d'audit, événements du registre du capital, événements de validation (dépenses, rôles, paramètres statutaires), événements de signature. Chaque entrée porte un numéro de séquence, l'empreinte de l'entrée précédente et la sienne. Le rôle de base de l'application n'a **ni UPDATE ni DELETE** sur ces tables. Les statuts sont **calculés** à partir des événements.
+- **Tables classiques** pour le reste, avec historique automatique dans l'audit (avant et après) et **DELETE refusé** par les droits de la base.
+
+### 8.2 Identité et données personnelles (D48)
+- Les entrées chaînées ne contiennent **que des UUID**, jamais de nom, d'adresse mail ni de RIB.
+- `users` : `idp_subject` (Zitadel, unique), statut, dernière connexion. **Aucun mot de passe ni secret de second facteur.**
+- `person_profiles` (hors chaîne) : nom, prénom, email, téléphone éventuel, RIB (accès finance seule), libellé d'anonymisation ; anonymisable par une opération tracée, **jamais** pour un actionnaire ou un fondateur.
+- L'interface relie au moment de l'affichage l'UUID à la personne ; après anonymisation, elle affiche un libellé stable (« Ancien employé n°X »).
+
+### 8.3 Tables principales
+- **Identité et droits** : `users`, `person_profiles`, `poles`, `shareholders` (person_id, type, statut), `function_assignments` (user, fonction, pôle, début, fin, décision) et ses événements chaînés, `signup_links`, `bootstrap_runs` (une seule ligne possible).
+- **Transverse** : `audit_events` (chaîné), `integrity_anchors` (chaîne, séquence, empreinte, date, destination), `files` (clé R2, nom d'origine, MIME vérifié, taille, SHA-256, confidentialité), `reports` et `report_messages`, `notifications`, `settings` et `statutory_parameters` (valeurs versionnées, décision liée).
+- **Capital** : `decisions`, `investment_programs`, `program_phases`, `funding_rounds`, `reference_prices`, `share_classes`, `capital_events` (chaîné : proposition, validation, opposition, suspension, effet, vérification par l'associé), `share_transfers` (workflow de cession), `shareholder_loans`, `loan_repayments`, `dividend_distributions`, `dividend_lines`.
+- **Finances** : `expense_categories`, `expenses`, `approval_events` (chaîné), `revenues`, `bank_imports`, `bank_transactions`, `reconciliations`, `budgets`, `budget_positions`, `recurring_commitments`, `commitment_amounts`, `month_closures`.
+- **Patrimoine, documents, objectifs, partenaires** : `assets`, `asset_state_history`, `company_documents`, `objectives`, `objective_poles`, `objective_items`, `document_templates` (type, version, fichier, statut), `signature_requests`, `signers`, `signature_events` (chaîné), `signature_evidence`, `document_actions`, `partners`.
+- **Paie** : `employment_contracts`, `payroll_periods`, `payroll_items`, `payroll_imports`, `payslips` (rectifie_payslip_id, template_version_id, accusé de réception nullable).
+- **Consultations** (module K) : à définir au lot concerné.
+
+---
+
+## 9. Règles de gestion
+
+| ID | Règle | Décision |
+|---|---|---|
+| RG-01 | Les droits d'un utilisateur sont la somme de ses qualités actives et de ses fonctions en cours, vérifiés côté serveur à chaque requête. | D5 |
+| RG-02 | Une qualité d'associé ou de fondateur n'ouvre des droits que si l'actionnaire détient au moins une action effective. | D5 |
+| RG-03 | Aucune donnée métier n'est supprimée ; toute correction est une nouvelle écriture liée, avec pourquoi ; la suppression est refusée par la base. | D42 |
+| RG-04 | Personne ne valide sa propre opération ; deux validations viennent de deux personnes différentes de l'auteur ; personne d'éligible → blocage et alerte. | D22, D23 |
+| RG-05 | Un mouvement de capital est proposé par la finance, validé par le Président, et effectif seulement après le délai d'opposition sans suspension. | D22, D29 |
+| RG-06 | La répartition du capital est calculée à partir des mouvements effectifs. | D5, D29 |
+| RG-07 | Le prix unitaire est copié dans le mouvement ; modifier une grille ne change jamais l'historique. | D5 |
+| RG-08 | Une levée sans prix de catégorie applique le prix « tous » ; une ligne `fondateur` prévaut pour les fondateurs. | D5 |
+| RG-09 | Les dividendes exigent une décision liée ; la réserve légale est dotée d'abord ; la répartition suit la règle statutaire à la date de la décision. | D5, D37 |
+| RG-10 | Une dépense suit le circuit de la section 5.3. | D23 |
+| RG-11 | Un refus de validation exige un motif ; une opposition exige un motif. | D5, D29 |
+| RG-12 | Le mois M est clôturé à la fin du mois M+1 ; ensuite seule une correction par le circuit de l'objet est possible. | D17, D32 |
+| RG-13 | Un signalement ne modifie jamais la donnée ; il est traité par une personne qui n'a ni proposé ni validé l'opération. | D39 |
+| RG-14 | Un achat de bien crée la dépense et la fiche du bien dans une seule transaction. | D5 |
+| RG-15 | Les montants d'un engagement récurrent sont datés ; une occurrence utilise le montant en vigueur à sa date. | D5 |
+| RG-16 | Le détail des salaires par poste n'est visible que par le Président et la fonction finance. | D5 |
+| RG-17 | Un associé extérieur ne voit que des totaux, et le détail des dépenses au-dessus du seuil fixé ; seuil non fixé → totaux seulement. | D28 |
+| RG-18 | Toute modification d'un réglage courant est tracée avec auteur et pourquoi ; toute modification d'un paramètre statutaire suit le circuit 5.5. | D37 |
+| RG-19 | Un document confidentiel n'est servi qu'après vérification des droits, par lien temporaire ; chaque téléchargement est audité. | D5 |
+| RG-20 | Une signature n'est enregistrée qu'après ré-authentification récente avec second facteur (interne) ou code à usage unique par mail (externe) ; le PDF est scellé et horodaté ; chaque signataire en reçoit une copie. | D15, D46 |
+| RG-21 | Toute route de l'API est refusée par défaut ; elle déclare explicitement sa permission. | D6 |
+| RG-22 | Les actions sensibles (validations de capital, de pouvoirs et de paramètres, opposition, export du registre, signature, modification de réglage) exigent une authentification récente avec second facteur. | D6 |
+| RG-23 | Un rôle sensible (fondateur, Président, finance, administrateur technique) n'ouvre une session qu'avec une passkey, vérifiée par l'application. | D19, D25 |
+| RG-24 | L'attribution d'un pouvoir ou d'une qualité suit le circuit 5.4 ; l'administrateur technique ne s'attribue jamais une fonction métier ni un pouvoir de validation. | D33, D52 |
+| RG-25 | Une fiche de paie et une fiche contrat ne sont visibles que par l'employé concerné, la fonction finance et le Président. | D5 |
+| RG-26 | Une fiche de paie n'est jamais remplacée ; une correction est une fiche rectificative liée. | D5 |
+| RG-27 | L'outil ne calcule aucune cotisation ni aucun impôt. | D9 |
+| RG-28 | Les modèles de documents sont des données versionnées ; un document généré avec un modèle non validé porte le filigrane « PROVISOIRE ». | D45 |
+| RG-29 | La cession effective de toutes les actions d'un actionnaire déclenche sa sortie du capital. | D5 |
+| RG-30 | L'export du registre du capital est réservé aux fondateurs, chiffré, audité et ancré immédiatement. | D5, D13 |
+| RG-31 | Les entrées chaînées ne contiennent que des identifiants internes ; les actionnaires et fondateurs ne sont jamais anonymisés. | D48 |
+| RG-32 | L'empreinte de tête de chaque chaîne est ancrée chaque jour, et immédiatement après une validation de capital, une signature, un export du registre ou une modification de réglage ou de paramètre. | D13 |
+| RG-33 | Un montant en EUR est converti au taux fixe de 655,957 XAF ; le montant d'origine est conservé. | D27 |
+| RG-34 | Une libération est rattachée à une souscription ; le reste à libérer et son échéance sont affichés et rappelés. | D41 |
+| RG-35 | L'initialisation ne peut s'exécuter qu'une seule fois. | D34 |
+| RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'il n'est pas rattaché par le circuit 5.4. | D52 |
+| RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
+| RG-38 | Un prêt d'associé va uniquement de l'associé vers l'entreprise. | D31 |
+
+---
+
+## 10. Sécurité
+
+### 10.1 Principes et modèle de menaces [VALIDÉ] (D6, D19)
+- **Sécurité dès la conception** : chaque fonctionnalité est conçue et codée de façon sécurisée dès la première ligne. Les tests d'intrusion **vérifient**, ils ne corrigent pas après coup.
+- Référence : **OWASP ASVS niveau 2**, OWASP Top 10, OWASP API Security Top 10.
+- Menaces par priorité : (b) utilisateur interne qui sort de son périmètre ; (a) hameçonnage d'un compte sensible ; (c) collusion de deux personnes (risque résiduel couvert par l'audit, le délai d'opposition et le rapport mensuel) ; (d) attaquant externe opportuniste.
+- Avant chaque module : **analyse des menaces** notée dans la PR.
+
+### 10.2 Identité : Zitadel [VALIDÉ] (D10, D19, D25)
+| Zitadel gère (authentification) | Jini gère (autorisation et métier) |
+|---|---|
+| Comptes, mots de passe, TOTP, passkeys, codes de secours | Qualités, fonctions datées, pôles |
+| Blocage après tentatives, réinitialisation, politique de mot de passe | Permissions par route (refus par défaut), contrôle de périmètre |
+| Sessions d'identité, émission et rotation des jetons | Journal d'audit métier chaîné |
+| Historique des événements d'identité | Exigence de passkey pour les rôles sensibles (`amr`), ré-authentification des actions sensibles (`auth_time`, `amr`) |
+
+- **Web** : Authorization Code + PKCE ; le backend agit en **BFF** : il échange le code, garde les jetons côté serveur, pose un cookie de session `HttpOnly`, `Secure`, `SameSite=Lax`. Aucun jeton dans le navigateur. Même origine ; protection CSRF.
+- **Mobile** (phase 2) : Authorization Code + PKCE natif, jetons dans le stockage sécurisé du téléphone ; l'API valide signature, émetteur, audience, expiration ; même logique d'autorisation.
+- Lien : `sub` Zitadel → `users.idp_subject`.
+- **Passkeys imposées aux rôles sensibles** (au moins deux par personne) : l'application lit `amr` à chaque connexion et refuse sinon ; valeurs exactes de `amr` à vérifier au lot 1 ; un test le prouve.
+- Exploitation : conteneur dédié, base dédiée (utilisateur distinct), version figée, configuration versionnée dans le dépôt, alertes de sécurité du projet suivies, mises à jour testées sur le staging ; console d'administration derrière **Cloudflare Access** ; restauration testée au lot 1. Si Zitadel tombe, plus personne ne se connecte : surveillé comme la base.
+
+### 10.3 Contrôle d'accès dans le code [VALIDÉ]
+- **Refus par défaut** : chaque route déclare sa permission via une dépendance FastAPI centralisée ; une route sans déclaration est bloquée, un test le vérifie (RG-21).
+- **Contrôle de périmètre systématique** (anti IDOR/BOLA) : toute lecture ou écriture vérifie que la ressource appartient au périmètre de l'utilisateur (son pôle, ses dépenses, ses lignes, ses fiches).
+- **Réponses filtrées** : schémas `response_model` explicites par rôle ; jamais d'objet ORM brut ; un champ non autorisé n'est jamais sérialisé.
+- **Circuits** dans le module de politiques (D24), jamais dispersés dans les routes.
+
+### 10.4 Intégrité vérifiable [VALIDÉ] (D4, D11, D13, D42, D44)
+- **Rôle de base minimal** : l'application n'a ni UPDATE ni DELETE sur les zones chaînées, ni DELETE sur les autres tables ; un utilisateur distinct exécute les migrations.
+- **Chaînage SHA-256** ; insertions sérialisées par chaîne (verrou) pour éviter les bifurcations.
+- **Ancrage** : quotidien, et immédiat pour les événements de RG-32 ; copie dans un bucket R2 dédié (juridiction UE, **verrouillage des objets**, rétention 10 ans, identifiants distincts) et mail court aux fondateurs.
+- **Vérification** : commande et tâche quotidienne qui recalculent les chaînes et les comparent aux ancrages ; alerte aux fondateurs seulement en cas d'écart. La vérification est **aussi possible hors du serveur**, par un fondateur, à partir d'une sauvegarde et des empreintes reçues par mail.
+- **Réaction** : une alerte d'intégrité est traitée par **au moins deux fondateurs**.
+- **SSH** : comptes nominatifs, clé uniquement, root direct interdit, sudo journalisé, journaux exportés hors du serveur au fil de l'eau, nombre de personnes avec accès root minimal.
+- **Accès de secours** : clé SSH, accès aux comptes fournisseurs, clé de déchiffrement des sauvegardes dans un coffre de mots de passe partagé (deux fondateurs) avec une copie scellée hors ligne ; toute utilisation déclenche une alerte d'intégrité ; procédure de reconstruction testée une fois par une autre personne que le porteur.
+- Limite assumée : **détection, pas prévention**.
+
+### 10.5 Sécurité du code et de la chaîne de livraison [VALIDÉ]
+- Validation stricte des entrées (Pydantic) ; SQL via l'ORM ou paramétré, jamais concaténé.
+- Gestionnaire d'erreurs global : messages génériques côté client, détails dans les journaux internes.
+- En-têtes : HSTS, Content-Security-Policy stricte, `X-Content-Type-Options: nosniff`, `frame-ancestors 'none'`, `Referrer-Policy`.
+- CORS fermé (même origine) ; CSRF sur les requêtes modifiantes ; **limitation de débit** sur les routes sensibles (Cloudflare et application).
+- Téléversements : section 4.7.
+- **Alerte sur comportement anormal** (exemple : nombreux téléchargements en peu de temps).
+- Journaux sans secrets, jetons ni données personnelles inutiles ; horodatages en UTC.
+- **Aucun secret** dans le code, Git, les images, les logs ; variables d'environnement différentes par environnement ; `.env.example` seul versionné.
+- Clés R2 limitées au bucket et aux opérations nécessaires ; clés de sauvegarde distinctes.
+- Outillage : détection de secrets (pre-commit et CI, ex. gitleaks), analyse des dépendances (pip-audit, npm audit, Dependabot), des images (Trivy), analyse statique (Bandit, Semgrep), fichiers de verrouillage, versions figées, branche principale protégée.
+- Toute nouvelle dépendance est justifiée, maintenue et passe l'analyse de vulnérabilités. Pas de dépendance pour quelques lignes de code.
+- Pas de chiffrement applicatif supplémentaire pour le MVP (HTTPS + chiffrement au repos des fournisseurs) ; chiffrement par enveloppe envisageable plus tard pour les documents très sensibles.
+
+### 10.6 Tests d'intrusion [VALIDÉ] (D50)
+| Quand | Quoi |
+|---|---|
+| **Chaque lot** | Passe d'attaque manuelle sur les nouveaux points d'entrée : IDOR/BOLA d'un rôle à l'autre, élévation de privilèges (y compris administrateur technique → fonction métier), contournement des circuits et du délai d'opposition, injection, fichiers piégés, CSRF, rejeu de session, manipulation des jetons et des cookies. **Chaque faille trouvée devient un test automatisé permanent.** |
+| **CI sur le staging** | Analyse dynamique automatisée (OWASP ZAP), analyse des dépendances, des images et du code. |
+| **Avant chaque mise en service** | Test d'intrusion complet en conditions réelles sur le staging, avec des outils reconnus (ZAP en mode actif, sqlmap, nuclei, ffuf), guidé par ASVS niveau 2 et le Top 10 API ; couvre l'**infrastructure** (exposition réseau, tunnel, en-têtes, configuration de Zitadel, SSH) et l'**exercice d'intégrité** (modification directe en base par root : l'alerte doit se déclencher et la vérification hors du serveur la confirmer). |
+
+- Rapport de chaque campagne conservé dans le dépôt (`docs/security/`), sans secrets.
+- **Aucun test d'intrusion contre la production sans l'accord explicite du porteur.**
+- Un **audit d'intrusion externe** est recommandé dès que le budget le permet, au plus tard avant l'usage réel de la signature et des cessions.
+
+### 10.7 Réponse à incident [RECOMMANDÉ]
+- **Compte compromis** : désactivation dans Zitadel et dans Jini, révocation des sessions, revue de l'audit de la période, notification des fondateurs.
+- **Alerte d'intégrité** : gel des validations sensibles, examen par deux fondateurs, comparaison avec les ancrages et la dernière sauvegarde saine, décision inscrite au registre.
+- **Fuite de secret** : rotation immédiate, revue des accès, rapport dans `docs/security/`.
+- **Violation de données personnelles** : procédure de notification **[À DÉFINIR]** (autorité gabonaise, personnes concernées).
+
+---
+
+## 11. Données personnelles et conformité
+
+### 11.1 Cadre [PROVISOIRE, sans avocat] (D47, D51)
+- Loi gabonaise **001/2011** sur les données personnelles (modifiée en 2023), autorité **CNPDCP** ; **niveau RGPD appliqué partout**, qu'il soit strictement obligatoire ou non.
+- Droit des sociétés : **OHADA**, statuts et pacte (règles en paramètres, section 7).
+- Comptabilité et paie : conservation des pièces ; aucun calcul de cotisation ni d'impôt.
+- Documents juridiques : l'outil remplit des modèles, il ne rédige pas le droit.
+- Toute question juridique non tranchée est **signalée explicitement** dans la PR et dans les points ouverts, jamais supposée.
+
+### 11.2 Obligations avant la première mise en service réelle
+- Notification du traitement à la **CNPDCP**, mentionnant l'hébergement en France et le **possible transfert aux États-Unis** (Cloudflare déchiffre le HTTPS au passage).
+- **Registre des traitements** tenu dans le dépôt : [`docs/REGISTRE_TRAITEMENTS.md`](docs/REGISTRE_TRAITEMENTS.md), mis à jour **dans la même PR** que toute nouvelle donnée personnelle.
+- **Notice d'information** affichée à la première connexion.
+- Contrat de sous-traitance d'OVHcloud accepté.
+- **Sous-traitants déclarés** : OVHcloud, Cloudflare, Netim, Scaleway.
+
+### 11.3 Durées de conservation (réglages)
+| Données | Durée |
+|---|---|
+| Pièces comptables et justificatifs | 10 ans |
+| Registre du capital et décisions | Toute la vie de la société |
+| Fiches de paie | 10 ans |
+| Ancrages d'intégrité | 10 ans (verrouillage des objets) |
+| Comptes désactivés | Anonymisés à l'issue de la conservation nécessaire (sauf actionnaires et fondateurs) |
+| Journaux techniques, adresses IP de l'audit | **[À DÉFINIR]** |
+
+### 11.4 Minimisation
+- Aucune pièce d'identité hors des documents officiels du coffre-fort (accès restreint).
+- RIB d'un employé conservé uniquement pour les remboursements, visible par la finance seule.
+- Droits d'accès et de rectification des personnes ; rectification par écriture de correction.
+
+---
+
+## 12. Architecture et exploitation
+
+### 12.1 Stack [VALIDÉ]
+- **Backend** : Python, FastAPI, Pydantic, SQLAlchemy, Alembic. **Monolithe modulaire** : un module par domaine (`identity`, `capital`, `finance`, `commitments`, `assets`, `documents`, `objectives`, `signature`, `partners`, `payroll`, `consultations`, `audit`, `integrity`, `policies`). Couches : routes → services → accès aux données. Les circuits vivent dans `policies` (D24).
+- **Frontend** : React + TypeScript (Vite). Interface en français.
+- **Base** : PostgreSQL (une base pour l'application, une pour Zitadel, utilisateurs distincts).
+- **Tâches planifiées** : conteneur `worker` (même image que l'API) : engagements récurrents, rappels, alertes, clôture, délais d'opposition, ancrages, vérification d'intégrité, rapport mensuel, horodatages à retenter.
+- **Documents** : `docxtpl` + **Gotenberg** (conteneur isolé, sans internet, appelé uniquement par le worker) ; `pyHanko` pour le scellement (D45, D46).
+- **Fichiers** : Cloudflare R2, buckets en **juridiction UE** (fichiers ; ancrages avec verrouillage des objets).
+- **Mails** : interface d'envoi remplaçable ; **Netim** au départ (`noreply@taxipay-gabon.ga`) ; DKIM et tests de délivrabilité avant la première mise en service (D26, D35, D36).
+
+### 12.2 Infrastructure [VALIDÉ] (D43, D49)
+- **VPS OVHcloud en France, 8 Go**. Aucun port web ouvert : **Cloudflare Tunnel**.
+- Conteneurs : `proxy` (Caddy : sert le frontend, route `/api`, en-têtes, compression), `api`, `worker`, `zitadel`, `db` (réseau interne uniquement), `gotenberg`, `cloudflared`. Conteneurs non root, versions figées.
+- **Staging et production séparés** sur le même serveur : deux Zitadel, deux bases, deux API, deux workers, identifiants distincts.
+- Sous-domaines : `app.` (production), `auth.` (connexion Zitadel ; console derrière Cloudflare Access), `staging.` (protégé par Cloudflare Access). Cloudflare Access sur la production : **[À DÉFINIR]**.
+- Surveillance de la mémoire (Gotenberg compris), de la disponibilité, du disque et des sauvegardes, avec alertes.
+
+### 12.3 Sauvegardes et maintenance [VALIDÉ]
+- Base sauvegardée chaque nuit, chiffrée, vers un bucket R2 séparé + **seconde copie chez Scaleway (France), avec verrouillage des objets** ; bucket de fichiers versionné.
+- **Test de restauration chaque trimestre**, et avant la première mise en service réelle.
+- Procédure de reconstruction écrite, testée une fois par une autre personne que le porteur (D44).
+- Chaque mois : vérifier les alertes et les sauvegardes, mettre à jour les composants.
+
+### 12.4 Environnements et livraison [VALIDÉ]
+- Local (Docker Compose), staging, production ; identifiants distincts.
+- CI GitHub Actions : formatage, linting, typage, tests, analyses de sécurité (section 10.5), ZAP sur le staging ; images dans le registre privé GitHub.
+- Déploiement automatique sur le staging après fusion ; **déploiement en production manuel** et validé, avec sauvegarde préalable, migration, vérification et retour arrière possible.
+
+---
+
+## 13. Lots
+
+Ordre : D14. Chaque lot se termine par une version déployée et testée ; une **mise en service réelle** exige en plus la campagne d'intrusion complète (10.6), une restauration testée, et les obligations de la section 11.2 pour la première.
+
+| Lot | Contenu | Critère de fin |
+|---|---|---|
+| 0 | Dépôt, structure `backend/` et `frontend/`, Docker Compose (PostgreSQL, Zitadel, Gotenberg), squelettes FastAPI et React, formatage, linting, typage, **outillage de sécurité** (secrets, dépendances, images, analyse statique), CI, gestion des secrets, interface d'envoi de mails | `docker compose up` lance tout en local ; CI verte avec contrôles de sécurité |
+| 1 | Socle : OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 avec délai d'opposition, pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, premier déploiement staging, restauration de Zitadel testée | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
+| 2 | Capital : actionnaires, souscription et libération, programmes et phases, levées et prix, registre chaîné avec circuit 5.2 et délai d'opposition, corrections, paramètres statutaires (7.1), décisions (version légère) et calcul des droits de vote, fiches actionnaires, graphiques, EUR, import Excel, vérification par les associés, signalements, prêts, dividendes, export chiffré | **Première mise en service réelle** : données importées et validées, chaque associé vérifie ses lignes ; DKIM, CNPDCP et campagne d'intrusion faites |
+| 3 | Dépenses (2 cas), justificatifs ordinateur et téléphone, circuit 5.3, règles automatiques, dépenses à venir, engagements récurrents, recettes, signalements, clôture calendaire, graphiques | Règle « pas de paiement sans saisie » activable |
+| 4 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
+| 5 | Patrimoine, coffre-fort documentaire, moteur de documents (docxtpl, Gotenberg, filigrane), **paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
+| 6 | Objectifs et registre des décisions complet | |
+| 7 | Signature maison (scellement, horodatage, copies), actions sur documents, code de vérification, **cession complète** (mécanismes statutaires), modèles provisoires | Usage réel après l'audit externe recommandé (10.6) |
+| 8 | Partenaires | Fin de la phase web |
+| K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 6 |
+
+Phase 2 : application mobile sur la même API.
+
+---
+
+## 14. Définition de « terminé » et workflow
+
+### 14.1 Définition de « terminé » [VALIDÉ]
+Une fonctionnalité est terminée quand :
+- son **analyse des menaces** est notée dans la PR ;
+- ses tests unitaires et d'intégration passent, **dont tests de permissions, de périmètre, d'accès non authentifié, de circuits (tableaux de cas)** et cas limites ;
+- sa **passe d'attaque** est faite et chaque faille trouvée est devenue un test ;
+- ses actions sensibles sont auditées (et chaînées ou ancrées selon les sections 8.1 et 10.4) ;
+- sa section du **guide utilisateur** est écrite ;
+- toute nouvelle donnée personnelle est au **registre des traitements** (finalité, accès, conservation) ;
+- toute question juridique non tranchée est signalée dans la PR et en section 15 ;
+- formatage, linting, typage, analyses de sécurité et CI sont au vert.
+
+### 14.2 Workflow [VALIDÉ]
+- Dépôt GitHub **privé** ; `main` **protégée** : PR obligatoire, CI verte obligatoire. Organisation GitHub de l'entreprise : plus tard (D16).
+- Une branche par tâche (`feat/`, `fix/`, `chore/`, `docs/`, `security/`) ; Conventional Commits.
+- Pas de `push --force` sur une branche partagée, pas de contournement des hooks.
+- PR : objectif, changements, analyse des menaces, tests, migrations, points juridiques, points à vérifier.
+- Toute modification de schéma par migration Alembic, non destructive par défaut.
+- Règles pour l'agent de développement : [`CLAUDE.md`](CLAUDE.md).
+
+---
+
+## 15. Points ouverts
+
+- **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `directeur_general`, autorisation de la consultation électronique.
+- **Liste des fondateurs** à répartir entre initialisation et inscription par lien.
+- **DKIM** (clé Netim, enregistrement Cloudflare) et tests de délivrabilité, avant la première mise en service.
+- **Notification CNPDCP**, notice d'information, contrat de sous-traitance OVHcloud, avant la première mise en service.
+- **Règle « pas de paiement sans saisie »** décidée par la direction.
+- **Réglages courants** de la section 7.2.
+- Durée de conservation des journaux techniques et des adresses IP ; procédure de notification d'une violation de données.
+- Format d'export des relevés BGFI ; format d'échange avec le comptable ; accusé de réception des fiches de paie.
+- Valorisation des apports en nature ; autres origines de biens.
+- Cloudflare Access sur la production ou non ; choix du coffre de mots de passe partagé.
+- Organisation GitHub de l'entreprise.
+- Avis d'un avocat (facultatif) : signature (D8), cessions, ANPI, données personnelles (D47).
+- Temps disponible pour planifier les lots.

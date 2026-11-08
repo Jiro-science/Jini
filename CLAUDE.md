@@ -1,0 +1,76 @@
+# CLAUDE.md : Jini
+
+Jini est l'outil interne de gestion de TaxiPay (SAS gabonaise, devise XAF) : capital, finances, engagements, patrimoine, coffre-fort, objectifs et décisions, signature, partenaires, paie, consultations. But : transparence et traçabilité vérifiable, sans ingérence.
+
+## Où chercher
+- **`SPECIFICATION.md`** : ce qu'il faut construire. À lire avant toute tâche fonctionnelle : rôles et matrice (§3), règles transverses (§4), **circuits de validation** (§5), modules (§6), paramètres statutaires et réglages (§7), modèle de données (§8), règles RG-xx (§9), sécurité (§10), conformité (§11), architecture (§12), lots (§13), points ouverts (§15).
+- **`docs/DECISIONS.md`** : le pourquoi de chaque choix (`Dxx`). À lire avant de changer une règle, un circuit ou un choix technique.
+- **`docs/REGISTRE_TRAITEMENTS.md`** : à mettre à jour dès qu'une donnée personnelle apparaît.
+- **`docs/security/`** : rapports des campagnes d'intrusion.
+
+## Lot en cours
+**Lot 0 (mise en place).** Mettre à jour cette ligne à chaque lot.
+
+## Règles métier non négociables
+1. **Une règle absente ou marquée [À DÉFINIR] est une question pour le porteur**, posée avant d'implémenter. La SPEC et le journal des décisions ne changent qu'avec sa validation explicite.
+2. **Rien ne s'efface** : corrections par écritures liées avec « pourquoi » ; DELETE refusé par la base.
+3. **Circuits de validation** : tous dans le module `policies`, testés par tableaux de cas. Personne ne valide sa propre opération ; personne d'éligible → blocage et alerte, jamais de validation automatique.
+4. **Intégrité** : audit, registre du capital, validations et signatures sont en ajout seul et chaînés (SHA-256), avec uniquement des UUID dans les entrées ; le rôle applicatif n'a ni UPDATE ni DELETE sur ces tables.
+5. **Montants en `NUMERIC`** ; montant d'origine + XAF ; EUR au taux fixe 655,957.
+6. **Aucun calcul de cotisation ni d'impôt** sur les salaires.
+7. **Règles statutaires = paramètres** (valeurs en données, mécanismes dans `policies`).
+
+## Sécurité dès la conception (non négociable)
+La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les tests d'intrusion vérifient, ils ne rattrapent pas.
+1. **Avant de coder un module** : courte analyse des menaces (qui pourrait voir ou modifier ce qu'il ne doit pas ?), notée dans la PR.
+2. **Authentification déléguée à Zitadel (OIDC)** et à des bibliothèques éprouvées. Le code de Jini ne stocke ni mot de passe ni secret de second facteur, ne fabrique ni jeton ni cryptographie.
+3. **Refus par défaut** : chaque route déclare sa permission via la dépendance centralisée ; une route sans déclaration est bloquée, un test le vérifie.
+4. **Contrôle de périmètre** (IDOR/BOLA) sur toute ressource lue ou modifiée : son pôle, ses dépenses, ses lignes, ses fiches.
+5. **Réponses filtrées** : `response_model` explicites par rôle ; seul ce qui est autorisé est sérialisé (salaires, fiches de paie, RIB).
+6. **Rôles sensibles** (fondateur, Président, finance, admin technique) : passkey exigée, vérifiée via `amr`. **Actions sensibles** : authentification récente avec second facteur.
+7. **Tests de permissions et de périmètre écrits en même temps que le code**, dont l'accès non authentifié.
+8. **Secrets** : uniquement en variables d'environnement ; `.env.example` sans valeur réelle est le seul fichier d'environnement versionné. Un `.env` réel n'est jamais lu, affiché, modifié ni commité ; aucun secret dans le code, Git, les images, les logs ou les erreurs.
+9. SQL via l'ORM ou paramétré ; erreurs génériques côté client, détails dans les logs internes ; en-têtes de sécurité, CSRF, CORS fermé, limitation de débit.
+10. **Fichiers** : liste blanche (PDF, JPG, PNG, HEIC, DOCX, XLSX), type réel vérifié, taille maximale, nom régénéré, stockage privé, lien temporaire.
+11. **Logs** sans jetons ni données personnelles inutiles ; horodatages UTC.
+12. **Dépendances** : chacune justifiée dans la PR, maintenue, passée à l'analyse de vulnérabilités ; quelques lignes de code valent mieux qu'une dépendance.
+13. Référence : **OWASP ASVS niveau 2**, Top 10, API Security Top 10. Chaque faille trouvée devient un test permanent.
+14. **Tests d'intrusion uniquement sur le local ou le staging.** La production n'est jamais attaquée sans l'accord explicite du porteur.
+
+## Conformité légale dès la conception (non négociable)
+- **Données personnelles** (loi gabonaise 001/2011 modifiée en 2023, niveau RGPD) : pour chaque nouvelle donnée, indiquer finalité, accès et durée de conservation, et mettre à jour `docs/REGISTRE_TRAITEMENTS.md` **dans la même PR**. Minimiser.
+- **Droit des sociétés** (OHADA, statuts, pacte) : les règles statutaires restent des paramètres.
+- **Comptabilité et paie** : conservation des pièces ; aucun calcul de cotisation ni d'impôt.
+- **Documents juridiques** : l'outil remplit des modèles versionnés ; filigrane « PROVISOIRE » tant qu'un modèle n'est pas validé.
+- **Question juridique non tranchée** : la signaler dans la PR et dans les points ouverts de la SPEC, puis demander ; ne jamais supposer la réponse.
+
+## Git et GitHub (non négociable)
+- **Tout passe par une Pull Request avec CI verte** ; `main` ne reçoit jamais de commit ni de push direct.
+- Une branche par tâche : `feat/`, `fix/`, `chore/`, `docs/`, `security/` ; commits petits, Conventional Commits (`feat(capital): ajoute le registre des mouvements`).
+- Historique respecté : jamais de `git push --force` sur une branche partagée, jamais de réécriture de `main`.
+- Hooks pre-commit (détection de secrets incluse) toujours exécutés : jamais de `--no-verify`.
+- Jamais commités : fichiers générés, secrets, dumps de base, données réelles.
+- Un test, une règle de lint ou une étape de CI en échec se corrige à la cause ; ils ne sont jamais affaiblis ni désactivés.
+- Description de PR : objectif, changements, analyse des menaces, tests ajoutés, migrations, points juridiques, points à vérifier.
+
+## Base de données
+- Toute modification de schéma : migration Alembic revue dans la PR, non destructive par défaut ; une suppression ou transformation de données exige une validation explicite et un plan de retour arrière.
+- Aucune commande sur la base de production sans demande explicite.
+
+## Définition de « terminé »
+- Analyse des menaces dans la PR.
+- Tests unitaires et d'intégration verts, **dont permissions, périmètre, accès non authentifié, circuits (tableaux de cas)** et cas limites.
+- Passe d'attaque faite sur les nouveaux points d'entrée ; chaque faille trouvée devenue un test.
+- Actions sensibles auditées (chaînées ou ancrées selon la SPEC §8.1 et §10.4).
+- Section du guide utilisateur écrite (filtrée par permission).
+- Registre des traitements à jour ; points juridiques signalés.
+- Formatage, linting, typage, analyses de sécurité et CI au vert.
+
+## Méthode
+- Lire les fichiers concernés avant de modifier ; changements ciblés ; signaler une incohérence au porteur plutôt que la contourner.
+- Lancer les tests après chaque modification significative ; annoncer « testé », « lancé » ou « déployé » seulement après l'avoir fait.
+- Demander confirmation avant toute opération destructive ou sensible : suppression de fichiers ou de données, migration destructive, infrastructure (DNS, Cloudflare, serveur), déploiement en production.
+- Code, tables et API en anglais ; textes affichés en français. Saisie minimale : pré-remplir tout ce qui peut l'être.
+
+## Commandes
+À compléter à la fin du lot 0 (lancer l'environnement, tests, lint, migrations).
