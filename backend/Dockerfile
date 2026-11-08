@@ -1,6 +1,6 @@
 # API Jini (et plus tard le worker, même image).
 # Étape 1 : installe les dépendances figées par uv.lock dans un environnement virtuel.
-FROM python:3.13.18-slim-trixie AS build
+FROM python:3.15.0-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -13,7 +13,7 @@ COPY alembic.ini ./
 RUN uv sync --locked --no-dev --no-editable
 
 # Étape 2 : image d'exécution minimale, sans uv ni outils de build, utilisateur non root.
-FROM python:3.13.18-slim-trixie AS runtime
+FROM python:3.15.0-slim-trixie AS runtime
 # Correctifs de sécurité Debian publiés après l'image de base ; pip et ses copies embarquées
 # (urllib3, msgpack…) sont inutiles à l'exécution : retirés (Trivy).
 RUN apt-get update \
