@@ -11,7 +11,8 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
   - package-ecosystem: docker
-    directories: [/backend, /proxy]
+    # Images de départ des images maison (ADR-0006) comprises : proxy (caddy) et db (postgres).
+    directories: [/backend, /proxy, /db]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
   - package-ecosystem: docker-compose

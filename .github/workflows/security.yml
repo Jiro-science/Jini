@@ -7,6 +7,12 @@ on:
   schedule:
     # Chaque lundi : de nouvelles vulnérabilités apparaissent même sans changement de code.
     - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      tester_alerte:
+        description: "Créer un ticket d'alerte de test (vérifie la chaîne de notification)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -95,6 +101,15 @@ jobs:
         run: >-
           docker run --rm -v "$PWD:/src" -v trivy-cache:/root/.cache "$TRIVY_IMAGE"
           config --severity HIGH,CRITICAL --exit-code 1 /src
+      - name: État des images officielles remplacées (ADR-0006, informatif)
+        if: always()
+        run: |
+          # Nos images maison remplacent ces images officielles tant qu'elles ont des failles.
+          # Quand une image officielle n'a plus de HIGH/CRITICAL, on peut y revenir.
+          for base in $(grep -hoE '^FROM (caddy|postgres):[^ ]+' proxy/Dockerfile db/Dockerfile | grep -v builder | cut -d' ' -f2); do
+            total=$(docker run --rm -v trivy-cache:/root/.cache "$TRIVY_IMAGE" image --quiet               --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --format json "${base%@*}"               | python3 -c "import json,sys; print(sum(len(r.get('Vulnerabilities') or []) for r in json.load(sys.stdin).get('Results', [])))")
+            echo "- \`${base%@*}\` : ${total} vulnérabilité(s) HIGH/CRITICAL corrigeables" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
   zap:
     name: Analyse dynamique (ZAP, pile Compose)
@@ -116,3 +131,34 @@ jobs:
           name: rapport-zap
           path: zap/rapport-zap.html
           retention-days: 14
+
+  # Prévenir le porteur quand le scan programmé (ou un test) échoue : un ticket est créé,
+  # ou commenté s'il est déjà ouvert. GitHub envoie alors une notification.
+  alerte:
+    name: Alerte (scan programmé en échec)
+    runs-on: ubuntu-24.04
+    needs: [secrets, code, dependances, images, zap]
+    if: >-
+      always() && (
+        (github.event_name == 'schedule' && contains(needs.*.result, 'failure')) ||
+        (github.event_name == 'workflow_dispatch' && inputs.tester_alerte)
+      )
+    permissions:
+      issues: write
+    steps:
+      - name: Créer ou commenter le ticket d'alerte
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ESSAI: ${{ github.event_name == 'workflow_dispatch' && 'oui' || 'non' }}
+        run: |
+          titre="Sécurité : le scan programmé a échoué"
+          [ "$ESSAI" = "oui" ] && titre="Sécurité : test de la chaîne d'alerte"
+          corps="Exécution : $LIEN (essai : $ESSAI). Ouvrir les jobs en échec, corriger à la cause, puis fermer ce ticket."
+          existant=$(gh issue list --state open --label securite --search "\"$titre\" in:title" --json number -q '.[0].number')
+          if [ -n "$existant" ]; then
+            gh issue comment "$existant" --body "$corps"
+          else
+            gh issue create --title "$titre" --label securite --body "$corps"
+          fi
