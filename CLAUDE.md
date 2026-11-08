@@ -87,4 +87,4 @@ Les cinq labels par défaut : `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 ### Domain docs
 
-Single-context : `GLOSSARY.md` et `docs/adr/` à la racine, créés au fil de l'eau. See `docs/agents/domain.md`.
+Single-context : `GLOSSARY.md` à la racine et ADR dans `docs/adr/` (`docs/DECISIONS.md` reste l'historique figé du cadrage). See `docs/agents/domain.md`.
