@@ -4,12 +4,13 @@ Jini est l'outil interne de gestion de TaxiPay (SAS gabonaise, devise XAF) : cap
 
 ## Où chercher
 - **`SPECIFICATION.md`** : ce qu'il faut construire. À lire avant toute tâche fonctionnelle : rôles et matrice (§3), règles transverses (§4), **circuits de validation** (§5), modules (§6), paramètres statutaires et réglages (§7), modèle de données (§8), règles RG-xx (§9), sécurité (§10), conformité (§11), architecture (§12), lots (§13), points ouverts (§15).
-- **`docs/DECISIONS.md`** : le pourquoi de chaque choix (`Dxx`). À lire avant de changer une règle, un circuit ou un choix technique.
+- **`GLOSSARY.md`** : le vocabulaire du projet, à employer dans le code, les tickets, les tests et l'interface.
+- **`docs/DECISIONS.md`** (cadrage, D1 à D52, figé) et **`docs/adr/`** (décisions suivantes) : le pourquoi de chaque choix. À lire avant de changer une règle, un circuit ou un choix technique ; une nouvelle décision devient un ADR.
 - **`docs/REGISTRE_TRAITEMENTS.md`** : à mettre à jour dès qu'une donnée personnelle apparaît.
-- **`docs/security/`** : rapports des campagnes d'intrusion.
+- **`docs/security/`** : rapports des passes d'attaque et des audits de sécurité par agent.
 
 ## Lot en cours
-**Lot 0 (mise en place).** Mettre à jour cette ligne à chaque lot.
+**Lot 0 (mise en place).** Mettre à jour cette ligne à chaque lot. Pas de VPS avant la fin du lot 1 : tout se teste en local avec Docker Compose, le déploiement est préparé mais désactivé.
 
 ## Règles métier non négociables
 1. **Une règle absente ou marquée [À DÉFINIR] est une question pour le porteur**, posée avant d'implémenter. La SPEC et le journal des décisions ne changent qu'avec sa validation explicite.
@@ -35,7 +36,8 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 11. **Logs** sans jetons ni données personnelles inutiles ; horodatages UTC.
 12. **Dépendances** : chacune justifiée dans la PR, maintenue, passée à l'analyse de vulnérabilités ; quelques lignes de code valent mieux qu'une dépendance.
 13. Référence : **OWASP ASVS niveau 2**, Top 10, API Security Top 10. Chaque faille trouvée devient un test permanent.
-14. **Tests d'intrusion uniquement sur le local ou le staging.** La production n'est jamais attaquée sans l'accord explicite du porteur.
+14. **Audit de sécurité par un agent auditeur distinct** (nouvelle session, sans le contexte de développement) avant chaque mise en service réelle et avant l'usage réel de la signature et des cessions ; l'usage réel attend la correction des failles critiques et élevées (SPEC §10.6).
+15. **Tests d'intrusion uniquement sur le local ou le staging.** La production n'est jamais attaquée sans l'accord explicite du porteur.
 
 ## Conformité légale dès la conception (non négociable)
 - **Données personnelles** (loi gabonaise 001/2011 modifiée en 2023, niveau RGPD) : pour chaque nouvelle donnée, indiquer finalité, accès et durée de conservation, et mettre à jour `docs/REGISTRE_TRAITEMENTS.md` **dans la même PR**. Minimiser.
@@ -60,6 +62,8 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 ## Définition de « terminé »
 - Analyse des menaces dans la PR.
 - Tests unitaires et d'intégration verts, **dont permissions, périmètre, accès non authentifié, circuits (tableaux de cas)** et cas limites.
+- Tests navigateur Playwright des parcours critiques touchés (connexion avec passkey, dépense sur téléphone, validation de capital, signature).
+- Chaque nouvelle migration testée dans les deux sens (appliquer puis annuler).
 - Passe d'attaque faite sur les nouveaux points d'entrée ; chaque faille trouvée devenue un test.
 - Actions sensibles auditées (chaînées ou ancrées selon la SPEC §8.1 et §10.4).
 - Section du guide utilisateur écrite (filtrée par permission).
