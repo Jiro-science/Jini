@@ -7,7 +7,14 @@ RUN npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build
 
-FROM caddy:2.11.9-alpine AS runtime
+# Caddy recompilé avec golang.org/x/net corrigé (CVE-2026-78661, Trivy HIGH) : la v2.11.9
+# publiée embarque x/net v0.60.0. Revenir au binaire officiel dès qu'une release de Caddy inclut
+# x/net >= 0.62.0 (déjà le cas sur la branche principale de Caddy).
+FROM caddy:2.11.9-builder-alpine@sha256:d26fbc8a56ed8c3c1534f5573162d148ad3ed41732665da8526eb181fac0b728 AS caddy-build
+RUN xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.62.0 --output /usr/bin/caddy
+
+FROM caddy:2.11.9-alpine@sha256:0bbb055bda6793c999bde78b1b5ce3e89f829fb031af2cf50056ea1246559fee AS runtime
+COPY --from=caddy-build /usr/bin/caddy /usr/bin/caddy
 RUN addgroup -S -g 10002 caddy-app \
  && adduser -S -D -H -u 10002 -G caddy-app caddy-app \
  && mkdir -p /var/lib/caddy-app \
