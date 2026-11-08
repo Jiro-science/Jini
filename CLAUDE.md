@@ -47,7 +47,8 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 - **Question juridique non tranchée** : la signaler dans la PR et dans les points ouverts de la SPEC, puis demander ; ne jamais supposer la réponse.
 
 ## Git et GitHub (non négociable)
-- **Tout passe par une Pull Request avec CI verte** ; `main` ne reçoit jamais de commit ni de push direct.
+- **Tout passe par une Pull Request avec CI verte** ; `main` ne reçoit jamais de commit ni de push direct. Sur l'offre GitHub gratuite, `main` n'est pas protégée par GitHub : un hook pre-push la protège, et les paramètres Claude Code du projet interdisent le push vers `main`, le push forcé et `gh pr merge` (ADR-0005).
+- **Seul le porteur fusionne les PR**, après avoir vérifié la CI : ouvrir la PR, attendre la CI, puis lui laisser la fusion.
 - Une branche par tâche : `feat/`, `fix/`, `chore/`, `docs/`, `security/` ; commits petits, Conventional Commits (`feat(capital): ajoute le registre des mouvements`).
 - Historique respecté : jamais de `git push --force` sur une branche partagée, jamais de réécriture de `main`.
 - Hooks pre-commit (détection de secrets incluse) toujours exécutés : jamais de `--no-verify`.
@@ -83,7 +84,9 @@ Prérequis : Docker, uv, Node 22, pre-commit (`uv tool install pre-commit` puis 
 - **Frontend** (dans `frontend/`) : `npm ci`, `npm run dev` (proxy `/api` vers 127.0.0.1:8000), `npm run format`, `npm run lint`, `npm run typecheck`, `npm run build`.
 - **Tests navigateur** (dans `frontend/`, pile locale lancée) : `npx playwright install chromium` une fois, puis `npm run test:e2e`.
 - **Tous les contrôles** : `pre-commit run --all-files`.
-- Migrations : à compléter par le ticket « Base de données, migrations et rôles PostgreSQL ».
+- **Base de test** : `docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up -d --wait db` (publiée sur 127.0.0.1:55432), puis dans `backend/` : charger `.env.example` (`set -a; . ../.env.example; set +a`) et `JINI_DB_HOST=127.0.0.1 JINI_DB_PORT=55432 uv run pytest`. Sans base, les tests de base sont ignorés en local ; en CI (`JINI_REQUIRE_DB=1`) ils sont obligatoires.
+- **Migrations** (dans `backend/`, rôle des migrations) : `uv run alembic revision -m "<sujet>"` puis écrire `upgrade` et `downgrade` ; `uv run alembic upgrade head`. Dans la pile, le service `migrate` les applique avant l'API. Toute table créée hérite des droits du rôle applicatif sans DELETE ; une table en ajout seul retire aussi UPDATE dans sa migration.
+- **Réinitialiser la base locale** (supprime les données locales, recrée les rôles) : `docker compose --env-file .env.example down -v`.
 
 ## Agent skills
 

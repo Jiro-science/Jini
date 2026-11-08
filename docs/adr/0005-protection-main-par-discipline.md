@@ -1,0 +1,9 @@
+# Protection de main par discipline et garde-fous locaux sur l'offre GitHub gratuite
+
+Sur l'offre GitHub gratuite, la protection de branche et les rulesets sont indisponibles pour un dépôt privé (l'API répond « Upgrade to GitHub Pro »). Le porteur choisit de rester sur l'offre gratuite : `main` est donc protégée **par discipline** jusqu'à la création de l'organisation GitHub de l'entreprise (D16) ou un passage à une offre payante, date à laquelle la protection de branche (PR obligatoire, CI verte obligatoire, pas de push forcé) est réactivée. D'ici là, trois garde-fous gratuits complètent la discipline (complète D6 et la SPEC §14.2) :
+
+1. un **hook pre-push** (via pre-commit, installé par `pre-commit install`) qui refuse tout push vers `main` ;
+2. des **règles d'interdiction dans les paramètres Claude Code du projet** : l'agent ne peut ni pousser vers `main`, ni pousser en force, ni fusionner une PR (`gh pr merge`) ;
+3. **seul le porteur fusionne**, après avoir vérifié que la CI est verte.
+
+**Conséquences** : ces garde-fous sont locaux. Un push direct depuis l'interface web de GitHub ou depuis un poste sans hooks installés reste techniquement possible ; la discipline et la relecture de l'historique de `main` couvrent ce risque résiduel.

@@ -25,9 +25,10 @@ services:
     environment:
       JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
       JINI_API_DOCS_ENABLED: ${JINI_API_DOCS_ENABLED:-false}
+      JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks: [edge, data]
     read_only: true
     tmpfs: [/tmp]
@@ -35,14 +36,34 @@ services:
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
 
+  # Applique les migrations avec le rôle des migrations, puis s'arrête.
+  migrate:
+    build:
+      context: backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      JINI_DB_MIGRATOR_PASSWORD: ${JINI_DB_MIGRATOR_PASSWORD:?Définir JINI_DB_MIGRATOR_PASSWORD dans .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
   db:
     image: postgres:17.11-alpine3.24
     environment:
       POSTGRES_DB: jini
       POSTGRES_USER: jini_owner
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+      JINI_DB_MIGRATOR_PASSWORD: ${JINI_DB_MIGRATOR_PASSWORD:?Définir JINI_DB_MIGRATOR_PASSWORD dans .env}
+      JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
     volumes:
       - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     networks: [data]
     security_opt: [no-new-privileges:true]
     healthcheck:
