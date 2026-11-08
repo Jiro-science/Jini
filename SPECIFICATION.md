@@ -756,7 +756,7 @@ Une fonctionnalité est terminée quand :
 - formatage, linting, typage, analyses de sécurité et CI sont au vert.
 
 ### 14.2 Workflow [VALIDÉ]
-- Dépôt GitHub **privé** ; `main` **protégée** : PR obligatoire, CI verte obligatoire. Organisation GitHub de l'entreprise : plus tard (D16).
+- Dépôt GitHub **privé** sur l'offre gratuite : la protection de branche y est indisponible, donc `main` est protégée **par discipline** (ADR-0005) : PR obligatoire, CI verte obligatoire, **seul le porteur fusionne**. Garde-fous : hook pre-push qui refuse tout push vers `main`, et règles d'interdiction dans les paramètres Claude Code du projet (push vers `main`, push forcé, `gh pr merge`). La protection de branche est réactivée dès la création de l'organisation GitHub de l'entreprise (D16).
 - Une branche par tâche (`feat/`, `fix/`, `chore/`, `docs/`, `security/`) ; Conventional Commits.
 - Pas de `push --force` sur une branche partagée, pas de contournement des hooks.
 - PR : objectif, changements, analyse des menaces, tests, migrations, points juridiques, points à vérifier.
@@ -777,7 +777,7 @@ Une fonctionnalité est terminée quand :
 - Format d'export des relevés BGFI ; format d'échange avec le comptable ; accusé de réception des fiches de paie.
 - Valorisation des apports en nature ; autres origines de biens.
 - Cloudflare Access sur la production ou non ; choix du coffre de mots de passe partagé.
-- Organisation GitHub de l'entreprise.
+- Organisation GitHub de l'entreprise ; **réactiver la protection de `main` dès sa création** (ADR-0005).
 - Avis d'un avocat (facultatif) : signature (D8), cessions, ANPI, données personnelles (D47).
 - **Commande du VPS OVHcloud (8 Go, France) à la fin du lot 1.**
 - Temps disponible pour planifier les lots.

@@ -120,6 +120,7 @@ Principe commun, **définitif** : personne ne valide sa propre opération ; deux
 | Configuration DKIM (clé Netim, enregistrement dans Cloudflare) et tests de délivrabilité vers Gmail et Outlook | Avant la première mise en service réelle | Porteur |
 | Notification du traitement à la CNPDCP, registre des traitements, notice d'information, contrat de sous-traitance OVHcloud | Avant la première mise en service réelle | Porteur |
 | Création de l'organisation GitHub de l'entreprise (deux propriétaires, double authentification imposée) et transfert du dépôt | Plus tard | Porteur |
+| Réactiver la protection de `main` dès la création de l'organisation GitHub (ADR-0005) | À la création de l'organisation | Porteur |
 | Règle « pas de paiement sans saisie » décidée par la direction | Avant la mise en service des dépenses | Porteur |
 | Seuils et délais : double validation des dépenses, visibilité pour les associés extérieurs, rappels de justificatif, délai de réponse aux signalements, délai de signalement sur les investissements, taille maximale des fichiers, durée de ré-authentification | À chaque lot concerné | Direction |
 | Format d'export des relevés BGFI ; format d'échange avec le comptable | Lots 4 et 5 | Finance |
