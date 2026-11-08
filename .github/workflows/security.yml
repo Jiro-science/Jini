@@ -1,0 +1,164 @@
+name: Sécurité
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Chaque lundi : de nouvelles vulnérabilités apparaissent même sans changement de code.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      tester_alerte:
+        description: "Créer un ticket d'alerte de test (vérifie la chaîne de notification)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: securite-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  SEMGREP_IMAGE: semgrep/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+
+jobs:
+  secrets:
+    name: Secrets (gitleaks, tout l'historique)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE" git /repo --redact --verbose --no-banner --exit-code 1
+
+  code:
+    name: Analyse statique (Bandit, Semgrep)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+      - name: Bandit
+        run: uvx bandit==1.9.4 -r backend/src
+      - name: Semgrep
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE"
+          semgrep scan --config p/default --config p/owasp-top-ten --config p/dockerfile
+          --error --metrics off
+
+  dependances:
+    name: Dépendances (pip-audit, npm audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+      - name: pip-audit (dépendances figées par uv.lock, développement compris)
+        working-directory: backend
+        run: |
+          uv export --frozen --no-emit-project --format requirements-txt > "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes --strict
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.4"
+      - name: npm audit
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+  images:
+    name: Images et configuration (Trivy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Construire les images
+        run: docker compose --env-file .env.example build
+      - name: Vulnérabilités et secrets des images
+        run: |
+          # Toutes les images de la pile : construites (api, migrate, proxy) et tierces (base).
+          for image in $(docker compose --env-file .env.example config --images); do
+            echo "::group::$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+              "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
+              --ignore-unfixed --exit-code 1 "$image"
+            echo "::endgroup::"
+          done
+      - name: Configuration (Dockerfile, Compose)
+        run: >-
+          docker run --rm -v "$PWD:/src" -v trivy-cache:/root/.cache "$TRIVY_IMAGE"
+          config --severity HIGH,CRITICAL --exit-code 1 /src
+      - name: État des images officielles remplacées (ADR-0006, informatif)
+        if: always()
+        run: |
+          # Nos images maison remplacent ces images officielles tant qu'elles ont des failles.
+          # Quand une image officielle n'a plus de HIGH/CRITICAL, on peut y revenir.
+          for base in $(grep -hoE '^FROM (caddy|postgres):[^ ]+' proxy/Dockerfile db/Dockerfile | grep -v builder | cut -d' ' -f2); do
+            total=$(docker run --rm -v trivy-cache:/root/.cache "$TRIVY_IMAGE" image --quiet               --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --format json "${base%@*}"               | python3 -c "import json,sys; print(sum(len(r.get('Vulnerabilities') or []) for r in json.load(sys.stdin).get('Results', [])))")
+            echo "- \`${base%@*}\` : ${total} vulnérabilité(s) HIGH/CRITICAL corrigeables" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+  zap:
+    name: Analyse dynamique (ZAP, pile Compose)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lancer la pile
+        run: docker compose --env-file .env.example up --build --detach --wait --wait-timeout 300
+      - name: ZAP baseline (passif)
+        run: |
+          mkdir -p zap && chmod 777 zap && cp .zap/rules.tsv zap/
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t http://127.0.0.1:8080 -c rules.tsv -r rapport-zap.html -I
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-zap
+          path: zap/rapport-zap.html
+          retention-days: 14
+
+  # Prévenir le porteur quand le scan programmé (ou un test) échoue : un ticket est créé,
+  # ou commenté s'il est déjà ouvert. GitHub envoie alors une notification.
+  alerte:
+    name: Alerte (scan programmé en échec)
+    runs-on: ubuntu-24.04
+    needs: [secrets, code, dependances, images, zap]
+    if: >-
+      always() && (
+        (github.event_name == 'schedule' && contains(needs.*.result, 'failure')) ||
+        (github.event_name == 'workflow_dispatch' && inputs.tester_alerte)
+      )
+    permissions:
+      issues: write
+    steps:
+      - name: Créer ou commenter le ticket d'alerte
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ESSAI: ${{ github.event_name == 'workflow_dispatch' && 'oui' || 'non' }}
+        run: |
+          titre="Sécurité : le scan programmé a échoué"
+          [ "$ESSAI" = "oui" ] && titre="Sécurité : test de la chaîne d'alerte"
+          corps="@Jiro-science Exécution : $LIEN (essai : $ESSAI). Ouvrir les jobs en échec, corriger à la cause, puis fermer ce ticket."
+          existant=$(gh issue list --state open --label securite --search "\"$titre\" in:title" --json number -q '.[0].number')
+          if [ -n "$existant" ]; then
+            gh issue comment "$existant" --body "$corps"
+          else
+            gh issue create --title "$titre" --label securite --body "$corps"
+          fi

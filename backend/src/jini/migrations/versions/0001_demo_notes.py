@@ -14,12 +14,10 @@ down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-# Le rôle applicatif n'a rien à faire sur la table de version des migrations.
-ROLE_APPLICATIF = "jini_app"
-
 
 def upgrade() -> None:
-    op.execute(f"REVOKE ALL ON TABLE jini.alembic_version FROM {ROLE_APPLICATIF}")
+    # Le rôle applicatif n'a rien à faire sur la table de version des migrations.
+    op.execute("REVOKE ALL ON TABLE jini.alembic_version FROM jini_app")
     op.create_table(
         "demo_notes",
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
