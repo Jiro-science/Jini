@@ -1,0 +1,45 @@
+[project]
+name = "jini"
+version = "0.1.0"
+description = "Jini : outil interne de gestion de TaxiPay (API)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi>=0.162.2",
+    "pydantic-settings>=2.16.2",
+    "uvicorn>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/F : erreurs de base ; I : imports ; B : bugs probables ; UP : syntaxe moderne ;
+# S : règles de sécurité (bandit) ; N : nommage ; SIM : simplifications ; RUF : règles ruff.
+select = ["E", "F", "I", "B", "UP", "S", "N", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert est l'outil normal de pytest
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+packages = ["jini"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+]
