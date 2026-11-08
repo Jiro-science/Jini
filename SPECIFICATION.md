@@ -1,6 +1,6 @@
 # Jini : spécification fonctionnelle et technique
 
-> **Document de référence** de l'outil interne de TaxiPay. Il décrit ce qu'il faut construire. Le **pourquoi** de chaque choix est dans [`docs/DECISIONS.md`](docs/DECISIONS.md) ; chaque règle cite sa décision (`Dxx`).
+> **Document de référence** de l'outil interne de TaxiPay. Il décrit ce qu'il faut construire. Le **pourquoi** de chaque choix est dans [`docs/DECISIONS.md`](docs/DECISIONS.md) (séance de cadrage, D1 à D52) puis dans les ADR de [`docs/adr/`](docs/adr/) ; chaque règle cite sa décision (`Dxx` ou `ADR-NNNN`). Vocabulaire : [`GLOSSARY.md`](GLOSSARY.md).
 >
 > Statuts des exigences :
 > - **[VALIDÉ]** : décidé, à respecter tel quel.
@@ -72,32 +72,7 @@ L'outil doit être **pratique, agréable, simple** et réellement adopté. Le pr
 
 ## 2. Lexique
 
-| Terme | Sens dans Jini |
-|---|---|
-| Qualité | Statut lié au capital : `fondateur` ou `associe_exterieur`. Ouvre des droits tant que la personne détient au moins une action. |
-| Fonction | Poste daté et transmissible, rattaché à une décision : `president`, `directeur_general` (optionnel), `finance`, `responsable_pole`, `employe`, `admin_technique`, `rh` (futur). |
-| Pouvoir | Fonction donnant un pouvoir de validation : `president`, `finance`, `responsable_pole` (et `directeur_general` si créé). |
-| Pôle | Unité de l'organisation (technique, communication, finance…), configurable. |
-| Mouvement | Opération sur le capital : `souscription`, `liberation`, `cession`, `apport_numeraire`, `apport_nature`, `correction`. |
-| Souscription / libération | La souscription donne les actions et les droits de vote ; la libération enregistre le versement effectif, avec échéance (D41). |
-| Levée | Opération de financement avec son prix de référence par action. |
-| Programme d'investissement | Ce que finance l'argent levé (exemple : « Application »), découpé en phases. |
-| Proposition / validation | Les deux temps d'un circuit : une personne propose, une **autre** valide (section 5). |
-| Délai d'opposition | Période après validation pendant laquelle tout fondateur peut suspendre une opération sensible ; l'opération n'est **effective** qu'à son issue (D29). |
-| Effectif | Se dit d'une opération validée dont le délai d'opposition est écoulé sans suspension. |
-| Chaîne | Suite d'entrées en ajout seul où chaque entrée contient l'empreinte SHA-256 de la précédente (D4, D42). |
-| Ancrage | Copie de l'empreinte de tête d'une chaîne hors du serveur (bucket verrouillé, mail aux fondateurs) (D4, D13). |
-| Alerte d'intégrité | Alerte levée quand une chaîne recalculée ne correspond plus à ses ancrages, ou quand un accès de secours est utilisé. |
-| Engagement récurrent | Dépense qui revient ou a une échéance : loyer, abonnement, assurance, salaires. |
-| Rapprochement | Association d'une ligne du relevé bancaire à une dépense ou une recette justifiée. |
-| Clôture | Fin du mois M+1 : le mois M est figé, plus de signalement, seulement des corrections (D17). |
-| Signalement | Contestation, erreur, oubli ou anomalie déclaré sur une ligne, examiné sans modifier la donnée. |
-| Écriture de correction | Nouvelle entrée liée à celle qu'elle corrige, avec pourquoi ; l'ancienne reste. |
-| Paramètre statutaire | Valeur issue des statuts ou du pacte (date, délai, majorité, seuil), modifiable seulement par le circuit de la section 5.5 (D37). |
-| Réglage courant | Seuil ou délai opérationnel (dépenses, rappels), modifiable avec audit (D37). |
-| Initialisation | Commande à usage unique qui crée les premiers comptes et rôles (D34). |
-| Journal d'audit | Historique chaîné de qui a fait quoi, quand, sur quoi, avant, après, pourquoi. |
-| Analyse des menaces | Court examen, avant de coder un module : qui pourrait voir ou modifier ce qu'il ne doit pas, et comment (D6). |
+Le vocabulaire du projet est dans [`GLOSSARY.md`](GLOSSARY.md). Il s'applique au code, aux tickets, aux tests et à l'interface.
 
 ---
 
@@ -657,12 +632,19 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | Quand | Quoi |
 |---|---|
 | **Chaque lot** | Passe d'attaque manuelle sur les nouveaux points d'entrée : IDOR/BOLA d'un rôle à l'autre, élévation de privilèges (y compris administrateur technique → fonction métier), contournement des circuits et du délai d'opposition, injection, fichiers piégés, CSRF, rejeu de session, manipulation des jetons et des cookies. **Chaque faille trouvée devient un test automatisé permanent.** |
-| **CI sur le staging** | Analyse dynamique automatisée (OWASP ZAP), analyse des dépendances, des images et du code. |
-| **Avant chaque mise en service** | Test d'intrusion complet en conditions réelles sur le staging, avec des outils reconnus (ZAP en mode actif, sqlmap, nuclei, ffuf), guidé par ASVS niveau 2 et le Top 10 API ; couvre l'**infrastructure** (exposition réseau, tunnel, en-têtes, configuration de Zitadel, SSH) et l'**exercice d'intégrité** (modification directe en base par root : l'alerte doit se déclencher et la vérification hors du serveur la confirmer). |
+| **CI** | Analyse dynamique automatisée (OWASP ZAP) contre la pile Docker Compose lancée en CI, puis contre le staging dès qu'il existe ; analyse des dépendances, des images et du code. |
+| **Avant chaque mise en service réelle, et avant l'usage réel de la signature et des cessions (lot 7)** | **Audit de sécurité obligatoire mené par un agent auditeur** (voir ci-dessous). |
 
-- Rapport de chaque campagne conservé dans le dépôt (`docs/security/`), sans secrets.
+**Audit de sécurité par agent** [VALIDÉ] (D50, ADR-0004)
+- Mené par un **agent auditeur distinct** de celui qui développe : nouvelle session, **sans le contexte de développement**.
+- Consigne d'attaquant : « trouver un moyen de voir, modifier ou valider ce qui ne devrait pas l'être ».
+- Accès : le code, la SPEC et le staging (ou la pile locale tant que le staging n'existe pas) ; **jamais la production sans l'accord explicite du porteur**.
+- Méthode : OWASP ASVS niveau 2 et Top 10 API ; outils ZAP en mode actif, sqlmap, nuclei, ffuf.
+- Couvre l'**application**, l'**infrastructure** (exposition réseau, tunnel, en-têtes, configuration de Zitadel, SSH) et l'**exercice d'intégrité** (modification directe en base par root : l'alerte doit se déclencher et la vérification hors du serveur la confirmer).
+- Produit un **rapport classé par gravité** dans `docs/security/`, sans secrets.
+- **L'usage réel n'est autorisé qu'après correction des failles critiques et élevées.**
+- Chaque faille trouvée devient un **test automatisé permanent**.
 - **Aucun test d'intrusion contre la production sans l'accord explicite du porteur.**
-- Un **audit d'intrusion externe** est recommandé dès que le budget le permet, au plus tard avant l'usage réel de la signature et des cessions.
 
 ### 10.7 Réponse à incident [RECOMMANDÉ]
 - **Compte compromis** : désactivation dans Zitadel et dans Jini, révocation des sessions, revue de l'audit de la période, notification des fondateurs.
@@ -731,25 +713,26 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 
 ### 12.4 Environnements et livraison [VALIDÉ]
 - Local (Docker Compose), staging, production ; identifiants distincts.
-- CI GitHub Actions : formatage, linting, typage, tests, analyses de sécurité (section 10.5), ZAP sur le staging ; images dans le registre privé GitHub.
-- Déploiement automatique sur le staging après fusion ; **déploiement en production manuel** et validé, avec sauvegarde préalable, migration, vérification et retour arrière possible.
+- CI GitHub Actions : formatage, linting, typage, tests unitaires et d'intégration, **tests navigateur Playwright** des parcours critiques, **tests de migration** (appliquer puis annuler chaque migration), analyses de sécurité (section 10.5), ZAP (section 10.6) ; images construites et poussées dans le registre privé GitHub.
+- **Avant le VPS** (ADR-0002) : le VPS est commandé **à la fin du lot 1**. D'ici là, la CI est complète, les images sont construites, le **déploiement est préparé mais désactivé**, et les tests se font en local avec Docker Compose.
+- **Ensuite** : déploiement automatique sur le staging après fusion ; **déploiement en production manuel** et validé, avec sauvegarde préalable, migration, vérification et retour arrière possible.
 
 ---
 
 ## 13. Lots
 
-Ordre : D14. Chaque lot se termine par une version déployée et testée ; une **mise en service réelle** exige en plus la campagne d'intrusion complète (10.6), une restauration testée, et les obligations de la section 11.2 pour la première.
+Ordre : D14. Chaque lot se termine par une version testée, déployée sur le staging dès que le VPS existe (fin du lot 1) ; une **mise en service réelle** exige en plus l'**audit de sécurité par agent** avec failles critiques et élevées corrigées (10.6), une restauration testée, et les obligations de la section 11.2 pour la première.
 
 | Lot | Contenu | Critère de fin |
 |---|---|---|
 | 0 | Dépôt, structure `backend/` et `frontend/`, Docker Compose (PostgreSQL, Zitadel, Gotenberg), squelettes FastAPI et React, formatage, linting, typage, **outillage de sécurité** (secrets, dépendances, images, analyse statique), CI, gestion des secrets, interface d'envoi de mails | `docker compose up` lance tout en local ; CI verte avec contrôles de sécurité |
-| 1 | Socle : OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 avec délai d'opposition, pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, premier déploiement staging, restauration de Zitadel testée | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
-| 2 | Capital : actionnaires, souscription et libération, programmes et phases, levées et prix, registre chaîné avec circuit 5.2 et délai d'opposition, corrections, paramètres statutaires (7.1), décisions (version légère) et calcul des droits de vote, fiches actionnaires, graphiques, EUR, import Excel, vérification par les associés, signalements, prêts, dividendes, export chiffré | **Première mise en service réelle** : données importées et validées, chaque associé vérifie ses lignes ; DKIM, CNPDCP et campagne d'intrusion faites |
+| 1 | Socle : OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 avec délai d'opposition, pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
+| 2 | Capital : actionnaires, souscription et libération, programmes et phases, levées et prix, registre chaîné avec circuit 5.2 et délai d'opposition, corrections, paramètres statutaires (7.1), décisions (version légère) et calcul des droits de vote, fiches actionnaires, graphiques, EUR, import Excel, vérification par les associés, signalements, prêts, dividendes, export chiffré | **Première mise en service réelle** : données importées et validées, chaque associé vérifie ses lignes ; DKIM et CNPDCP faits ; audit de sécurité par agent passé (failles critiques et élevées corrigées) |
 | 3 | Dépenses (2 cas), justificatifs ordinateur et téléphone, circuit 5.3, règles automatiques, dépenses à venir, engagements récurrents, recettes, signalements, clôture calendaire, graphiques | Règle « pas de paiement sans saisie » activable |
 | 4 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
 | 5 | Patrimoine, coffre-fort documentaire, moteur de documents (docxtpl, Gotenberg, filigrane), **paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
 | 6 | Objectifs et registre des décisions complet | |
-| 7 | Signature maison (scellement, horodatage, copies), actions sur documents, code de vérification, **cession complète** (mécanismes statutaires), modèles provisoires | Usage réel après l'audit externe recommandé (10.6) |
+| 7 | Signature maison (scellement, horodatage, copies), actions sur documents, code de vérification, **cession complète** (mécanismes statutaires), modèles provisoires | Usage réel de la signature et des cessions seulement après l'audit de sécurité par agent (10.6) et la correction des failles critiques et élevées |
 | 8 | Partenaires | Fin de la phase web |
 | K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 6 |
 
@@ -763,6 +746,8 @@ Phase 2 : application mobile sur la même API.
 Une fonctionnalité est terminée quand :
 - son **analyse des menaces** est notée dans la PR ;
 - ses tests unitaires et d'intégration passent, **dont tests de permissions, de périmètre, d'accès non authentifié, de circuits (tableaux de cas)** et cas limites ;
+- les **tests navigateur Playwright** couvrent les parcours critiques qu'elle touche (connexion avec passkey, saisie d'une dépense sur téléphone, validation d'un mouvement de capital, signature) ;
+- chaque nouvelle migration est **testée dans les deux sens** (appliquer puis annuler) ;
 - sa **passe d'attaque** est faite et chaque faille trouvée est devenue un test ;
 - ses actions sensibles sont auditées (et chaînées ou ancrées selon les sections 8.1 et 10.4) ;
 - sa section du **guide utilisateur** est écrite ;
@@ -794,4 +779,5 @@ Une fonctionnalité est terminée quand :
 - Cloudflare Access sur la production ou non ; choix du coffre de mots de passe partagé.
 - Organisation GitHub de l'entreprise.
 - Avis d'un avocat (facultatif) : signature (D8), cessions, ANPI, données personnelles (D47).
+- **Commande du VPS OVHcloud (8 Go, France) à la fin du lot 1.**
 - Temps disponible pour planifier les lots.
