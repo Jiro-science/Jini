@@ -1,0 +1,21 @@
+# Porte d'entrée du serveur : sert le frontend compilé et relaie /api vers FastAPI (même origine).
+# Le HTTPS est assuré par Cloudflare : pas de certificat ici, ni d'API d'administration.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Navigation React : toute route inconnue renvoie index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

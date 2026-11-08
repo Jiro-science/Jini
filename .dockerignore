@@ -1,0 +1,11 @@
+# Contexte de build du proxy (racine du dépôt) : uniquement ce qui sert au frontend et à Caddy.
+**
+!frontend
+!proxy
+frontend/node_modules
+frontend/dist
+frontend/playwright-report
+frontend/test-results
+frontend/e2e
+**/.env
+**/.env.*

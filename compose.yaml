@@ -1,0 +1,62 @@
+# Pile locale de Jini. Usage : copier .env.example en .env, puis `docker compose up --build`.
+# Seul le proxy est publié, et uniquement sur la machine locale.
+name: jini
+
+services:
+  proxy:
+    build:
+      context: .
+      dockerfile: proxy/Dockerfile
+    ports:
+      - "127.0.0.1:${JINI_HTTP_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+    read_only: true
+    tmpfs: [/tmp, /var/lib/caddy-app]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  api:
+    build:
+      context: backend
+    environment:
+      JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
+      JINI_API_DOCS_ENABLED: ${JINI_API_DOCS_ENABLED:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [edge, data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  db:
+    image: postgres:17.11-alpine3.24
+    environment:
+      POSTGRES_DB: jini
+      POSTGRES_USER: jini_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [data]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jini_owner -d jini"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+networks:
+  # edge : proxy <-> API. data : API <-> base, sans accès à internet ni au proxy.
+  edge: {}
+  data:
+    internal: true
+
+volumes:
+  db-data: {}

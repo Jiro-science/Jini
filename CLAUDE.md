@@ -77,7 +77,13 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 - Code, tables et API en anglais ; textes affichés en français. Saisie minimale : pré-remplir tout ce qui peut l'être.
 
 ## Commandes
-À compléter à la fin du lot 0 (lancer l'environnement, tests, lint, migrations).
+Prérequis : Docker, uv, Node 22, pre-commit (`uv tool install pre-commit` puis `pre-commit install`).
+- **Pile locale** : `docker compose --env-file .env.example up --build -d --wait`, puis http://127.0.0.1:8080 ; arrêt : `docker compose --env-file .env.example down`. Pour des valeurs locales, copier `.env.example` en `.env` (jamais versionné).
+- **Backend** (dans `backend/`) : `uv sync`, `uv run ruff format .`, `uv run ruff check .`, `uv run mypy`, `uv run pytest`. Ajouter une dépendance : `uv add <paquet>` (justifiée dans la PR).
+- **Frontend** (dans `frontend/`) : `npm ci`, `npm run dev` (proxy `/api` vers 127.0.0.1:8000), `npm run format`, `npm run lint`, `npm run typecheck`, `npm run build`.
+- **Tests navigateur** (dans `frontend/`, pile locale lancée) : `npx playwright install chromium` une fois, puis `npm run test:e2e`.
+- **Tous les contrôles** : `pre-commit run --all-files`.
+- Migrations : à compléter par le ticket « Base de données, migrations et rôles PostgreSQL ».
 
 ## Agent skills
 
