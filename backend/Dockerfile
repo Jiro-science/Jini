@@ -9,6 +9,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
+COPY alembic.ini ./
 RUN uv sync --locked --no-dev --no-editable
 
 # Étape 2 : image d'exécution minimale, sans uv ni outils de build, utilisateur non root.
@@ -17,6 +18,7 @@ RUN groupadd --system --gid 10001 jini \
  && useradd --system --uid 10001 --gid jini --no-create-home --shell /usr/sbin/nologin jini
 WORKDIR /app
 COPY --from=build --chown=root:root /app/.venv /app/.venv
+COPY --from=build --chown=root:root /app/alembic.ini /app/alembic.ini
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

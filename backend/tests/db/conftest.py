@@ -1,0 +1,66 @@
+"""Fixtures des tests d'intégration PostgreSQL (couture 1 côté données).
+
+La base de test est celle de Docker Compose, publiée par compose.test.yaml.
+Sans base disponible, ces tests sont ignorés en local ; en CI, JINI_REQUIRE_DB=1 les rend
+obligatoires pour qu'un oubli de base ne passe jamais pour un succès.
+"""
+
+import os
+from collections.abc import Iterator
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import OperationalError
+
+from jini.config import Settings
+
+BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    return Settings(
+        db_host=os.environ.get("JINI_DB_HOST", "127.0.0.1"),
+        db_port=int(os.environ.get("JINI_DB_PORT", "55432")),
+    )
+
+
+@pytest.fixture(scope="session")
+def migrator_engine(settings: Settings) -> Iterator[Engine]:
+    if settings.db_migrator_password is None or settings.db_app_password is None:
+        _absente("mots de passe de base absents (JINI_DB_*_PASSWORD)")
+    engine = create_engine(settings.migrator_database_url())
+    try:
+        with engine.connect() as connexion:
+            connexion.execute(text("SELECT 1"))
+    except OperationalError as erreur:
+        _absente(f"base injoignable ({erreur.__class__.__name__})")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def alembic_config(settings: Settings, migrator_engine: Engine) -> Config:
+    config = Config(os.path.join(BACKEND, "alembic.ini"))
+    config.attributes["connection_url"] = settings.migrator_database_url()
+    return config
+
+
+@pytest.fixture(scope="session")
+def base_a_jour(alembic_config: Config) -> None:
+    command.upgrade(alembic_config, "head")
+
+
+@pytest.fixture
+def app_engine(settings: Settings, base_a_jour: None) -> Iterator[Engine]:
+    engine = create_engine(settings.app_database_url())
+    yield engine
+    engine.dispose()
+
+
+def _absente(raison: str) -> None:
+    if os.environ.get("JINI_REQUIRE_DB") == "1":
+        pytest.fail(f"Base de test obligatoire mais indisponible : {raison}")
+    pytest.skip(f"Base de test indisponible : {raison}")

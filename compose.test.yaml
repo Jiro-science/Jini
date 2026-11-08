@@ -1,0 +1,12 @@
+# Surcharge pour les tests d'intégration : publie la base sur la machine locale uniquement.
+# Usage : docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up -d --wait db
+# Le réseau « data » est interne (sans publication possible) : la base rejoint ici un réseau
+# supplémentaire, réservé aux tests, pour être joignable depuis pytest.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${JINI_TEST_DB_PORT:-55432}:5432"
+    networks: [data, tests]
+
+networks:
+  tests: {}
