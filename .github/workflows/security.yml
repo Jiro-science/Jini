@@ -155,7 +155,7 @@ jobs:
         run: |
           titre="Sécurité : le scan programmé a échoué"
           [ "$ESSAI" = "oui" ] && titre="Sécurité : test de la chaîne d'alerte"
-          corps="Exécution : $LIEN (essai : $ESSAI). Ouvrir les jobs en échec, corriger à la cause, puis fermer ce ticket."
+          corps="@Jiro-science Exécution : $LIEN (essai : $ESSAI). Ouvrir les jobs en échec, corriger à la cause, puis fermer ce ticket."
           existant=$(gh issue list --state open --label securite --search "\"$titre\" in:title" --json number -q '.[0].number')
           if [ -n "$existant" ]; then
             gh issue comment "$existant" --body "$corps"
