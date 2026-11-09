@@ -111,7 +111,8 @@ services:
 
   # Page de connexion de Zitadel (« login v2 »), servie sous /ui/v2/login du domaine de connexion.
   zitadel-login:
-    image: ghcr.io/zitadel/zitadel-login:v4.20.2@sha256:09c1a6ea523818401f0740cca0991fc09166e5c2f15c6999f2806d2b5f4845eb
+    build:
+      context: zitadel-login
     # Utilisateur de l'image (nextjs), avec le groupe de Zitadel pour lire son jeton d'amorçage.
     user: "1001:1000"
     environment:

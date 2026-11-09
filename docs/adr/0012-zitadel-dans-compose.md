@@ -4,6 +4,7 @@ Ticket #11. Zitadel v4 (D10) est déployé à côté de Jini (complète D10, D43
 
 - **Version figée** : `v4.20.2`, images figées par empreinte, surveillées par Dependabot et scannées par Trivy comme les autres.
 - **Page de connexion « login v2 »**, celle que Zitadel v4 utilise par défaut : un conteneur séparé (`zitadel-login`). L'ancienne page intégrée est dépréciée.
+- **Page de connexion sans outils de paquets** (`zitadel-login/Dockerfile`) : l'image officielle embarque npm, corepack et yarn, inutiles à l'exécution et signalés par Trivy (`brace-expansion`, `undici`). Ils sont retirés, comme pip dans l'image de l'API.
 - **Image dérivée minimale** (`zitadel/Dockerfile`) : l'image officielle n'a ni shell ni dossier inscriptible. L'exemple officiel la lance donc en root pour qu'elle écrive ses jetons d'amorçage. On ajoute seulement un dossier `/zitadel/bootstrap` qui appartient à l'utilisateur `zitadel` (uid 1000) : tous les conteneurs de Zitadel tournent sans root.
 - **Base et rôle dédiés** dans PostgreSQL (`zitadel`, propriétaire de sa base), créés à l'initialisation, sans accès à la base `jini`.
 - **Domaine de connexion** distinct de Jini, comme `auth.` en production (SPEC §12.2). En local : `http://auth.localhost:8080`, servi par le même Caddy (les navigateurs résolvent `*.localhost` vers la machine). Caddy envoie `/ui/v2/login` à la page de connexion et le reste à Zitadel.

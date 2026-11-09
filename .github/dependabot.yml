@@ -24,8 +24,8 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     # Images de départ des images maison (ADR-0006, ADR-0012) comprises : proxy (caddy), db
-    # (postgres) et zitadel.
-    directories: [/backend, /proxy, /db, /zitadel]
+    # (postgres), zitadel et sa page de connexion.
+    directories: [/backend, /proxy, /db, /zitadel, /zitadel-login]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     ignore:
