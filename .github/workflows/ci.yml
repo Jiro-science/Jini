@@ -31,10 +31,10 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy
-      - name: Lancer PostgreSQL (rôles créés par db/init)
+      - name: Lancer PostgreSQL (rôles créés par db/init) et Mailpit
         working-directory: .
-        run: docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up --detach --wait db
-      - name: Tests (base obligatoire, migrations appliquées puis annulées)
+        run: docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up --detach --wait db mailpit
+      - name: Tests (base et Mailpit obligatoires, migrations appliquées puis annulées)
         run: |
           set -a; . ../.env.example; set +a
           uv run pytest
@@ -42,6 +42,7 @@ jobs:
           JINI_DB_HOST: 127.0.0.1
           JINI_DB_PORT: "55432"
           JINI_REQUIRE_DB: "1"
+          JINI_REQUIRE_MAILPIT: "1"
 
   frontend:
     name: Frontend (format, lint, typage, build)

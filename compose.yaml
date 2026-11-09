@@ -26,6 +26,13 @@ services:
       JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
       JINI_API_DOCS_ENABLED: ${JINI_API_DOCS_ENABLED:-false}
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
+      JINI_APP_URL: ${JINI_APP_URL:-http://127.0.0.1:8080}
+      # Mails : Mailpit en local ; sur un serveur, le SMTP de Netim (variables du .env).
+      JINI_SMTP_HOST: ${JINI_SMTP_HOST:-mailpit}
+      JINI_SMTP_PORT: ${JINI_SMTP_PORT:-1025}
+      JINI_SMTP_SECURITE: ${JINI_SMTP_SECURITE:-aucune}
+      JINI_SMTP_UTILISATEUR: ${JINI_SMTP_UTILISATEUR:-}
+      JINI_SMTP_MOT_DE_PASSE: ${JINI_SMTP_MOT_DE_PASSE:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -52,6 +59,20 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: "no"
+
+  # Faux serveur de mail du développement : capture tout, n'envoie rien vers l'extérieur.
+  # Désactivé sur les serveurs (compose.deploy.yaml) ; interface : compose.test.yaml.
+  mailpit:
+    image: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
+    environment:
+      MP_MAX_MESSAGES: "500"
+    networks: [data]
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
 
   db:
     build:
