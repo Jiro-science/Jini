@@ -1,4 +1,8 @@
-"""Interface d'envoi et ses implémentations (SMTP, journal, mémoire pour les tests)."""
+"""Interface d'envoi et ses implémentations (SMTP, journal, mémoire pour les tests).
+
+L'interface ne reçoit qu'un modèle typé (jini.mail.modeles) et des destinataires : aucun chemin
+du code ne permet d'envoyer un texte composé librement.
+"""
 
 import logging
 import smtplib
@@ -9,6 +13,7 @@ from typing import Protocol
 
 from jini.config import Settings
 from jini.mail.message import MessageMail
+from jini.mail.modeles import ModeleMail
 
 journal = logging.getLogger(__name__)
 DELAI_SMTP_SECONDES = 15
@@ -19,7 +24,15 @@ class EnvoiMailError(Exception):
 
 
 class EnvoiMail(Protocol):
-    def envoyer(self, message: MessageMail) -> None: ...
+    def envoyer(self, destinataires: tuple[str, ...], modele: ModeleMail) -> None: ...
+
+
+def _composer(
+    settings: Settings, destinataires: tuple[str, ...], modele: ModeleMail
+) -> MessageMail:
+    if not isinstance(modele, ModeleMail):
+        raise TypeError("Seul un modèle de mail (jini.mail.modeles) peut être envoyé")
+    return modele.rendre(settings, destinataires)
 
 
 class SmtpEnvoi:
@@ -31,8 +44,9 @@ class SmtpEnvoi:
         self._settings = settings
         self._hote = settings.smtp_host
 
-    def envoyer(self, message: MessageMail) -> None:
+    def envoyer(self, destinataires: tuple[str, ...], modele: ModeleMail) -> None:
         s = self._settings
+        message = _composer(s, destinataires, modele)
         courrier = EmailMessage()
         courrier["From"] = s.mail_expediteur
         courrier["To"] = ", ".join(message.destinataires)
@@ -40,6 +54,11 @@ class SmtpEnvoi:
         courrier["Date"] = formatdate(usegmt=True)
         courrier["Message-ID"] = make_msgid(domain=s.mail_expediteur.split("@")[-1])
         courrier.set_content(message.texte)
+        for piece in message.pieces_jointes:
+            principal, secondaire = piece.type.value.split("/")
+            courrier.add_attachment(
+                piece.contenu, maintype=principal, subtype=secondaire, filename=piece.nom
+            )
         try:
             if s.smtp_securite == "ssl":
                 contexte = ssl.create_default_context()
@@ -67,25 +86,31 @@ class SmtpEnvoi:
 class JournalEnvoi:
     """Sans serveur SMTP (développement) : rien n'est envoyé, l'événement est journalisé."""
 
-    def envoyer(self, message: MessageMail) -> None:
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    def envoyer(self, destinataires: tuple[str, ...], modele: ModeleMail) -> None:
+        _composer(self._settings, destinataires, modele)  # valide comme un vrai envoi
         journal.info(
-            "Mail non envoyé (aucun SMTP configuré) : %d destinataire(s)",
-            len(message.destinataires),
+            "Mail %s non envoyé (aucun SMTP configuré) : %d destinataire(s)",
+            type(modele).__name__,
+            len(destinataires),
         )
 
 
 class MemoireEnvoi:
-    """Pour les tests : conserve les messages au lieu de les envoyer."""
+    """Pour les tests : conserve les messages composés au lieu de les envoyer."""
 
-    def __init__(self) -> None:
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
         self.envoyes: list[MessageMail] = []
 
-    def envoyer(self, message: MessageMail) -> None:
-        self.envoyes.append(message)
+    def envoyer(self, destinataires: tuple[str, ...], modele: ModeleMail) -> None:
+        self.envoyes.append(_composer(self._settings, destinataires, modele))
 
 
 def fabriquer_envoi(settings: Settings) -> EnvoiMail:
     """SMTP si un serveur est configuré ; sinon journal (refusé sur un serveur par Settings)."""
     if settings.smtp_host is None:
-        return JournalEnvoi()
+        return JournalEnvoi(settings)
     return SmtpEnvoi(settings)
