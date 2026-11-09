@@ -1,13 +1,35 @@
-# Surcharge pour les tests d'intégration : publie la base et Mailpit sur la machine locale uniquement
-# (interface de Mailpit : http://127.0.0.1:58025).
-# Usage : docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up -d --wait db
-# Le réseau « data » est interne (sans publication possible) : la base rejoint ici un réseau
-# supplémentaire, réservé aux tests, pour être joignable depuis pytest.
+# Surcharge pour les tests d'intégration (#57).
+# - db-test : base de test dédiée et jetable (base « jini_test », données en mémoire, effacées à
+#   l'arrêt), même image et mêmes scripts d'initialisation que la base, avec le marqueur exigé
+#   par le garde-fou des tests. La base de la pile n'est JAMAIS publiée ni visée par les tests.
+# - Mailpit publié sur la machine locale (interface : http://127.0.0.1:58025).
+# Usage : docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up -d --wait db-test mailpit
 services:
-  db:
+  db-test:
+    build:
+      context: db
+    environment:
+      POSTGRES_DB: jini_test
+      POSTGRES_USER: jini_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+      JINI_DB_MIGRATOR_PASSWORD: ${JINI_DB_MIGRATOR_PASSWORD:?Définir JINI_DB_MIGRATOR_PASSWORD dans .env}
+      JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
+      JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
+      ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}
+      JINI_TEST_DATABASE: "1"
+    # Données en mémoire : la base repart de zéro à chaque démarrage (jetable).
+    tmpfs:
+      - /var/lib/postgresql:uid=70,gid=70,mode=0700
     ports:
-      - "127.0.0.1:${JINI_TEST_DB_PORT:-55432}:5432"
-    networks: [data, tests]
+      - "127.0.0.1:${JINI_TEST_DB_PORT:-55433}:5432"
+    networks: [tests]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jini_owner -d jini_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   mailpit:
     ports:

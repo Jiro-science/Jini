@@ -50,3 +50,13 @@ CREATE DATABASE zitadel OWNER zitadel;
 REVOKE ALL ON DATABASE zitadel FROM PUBLIC;
 GRANT CONNECT ON DATABASE zitadel TO zitadel;
 SQL
+
+# Base de test jetable (service db-test de compose.test.yaml, #57) : marqueur exigé par le
+# garde-fou des tests. Jamais posé sur la base de la pile (variable absente).
+if [ "${JINI_TEST_DATABASE:-}" = "1" ]; then
+  psql -v ON_ERROR_STOP=1 \
+    --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+    -v dbname="$POSTGRES_DB" <<'SQL'
+ALTER DATABASE :"dbname" SET jini.test_database = 'on';
+SQL
+fi

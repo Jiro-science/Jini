@@ -1,6 +1,7 @@
 """Fixtures des tests d'intégration PostgreSQL (couture 1 côté données).
 
-La base de test est celle de Docker Compose, publiée par compose.test.yaml.
+La base de test est le service jetable `db-test` de compose.test.yaml (base `jini_test`, données
+en mémoire), jamais la base de la pile : un garde-fou le vérifie avant tout accès (#57).
 Sans base disponible, ces tests sont ignorés en local ; en CI, JINI_REQUIRE_DB=1 les rend
 obligatoires pour qu'un oubli de base ne passe jamais pour un succès.
 """
@@ -16,6 +17,8 @@ from sqlalchemy.exc import OperationalError
 
 from jini.config import Settings
 
+from .guard import MARKER_SETTING, NotATestDatabaseError, check_test_database
+
 BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -23,7 +26,8 @@ BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file
 def settings() -> Settings:
     return Settings(
         db_host=os.environ.get("JINI_DB_HOST", "127.0.0.1"),
-        db_port=int(os.environ.get("JINI_DB_PORT", "55432")),
+        db_port=int(os.environ.get("JINI_DB_PORT", "55433")),
+        db_name=os.environ.get("JINI_DB_NAME", "jini_test"),
     )
 
 
@@ -34,9 +38,18 @@ def migrator_engine(settings: Settings) -> Iterator[Engine]:
     engine = create_engine(settings.migrator_database_url())
     try:
         with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+            name = connection.execute(text("SELECT current_database()")).scalar_one()
+            marker = connection.execute(
+                text("SELECT current_setting(:setting, true)"), {"setting": MARKER_SETTING}
+            ).scalar_one()
     except OperationalError as exc:
         _db_unavailable(f"base injoignable ({exc.__class__.__name__})")
+    try:
+        check_test_database(name=name, marker=marker)
+    except NotATestDatabaseError as exc:
+        # Jamais un simple « ignoré » : viser une autre base est une erreur grave.
+        engine.dispose()
+        pytest.exit(str(exc), returncode=2)
     yield engine
     engine.dispose()
 
