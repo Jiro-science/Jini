@@ -111,6 +111,9 @@ class FournisseurOidc:
                 code_verifier=code_verifier,
                 nonce=nonce,
                 ui_locales="fr",
+                # Authentification complète à chaque connexion à Jini, même si une session
+                # Zitadel survit (appareil partagé ; décision du porteur, 9 novembre 2026).
+                prompt="login",
             )
         return str(url)
 

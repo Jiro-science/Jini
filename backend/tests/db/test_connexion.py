@@ -167,6 +167,8 @@ def test_la_connexion_redirige_vers_zitadel_avec_pkce(client: TestClient) -> Non
     assert q["scope"] == "openid"
     assert q["code_challenge_method"] == "S256"
     assert q["ui_locales"] == "fr"
+    # Mot de passe et second facteur redemandés à chaque connexion, même avec une session Zitadel.
+    assert q["prompt"] == "login"
     assert len(q["code_challenge"]) == 43
     assert len(q["state"]) >= 32 and len(q["nonce"]) >= 32
     # Le navigateur qui part est marqué : seul lui pourra revenir avec ce « state ».

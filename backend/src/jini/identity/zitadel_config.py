@@ -49,12 +49,15 @@ POLITIQUE_CONNEXION: dict[str, Any] = {
     "secondFactorCheckLifetime": "64800s",
     "multiFactorCheckLifetime": "43200s",
 }
+# Verrouillage d'un compte après 5 mots de passe ou 5 codes de second facteur faux (décision du
+# porteur, 9 novembre 2026) ; déblocage par l'administrateur technique.
+POLITIQUE_VERROUILLAGE: dict[str, Any] = {"maxPasswordAttempts": 5, "maxOtpAttempts": 5}
 SECONDS_FACTEURS = {"SECOND_FACTOR_TYPE_OTP", "SECOND_FACTOR_TYPE_U2F"}
 FACTEURS_MULTIPLES = {"MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION"}
 
 
-# Identifiants des erreurs « aucun changement » de Zitadel (politique, application).
-SANS_CHANGEMENT = ("INSTANCE-5M9vdd", "COMMAND-1m88i")
+# Identifiants des erreurs « aucun changement » de Zitadel (connexion, application, verrouillage).
+SANS_CHANGEMENT = ("INSTANCE-5M9vdd", "COMMAND-1m88i", "INSTANCE-0psjF")
 
 
 class ReglagesConfig(BaseSettings):
@@ -136,10 +139,11 @@ def configurer_politique(zitadel: Zitadel) -> None:
         zitadel.appeler("POST", "/admin/v1/policies/login/multi_factors", {"type": facteur})
     for facteur in set(actuelle.get("multiFactors", [])) - FACTEURS_MULTIPLES:
         zitadel.appeler("DELETE", f"/admin/v1/policies/login/multi_factors/{facteur}")
+    zitadel.modifier("PUT", "/admin/v1/policies/password/lockout", POLITIQUE_VERROUILLAGE)
     # Interface de connexion en français, comme Jini.
     if zitadel.appeler("GET", "/admin/v1/languages/default").get("language") != "fr":
         zitadel.appeler("PUT", "/admin/v1/languages/default/fr", {})
-    journal.info("Politique de connexion appliquée")
+    journal.info("Politiques de connexion et de verrouillage appliquées")
 
 
 def _requete_nom(nom: str) -> dict[str, Any]:
