@@ -60,6 +60,7 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 - Historique respecté : jamais de `git push --force` sur une branche partagée, jamais de réécriture de `main`.
 - Hooks pre-commit (détection de secrets incluse) toujours exécutés : jamais de `--no-verify`.
 - Jamais commités : fichiers générés, secrets, dumps de base, données réelles.
+- **Ajouter les fichiers un par un** (`git add <chemin>`), après avoir relu `git status` : jamais `git add -A`, `git add .`, `git add -u`, `git add --all` ni `git commit -a`. Un ajout global a déjà failli embarquer un secret local. Les paramètres Claude Code du projet interdisent ces commandes.
 - Un test, une règle de lint ou une étape de CI en échec se corrige à la cause ; ils ne sont jamais affaiblis ni désactivés.
 - Description de PR : objectif, changements, analyse des menaces, tests ajoutés, migrations, points juridiques, points à vérifier.
 
