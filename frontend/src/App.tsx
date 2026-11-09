@@ -1,26 +1,25 @@
 import { useEffect, useState } from 'react'
 
-import Connexion from './pages/Connexion'
-import MonCompte from './pages/MonCompte'
+import Account from './pages/Account'
+import SignIn from './pages/SignIn'
 
-type EtatApi = 'verification' | 'operationnelle' | 'indisponible'
+type ApiStatus = 'checking' | 'up' | 'down'
 
-const LIBELLES: Record<EtatApi, string> = {
-  verification: 'Vérification en cours…',
-  operationnelle: 'Opérationnelle',
-  indisponible: 'Indisponible',
+const LABELS: Record<ApiStatus, string> = {
+  checking: 'Vérification en cours…',
+  up: 'Opérationnelle',
+  down: 'Indisponible',
 }
 
-async function lireEtatApi(signal: AbortSignal): Promise<EtatApi> {
+async function fetchApiStatus(signal: AbortSignal): Promise<ApiStatus> {
   try {
-    const reponse = await fetch('/api/health', { signal })
-    if (!reponse.ok) return 'indisponible'
-    const corps: unknown = await reponse.json()
-    const ok =
-      typeof corps === 'object' && corps !== null && 'status' in corps && corps.status === 'ok'
-    return ok ? 'operationnelle' : 'indisponible'
+    const response = await fetch('/api/health', { signal })
+    if (!response.ok) return 'down'
+    const body: unknown = await response.json()
+    const ok = typeof body === 'object' && body !== null && 'status' in body && body.status === 'ok'
+    return ok ? 'up' : 'down'
   } catch {
-    return 'indisponible'
+    return 'down'
   }
 }
 
@@ -28,34 +27,37 @@ async function lireEtatApi(signal: AbortSignal): Promise<EtatApi> {
 // route inconnue, la page est choisie ici.
 export default function App() {
   switch (window.location.pathname) {
-    case '/compte':
-      return <MonCompte />
-    case '/connexion':
-      return <Connexion />
+    case '/account':
+      return <Account />
+    case '/sign-in':
+      return <SignIn />
     default:
-      return <Accueil />
+      return <Home />
   }
 }
 
-function Accueil() {
-  const [etat, setEtat] = useState<EtatApi>('verification')
+function Home() {
+  const [status, setStatus] = useState<ApiStatus>('checking')
 
   useEffect(() => {
-    const controleur = new AbortController()
-    lireEtatApi(controleur.signal).then((resultat) => {
-      if (!controleur.signal.aborted) setEtat(resultat)
+    const controller = new AbortController()
+    fetchApiStatus(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setStatus(result)
     })
-    return () => controleur.abort()
+    return () => controller.abort()
   }, [])
 
   return (
     <main className="page">
       <h1>Jini</h1>
-      <p className="sous-titre">Outil interne de gestion de TaxiPay</p>
-      <p className={`etat etat-${etat}`} role="status" aria-live="polite">
-        API : <strong data-testid="etat-api">{LIBELLES[etat]}</strong>
+      <p className="subtitle">Outil interne de gestion de TaxiPay</p>
+      <p className={`status status-${status}`} role="status" aria-live="polite">
+        API :{' '}
+        <strong data-testid="api-status" data-status={status}>
+          {LABELS[status]}
+        </strong>
       </p>
-      <a className="bouton" href="/compte">
+      <a className="button" href="/account">
         Mon compte
       </a>
     </main>

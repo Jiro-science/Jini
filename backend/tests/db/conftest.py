@@ -30,13 +30,13 @@ def settings() -> Settings:
 @pytest.fixture(scope="session")
 def migrator_engine(settings: Settings) -> Iterator[Engine]:
     if settings.db_migrator_password is None or settings.db_app_password is None:
-        _absente("mots de passe de base absents (JINI_DB_*_PASSWORD)")
+        _db_unavailable("mots de passe de base absents (JINI_DB_*_PASSWORD)")
     engine = create_engine(settings.migrator_database_url())
     try:
-        with engine.connect() as connexion:
-            connexion.execute(text("SELECT 1"))
-    except OperationalError as erreur:
-        _absente(f"base injoignable ({erreur.__class__.__name__})")
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except OperationalError as exc:
+        _db_unavailable(f"base injoignable ({exc.__class__.__name__})")
     yield engine
     engine.dispose()
 
@@ -49,25 +49,25 @@ def alembic_config(settings: Settings, migrator_engine: Engine) -> Config:
 
 
 @pytest.fixture(scope="session")
-def base_a_jour(alembic_config: Config) -> None:
+def migrated_db(alembic_config: Config) -> None:
     command.upgrade(alembic_config, "head")
 
 
 @pytest.fixture
-def purge_engine(settings: Settings, base_a_jour: None) -> Iterator[Engine]:
+def purge_engine(settings: Settings, migrated_db: None) -> Iterator[Engine]:
     engine = create_engine(settings.purge_database_url())
     yield engine
     engine.dispose()
 
 
 @pytest.fixture
-def app_engine(settings: Settings, base_a_jour: None) -> Iterator[Engine]:
+def app_engine(settings: Settings, migrated_db: None) -> Iterator[Engine]:
     engine = create_engine(settings.app_database_url())
     yield engine
     engine.dispose()
 
 
-def _absente(raison: str) -> None:
+def _db_unavailable(reason: str) -> None:
     if os.environ.get("JINI_REQUIRE_DB") == "1":
-        pytest.fail(f"Base de test obligatoire mais indisponible : {raison}")
-    pytest.skip(f"Base de test indisponible : {raison}")
+        pytest.fail(f"Base de test obligatoire mais indisponible : {reason}")
+    pytest.skip(f"Base de test indisponible : {reason}")

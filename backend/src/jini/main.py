@@ -9,29 +9,29 @@ from fastapi.exceptions import RequestValidationError
 
 from jini.config import Settings, get_settings
 from jini.health.routes import router as health_router
-from jini.http.entetes import EntetesSecurite
-from jini.http.origine import ControleOrigine
-from jini.http.requete import GestionRequete, erreur_de_validation
-from jini.identity.oidc import FournisseurOidc
+from jini.http.origin import OriginCheck
+from jini.http.request import RequestHandling, validation_error_handler
+from jini.http.security_headers import SecurityHeaders
+from jini.identity.oidc import OidcProvider
 from jini.identity.routes import router as identity_router
-from jini.journalisation import configurer_journalisation
+from jini.log_config import configure_logging
 
 API_PREFIX = "/api"
 
 
 @asynccontextmanager
-async def demarrage(_app: FastAPI) -> AsyncIterator[None]:
+async def startup(_app: FastAPI) -> AsyncIterator[None]:
     # Uvicorn configure ses journaux avant de démarrer l'application : on les remplace ici.
-    configurer_journalisation()
+    configure_logging()
     yield
 
 
-def _horloge() -> datetime:
+def _clock() -> datetime:
     return datetime.now(UTC)
 
 
 def create_app(
-    settings: Settings | None = None, fournisseur_oidc: FournisseurOidc | None = None
+    settings: Settings | None = None, oidc_provider: OidcProvider | None = None
 ) -> FastAPI:
     settings = settings or get_settings()
     docs = settings.api_docs_enabled
@@ -40,20 +40,20 @@ def create_app(
         docs_url=f"{API_PREFIX}/docs" if docs else None,
         redoc_url=None,
         openapi_url=f"{API_PREFIX}/openapi.json" if docs else None,
-        lifespan=demarrage,
+        lifespan=startup,
     )
     app.state.settings = settings
-    app.state.horloge = _horloge
-    app.state.fournisseur_oidc = fournisseur_oidc or FournisseurOidc(settings)
+    app.state.clock = _clock
+    app.state.oidc_provider = oidc_provider or OidcProvider(settings)
     app.include_router(health_router, prefix=API_PREFIX)
     app.include_router(identity_router, prefix=API_PREFIX)
-    app.add_exception_handler(RequestValidationError, erreur_de_validation)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et
     # erreurs inattendues → contrôle d'origine → routes.
-    app.add_middleware(ControleOrigine, origine_autorisee=settings.app_url)
-    app.add_middleware(GestionRequete)
-    app.add_middleware(EntetesSecurite)
+    app.add_middleware(OriginCheck, allowed_origin=settings.app_url)
+    app.add_middleware(RequestHandling)
+    app.add_middleware(SecurityHeaders)
     return app
 
 

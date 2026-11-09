@@ -43,9 +43,9 @@ repos:
         language: system
         files: ^frontend/
         pass_filenames: false
-      - id: refuser-push-main
+      - id: refuse-push-to-main
         name: refuser tout push vers main (ADR-0005)
-        entry: scripts/refuser-push-main.sh
+        entry: scripts/refuse-push-to-main.sh
         language: script
         stages: [pre-push]
         always_run: true

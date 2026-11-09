@@ -82,7 +82,7 @@ jobs:
         # service ponctuel lancé à part, « up --wait » traitant sa fin normale comme un échec.
         run: |
           docker compose --env-file .env.example up --build --detach --wait --wait-timeout 420
-          docker compose --env-file .env.example --profile demo run --rm compte-demo
+          docker compose --env-file .env.example --profile demo run --build --rm demo-account
       - name: Installer Playwright
         working-directory: frontend
         run: |

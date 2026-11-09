@@ -41,20 +41,20 @@ h1 {
   font-size: 2rem;
 }
 
-.sous-titre {
+.subtitle {
   margin-top: 0.25rem;
   color: var(--discret);
 }
 
-.etat-operationnelle strong {
+.status-up strong {
   color: var(--ok);
 }
 
-.etat-indisponible strong {
+.status-down strong {
   color: var(--ko);
 }
 
-.bouton {
+.button {
   display: inline-block;
   margin-top: 1.5rem;
   padding: 0.6rem 1.1rem;
@@ -67,7 +67,7 @@ h1 {
   cursor: pointer;
 }
 
-.bouton:disabled {
+.button:disabled {
   opacity: 0.6;
   cursor: wait;
 }

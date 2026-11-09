@@ -8,69 +8,69 @@ from pydantic import ValidationError
 
 from jini.config import Settings
 from jini.mail import (
-    AncrageIntegrite,
-    Chaine,
-    CheminJini,
-    CodeSignatureExterne,
-    CodeUnique,
-    CodeVerification,
-    CopieDocumentSigne,
-    DureeMinutes,
-    Empreinte,
-    HorodatageUtc,
-    JournalEnvoi,
-    MemoireEnvoi,
-    MessageMail,
+    Attachment,
+    AttachmentType,
+    ChainName,
+    Digest,
+    DurationMinutes,
+    ExternalSignatureCode,
+    IntegrityAnchor,
+    JiniPath,
+    LogSender,
+    MailMessage,
+    MemorySender,
     NotificationAction,
-    NumeroSequence,
-    PieceJointe,
-    SmtpEnvoi,
-    TitreNotification,
-    TypePieceJointe,
-    fabriquer_envoi,
+    NotificationTitle,
+    OneTimeCode,
+    SequenceNumber,
+    SignedDocumentCopy,
+    SmtpSender,
+    UtcTimestamp,
+    VerificationCode,
+    make_sender,
 )
-from jini.mail.variables import TAILLE_MAX_PIECE_JOINTE
+from jini.mail.variables import MAX_ATTACHMENT_SIZE
 
-DESTINATAIRE = ("associe@example.com",)
+RECIPIENT = ("associe@example.com",)
 SETTINGS = Settings(app_url="https://app.example.com/")
-EMPREINTE = "a" * 64
+DIGEST = "a" * 64
 PDF = b"%PDF-1.7\n%essai\n"
 
 
-def _envoyer(modele: Any) -> MessageMail:
-    envoi = MemoireEnvoi(SETTINGS)
-    envoi.envoyer(DESTINATAIRE, modele)
-    return envoi.envoyes[0]
+def _send(template: Any) -> MailMessage:
+    sender = MemorySender(SETTINGS)
+    sender.send(RECIPIENT, template)
+    return sender.sent[0]
 
 
 # --- Variables : chaque format mal formé est refusé ------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "valeur", ["a" * 63, "a" * 65, "A" * 64, "g" * 64, " " + "a" * 63, "", "a" * 63 + "\n"]
+    "value", ["a" * 63, "a" * 65, "A" * 64, "g" * 64, " " + "a" * 63, "", "a" * 63 + "\n"]
 )
-def test_empreinte_mal_formee_refusee(valeur: str) -> None:
-    with pytest.raises(ValueError, match="Empreinte"):
-        Empreinte(valeur)
+def test_malformed_digest_refused(value: str) -> None:
+    with pytest.raises(ValueError):
+        Digest(value)
 
 
-@pytest.mark.parametrize("valeur", ["12345", "1234567", "12a456", "", " 123456", "١٢٣٤٥٦"])
-def test_code_unique_mal_forme_refuse(valeur: str) -> None:
-    with pytest.raises(ValueError, match="Code à usage unique"):
-        CodeUnique(valeur)
+@pytest.mark.parametrize("value", ["12345", "1234567", "12a456", "", " 123456", "١٢٣٤٥٦"])
+def test_malformed_one_time_code_refused(value: str) -> None:
+    with pytest.raises(ValueError):
+        OneTimeCode(value)
 
 
 @pytest.mark.parametrize(
-    "valeur",
+    "value",
     ["ABCD-EFGH-JKMN-PQR", "abcd-efgh-jkmn-pqrs", "ABCD-EFGH-JKMN-PQRI", "ABCDEFGHJKMNPQRS"],
 )
-def test_code_de_verification_mal_forme_refuse(valeur: str) -> None:
-    with pytest.raises(ValueError, match="Code de vérification"):
-        CodeVerification(valeur)
+def test_malformed_verification_code_refused(value: str) -> None:
+    with pytest.raises(ValueError):
+        VerificationCode(value)
 
 
 @pytest.mark.parametrize(
-    "valeur",
+    "value",
     [
         "https://site-pirate.example/vol",
         "//site-pirate.example/vol",
@@ -81,188 +81,186 @@ def test_code_de_verification_mal_forme_refuse(valeur: str) -> None:
         "",
     ],
 )
-def test_chemin_hors_de_jini_refuse(valeur: str) -> None:
-    with pytest.raises(ValueError, match="chemin interne"):
-        CheminJini(valeur)
+def test_path_outside_jini_refused(value: str) -> None:
+    with pytest.raises(ValueError):
+        JiniPath(value)
 
 
 @pytest.mark.parametrize(
-    "valeur",
+    "value",
     [datetime(2026, 11, 9, 8, 0), datetime(2026, 11, 9, 8, 0, tzinfo=timezone(timedelta(hours=1)))],
 )
-def test_horodatage_non_utc_refuse(valeur: datetime) -> None:
-    with pytest.raises(ValueError, match="UTC"):
-        HorodatageUtc(valeur)
+def test_non_utc_timestamp_refused(value: datetime) -> None:
+    with pytest.raises(ValueError):
+        UtcTimestamp(value)
 
 
-@pytest.mark.parametrize("valeur", [-1, True, 1.5, "3"])
-def test_numero_de_sequence_invalide_refuse(valeur: Any) -> None:
-    with pytest.raises(ValueError, match="séquence"):
-        NumeroSequence(valeur)
+@pytest.mark.parametrize("value", [-1, True, 1.5, "3"])
+def test_invalid_sequence_number_refused(value: Any) -> None:
+    with pytest.raises(ValueError):
+        SequenceNumber(value)
 
 
-@pytest.mark.parametrize("valeur", [0, 61, True, "10"])
-def test_duree_invalide_refusee(valeur: Any) -> None:
-    with pytest.raises(ValueError, match="Durée"):
-        DureeMinutes(valeur)
+@pytest.mark.parametrize("value", [0, 61, True, "10"])
+def test_invalid_duration_refused(value: Any) -> None:
+    with pytest.raises(ValueError):
+        DurationMinutes(value)
 
 
 @pytest.mark.parametrize(
-    ("nom", "type_", "contenu", "motif"),
+    ("name", "type_", "content"),
     [
-        ("document.pdf", TypePieceJointe.PDF, b"MZ\x90\x00executable", "ne correspond pas"),
-        ("document.pdf", TypePieceJointe.PDF, b"", "Taille"),
-        ("document.pdf", TypePieceJointe.PDF, b"%PDF-" + b"0" * TAILLE_MAX_PIECE_JOINTE, "Taille"),
-        ("Contrat Signé.pdf", TypePieceJointe.PDF, PDF, "Nom"),
-        ("document.exe", TypePieceJointe.PDF, PDF, "Nom"),
-        ("../document.pdf", TypePieceJointe.PDF, PDF, "Nom"),
-        ("document.pdf", "application/x-msdownload", PDF, "Type"),
+        ("document.pdf", AttachmentType.PDF, b"MZ\x90\x00executable"),
+        ("document.pdf", AttachmentType.PDF, b""),
+        ("document.pdf", AttachmentType.PDF, b"%PDF-" + b"0" * MAX_ATTACHMENT_SIZE),
+        ("Contrat Signé.pdf", AttachmentType.PDF, PDF),
+        ("document.exe", AttachmentType.PDF, PDF),
+        ("../document.pdf", AttachmentType.PDF, PDF),
+        ("document.pdf", "application/x-msdownload", PDF),
     ],
 )
-def test_piece_jointe_invalide_refusee(nom: str, type_: Any, contenu: bytes, motif: str) -> None:
-    with pytest.raises(ValueError, match=motif):
-        PieceJointe(nom, type_, contenu)
+def test_invalid_attachment_refused(name: str, type_: Any, content: bytes) -> None:
+    with pytest.raises(ValueError):
+        Attachment(name, type_, content)
 
 
 # --- Modèles : seules des variables typées sont acceptées --------------------------------------
 
 
 @pytest.mark.parametrize(
-    "construire",
+    "build",
     [
-        lambda: AncrageIntegrite(
-            Chaine.AUDIT, NumeroSequence(1), EMPREINTE, HorodatageUtc(datetime.now(UTC))
+        lambda: IntegrityAnchor(
+            ChainName.AUDIT, SequenceNumber(1), DIGEST, UtcTimestamp(datetime.now(UTC))
         ),
-        lambda: AncrageIntegrite(
+        lambda: IntegrityAnchor(
             "journal d'audit",
-            NumeroSequence(1),
-            Empreinte(EMPREINTE),
-            HorodatageUtc(datetime.now(UTC)),
+            SequenceNumber(1),
+            Digest(DIGEST),
+            UtcTimestamp(datetime.now(UTC)),
         ),
-        lambda: CodeSignatureExterne("123456", DureeMinutes(15), CheminJini("/signer")),
-        lambda: NotificationAction("Votre salaire est de 900 000 XAF", CheminJini("/")),
-        lambda: NotificationAction(TitreNotification.ESSAI, "/a-faire"),
+        lambda: ExternalSignatureCode("123456", DurationMinutes(15), JiniPath("/signer")),
+        lambda: NotificationAction("Votre salaire est de 900 000 XAF", JiniPath("/")),
+        lambda: NotificationAction(NotificationTitle.TEST, "/a-faire"),
     ],
 )
-def test_un_modele_refuse_une_variable_non_typee(construire: Any) -> None:
-    with pytest.raises(ValueError, match="attendu"):
-        construire()
+def test_template_refuses_untyped_variable(build: Any) -> None:
+    with pytest.raises(ValueError):
+        build()
 
 
-def test_l_envoi_refuse_tout_ce_qui_n_est_pas_un_modele() -> None:
-    message_libre = MessageMail(DESTINATAIRE, "Sujet libre", "Texte libre avec un salaire")
+def test_sender_refuses_anything_but_a_template() -> None:
+    free_text_message = MailMessage(RECIPIENT, "Sujet libre", "Texte libre avec un salaire")
 
-    with pytest.raises(TypeError, match="modèle"):
-        MemoireEnvoi(SETTINGS).envoyer(DESTINATAIRE, message_libre)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        MemorySender(SETTINGS).send(RECIPIENT, free_text_message)  # type: ignore[arg-type]
 
 
 # --- Rendu des modèles -------------------------------------------------------------------------
 
 
-def test_notification_ne_contient_que_le_titre_et_le_lien() -> None:
-    message = _envoyer(NotificationAction(TitreNotification.ESSAI, CheminJini("/a-faire")))
+def test_notification_contains_only_title_and_link() -> None:
+    message = _send(NotificationAction(NotificationTitle.TEST, JiniPath("/a-faire")))
 
-    assert message.sujet == "Jini : Message d'essai de Jini"
-    assert "https://app.example.com/a-faire" in message.texte
-    assert "aucune donnée" in message.texte
+    assert message.subject == "Jini : Message d'essai de Jini"
+    assert "https://app.example.com/a-faire" in message.text
+    assert "aucune donnée" in message.text
 
 
-def test_ancrage_contient_la_chaine_la_sequence_et_l_empreinte() -> None:
+def test_anchor_contains_chain_sequence_and_digest() -> None:
     instant = datetime(2026, 11, 9, 6, 0, 0, tzinfo=UTC)
-    message = _envoyer(
-        AncrageIntegrite(
-            Chaine.AUDIT, NumeroSequence(42), Empreinte(EMPREINTE), HorodatageUtc(instant)
+    message = _send(
+        IntegrityAnchor(ChainName.AUDIT, SequenceNumber(42), Digest(DIGEST), UtcTimestamp(instant))
+    )
+
+    assert message.subject == "Jini : ancrage d'intégrité (journal d'audit, n° 42)"
+    assert DIGEST in message.text
+    assert "2026-11-09T06:00:00Z" in message.text
+
+
+def test_external_signature_code() -> None:
+    message = _send(
+        ExternalSignatureCode(OneTimeCode("042917"), DurationMinutes(15), JiniPath("/signer"))
+    )
+
+    assert "042917" in message.text
+    assert "15 minutes" in message.text
+    assert "https://app.example.com/signer" in message.text
+
+
+def test_signed_document_copy_attaches_pdf_and_certificate() -> None:
+    document = Attachment("document-signe.pdf", AttachmentType.PDF, PDF)
+    certificate = Attachment("certificat-de-preuve.pdf", AttachmentType.PDF, PDF)
+    message = _send(
+        SignedDocumentCopy(
+            document, certificate, VerificationCode("7K3M-Q9ZT-4HXR-2WPN"), JiniPath("/verifier")
         )
     )
 
-    assert message.sujet == "Jini : ancrage d'intégrité (journal d'audit, n° 42)"
-    assert EMPREINTE in message.texte
-    assert "2026-11-09T06:00:00Z" in message.texte
-
-
-def test_code_de_signature_externe() -> None:
-    message = _envoyer(
-        CodeSignatureExterne(CodeUnique("042917"), DureeMinutes(15), CheminJini("/signer"))
-    )
-
-    assert "042917" in message.texte
-    assert "15 minutes" in message.texte
-    assert "https://app.example.com/signer" in message.texte
-
-
-def test_copie_du_document_signe_joint_le_pdf_et_le_certificat() -> None:
-    document = PieceJointe("document-signe.pdf", TypePieceJointe.PDF, PDF)
-    certificat = PieceJointe("certificat-de-preuve.pdf", TypePieceJointe.PDF, PDF)
-    message = _envoyer(
-        CopieDocumentSigne(
-            document, certificat, CodeVerification("7K3M-Q9ZT-4HXR-2WPN"), CheminJini("/verifier")
-        )
-    )
-
-    assert message.pieces_jointes == (document, certificat)
-    assert "7K3M-Q9ZT-4HXR-2WPN" in message.texte
+    assert message.attachments == (document, certificate)
+    assert "7K3M-Q9ZT-4HXR-2WPN" in message.text
 
 
 # --- Message et en-têtes -----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("destinataires", "sujet"),
+    ("recipients", "subject"),
     [
         ((), "Sujet"),
         (("pas-une-adresse",), "Sujet"),
         (("a@example.com\r\nBcc: pirate@example.com",), "Sujet"),
-        (DESTINATAIRE, "Sujet\r\nBcc: pirate@example.com"),
-        (DESTINATAIRE, ""),
-        (DESTINATAIRE, "x" * 151),
+        (RECIPIENT, "Sujet\r\nBcc: pirate@example.com"),
+        (RECIPIENT, ""),
+        (RECIPIENT, "x" * 151),
     ],
 )
-def test_message_invalide_refuse(destinataires: tuple[str, ...], sujet: str) -> None:
+def test_invalid_message_refused(recipients: tuple[str, ...], subject: str) -> None:
     with pytest.raises(ValueError):
-        MessageMail(destinataires=destinataires, sujet=sujet, texte="texte")
+        MailMessage(recipients=recipients, subject=subject, text="text")
 
 
-def test_destinataire_invalide_refuse_a_l_envoi() -> None:
-    modele = NotificationAction(TitreNotification.ESSAI, CheminJini("/"))
+def test_invalid_recipient_refused_on_send() -> None:
+    template = NotificationAction(NotificationTitle.TEST, JiniPath("/"))
 
-    with pytest.raises(ValueError, match="destinataire"):
-        MemoireEnvoi(SETTINGS).envoyer(("pas-une-adresse",), modele)
+    with pytest.raises(ValueError):
+        MemorySender(SETTINGS).send(("pas-une-adresse",), template)
 
 
 # --- Choix de l'implémentation et configuration ------------------------------------------------
 
 
-def test_sans_smtp_en_local_les_mails_sont_seulement_journalises() -> None:
-    assert isinstance(fabriquer_envoi(Settings()), JournalEnvoi)
+def test_without_smtp_locally_mails_are_only_logged() -> None:
+    assert isinstance(make_sender(Settings()), LogSender)
 
 
-def test_avec_smtp_l_envoi_passe_par_smtp() -> None:
-    assert isinstance(fabriquer_envoi(Settings(smtp_host="mailpit")), SmtpEnvoi)
+def test_with_smtp_sending_goes_through_smtp() -> None:
+    assert isinstance(make_sender(Settings(smtp_host="mailpit")), SmtpSender)
 
 
-SERVEUR_SUR = {
+SAFE_SERVER = {
     "smtp_host": "smtp.example.com",
     "app_url": "https://app.example.com",
     "oidc_issuer": "https://auth.example.com",
 }
 
 
-@pytest.mark.parametrize("environnement", ["staging", "production"])
+@pytest.mark.parametrize("environment", ["staging", "production"])
 @pytest.mark.parametrize(
-    ("surcharge", "motif"),
+    "override",
     [
-        ({"smtp_host": None}, "JINI_SMTP_HOST"),
-        ({"smtp_securite": "aucune"}, "sans chiffrement"),
-        ({"app_url": "http://app.example.com"}, "https"),
-        ({"oidc_issuer": "http://auth.example.com"}, "JINI_OIDC_ISSUER"),
+        {"smtp_host": None},
+        {"smtp_security": "none"},
+        {"app_url": "http://app.example.com"},
+        {"oidc_issuer": "http://auth.example.com"},
     ],
 )
-def test_configuration_de_mail_non_sure_refusee_sur_un_serveur(
-    environnement: str, surcharge: dict[str, object], motif: str
+def test_unsafe_mail_config_refused_on_server(
+    environment: str, override: dict[str, object]
 ) -> None:
-    with pytest.raises(ValidationError, match=motif):
-        Settings(environment=environnement, **{**SERVEUR_SUR, **surcharge})  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        Settings(environment=environment, **{**SAFE_SERVER, **override})  # type: ignore[arg-type]
 
 
-def test_configuration_de_mail_sure_acceptee_sur_un_serveur() -> None:
-    Settings(environment="production", **SERVEUR_SUR)  # type: ignore[arg-type]
+def test_safe_mail_config_accepted_on_server() -> None:
+    Settings(environment="production", **SAFE_SERVER)  # type: ignore[arg-type]

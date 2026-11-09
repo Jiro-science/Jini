@@ -19,19 +19,19 @@ import httpx2 as httpx
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from jini.identity.oidc import adresse_apres_deconnexion, adresse_retour
-from jini.journalisation import configurer_journalisation
+from jini.identity.oidc import callback_url, post_logout_url
+from jini.log_config import configure_logging
 
-journal = logging.getLogger("jini.zitadel_config")
+logger = logging.getLogger("jini.zitadel_config")
 
-NOM_PROJET = "Jini"
-NOM_APPLICATION = "Jini web"
+PROJECT_NAME = "Jini"
+APPLICATION_NAME = "Jini web"
 
 # Politique de connexion de l'instance (SPEC §10.2, D19) : second facteur obligatoire pour tous,
 # passkeys autorisées (exigées pour les rôles sensibles par Jini via `amr`, ticket #15), TOTP et
 # clés de sécurité comme second facteur, jamais de SMS ni de code par mail ; aucune inscription
 # libre ni fournisseur externe ; pas d'indice sur l'existence d'un identifiant.
-POLITIQUE_CONNEXION: dict[str, Any] = {
+LOGIN_POLICY: dict[str, Any] = {
     "allowUsernamePassword": True,
     "allowRegister": False,
     "allowExternalIdp": False,
@@ -51,16 +51,16 @@ POLITIQUE_CONNEXION: dict[str, Any] = {
 }
 # Verrouillage d'un compte après 5 mots de passe ou 5 codes de second facteur faux (décision du
 # porteur, 9 novembre 2026) ; déblocage par l'administrateur technique.
-POLITIQUE_VERROUILLAGE: dict[str, Any] = {"maxPasswordAttempts": 5, "maxOtpAttempts": 5}
-SECONDS_FACTEURS = {"SECOND_FACTOR_TYPE_OTP", "SECOND_FACTOR_TYPE_U2F"}
-FACTEURS_MULTIPLES = {"MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION"}
+LOCKOUT_POLICY: dict[str, Any] = {"maxPasswordAttempts": 5, "maxOtpAttempts": 5}
+SECOND_FACTORS = {"SECOND_FACTOR_TYPE_OTP", "SECOND_FACTOR_TYPE_U2F"}
+MULTI_FACTORS = {"MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION"}
 
 
 # Identifiants des erreurs « aucun changement » de Zitadel (connexion, application, verrouillage).
-SANS_CHANGEMENT = ("INSTANCE-5M9vdd", "COMMAND-1m88i", "INSTANCE-0psjF")
+NO_CHANGE_ERRORS = ("INSTANCE-5M9vdd", "COMMAND-1m88i", "INSTANCE-0psjF")
 
 
-class ReglagesConfig(BaseSettings):
+class ConfigSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="JINI_", extra="ignore")
 
     environment: Literal["local", "ci", "staging", "production"] = "local"
@@ -69,10 +69,10 @@ class ReglagesConfig(BaseSettings):
     auth_host: str = "auth.localhost"
     zitadel_pat_file: Path = Path("/zitadel/bootstrap/jini-config.pat")
     oidc_client_dir: Path = Path("/var/lib/jini/oidc")
-    delai_secondes: float = Field(default=15, gt=0)
+    timeout_seconds: float = Field(default=15, gt=0)
 
     @property
-    def mode_developpement(self) -> bool:
+    def dev_mode(self) -> bool:
         """Zitadel n'accepte une adresse de retour en http qu'en « mode développement »."""
         return self.environment in ("local", "ci")
 
@@ -81,94 +81,94 @@ class ZitadelConfigError(RuntimeError):
     """Refus de Zitadel. Ne garde que le statut et l'identifiant d'erreur : jamais le corps de
     la réponse, qui peut contenir un identifiant ou une adresse mail (journaux, sécurité n°11)."""
 
-    def __init__(self, requete: str, statut: int, identifiant: str) -> None:
-        super().__init__(f"{requete} : {statut} ({identifiant})")
-        self.identifiant = identifiant
+    def __init__(self, request: str, status: int, identifier: str) -> None:
+        super().__init__(f"{request} : {status} ({identifier})")
+        self.identifier = identifier
 
 
 class Zitadel:
-    def __init__(self, reglages: ReglagesConfig, transport: httpx.BaseTransport | None = None):
-        jeton = reglages.zitadel_pat_file.read_text(encoding="utf-8").strip()
+    def __init__(self, app_settings: ConfigSettings, transport: httpx.BaseTransport | None = None):
+        token = app_settings.zitadel_pat_file.read_text(encoding="utf-8").strip()
         self._http = httpx.Client(
-            base_url=reglages.zitadel_api_url,
+            base_url=app_settings.zitadel_api_url,
             headers={
                 # Zitadel choisit l'instance d'après le domaine demandé.
-                "Host": reglages.auth_host,
-                "Authorization": f"Bearer {jeton}",
+                "Host": app_settings.auth_host,
+                "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
                 # Messages d'erreur en anglais, quelle que soit la langue de l'instance.
                 "Accept-Language": "en",
             },
-            timeout=reglages.delai_secondes,
+            timeout=app_settings.timeout_seconds,
             transport=transport,
         )
 
-    def appeler(self, methode: str, chemin: str, corps: dict[str, Any] | None = None) -> Any:
-        reponse = self._http.request(methode, chemin, json=corps)
-        if reponse.status_code >= 400:
-            identifiant = "inconnu"
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        response = self._http.request(method, path, json=body)
+        if response.status_code >= 400:
+            identifier = "inconnu"
             try:
-                details = reponse.json().get("details") or [{}]
-                identifiant = str(details[0].get("id", "inconnu"))
+                details = response.json().get("details") or [{}]
+                identifier = str(details[0].get("id", "inconnu"))
             except (ValueError, AttributeError, IndexError):
                 pass
-            raise ZitadelConfigError(f"{methode} {chemin}", reponse.status_code, identifiant)
-        return reponse.json() if reponse.content else {}
+            raise ZitadelConfigError(f"{method} {path}", response.status_code, identifier)
+        return response.json() if response.content else {}
 
-    def modifier(self, methode: str, chemin: str, corps: dict[str, Any]) -> None:
+    def update(self, method: str, path: str, body: dict[str, Any]) -> None:
         """Mise à jour idempotente : Zitadel refuse une modification qui ne change rien, ce qui
         signifie « déjà à jour ». Reconnu par l'identifiant de l'erreur, pas par son message."""
         try:
-            self.appeler(methode, chemin, corps)
-        except ZitadelConfigError as erreur:
-            if erreur.identifiant not in SANS_CHANGEMENT:
+            self.call(method, path, body)
+        except ZitadelConfigError as exc:
+            if exc.identifier not in NO_CHANGE_ERRORS:
                 raise
 
-    def fermer(self) -> None:
+    def close(self) -> None:
         self._http.close()
 
 
-def configurer_politique(zitadel: Zitadel) -> None:
-    actuelle = zitadel.appeler("GET", "/admin/v1/policies/login")["policy"]
-    zitadel.modifier("PUT", "/admin/v1/policies/login", POLITIQUE_CONNEXION)
-    for facteur in SECONDS_FACTEURS - set(actuelle.get("secondFactors", [])):
-        zitadel.appeler("POST", "/admin/v1/policies/login/second_factors", {"type": facteur})
-    for facteur in set(actuelle.get("secondFactors", [])) - SECONDS_FACTEURS:
-        zitadel.appeler("DELETE", f"/admin/v1/policies/login/second_factors/{facteur}")
-    for facteur in FACTEURS_MULTIPLES - set(actuelle.get("multiFactors", [])):
-        zitadel.appeler("POST", "/admin/v1/policies/login/multi_factors", {"type": facteur})
-    for facteur in set(actuelle.get("multiFactors", [])) - FACTEURS_MULTIPLES:
-        zitadel.appeler("DELETE", f"/admin/v1/policies/login/multi_factors/{facteur}")
-    zitadel.modifier("PUT", "/admin/v1/policies/password/lockout", POLITIQUE_VERROUILLAGE)
+def configure_policies(zitadel: Zitadel) -> None:
+    current = zitadel.call("GET", "/admin/v1/policies/login")["policy"]
+    zitadel.update("PUT", "/admin/v1/policies/login", LOGIN_POLICY)
+    for factor in SECOND_FACTORS - set(current.get("secondFactors", [])):
+        zitadel.call("POST", "/admin/v1/policies/login/second_factors", {"type": factor})
+    for factor in set(current.get("secondFactors", [])) - SECOND_FACTORS:
+        zitadel.call("DELETE", f"/admin/v1/policies/login/second_factors/{factor}")
+    for factor in MULTI_FACTORS - set(current.get("multiFactors", [])):
+        zitadel.call("POST", "/admin/v1/policies/login/multi_factors", {"type": factor})
+    for factor in set(current.get("multiFactors", [])) - MULTI_FACTORS:
+        zitadel.call("DELETE", f"/admin/v1/policies/login/multi_factors/{factor}")
+    zitadel.update("PUT", "/admin/v1/policies/password/lockout", LOCKOUT_POLICY)
     # Interface de connexion en français, comme Jini.
-    if zitadel.appeler("GET", "/admin/v1/languages/default").get("language") != "fr":
-        zitadel.appeler("PUT", "/admin/v1/languages/default/fr", {})
-    journal.info("Politiques de connexion et de verrouillage appliquées")
+    if zitadel.call("GET", "/admin/v1/languages/default").get("language") != "fr":
+        zitadel.call("PUT", "/admin/v1/languages/default/fr", {})
+    logger.info("Politiques de connexion et de verrouillage appliquées")
 
 
-def _requete_nom(nom: str) -> dict[str, Any]:
-    return {"queries": [{"nameQuery": {"name": nom, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
+def _name_query(name: str) -> dict[str, Any]:
+    return {"queries": [{"nameQuery": {"name": name, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
 
 
-def configurer_projet(zitadel: Zitadel) -> str:
-    trouves = zitadel.appeler("POST", "/management/v1/projects/_search", _requete_nom(NOM_PROJET))
-    if trouves.get("result"):
-        return str(trouves["result"][0]["id"])
-    cree = zitadel.appeler("POST", "/management/v1/projects", {"name": NOM_PROJET})
-    journal.info("Projet créé")
-    return str(cree["id"])
+def configure_project(zitadel: Zitadel) -> str:
+    found = zitadel.call("POST", "/management/v1/projects/_search", _name_query(PROJECT_NAME))
+    if found.get("result"):
+        return str(found["result"][0]["id"])
+    created_resource = zitadel.call("POST", "/management/v1/projects", {"name": PROJECT_NAME})
+    logger.info("Projet créé")
+    return str(created_resource["id"])
 
 
-def config_oidc(reglages: ReglagesConfig) -> dict[str, Any]:
+def config_oidc(app_settings: ConfigSettings) -> dict[str, Any]:
     return {
-        "redirectUris": [adresse_retour(reglages.app_url)],
-        "postLogoutRedirectUris": [adresse_apres_deconnexion(reglages.app_url)],
+        "redirectUris": [callback_url(app_settings.app_url)],
+        "postLogoutRedirectUris": [post_logout_url(app_settings.app_url)],
         "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
         "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
         "appType": "OIDC_APP_TYPE_WEB",
         "authMethodType": "OIDC_AUTH_METHOD_TYPE_BASIC",
         "accessTokenType": "OIDC_TOKEN_TYPE_BEARER",
-        "devMode": reglages.mode_developpement,
+        "devMode": app_settings.dev_mode,
         "idTokenRoleAssertion": False,
         "idTokenUserinfoAssertion": False,
         "accessTokenRoleAssertion": False,
@@ -176,63 +176,63 @@ def config_oidc(reglages: ReglagesConfig) -> dict[str, Any]:
     }
 
 
-def _ecrire(dossier: Path, nom: str, contenu: str) -> None:
+def _write(directory: Path, name: str, content: str) -> None:
     """Écriture atomique, lisible par le seul propriétaire et son groupe."""
-    temporaire = dossier / f".{nom}.tmp"
-    descripteur = os.open(temporaire, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-    with os.fdopen(descripteur, "w", encoding="utf-8") as fichier:
-        fichier.write(contenu + "\n")
-    os.replace(temporaire, dossier / nom)
+    temp_path = directory / f".{name}.tmp"
+    fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
+        file.write(content + "\n")
+    os.replace(temp_path, directory / name)
 
 
-def configurer_application(zitadel: Zitadel, reglages: ReglagesConfig, projet: str) -> None:
-    dossier = reglages.oidc_client_dir
-    config = config_oidc(reglages)
-    trouvees = zitadel.appeler(
-        "POST", f"/management/v1/projects/{projet}/apps/_search", _requete_nom(NOM_APPLICATION)
+def configure_application(zitadel: Zitadel, app_settings: ConfigSettings, project: str) -> None:
+    directory = app_settings.oidc_client_dir
+    config = config_oidc(app_settings)
+    found_apps = zitadel.call(
+        "POST", f"/management/v1/projects/{project}/apps/_search", _name_query(APPLICATION_NAME)
     ).get("result", [])
-    if not trouvees:
-        cree = zitadel.appeler(
+    if not found_apps:
+        created_resource = zitadel.call(
             "POST",
-            f"/management/v1/projects/{projet}/apps/oidc",
-            {"name": NOM_APPLICATION, **config},
+            f"/management/v1/projects/{project}/apps/oidc",
+            {"name": APPLICATION_NAME, **config},
         )
-        _ecrire(dossier, "client_id", cree["clientId"])
-        _ecrire(dossier, "client_secret", cree["clientSecret"])
-        journal.info("Application OIDC créée")
+        _write(directory, "client_id", created_resource["clientId"])
+        _write(directory, "client_secret", created_resource["clientSecret"])
+        logger.info("Application OIDC créée")
         return
 
-    application = trouvees[0]
+    application = found_apps[0]
     application_id = application["id"]
-    zitadel.modifier(
-        "PUT", f"/management/v1/projects/{projet}/apps/{application_id}/oidc_config", config
+    zitadel.update(
+        "PUT", f"/management/v1/projects/{project}/apps/{application_id}/oidc_config", config
     )
-    _ecrire(dossier, "client_id", application["oidcConfig"]["clientId"])
-    if not (dossier / "client_secret").exists():
-        secret = zitadel.appeler(
+    _write(directory, "client_id", application["oidcConfig"]["clientId"])
+    if not (directory / "client_secret").exists():
+        secret = zitadel.call(
             "POST",
-            f"/management/v1/projects/{projet}/apps/{application_id}"
+            f"/management/v1/projects/{project}/apps/{application_id}"
             "/oidc_config/_generate_client_secret",
             {},
         )["clientSecret"]
-        _ecrire(dossier, "client_secret", secret)
-        journal.info("Secret du client OIDC régénéré (fichier absent)")
-    journal.info("Application OIDC à jour")
+        _write(directory, "client_secret", secret)
+        logger.info("Secret du client OIDC régénéré (fichier absent)")
+    logger.info("Application OIDC à jour")
 
 
 def main() -> int:
-    configurer_journalisation()
-    reglages = ReglagesConfig()
-    zitadel = Zitadel(reglages)
+    configure_logging()
+    app_settings = ConfigSettings()
+    zitadel = Zitadel(app_settings)
     try:
-        configurer_politique(zitadel)
-        projet = configurer_projet(zitadel)
-        configurer_application(zitadel, reglages, projet)
-    except (ZitadelConfigError, httpx.HTTPError) as erreur:
-        journal.error("Configuration de Zitadel impossible : %s", erreur)
+        configure_policies(zitadel)
+        project = configure_project(zitadel)
+        configure_application(zitadel, app_settings, project)
+    except (ZitadelConfigError, httpx.HTTPError) as exc:
+        logger.error("Configuration de Zitadel impossible : %s", exc)
         return 1
     finally:
-        zitadel.fermer()
+        zitadel.close()
     return 0
 
 

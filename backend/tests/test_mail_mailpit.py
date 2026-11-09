@@ -14,116 +14,116 @@ import pytest
 
 from jini.config import Settings
 from jini.mail import (
-    AncrageIntegrite,
-    Chaine,
-    CheminJini,
-    CodeVerification,
-    CopieDocumentSigne,
-    Empreinte,
-    HorodatageUtc,
+    Attachment,
+    AttachmentType,
+    ChainName,
+    Digest,
+    IntegrityAnchor,
+    JiniPath,
     NotificationAction,
-    NumeroSequence,
-    PieceJointe,
-    SmtpEnvoi,
-    TitreNotification,
-    TypePieceJointe,
+    NotificationTitle,
+    SequenceNumber,
+    SignedDocumentCopy,
+    SmtpSender,
+    UtcTimestamp,
+    VerificationCode,
 )
 
-HOTE = os.environ.get("JINI_TEST_MAILPIT_HOST", "127.0.0.1")
+HOST = os.environ.get("JINI_TEST_MAILPIT_HOST", "127.0.0.1")
 PORT_SMTP = int(os.environ.get("JINI_TEST_MAILPIT_SMTP_PORT", "51025"))
 PORT_API = int(os.environ.get("JINI_TEST_MAILPIT_API_PORT", "58025"))
 
 
-def _mailpit_disponible() -> bool:
+def _mailpit_available() -> bool:
     try:
-        with socket.create_connection((HOTE, PORT_SMTP), timeout=2):
+        with socket.create_connection((HOST, PORT_SMTP), timeout=2):
             return True
     except OSError:
         return False
 
 
 @pytest.fixture
-def envoi_mailpit() -> SmtpEnvoi:
-    if not _mailpit_disponible():
+def mailpit_sender() -> SmtpSender:
+    if not _mailpit_available():
         if os.environ.get("JINI_REQUIRE_MAILPIT") == "1":
             pytest.fail("Mailpit obligatoire mais injoignable")
         pytest.skip("Mailpit injoignable")
-    return SmtpEnvoi(
+    return SmtpSender(
         Settings(
-            smtp_host=HOTE,
+            smtp_host=HOST,
             smtp_port=PORT_SMTP,
-            smtp_securite="aucune",
+            smtp_security="none",
             app_url="http://127.0.0.1:8080",
         )
     )
 
 
-def _api(chemin: str) -> dict[str, object]:
-    with urllib.request.urlopen(f"http://{HOTE}:{PORT_API}/api/v1/{chemin}", timeout=5) as reponse:
-        resultat: dict[str, object] = json.load(reponse)
-    return resultat
+def _api(path: str) -> dict[str, object]:
+    with urllib.request.urlopen(f"http://{HOST}:{PORT_API}/api/v1/{path}", timeout=5) as response:
+        result: dict[str, object] = json.load(response)
+    return result
 
 
-def _unique_recu(destinataire: str) -> dict[str, object]:
-    resultat = _api(f"search?query={urllib.request.quote('to:' + destinataire)}")
-    messages = resultat["messages"]
+def _single_received(recipient: str) -> dict[str, object]:
+    result = _api(f"search?query={urllib.request.quote('to:' + recipient)}")
+    messages = result["messages"]
     assert isinstance(messages, list) and len(messages) == 1
     message: dict[str, object] = messages[0]
     return message
 
 
-def _destinataire() -> str:
+def _recipient() -> str:
     # Destinataire unique pour retrouver ce message parmi d'autres.
     return f"essai-{uuid.uuid4().hex[:12]}@example.com"
 
 
-def test_une_notification_arrive_dans_mailpit(envoi_mailpit: SmtpEnvoi) -> None:
-    destinataire = _destinataire()
+def test_notification_arrives_in_mailpit(mailpit_sender: SmtpSender) -> None:
+    recipient = _recipient()
 
-    envoi_mailpit.envoyer(
-        (destinataire,), NotificationAction(TitreNotification.ESSAI, CheminJini("/a-faire"))
+    mailpit_sender.send(
+        (recipient,), NotificationAction(NotificationTitle.TEST, JiniPath("/a-faire"))
     )
 
-    recu = _unique_recu(destinataire)
-    assert recu["Subject"] == "Jini : Message d'essai de Jini"
-    assert recu["From"] == {"Name": "", "Address": "noreply@taxipay-gabon.ga"}
+    received = _single_received(recipient)
+    assert received["Subject"] == "Jini : Message d'essai de Jini"
+    assert received["From"] == {"Name": "", "Address": "noreply@taxipay-gabon.ga"}
 
 
-def test_un_ancrage_arrive_avec_son_empreinte(envoi_mailpit: SmtpEnvoi) -> None:
-    destinataire = _destinataire()
-    empreinte = "0123456789abcdef" * 4
+def test_anchor_arrives_with_its_digest(mailpit_sender: SmtpSender) -> None:
+    recipient = _recipient()
+    digest = "0123456789abcdef" * 4
 
-    envoi_mailpit.envoyer(
-        (destinataire,),
-        AncrageIntegrite(
-            Chaine.AUDIT, NumeroSequence(7), Empreinte(empreinte), HorodatageUtc(datetime.now(UTC))
+    mailpit_sender.send(
+        (recipient,),
+        IntegrityAnchor(
+            ChainName.AUDIT, SequenceNumber(7), Digest(digest), UtcTimestamp(datetime.now(UTC))
         ),
     )
 
-    recu = _unique_recu(destinataire)
-    detail = _api(f"message/{recu['ID']}")
-    assert empreinte in str(detail["Text"])
+    received = _single_received(recipient)
+    detail = _api(f"message/{received['ID']}")
+    assert digest in str(detail["Text"])
 
 
-def test_la_copie_signee_arrive_avec_ses_deux_pieces_jointes(envoi_mailpit: SmtpEnvoi) -> None:
-    destinataire = _destinataire()
+def test_signed_copy_arrives_with_both_attachments(mailpit_sender: SmtpSender) -> None:
+    recipient = _recipient()
     pdf = b"%PDF-1.7\n%essai\n"
 
-    envoi_mailpit.envoyer(
-        (destinataire,),
-        CopieDocumentSigne(
-            PieceJointe("document-signe.pdf", TypePieceJointe.PDF, pdf),
-            PieceJointe("certificat-de-preuve.pdf", TypePieceJointe.PDF, pdf),
-            CodeVerification("7K3M-Q9ZT-4HXR-2WPN"),
-            CheminJini("/verifier"),
+    mailpit_sender.send(
+        (recipient,),
+        SignedDocumentCopy(
+            Attachment("document-signe.pdf", AttachmentType.PDF, pdf),
+            Attachment("certificat-de-preuve.pdf", AttachmentType.PDF, pdf),
+            VerificationCode("7K3M-Q9ZT-4HXR-2WPN"),
+            JiniPath("/verifier"),
         ),
     )
 
-    recu = _unique_recu(destinataire)
-    detail = _api(f"message/{recu['ID']}")
-    pieces = detail["Attachments"]
-    assert isinstance(pieces, list)
-    assert sorted((p["FileName"], p["ContentType"]) for p in pieces) == [
+    received = _single_received(recipient)
+    detail = _api(f"message/{received['ID']}")
+    attachments = detail["Attachments"]
+    assert isinstance(attachments, list)
+    assert sorted((p["FileName"], p["ContentType"]) for p in attachments) == [
         ("certificat-de-preuve.pdf", "application/pdf"),
         ("document-signe.pdf", "application/pdf"),
     ]

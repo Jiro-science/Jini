@@ -7,36 +7,36 @@ import pytest
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import ProgrammingError
 
-INSERTION = text(
-    "INSERT INTO jini.demo_notes (libelle, montant, devise, montant_xaf) "
+INSERT_ROW = text(
+    "INSERT INTO jini.demo_notes (label, amount, currency, amount_xaf) "
     "VALUES ('test', 100.50, 'EUR', 65923.68) RETURNING id"
 )
 
 
 @pytest.fixture
-def connexion_app(app_engine: Engine) -> Iterator[Connection]:
-    with app_engine.connect() as connexion:
-        transaction = connexion.begin()
-        yield connexion
+def app_connection(app_engine: Engine) -> Iterator[Connection]:
+    with app_engine.connect() as connection:
+        transaction = connection.begin()
+        yield connection
         transaction.rollback()
 
 
-def test_le_role_applicatif_insere_lit_et_met_a_jour(connexion_app: Connection) -> None:
-    identifiant = connexion_app.execute(INSERTION).scalar_one()
-    connexion_app.execute(
-        text("UPDATE jini.demo_notes SET libelle = 'modifié' WHERE id = :id"), {"id": identifiant}
+def test_app_role_inserts_reads_and_updates(app_connection: Connection) -> None:
+    identifier = app_connection.execute(INSERT_ROW).scalar_one()
+    app_connection.execute(
+        text("UPDATE jini.demo_notes SET label = 'modified' WHERE id = :id"), {"id": identifier}
     )
 
-    ligne = connexion_app.execute(
-        text("SELECT libelle, montant FROM jini.demo_notes WHERE id = :id"), {"id": identifiant}
+    line = app_connection.execute(
+        text("SELECT label, amount FROM jini.demo_notes WHERE id = :id"), {"id": identifier}
     ).one()
 
-    assert ligne.libelle == "modifié"
-    assert ligne.montant == Decimal("100.50")
+    assert line.label == "modified"
+    assert line.amount == Decimal("100.50")
 
 
 @pytest.mark.parametrize(
-    "requete",
+    "query",
     [
         "DELETE FROM jini.demo_notes",
         "TRUNCATE jini.demo_notes",
@@ -48,57 +48,55 @@ def test_le_role_applicatif_insere_lit_et_met_a_jour(connexion_app: Connection) 
         "UPDATE jini.alembic_version SET version_num = 'pirate'",
     ],
 )
-def test_le_role_applicatif_est_refuse(connexion_app: Connection, requete: str) -> None:
+def test_app_role_is_denied(app_connection: Connection, query: str) -> None:
     with pytest.raises(ProgrammingError, match=r"permission denied|must be owner"):
-        connexion_app.execute(text(requete))
+        app_connection.execute(text(query))
 
 
 # --- Rôle de purge (ADR-0010) : DELETE uniquement sur les tables techniques. ---
 
-SESSION_TERMINEE = text(
+ENDED_SESSION = text(
     "WITH u AS (INSERT INTO jini.users (idp_subject) VALUES (:sub) RETURNING id) "
     "INSERT INTO jini.sessions (token_hash, csrf_token, user_id, created_at, last_seen_at, "
     "expires_at, ended_at, end_reason) "
-    "SELECT :empreinte, 'csrf', u.id, now(), now(), now(), now(), 'logout' FROM u RETURNING id"
+    "SELECT :digest, 'csrf', u.id, now(), now(), now(), now(), 'logout' FROM u RETURNING id"
 )
 
 
 @pytest.fixture
-def connexion_purge(purge_engine: Engine) -> Iterator[Connection]:
-    with purge_engine.connect() as connexion:
-        transaction = connexion.begin()
-        yield connexion
+def purge_connection(purge_engine: Engine) -> Iterator[Connection]:
+    with purge_engine.connect() as connection:
+        transaction = connection.begin()
+        yield connection
         transaction.rollback()
 
 
-def test_le_role_applicatif_ne_supprime_pas_les_sessions(connexion_app: Connection) -> None:
+def test_app_role_does_not_delete_sessions(app_connection: Connection) -> None:
     with pytest.raises(ProgrammingError, match="permission denied"):
-        connexion_app.execute(text("DELETE FROM jini.sessions"))
+        app_connection.execute(text("DELETE FROM jini.sessions"))
 
 
-def test_le_role_de_purge_supprime_les_tables_techniques(
-    migrator_engine: Engine, purge_engine: Engine
-) -> None:
+def test_purge_role_deletes_technical_tables(migrator_engine: Engine, purge_engine: Engine) -> None:
     # Le rôle des migrations (propriétaire) prépare et nettoie : l'application ne supprime rien.
-    with migrator_engine.begin() as connexion:
-        identifiant = connexion.execute(
-            SESSION_TERMINEE, {"sub": "purge-test", "empreinte": b"" * 32}
+    with migrator_engine.begin() as connection:
+        identifier = connection.execute(
+            ENDED_SESSION, {"sub": "purge-test", "digest": b"" * 32}
         ).scalar_one()
     try:
-        with purge_engine.begin() as connexion:
-            supprimees = connexion.execute(
-                text("DELETE FROM jini.sessions WHERE id = :id"), {"id": identifiant}
+        with purge_engine.begin() as connection:
+            deleted = connection.execute(
+                text("DELETE FROM jini.sessions WHERE id = :id"), {"id": identifier}
             ).rowcount
-            connexion.execute(text("DELETE FROM jini.login_requests WHERE false"))
-        assert supprimees == 1
+            connection.execute(text("DELETE FROM jini.login_requests WHERE false"))
+        assert deleted == 1
     finally:
-        with migrator_engine.begin() as connexion:
-            connexion.execute(text("DELETE FROM jini.sessions WHERE id = :id"), {"id": identifiant})
-            connexion.execute(text("DELETE FROM jini.users WHERE idp_subject = 'purge-test'"))
+        with migrator_engine.begin() as connection:
+            connection.execute(text("DELETE FROM jini.sessions WHERE id = :id"), {"id": identifier})
+            connection.execute(text("DELETE FROM jini.users WHERE idp_subject = 'purge-test'"))
 
 
 @pytest.mark.parametrize(
-    "requete",
+    "query",
     [
         "DELETE FROM jini.users",
         "SELECT * FROM jini.users",
@@ -110,6 +108,6 @@ def test_le_role_de_purge_supprime_les_tables_techniques(
         "DROP TABLE jini.sessions",
     ],
 )
-def test_le_role_de_purge_est_refuse_ailleurs(connexion_purge: Connection, requete: str) -> None:
+def test_purge_role_is_denied_elsewhere(purge_connection: Connection, query: str) -> None:
     with pytest.raises(ProgrammingError, match=r"permission denied|must be owner"):
-        connexion_purge.execute(text(requete))
+        purge_connection.execute(text(query))

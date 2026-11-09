@@ -1,4 +1,4 @@
-// Code TOTP (RFC 6238 : HMAC-SHA1, 6 chiffres, 30 secondes) pour le compte de démonstration.
+// Code TOTP (RFC 6238 : HMAC-SHA1, 6 chiffres, 30 secondes) pour le compte de test « e2e ».
 // Code de test uniquement : il joue le rôle de l'application d'authentification du téléphone.
 import { createHmac } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -6,64 +6,63 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-const PERIODE_MS = 30_000
+const PERIOD_MS = 30_000
 
-function decoderBase32(texte: string): Buffer {
+function decodeBase32(input: string): Buffer {
   let bits = ''
-  for (const caractere of texte.replace(/=+$/, '').toUpperCase()) {
-    const valeur = BASE32.indexOf(caractere)
-    if (valeur < 0) throw new Error('Secret TOTP invalide')
-    bits += valeur.toString(2).padStart(5, '0')
+  for (const char of input.replace(/=+$/, '').toUpperCase()) {
+    const value = BASE32.indexOf(char)
+    if (value < 0) throw new Error('Invalid TOTP secret')
+    bits += value.toString(2).padStart(5, '0')
   }
-  const octets = []
-  for (let i = 0; i + 8 <= bits.length; i += 8) octets.push(parseInt(bits.slice(i, i + 8), 2))
-  return Buffer.from(octets)
+  const bytes = []
+  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2))
+  return Buffer.from(bytes)
 }
 
-export function codeTotp(secret: string, instant = Date.now()): string {
-  const compteur = Buffer.alloc(8)
-  compteur.writeBigUInt64BE(BigInt(Math.floor(instant / PERIODE_MS)))
-  const empreinte = createHmac('sha1', decoderBase32(secret)).update(compteur).digest()
-  const decalage = (empreinte.at(-1) ?? 0) & 0x0f
-  const nombre = (empreinte.readUInt32BE(decalage) & 0x7fffffff) % 1_000_000
-  return nombre.toString().padStart(6, '0')
+export function totpCode(secret: string, instant = Date.now()): string {
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(instant / PERIOD_MS)))
+  const hash = createHmac('sha1', decodeBase32(secret)).update(counter).digest()
+  const offset = (hash.at(-1) ?? 0) & 0x0f
+  const number = (hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000
+  return number.toString().padStart(6, '0')
 }
 
-// Le secret du compte de démonstration survit entre deux lancements des tests (pile locale
+// Le secret du compte « e2e » survit entre deux lancements des tests (pile locale
 // conservée) ; jamais versionné (.gitignore). Un code n'est jamais réutilisé : Zitadel refuse le
 // rejeu, on attend donc la période suivante si besoin.
-const ETAT = join(dirname(fileURLToPath(import.meta.url)), '.etat', 'totp-demo.json')
+const STATE_FILE = join(dirname(fileURLToPath(import.meta.url)), '.state', 'totp-e2e.json')
 
-type Etat = { secret: string; dernierePeriode?: number }
+type State = { secret: string; lastPeriod?: number }
 
-export function lireSecret(): string | undefined {
+export function readSecret(): string | undefined {
   try {
-    return (JSON.parse(readFileSync(ETAT, 'utf-8')) as Etat).secret
+    return (JSON.parse(readFileSync(STATE_FILE, 'utf-8')) as State).secret
   } catch {
     return undefined
   }
 }
 
-export function enregistrerSecret(secret: string): void {
-  mkdirSync(dirname(ETAT), { recursive: true })
-  writeFileSync(ETAT, JSON.stringify({ secret } satisfies Etat))
+export function saveSecret(secret: string): void {
+  mkdirSync(dirname(STATE_FILE), { recursive: true })
+  writeFileSync(STATE_FILE, JSON.stringify({ secret } satisfies State))
 }
 
-export async function codeFrais(secret: string): Promise<string> {
-  let etat: Etat = { secret }
+export async function freshCode(secret: string): Promise<string> {
+  let state: State = { secret }
   try {
-    etat = JSON.parse(readFileSync(ETAT, 'utf-8')) as Etat
+    state = JSON.parse(readFileSync(STATE_FILE, 'utf-8')) as State
   } catch {
     // Pas encore d'état : premier code.
   }
-  let periode = Math.floor(Date.now() / PERIODE_MS)
-  if (etat.dernierePeriode !== undefined && periode <= etat.dernierePeriode) {
-    await new Promise((fin) =>
-      setTimeout(fin, (etat.dernierePeriode! + 1) * PERIODE_MS - Date.now() + 200),
-    )
-    periode = Math.floor(Date.now() / PERIODE_MS)
+  let period = Math.floor(Date.now() / PERIOD_MS)
+  if (state.lastPeriod !== undefined && period <= state.lastPeriod) {
+    const waitMs = (state.lastPeriod + 1) * PERIOD_MS - Date.now() + 200
+    await new Promise((done) => setTimeout(done, waitMs))
+    period = Math.floor(Date.now() / PERIOD_MS)
   }
-  mkdirSync(dirname(ETAT), { recursive: true })
-  writeFileSync(ETAT, JSON.stringify({ secret, dernierePeriode: periode } satisfies Etat))
-  return codeTotp(secret, periode * PERIODE_MS)
+  mkdirSync(dirname(STATE_FILE), { recursive: true })
+  writeFileSync(STATE_FILE, JSON.stringify({ secret, lastPeriod: period } satisfies State))
+  return totpCode(secret, period * PERIOD_MS)
 }

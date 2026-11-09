@@ -16,7 +16,7 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      environnement:
+      environment:
         description: Environnement cible
         type: choice
         options: [staging, production]
@@ -31,7 +31,7 @@ permissions:
 
 concurrency:
   # Un seul déploiement à la fois par environnement, jamais annulé en cours de route.
-  group: deploiement-${{ github.event.inputs.environnement || 'staging' }}
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
   cancel-in-progress: false
 
 env:
@@ -39,39 +39,39 @@ env:
 
 jobs:
   deployer:
-    name: Déployer ${{ github.event.inputs.environnement || 'staging' }}
+    name: Déployer ${{ github.event.inputs.environment || 'staging' }}
     runs-on: ubuntu-24.04
     if: >-
       vars.DEPLOIEMENT_ACTIF == 'true' && (
         (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
         github.event_name == 'workflow_dispatch'
       )
-    environment: ${{ github.event.inputs.environnement || 'staging' }}
+    environment: ${{ github.event.inputs.environment || 'staging' }}
     steps:
       - name: Déterminer la cible
-        id: cible
+        id: target
         env:
-          ENV_SAISI: ${{ github.event.inputs.environnement }}
-          VERSION_SAISIE: ${{ github.event.inputs.version }}
+          ENV_INPUT: ${{ github.event.inputs.environment }}
+          VERSION_INPUT: ${{ github.event.inputs.version }}
           VERSION_RUN: ${{ github.event.workflow_run.head_sha }}
         run: |
-          environnement="${ENV_SAISI:-staging}"
-          version="${VERSION_SAISIE:-$VERSION_RUN}"
+          environment="${ENV_INPUT:-staging}"
+          version="${VERSION_INPUT:-$VERSION_RUN}"
           [[ "$version" =~ ^[0-9a-f]{40}$ ]] || { echo "Version invalide : $version" >&2; exit 1; }
-          echo "environnement=$environnement" >> "$GITHUB_OUTPUT"
+          echo "environment=$environment" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Préparer SSH (clé de déploiement, empreinte du serveur, Cloudflare Access)
         env:
-          CLE: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
-          HOTE: ${{ vars.DEPLOY_SSH_HOST }}
+          SSH_HOST: ${{ vars.DEPLOY_SSH_HOST }}
         run: |
           install -d -m 700 ~/.ssh
-          printf '%s\n' "$CLE" > ~/.ssh/deploiement && chmod 600 ~/.ssh/deploiement
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
           cat > ~/.ssh/config <<CONFIG
-          Host $HOTE
-            IdentityFile ~/.ssh/deploiement
+          Host $SSH_HOST
+            IdentityFile ~/.ssh/deploy
             IdentitiesOnly yes
             StrictHostKeyChecking yes
             ProxyCommand docker run -i --rm -e TUNNEL_SERVICE_TOKEN_ID -e TUNNEL_SERVICE_TOKEN_SECRET $CLOUDFLARED_IMAGE access ssh --hostname %h
@@ -80,11 +80,11 @@ jobs:
         env:
           TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          HOTE: ${{ vars.DEPLOY_SSH_HOST }}
-          UTILISATEUR: ${{ vars.DEPLOY_SSH_USER }}
-          ENVIRONNEMENT: ${{ steps.cible.outputs.environnement }}
-          VERSION: ${{ steps.cible.outputs.version }}
-        run: ssh "$UTILISATEUR@$HOTE" "/opt/jini/deploy.sh $ENVIRONNEMENT $VERSION"
+          SSH_HOST: ${{ vars.DEPLOY_SSH_HOST }}
+          SSH_USER: ${{ vars.DEPLOY_SSH_USER }}
+          TARGET_ENV: ${{ steps.target.outputs.environment }}
+          VERSION: ${{ steps.target.outputs.version }}
+        run: ssh "$SSH_USER@$SSH_HOST" "/opt/jini/deploy.sh $TARGET_ENV $VERSION"
       - name: Effacer la clé
         if: always()
-        run: rm -f ~/.ssh/deploiement
+        run: rm -f ~/.ssh/deploy
