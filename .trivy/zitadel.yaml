@@ -1,6 +1,6 @@
 # Exception Trivy pour l'image Zitadel uniquement (ADR-0013), passée par --ignorefile à cette
 # seule image. Une CVE, un binaire, une date d'expiration : passé cette date, la CI échoue de
-# nouveau et la décision doit être revue (ticket de suivi mensuel).
+# nouveau et la décision doit être revue (ticket de suivi mensuel #50).
 vulnerabilities:
   - id: CVE-2026-78661
     paths:

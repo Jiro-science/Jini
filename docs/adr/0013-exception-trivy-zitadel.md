@@ -11,7 +11,7 @@ Pour Caddy, on avait recompilé le binaire. Ici, ce serait lourd et fragile à c
 Le porteur a choisi le 9 novembre 2026 une **exception datée et suivie** (complète ADR-0006 et ADR-0007) :
 - Le fichier `.trivy/zitadel.yaml` ignore **cette seule CVE**, **dans ce seul binaire** (`app/zitadel`). Il n'est passé (`--ignorefile`) **qu'à l'image `jini-zitadel`**, dans les workflows « Sécurité » et « Images ». Toutes les autres failles et toutes les autres images restent bloquantes.
 - **Expiration au 9 décembre 2026** (`expired_at`) : passé cette date, la CI échoue de nouveau et la décision doit être revue.
-- Un **ticket de suivi mensuel** vérifie si une version de Zitadel corrigée est publiée. Dès qu'elle l'est : on monte de version, on retire l'exception et on note dans cet ADR qu'elle est levée.
+- Un **ticket de suivi mensuel** (#50) vérifie si une version de Zitadel corrigée est publiée. Dès qu'elle l'est : on monte de version, on retire l'exception et on note dans cet ADR qu'elle est levée.
 - **Risque accepté** : un déni de service de Zitadel, donc de la connexion à Jini. Il n'y a ni fuite ni altération de données. Aucune mise en service réelle n'est prévue avant le lot 2, et l'audit de sécurité par agent (ADR-0004) précède toute mise en service.
 
 **Conséquences** : si la faille n'est toujours pas corrigée avant la première mise en service réelle, l'exception est réexaminée dans l'audit. La recompilation reste alors l'option de repli.

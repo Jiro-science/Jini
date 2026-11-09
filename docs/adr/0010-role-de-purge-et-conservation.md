@@ -18,6 +18,6 @@ Ce rôle servira aussi aux autres durées de conservation : chaque nouvelle tabl
   2. le rôle de purge supprime ce qui a dépassé 12 mois.
 
 **Conséquences** :
-- La **planification par le worker** et la **trace dans le journal d'audit chaîné** dépendent du worker et du ticket #13 : un ticket de suivi les relie. D'ici là, chaque passage écrit son bilan dans le journal technique.
+- La **planification par le worker** et la **trace dans le journal d'audit chaîné** dépendent du worker et du ticket #13 : ticket de suivi #49. D'ici là, chaque passage écrit son bilan dans le journal technique.
 - Une adresse IP de l'**audit** ne peut pas vivre dans la chaîne (D48 : uniquement des UUID). Pour être purgeable à 12 mois, elle doit être stockée hors de la chaîne, reliée à l'entrée par son UUID. C'est à prévoir dans le ticket #13.
 - Une base locale créée avant ce changement n'a pas le rôle : la recréer (`docker compose --env-file .env.example down -v`).
