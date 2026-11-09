@@ -13,6 +13,28 @@
 	}
 }
 
+# Domaine de connexion (Zitadel, SPEC §10.2) : la page de connexion (login v2) sous
+# /ui/v2/login, tout le reste (OIDC, API, console) vers Zitadel. Zitadel pose sa propre politique
+# de contenu : seuls les en-têtes neutres sont ajoutés ici. Hôte réglable (JINI_AUTH_HOST).
+http://{$JINI_AUTH_HOST:auth.localhost}:8080 {
+	encode zstd gzip
+	header {
+		-Server
+		?Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "same-origin"
+	}
+
+	@connexion path /ui/v2/login /ui/v2/login/*
+	handle @connexion {
+		reverse_proxy zitadel-login:3000
+	}
+	handle {
+		reverse_proxy h2c://zitadel:8080
+	}
+}
+
 :8080 {
 	encode zstd gzip
 

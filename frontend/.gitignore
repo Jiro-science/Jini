@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# État local des tests navigateur (secret TOTP du compte de démonstration)
+e2e/.etat

@@ -34,9 +34,10 @@ jobs:
           docker build -t "$REGISTRE/jini-api:$GITHUB_SHA" backend
           docker build -t "$REGISTRE/jini-proxy:$GITHUB_SHA" -f proxy/Dockerfile .
           docker build -t "$REGISTRE/jini-db:$GITHUB_SHA" db
+          docker build -t "$REGISTRE/jini-zitadel:$GITHUB_SHA" zitadel
       - name: Vérifier (Trivy, vulnérabilités et secrets)
         run: |
-          for nom in jini-api jini-proxy jini-db; do
+          for nom in jini-api jini-proxy jini-db jini-zitadel; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
               --ignore-unfixed --exit-code 1 "$REGISTRE/$nom:$GITHUB_SHA"
@@ -46,11 +47,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for nom in jini-api jini-proxy jini-db; do
+          for nom in jini-api jini-proxy jini-db jini-zitadel; do
             docker push "$REGISTRE/$nom:$GITHUB_SHA"
           done
           docker logout ghcr.io
           {
             echo "### Images publiées"
-            for nom in jini-api jini-proxy jini-db; do echo "- \`$REGISTRE/$nom:$GITHUB_SHA\`"; done
+            for nom in jini-api jini-proxy jini-db jini-zitadel; do echo "- \`$REGISTRE/$nom:$GITHUB_SHA\`"; done
           } >> "$GITHUB_STEP_SUMMARY"

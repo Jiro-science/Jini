@@ -65,8 +65,8 @@ class FournisseurOidc:
         return OAuth2Client(
             client_id=client_id,
             client_secret=secret.get_secret_value(),
-            # Nom de la méthode d'authentification du client, pas un secret.
-            token_endpoint_auth_method="client_secret_basic",  # noqa: S106
+            # Authentification du client : client_secret_basic (méthode par défaut d'Authlib,
+            # celle configurée chez Zitadel ; vérifiée par le fournisseur simulé des tests).
             scope="openid",
             redirect_uri=redirect_uri,
             code_challenge_method="S256",
@@ -97,6 +97,7 @@ class FournisseurOidc:
                 state=state,
                 code_verifier=code_verifier,
                 nonce=nonce,
+                ui_locales="fr",
             )
         return str(url)
 

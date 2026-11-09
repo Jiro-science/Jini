@@ -20,17 +20,30 @@ from jini.config import Settings
 
 journal = logging.getLogger("jini.conservation")
 
-# Instant réel d'expiration d'une session : fin de la durée maximale ou de l'inactivité tolérée.
-_EXPIRATION = "LEAST(expires_at, last_seen_at + make_interval(mins => :inactivite))"
+# Instant réel d'expiration d'une session : fin de la durée maximale ou de l'inactivité tolérée,
+# soit LEAST(expires_at, last_seen_at + inactivité). Requêtes écrites en entier, valeurs liées.
+TERMINER_EXPIREES = text(
+    "UPDATE jini.sessions "
+    "SET ended_at = LEAST(expires_at, last_seen_at + make_interval(mins => :inactivite)), "
+    "end_reason = 'expired' "
+    "WHERE ended_at IS NULL "
+    "AND LEAST(expires_at, last_seen_at + make_interval(mins => :inactivite)) <= :maintenant"
+)
+PURGER_SESSIONS = text(
+    "DELETE FROM jini.sessions WHERE COALESCE(ended_at, "
+    "LEAST(expires_at, last_seen_at + make_interval(mins => :inactivite))) "
+    "< :maintenant - make_interval(months => :mois)"
+)
+PURGER_DEMANDES = text(
+    "DELETE FROM jini.login_requests "
+    "WHERE expires_at < :maintenant - make_interval(months => :mois)"
+)
 
 
 def terminer_sessions_expirees(moteur_app: Engine, settings: Settings, maintenant: datetime) -> int:
     with moteur_app.begin() as connexion:
         resultat = connexion.execute(
-            text(
-                f"UPDATE jini.sessions SET ended_at = {_EXPIRATION}, end_reason = 'expired' "  # noqa: S608 (fragment constant, valeurs liées)
-                f"WHERE ended_at IS NULL AND {_EXPIRATION} <= :maintenant"
-            ),
+            TERMINER_EXPIREES,
             {"inactivite": settings.session_inactivite_minutes, "maintenant": maintenant},
         )
     return resultat.rowcount
@@ -42,18 +55,9 @@ def purger(moteur_purge: Engine, settings: Settings, maintenant: datetime) -> di
         "maintenant": maintenant,
         "mois": settings.session_conservation_mois,
     }
-    limite = ":maintenant - make_interval(months => :mois)"
     with moteur_purge.begin() as connexion:
-        sessions = connexion.execute(
-            text(
-                f"DELETE FROM jini.sessions WHERE COALESCE(ended_at, {_EXPIRATION}) < {limite}"  # noqa: S608 (fragments constants, valeurs liées)
-            ),
-            parametres,
-        ).rowcount
-        demandes = connexion.execute(
-            text(f"DELETE FROM jini.login_requests WHERE expires_at < {limite}"),  # noqa: S608 (fragment constant, valeurs liées)
-            parametres,
-        ).rowcount
+        sessions = connexion.execute(PURGER_SESSIONS, parametres).rowcount
+        demandes = connexion.execute(PURGER_DEMANDES, parametres).rowcount
     bilan = {"sessions": sessions, "login_requests": demandes}
     journal.info(
         "Purge des données techniques : %d sessions, %d demandes de connexion", sessions, demandes

@@ -19,8 +19,6 @@ down_revision: str | None = "0001"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-TABLES_PURGEABLES = ("sessions", "login_requests")
-
 
 def upgrade() -> None:
     op.create_table(
@@ -87,13 +85,13 @@ def upgrade() -> None:
         sa.UniqueConstraint("state", name=op.f("uq_login_requests_state")),
         schema="jini",
     )
-    for table in TABLES_PURGEABLES:
-        op.execute(f"GRANT SELECT, DELETE ON TABLE jini.{table} TO jini_purge")
+    op.execute("GRANT SELECT, DELETE ON TABLE jini.sessions TO jini_purge")
+    op.execute("GRANT SELECT, DELETE ON TABLE jini.login_requests TO jini_purge")
 
 
 def downgrade() -> None:
-    for table in TABLES_PURGEABLES:
-        op.execute(f"REVOKE ALL ON TABLE jini.{table} FROM jini_purge")
+    op.execute("REVOKE ALL ON TABLE jini.sessions FROM jini_purge")
+    op.execute("REVOKE ALL ON TABLE jini.login_requests FROM jini_purge")
     op.drop_table("login_requests", schema="jini")
     op.drop_index(op.f("ix_jini_sessions_user_id"), table_name="sessions", schema="jini")
     op.drop_table("sessions", schema="jini")

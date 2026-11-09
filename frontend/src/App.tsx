@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 
+import Connexion from './pages/Connexion'
+import MonCompte from './pages/MonCompte'
+
 type EtatApi = 'verification' | 'operationnelle' | 'indisponible'
 
 const LIBELLES: Record<EtatApi, string> = {
@@ -21,7 +24,20 @@ async function lireEtatApi(signal: AbortSignal): Promise<EtatApi> {
   }
 }
 
+// Aiguillage minimal sur le chemin (sans dépendance) : Caddy renvoie l'application pour toute
+// route inconnue, la page est choisie ici.
 export default function App() {
+  switch (window.location.pathname) {
+    case '/compte':
+      return <MonCompte />
+    case '/connexion':
+      return <Connexion />
+    default:
+      return <Accueil />
+  }
+}
+
+function Accueil() {
   const [etat, setEtat] = useState<EtatApi>('verification')
 
   useEffect(() => {
@@ -39,6 +55,9 @@ export default function App() {
       <p className={`etat etat-${etat}`} role="status" aria-live="polite">
         API : <strong data-testid="etat-api">{LIBELLES[etat]}</strong>
       </p>
+      <a className="bouton" href="/compte">
+        Mon compte
+      </a>
     </main>
   )
 }

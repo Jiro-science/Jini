@@ -27,6 +27,14 @@ Fonction qui donne un pouvoir de validation : `president`, `finance`, `responsab
 Unité de l'organisation (technique, communication, finance…), configurable.
 _Avoid_ : département, service
 
+**Compte** :
+Accès d'une personne à Jini, relié à son identité Zitadel (`idp_subject`) ; actif ou désactivé. Jini ne stocke ni mot de passe ni second facteur.
+_Avoid_ : utilisateur (pour l'objet stocké), profil
+
+**Session** :
+Connexion en cours d'un navigateur, portée par un cookie opaque ; se termine à la déconnexion, après 30 minutes d'inactivité ou 12 heures après la connexion.
+_Avoid_ : jeton (Jini n'expose aucun jeton au navigateur)
+
 **Initialisation** :
 Commande à usage unique qui crée les premiers comptes, qualités et fonctions.
 
