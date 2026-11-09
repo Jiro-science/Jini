@@ -1,9 +1,10 @@
 """Configuration lue depuis les variables d'environnement (jamais de secret dans le code)."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -25,6 +26,9 @@ class Settings(BaseSettings):
     db_app_password: SecretStr | None = None
     db_migrator_user: str = "jini_migrator"
     db_migrator_password: SecretStr | None = None
+    # Rôle de purge (ADR-0010) : DELETE uniquement sur les tables techniques en fin de conservation.
+    db_purge_user: str = "jini_purge"
+    db_purge_password: SecretStr | None = None
 
     # Adresse publique de l'outil : seule information mise dans les mails (lien vers Jini).
     app_url: str = "http://127.0.0.1:8080"
@@ -37,10 +41,27 @@ class Settings(BaseSettings):
     smtp_utilisateur: str | None = None
     smtp_mot_de_passe: SecretStr | None = None
 
+    # Connexion OIDC via Zitadel (SPEC §10.2) : Jini est un client confidentiel (BFF).
+    # L'identifiant et le secret client sont générés par Zitadel lors de la configuration
+    # versionnée ; ils arrivent par des fichiers d'un volume privé monté en lecture seule
+    # (ADR-0010), jamais par le dépôt. Un identifiant peut aussi être donné directement.
+    oidc_issuer: str = "http://auth.localhost:8080"
+    oidc_client_id: str | None = None
+    oidc_client_id_file: Path | None = None
+    oidc_client_secret_file: Path | None = None
+
+    # Sessions (réglages validés par le porteur le 9 novembre 2026) : inactivité, durée maximale
+    # depuis la connexion, conservation des sessions terminées avant leur purge.
+    session_inactivite_minutes: int = Field(default=30, ge=1)
+    session_duree_max_heures: int = Field(default=12, ge=1)
+    session_conservation_mois: int = Field(default=12, ge=1)
+
     @model_validator(mode="after")
     def _exigences_hors_local(self) -> "Settings":
         """Sur un serveur, refuser au démarrage une configuration de mail non sûre."""
         if self.environment in ("staging", "production"):
+            if not self.oidc_issuer.startswith("https://"):
+                raise ValueError("JINI_OIDC_ISSUER doit être en https sur un serveur")
             if self.smtp_host is None:
                 raise ValueError("JINI_SMTP_HOST est obligatoire sur un serveur")
             if self.smtp_securite == "aucune":
@@ -49,11 +70,27 @@ class Settings(BaseSettings):
                 raise ValueError("JINI_APP_URL doit être en https sur un serveur")
         return self
 
+    def identifiants_oidc(self) -> tuple[str, SecretStr]:
+        """Identifiant et secret du client OIDC, lus au moment de l'usage (les fichiers sont
+        écrits par la configuration de Zitadel, qui peut se terminer après le démarrage)."""
+        client_id = self.oidc_client_id
+        if client_id is None and self.oidc_client_id_file is not None:
+            client_id = self.oidc_client_id_file.read_text(encoding="utf-8").strip()
+        if not client_id or self.oidc_client_secret_file is None:
+            raise RuntimeError("Client OIDC non configuré (JINI_OIDC_CLIENT_*)")
+        secret = self.oidc_client_secret_file.read_text(encoding="utf-8").strip()
+        if not secret:
+            raise RuntimeError("Secret du client OIDC vide")
+        return client_id, SecretStr(secret)
+
     def app_database_url(self) -> URL:
         return self._url(self.db_app_user, self.db_app_password)
 
     def migrator_database_url(self) -> URL:
         return self._url(self.db_migrator_user, self.db_migrator_password)
+
+    def purge_database_url(self) -> URL:
+        return self._url(self.db_purge_user, self.db_purge_password)
 
     def _url(self, user: str, password: SecretStr | None) -> URL:
         if password is None:

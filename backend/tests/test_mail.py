@@ -240,7 +240,11 @@ def test_avec_smtp_l_envoi_passe_par_smtp() -> None:
     assert isinstance(fabriquer_envoi(Settings(smtp_host="mailpit")), SmtpEnvoi)
 
 
-SERVEUR_SUR = {"smtp_host": "smtp.example.com", "app_url": "https://app.example.com"}
+SERVEUR_SUR = {
+    "smtp_host": "smtp.example.com",
+    "app_url": "https://app.example.com",
+    "oidc_issuer": "https://auth.example.com",
+}
 
 
 @pytest.mark.parametrize("environnement", ["staging", "production"])
@@ -250,6 +254,7 @@ SERVEUR_SUR = {"smtp_host": "smtp.example.com", "app_url": "https://app.example.
         ({"smtp_host": None}, "JINI_SMTP_HOST"),
         ({"smtp_securite": "aucune"}, "sans chiffrement"),
         ({"app_url": "http://app.example.com"}, "https"),
+        ({"oidc_issuer": "http://auth.example.com"}, "JINI_OIDC_ISSUER"),
     ],
 )
 def test_configuration_de_mail_non_sure_refusee_sur_un_serveur(

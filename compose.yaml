@@ -83,6 +83,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
       JINI_DB_MIGRATOR_PASSWORD: ${JINI_DB_MIGRATOR_PASSWORD:?Définir JINI_DB_MIGRATOR_PASSWORD dans .env}
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
+      JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
+      ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}
     volumes:
       - db-data:/var/lib/postgresql/data
     networks: [data]
