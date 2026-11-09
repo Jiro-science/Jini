@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 8 novembre 2026 (refonte complète après la séance de cadrage, D1 à D52).
+> Dernière mise à jour : 9 novembre 2026 (§13 : Zitadel au lot 1, Gotenberg au lot 5, ADR-0009).
 
 ---
 
@@ -722,16 +722,16 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 
 ## 13. Lots
 
-Ordre : D14. Chaque lot se termine par une version testée, déployée sur le staging dès que le VPS existe (fin du lot 1) ; une **mise en service réelle** exige en plus l'**audit de sécurité par agent** avec failles critiques et élevées corrigées (10.6), une restauration testée, et les obligations de la section 11.2 pour la première.
+Ordre : D14 ; découpage des conteneurs : ADR-0009. Chaque lot se termine par une version testée, déployée sur le staging dès que le VPS existe (fin du lot 1) ; une **mise en service réelle** exige en plus l'**audit de sécurité par agent** avec failles critiques et élevées corrigées (10.6), une restauration testée, et les obligations de la section 11.2 pour la première.
 
 | Lot | Contenu | Critère de fin |
 |---|---|---|
-| 0 | Dépôt, structure `backend/` et `frontend/`, Docker Compose (PostgreSQL, Zitadel, Gotenberg), squelettes FastAPI et React, formatage, linting, typage, **outillage de sécurité** (secrets, dépendances, images, analyse statique), CI, gestion des secrets, interface d'envoi de mails | `docker compose up` lance tout en local ; CI verte avec contrôles de sécurité |
-| 1 | Socle : OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 avec délai d'opposition, pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
+| 0 | Dépôt, structure `backend/` et `frontend/`, Docker Compose (PostgreSQL, API, proxy Caddy, Mailpit), squelettes FastAPI et React, formatage, linting, typage, **outillage de sécurité** (secrets, dépendances, images, analyse statique), CI, gestion des secrets, interface d'envoi de mails | `docker compose up` lance la pile du lot 0 ; CI verte avec contrôles de sécurité |
+| 1 | Socle : Zitadel dans Docker Compose (base et utilisateur dédiés), OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 avec délai d'opposition, pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
 | 2 | Capital : actionnaires, souscription et libération, programmes et phases, levées et prix, registre chaîné avec circuit 5.2 et délai d'opposition, corrections, paramètres statutaires (7.1), décisions (version légère) et calcul des droits de vote, fiches actionnaires, graphiques, EUR, import Excel, vérification par les associés, signalements, prêts, dividendes, export chiffré | **Première mise en service réelle** : données importées et validées, chaque associé vérifie ses lignes ; DKIM et CNPDCP faits ; audit de sécurité par agent passé (failles critiques et élevées corrigées) |
 | 3 | Dépenses (2 cas), justificatifs ordinateur et téléphone, circuit 5.3, règles automatiques, dépenses à venir, engagements récurrents, recettes, signalements, clôture calendaire, graphiques | Règle « pas de paiement sans saisie » activable |
 | 4 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
-| 5 | Patrimoine, coffre-fort documentaire, moteur de documents (docxtpl, Gotenberg, filigrane), **paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
+| 5 | Patrimoine, coffre-fort documentaire, moteur de documents (docxtpl, Gotenberg dans Docker Compose, filigrane), **paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
 | 6 | Objectifs et registre des décisions complet | |
 | 7 | Signature maison (scellement, horodatage, copies), actions sur documents, code de vérification, **cession complète** (mécanismes statutaires), modèles provisoires | Usage réel de la signature et des cessions seulement après l'audit de sécurité par agent (10.6) et la correction des failles critiques et élevées |
 | 8 | Partenaires | Fin de la phase web |
