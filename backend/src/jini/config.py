@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     # Connexion OIDC via Zitadel (SPEC §10.2) : Jini est un client confidentiel (BFF).
     # L'identifiant et le secret client sont générés par Zitadel lors de la configuration
     # versionnée ; ils arrivent par des fichiers d'un volume privé monté en lecture seule
-    # (ADR-0010), jamais par le dépôt. Un identifiant peut aussi être donné directement.
+    # (ADR-0011), jamais par le dépôt. Un identifiant peut aussi être donné directement.
     oidc_issuer: str = "http://auth.localhost:8080"
     oidc_client_id: str | None = None
     oidc_client_id_file: Path | None = None
