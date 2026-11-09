@@ -27,10 +27,10 @@ from jini.identity.oidc import (
     callback_url,
     post_logout_url,
 )
+from jini.identity.permissions import PUBLIC, Permission, requires
 from jini.identity.sessions import (
     COOKIE_SESSION,
-    SessionWithCsrf,
-    ValidSession,
+    CurrentSession,
     end_session,
     now,
     open_session,
@@ -89,7 +89,11 @@ def _delete_cookie(response: Response, name: str) -> None:
     response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
 
 
-@router.get("/auth/login", dependencies=[Depends(login_rate_limit)])
+@router.get(
+    "/auth/login",
+    response_class=RedirectResponse,
+    dependencies=[PUBLIC, Depends(login_rate_limit)],
+)
 def login(request: Request, db: DB) -> RedirectResponse:
     """Départ vers la page de connexion de Zitadel."""
     instant = now(request)
@@ -120,7 +124,11 @@ def _failure(reason: str) -> RedirectResponse:
     return response
 
 
-@router.get("/auth/callback", dependencies=[Depends(login_rate_limit)])
+@router.get(
+    "/auth/callback",
+    response_class=RedirectResponse,
+    dependencies=[PUBLIC, Depends(login_rate_limit)],
+)
 def callback(
     request: Request,
     db: DB,
@@ -193,7 +201,9 @@ class SessionState(BaseModel):
 
 
 @router.get("/auth/session", response_model=SessionState)
-def session_state(session: ValidSession) -> SessionState:
+def session_state(
+    session: Annotated[CurrentSession, requires(Permission.OWN_SESSION_MANAGE)],
+) -> SessionState:
     """Jeton CSRF de la session, à joindre aux requêtes modifiantes (en-tête X-CSRF-Token)."""
     return SessionState(csrf_token=session.csrf_token, expires_at=session.expires_at)
 
@@ -206,7 +216,7 @@ class LogoutResponse(BaseModel):
 def logout(
     request: Request,
     response: Response,
-    session: SessionWithCsrf,
+    session: Annotated[CurrentSession, requires(Permission.OWN_SESSION_MANAGE, csrf=True)],
     db: DB,
 ) -> LogoutResponse:
     """Ferme la session Jini ; le navigateur part ensuite fermer la session Zitadel."""
@@ -226,7 +236,9 @@ class AccountResponse(BaseModel):
 
 
 @router.get("/me", response_model=AccountResponse)
-def my_account(session: ValidSession) -> AccountResponse:
+def my_account(
+    session: Annotated[CurrentSession, requires(Permission.OWN_ACCOUNT_READ)],
+) -> AccountResponse:
     return AccountResponse(
         connected_at=session.created_at,
         session_expires_at=session.expires_at,

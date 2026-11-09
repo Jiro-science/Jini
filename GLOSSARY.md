@@ -23,6 +23,10 @@ _Avoid_ : comptable (comme rôle distinct), trésorier
 **Pouvoir** :
 Fonction qui donne un pouvoir de validation : `president`, `finance`, `department_head`, `general_manager`.
 
+**Permission** :
+Droit élémentaire d'appeler une route (par exemple lire son propre compte). Chaque route en déclare exactement une, ou se déclare publique ; les permissions d'une personne découlent de ses qualités et fonctions (RG-01).
+_Avoid_ : pouvoir (réservé au pouvoir de validation), rôle
+
 **Pôle** :
 Unité de l'organisation (technique, communication, finance…), configurable.
 _Avoid_ : département, service
@@ -146,6 +150,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | responsable de pôle, employé | `department_head`, `employee` |
 | administrateur technique, RH | `tech_admin`, `hr` |
 | Pouvoir (de validation) | `approval_power` |
+| Permission, route publique | `permission`, `PUBLIC` |
 | Pôle | `department` |
 | Compte | `user` (table `users`) |
 | Profil (données personnelles) | `person_profile` |

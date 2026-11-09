@@ -324,6 +324,23 @@ def test_tampered_id_token_refused(
 # --- Session : CSRF, déconnexion, expiration ---
 
 
+def test_valid_session_without_the_permission_gets_403(
+    client: TestClient,
+    idp: FakeOidcProvider,
+    create_user: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refus par défaut : une session valide n'ouvre que les routes dont elle a la permission."""
+    _signed_in(client, idp, create_user())
+    assert client.get("/api/me").status_code == 200
+
+    monkeypatch.setattr("jini.identity.permissions.BASE_PERMISSIONS", frozenset())
+
+    response = client.get("/api/me")
+    assert response.status_code == 403
+    assert set(response.json()) == {"detail"}
+
+
 def test_logout_requires_csrf_token(
     client: TestClient, idp: FakeOidcProvider, create_user: Callable[..., str]
 ) -> None:
