@@ -39,10 +39,14 @@ log "Déploiement $TARGET_ENV : ${PREVIOUS:-aucune} → $VERSION"
 # 1. Sauvegarde préalable (si une base tourne déjà).
 mkdir -p backups
 if [ -n "$PREVIOUS" ] && JINI_VERSION="$PREVIOUS" compose ps --status running --services | grep -qx db; then
-  BACKUP_FILE="backups/$(date -u +%Y%m%dT%H%M%SZ)-before-${VERSION:0:12}.dump"
-  JINI_VERSION="$PREVIOUS" compose exec -T db pg_dump -U jini_owner -d jini --format=custom > "$BACKUP_FILE"
-  [ -s "$BACKUP_FILE" ] || { log "ÉCHEC : sauvegarde vide, déploiement annulé"; exit 1; }
-  log "Sauvegarde : $BACKUP_FILE"
+  # Les deux bases : une mise à jour de Zitadel migre aussi la sienne.
+  BACKUP_FILE="backups/$(date -u +%Y%m%dT%H%M%SZ)-before-${VERSION:0:12}"
+  for database in jini zitadel; do
+    JINI_VERSION="$PREVIOUS" compose exec -T db pg_dump -U jini_owner -d "$database" \
+      --format=custom > "$BACKUP_FILE-$database.dump"
+    [ -s "$BACKUP_FILE-$database.dump" ] || { log "ÉCHEC : sauvegarde de $database vide, déploiement annulé"; exit 1; }
+  done
+  log "Sauvegarde : $BACKUP_FILE-jini.dump, $BACKUP_FILE-zitadel.dump"
 else
   BACKUP_FILE=""
   log "Pas de base en service : premier déploiement, pas de sauvegarde"
@@ -89,6 +93,6 @@ if [ -n "$BACKUP_FILE" ]; then
   log "Si une migration de $VERSION a modifié la base de façon incompatible, restaurer la"
   log "sauvegarde (efface les écritures faites depuis) après décision humaine :"
   log "  JINI_VERSION=$PREVIOUS docker compose -p jini-$TARGET_ENV ... exec -T db \\"
-  log "    pg_restore -U jini_owner -d jini --clean --if-exists < $BACKUP_FILE"
+  log "    pg_restore -U jini_owner -d <jini|zitadel> --clean --if-exists < $BACKUP_FILE-<base>.dump"
 fi
 exit 1

@@ -238,8 +238,10 @@ services:
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
       JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
       ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}
+    # PostgreSQL 18 : le volume se monte sur /var/lib/postgresql (données dans 18/docker).
+    # Nouveau volume par version majeure : l'ancien reste intact pour le retour arrière (ADR-0015).
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - db-data-pg18:/var/lib/postgresql
     networks: [data]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -260,7 +262,7 @@ networks:
     internal: true
 
 volumes:
-  db-data: {}
+  db-data-pg18: {}
   # Jetons d'amorçage de Zitadel (comptes de service) : écrits par Zitadel, lus ailleurs.
   zitadel-bootstrap: {}
   # Identifiant et secret du client OIDC de Jini (ADR-0011) : écrits par zitadel-config.
