@@ -1,25 +1,46 @@
 # Mises à jour de dépendances. cooldown : une version n'est proposée qu'après 7 jours de
 # publication (protection contre les paquets piégés retirés rapidement).
+#
+# Versions majeures (ADR-0007) : jamais proposées automatiquement. Chacune devient un ticket
+# « upgrade-majeur » (changements, risques, effort ; plan de migration des données pour
+# PostgreSQL), décidé par le porteur. Les failles restent signalées pour toutes les versions,
+# majeures comprises : alertes Dependabot (indépendantes de ce fichier) et scan « Sécurité » du
+# lundi (pip-audit, npm audit, Trivy), qui crée un ticket en cas d'échec.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /backend
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     # Images de départ des images maison (ADR-0006) comprises : proxy (caddy) et db (postgres).
     directories: [/backend, /proxy, /db]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
