@@ -1,17 +1,17 @@
-export default function Connexion() {
+export default function SignIn() {
   // Le motif exact d'un refus n'est jamais affiché (il reste dans les journaux de Jini).
-  const echec = new URLSearchParams(window.location.search).has('erreur')
+  const failed = new URLSearchParams(window.location.search).has('error')
 
   return (
     <main className="page">
       <h1>Connexion</h1>
-      {echec && (
-        <p role="alert">
+      {failed && (
+        <p role="alert" data-testid="sign-in-failed">
           La connexion n'a pas abouti. Si le problème persiste, contactez l'administrateur technique
           de Jini.
         </p>
       )}
-      <a className="bouton" href="/api/auth/login">
+      <a className="button" href="/api/auth/login" data-testid="sign-in-link">
         Se connecter
       </a>
     </main>

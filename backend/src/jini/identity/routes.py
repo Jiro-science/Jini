@@ -1,8 +1,8 @@
 """Routes de connexion (BFF) et page « Mon compte ».
 
 Parcours : /api/auth/login (départ vers Zitadel) → page de connexion de Zitadel →
-/api/auth/callback (retour, ouverture de la session) → /compte. Tout échec renvoie vers
-/connexion?erreur=1, sans détail : la raison exacte ne va que dans les journaux.
+/api/auth/callback (retour, ouverture de la session) → /account. Tout échec renvoie vers
+/sign-in?error=1, sans détail : la raison exacte ne va que dans les journaux.
 """
 
 import hmac
@@ -18,66 +18,66 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.config import Settings
-from jini.db.session import session_bd
-from jini.http.debit import LimiteDebit
+from jini.db.session import db_session
+from jini.http.rate_limit import RateLimit
 from jini.identity.models import LoginRequest, User, UserSession
 from jini.identity.oidc import (
-    FournisseurOidc,
     OidcError,
-    adresse_apres_deconnexion,
-    adresse_retour,
+    OidcProvider,
+    callback_url,
+    post_logout_url,
 )
 from jini.identity.sessions import (
     COOKIE_SESSION,
-    SessionAvecCsrf,
-    SessionValide,
-    maintenant,
-    ouvrir_session,
-    terminer,
+    SessionWithCsrf,
+    ValidSession,
+    end_session,
+    now,
+    open_session,
 )
 
-journal = logging.getLogger("jini.securite")
+logger = logging.getLogger("jini.security")
 
 router = APIRouter(tags=["identity"])
-BD = Annotated[Session, Depends(session_bd)]
+DB = Annotated[Session, Depends(db_session)]
 
-COOKIE_CONNEXION = "__Host-jini_connexion"
-DUREE_DEMANDE = timedelta(minutes=10)
-PAGE_COMPTE = "/compte"
-PAGE_ECHEC = "/connexion?erreur=1"
+LOGIN_COOKIE = "__Host-jini_login"
+LOGIN_REQUEST_LIFETIME = timedelta(minutes=10)
+ACCOUNT_PAGE = "/account"
+FAILURE_PAGE = "/sign-in?error=1"
 # Routes de connexion : 20 passages par minute et par adresse suffisent largement à un humain.
-MAXIMUM_CONNEXIONS, FENETRE_CONNEXIONS_SECONDES = 20, 60
+MAX_LOGINS, LOGIN_WINDOW_SECONDS = 20, 60
 
 
-async def limite_connexion(requete: Request) -> None:
+async def login_rate_limit(request: Request) -> None:
     """Limiteur propre à chaque application (ses compteurs ne sont pas partagés)."""
-    etat = requete.app.state
-    limite: LimiteDebit | None = getattr(etat, "limite_connexion", None)
-    if limite is None:
-        limite = LimiteDebit(MAXIMUM_CONNEXIONS, FENETRE_CONNEXIONS_SECONDES)
-        etat.limite_connexion = limite
-    await limite(requete)
+    state = request.app.state
+    limit: RateLimit | None = getattr(state, "login_rate_limit", None)
+    if limit is None:
+        limit = RateLimit(MAX_LOGINS, LOGIN_WINDOW_SECONDS)
+        state.login_rate_limit = limit
+    await limit(request)
 
 
-def _fournisseur(requete: Request) -> FournisseurOidc:
-    fournisseur: FournisseurOidc = requete.app.state.fournisseur_oidc
-    return fournisseur
+def _provider(request: Request) -> OidcProvider:
+    provider: OidcProvider = request.app.state.oidc_provider
+    return provider
 
 
-def _reglages(requete: Request) -> Settings:
-    reglages: Settings = requete.app.state.settings
-    return reglages
+def _app_settings(request: Request) -> Settings:
+    app_settings: Settings = request.app.state.settings
+    return app_settings
 
 
-def _adresse_retour(requete: Request) -> str:
-    return adresse_retour(_reglages(requete).app_url)
+def _callback_url(request: Request) -> str:
+    return callback_url(_app_settings(request).app_url)
 
 
-def _poser_cookie(reponse: Response, nom: str, valeur: str, duree: timedelta) -> None:
-    reponse.set_cookie(
-        nom,
-        valeur,
-        max_age=int(duree.total_seconds()),
+def _set_cookie(response: Response, name: str, value: str, duration: timedelta) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=int(duration.total_seconds()),
         path="/",
         secure=True,
         httponly=True,
@@ -85,151 +85,149 @@ def _poser_cookie(reponse: Response, nom: str, valeur: str, duree: timedelta) ->
     )
 
 
-def _retirer_cookie(reponse: Response, nom: str) -> None:
-    reponse.delete_cookie(nom, path="/", secure=True, httponly=True, samesite="lax")
+def _delete_cookie(response: Response, name: str) -> None:
+    response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
 
 
-@router.get("/auth/login", dependencies=[Depends(limite_connexion)])
-def connexion(requete: Request, db: BD) -> RedirectResponse:
+@router.get("/auth/login", dependencies=[Depends(login_rate_limit)])
+def login(request: Request, db: DB) -> RedirectResponse:
     """Départ vers la page de connexion de Zitadel."""
-    instant = maintenant(requete)
-    demande = LoginRequest(
+    instant = now(request)
+    login_request = LoginRequest(
         state=secrets.token_urlsafe(32),
         nonce=secrets.token_urlsafe(32),
         code_verifier=secrets.token_urlsafe(64),
         created_at=instant,
-        expires_at=instant + DUREE_DEMANDE,
+        expires_at=instant + LOGIN_REQUEST_LIFETIME,
     )
-    url = _fournisseur(requete).url_autorisation(
-        state=demande.state,
-        nonce=demande.nonce or "",
-        code_verifier=demande.code_verifier or "",
-        redirect_uri=_adresse_retour(requete),
+    url = _provider(request).authorization_url(
+        state=login_request.state,
+        nonce=login_request.nonce or "",
+        code_verifier=login_request.code_verifier or "",
+        redirect_uri=_callback_url(request),
     )
-    db.add(demande)
-    reponse = RedirectResponse(url, status_code=302)
+    db.add(login_request)
+    response = RedirectResponse(url, status_code=302)
     # Lie le retour à CE navigateur : sans ce cookie, un retour est refusé (connexion forcée).
-    _poser_cookie(reponse, COOKIE_CONNEXION, demande.state, DUREE_DEMANDE)
-    return reponse
+    _set_cookie(response, LOGIN_COOKIE, login_request.state, LOGIN_REQUEST_LIFETIME)
+    return response
 
 
-def _echec(raison: str) -> RedirectResponse:
-    journal.warning("Connexion refusée : %s", raison)
-    reponse = RedirectResponse(PAGE_ECHEC, status_code=302)
-    _retirer_cookie(reponse, COOKIE_CONNEXION)
-    return reponse
+def _failure(reason: str) -> RedirectResponse:
+    logger.warning("Connexion refusée : %s", reason)
+    response = RedirectResponse(FAILURE_PAGE, status_code=302)
+    _delete_cookie(response, LOGIN_COOKIE)
+    return response
 
 
-@router.get("/auth/callback", dependencies=[Depends(limite_connexion)])
-def retour(
-    requete: Request,
-    db: BD,
+@router.get("/auth/callback", dependencies=[Depends(login_rate_limit)])
+def callback(
+    request: Request,
+    db: DB,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
 ) -> RedirectResponse:
     """Retour de Zitadel : vérifie tout, puis ouvre la session."""
     if error:
-        return _echec("erreur renvoyée par le fournisseur")
+        return _failure("erreur renvoyée par le fournisseur")
     if not code or not state:
-        return _echec("paramètres manquants")
-    marque = requete.cookies.get(COOKIE_CONNEXION, "")
-    if not hmac.compare_digest(marque.encode(), state.encode()):
-        return _echec("retour sans le cookie du navigateur de départ")
+        return _failure("paramètres manquants")
+    marker = request.cookies.get(LOGIN_COOKIE, "")
+    if not hmac.compare_digest(marker.encode(), state.encode()):
+        return _failure("retour sans le cookie du navigateur de départ")
 
-    instant = maintenant(requete)
-    demande = db.execute(
+    instant = now(request)
+    login_request = db.execute(
         select(LoginRequest).where(LoginRequest.state == state).with_for_update()
     ).scalar_one_or_none()
-    if demande is None or demande.consumed_at is not None:
-        return _echec("demande inconnue ou déjà utilisée")
-    nonce, verificateur = demande.nonce, demande.code_verifier
+    if login_request is None or login_request.consumed_at is not None:
+        return _failure("demande inconnue ou déjà utilisée")
+    nonce, verifier = login_request.nonce, login_request.code_verifier
     # Usage unique, et plus rien d'utile en base, même en cas d'échec ensuite.
-    demande.consumed_at = instant
-    demande.nonce = None
-    demande.code_verifier = None
-    if instant >= demande.expires_at or not nonce or not verificateur:
-        return _echec("demande expirée")
+    login_request.consumed_at = instant
+    login_request.nonce = None
+    login_request.code_verifier = None
+    if instant >= login_request.expires_at or not nonce or not verifier:
+        return _failure("demande expirée")
 
     try:
-        identite = _fournisseur(requete).echanger_code(
+        identity = _provider(request).exchange_code(
             code=code,
-            code_verifier=verificateur,
-            redirect_uri=_adresse_retour(requete),
+            code_verifier=verifier,
+            redirect_uri=_callback_url(request),
             nonce=nonce,
         )
-    except OidcError as erreur:
-        return _echec(str(erreur))
+    except OidcError as exc:
+        return _failure(str(exc))
 
-    compte = db.execute(select(User).where(User.idp_subject == identite.sub)).scalar_one_or_none()
-    if compte is None:
-        return _echec("compte inconnu de Jini")
-    if compte.status != "active":
-        return _echec("compte désactivé")
+    user = db.execute(select(User).where(User.idp_subject == identity.sub)).scalar_one_or_none()
+    if user is None:
+        return _failure("compte inconnu de Jini")
+    if user.status != "active":
+        return _failure("compte désactivé")
 
-    jeton = ouvrir_session(
+    token = open_session(
         db,
-        compte=compte,
-        identite=identite,
+        user=user,
+        identity=identity,
         instant=instant,
-        settings=_reglages(requete),
-        ip=requete.client.host if requete.client else None,
-        agent=requete.headers.get("user-agent"),
+        settings=_app_settings(request),
+        ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
     )
-    reponse = RedirectResponse(PAGE_COMPTE, status_code=302)
-    _retirer_cookie(reponse, COOKIE_CONNEXION)
-    _poser_cookie(
-        reponse,
+    response = RedirectResponse(ACCOUNT_PAGE, status_code=302)
+    _delete_cookie(response, LOGIN_COOKIE)
+    _set_cookie(
+        response,
         COOKIE_SESSION,
-        jeton,
-        timedelta(hours=_reglages(requete).session_duree_max_heures),
+        token,
+        timedelta(hours=_app_settings(request).session_max_hours),
     )
-    return reponse
+    return response
 
 
-class EtatSession(BaseModel):
+class SessionState(BaseModel):
     csrf_token: str
     expires_at: datetime
 
 
-@router.get("/auth/session", response_model=EtatSession)
-def etat_session(session: SessionValide) -> EtatSession:
+@router.get("/auth/session", response_model=SessionState)
+def session_state(session: ValidSession) -> SessionState:
     """Jeton CSRF de la session, à joindre aux requêtes modifiantes (en-tête X-CSRF-Token)."""
-    return EtatSession(csrf_token=session.csrf_token, expires_at=session.expires_at)
+    return SessionState(csrf_token=session.csrf_token, expires_at=session.expires_at)
 
 
-class Deconnexion(BaseModel):
+class LogoutResponse(BaseModel):
     logout_url: str
 
 
-@router.post("/auth/logout", response_model=Deconnexion)
-def deconnexion(
-    requete: Request,
-    reponse: Response,
-    session: SessionAvecCsrf,
-    db: BD,
-) -> Deconnexion:
+@router.post("/auth/logout", response_model=LogoutResponse)
+def logout(
+    request: Request,
+    response: Response,
+    session: SessionWithCsrf,
+    db: DB,
+) -> LogoutResponse:
     """Ferme la session Jini ; le navigateur part ensuite fermer la session Zitadel."""
-    ligne = db.get(UserSession, session.id, with_for_update=True)
-    id_token = ligne.id_token if ligne is not None else None
-    if ligne is not None and ligne.ended_at is None:
-        terminer(ligne, maintenant(requete), "logout")
-    _retirer_cookie(reponse, COOKIE_SESSION)
-    url = _fournisseur(requete).url_deconnexion(
-        adresse_apres_deconnexion(_reglages(requete).app_url), id_token
-    )
-    return Deconnexion(logout_url=url)
+    row = db.get(UserSession, session.id, with_for_update=True)
+    id_token = row.id_token if row is not None else None
+    if row is not None and row.ended_at is None:
+        end_session(row, now(request), "logout")
+    _delete_cookie(response, COOKIE_SESSION)
+    url = _provider(request).logout_url(post_logout_url(_app_settings(request).app_url), id_token)
+    return LogoutResponse(logout_url=url)
 
 
-class MonCompte(BaseModel):
+class AccountResponse(BaseModel):
     connected_at: datetime
     session_expires_at: datetime
     previous_login_at: datetime | None
 
 
-@router.get("/me", response_model=MonCompte)
-def mon_compte(session: SessionValide) -> MonCompte:
-    return MonCompte(
+@router.get("/me", response_model=AccountResponse)
+def my_account(session: ValidSession) -> AccountResponse:
+    return AccountResponse(
         connected_at=session.created_at,
         session_expires_at=session.expires_at,
         previous_login_at=session.previous_login_at,

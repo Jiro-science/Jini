@@ -5,11 +5,11 @@ Outil interne de gestion de TaxiPay (SAS gabonaise) : capital, finances, documen
 ## Personnes et pouvoirs
 
 **Qualité** :
-Statut lié au capital : `fondateur` ou `associe_exterieur`. Ouvre des droits tant que la personne détient au moins une action effective.
+Statut lié au capital : `founder` ou `external_shareholder`. Ouvre des droits tant que la personne détient au moins une action effective.
 _Avoid_ : statut d'associé, type d'actionnaire (sauf pour le prix de référence)
 
 **Fonction** :
-Poste daté et transmissible, rattaché à une décision : `president`, `directeur_general` (optionnel), `finance`, `responsable_pole`, `employe`, `admin_technique`, `rh` (futur).
+Poste daté et transmissible, rattaché à une décision : `president`, `general_manager` (optionnel), `finance`, `department_head`, `employee`, `tech_admin`, `hr` (futur).
 _Avoid_ : rôle (terme générique pour qualité ou fonction), poste
 
 **Président** :
@@ -21,7 +21,7 @@ Fonction exercée par les membres du pôle finance, dont le comptable interne.
 _Avoid_ : comptable (comme rôle distinct), trésorier
 
 **Pouvoir** :
-Fonction qui donne un pouvoir de validation : `president`, `finance`, `responsable_pole`, `directeur_general`.
+Fonction qui donne un pouvoir de validation : `president`, `finance`, `department_head`, `general_manager`.
 
 **Pôle** :
 Unité de l'organisation (technique, communication, finance…), configurable.
@@ -60,7 +60,7 @@ Se dit d'une opération validée dont le délai d'opposition est écoulé sans o
 ## Capital
 
 **Mouvement** :
-Opération sur le capital : `souscription`, `liberation`, `cession`, `apport_numeraire`, `apport_nature`, `correction`.
+Opération sur le capital : `subscription`, `capital_payment`, `share_transfer`, `cash_contribution`, `in_kind_contribution`, `correction`.
 _Avoid_ : transaction, opération sur titres
 
 **Souscription** :
@@ -133,12 +133,14 @@ Court examen, avant de coder un module, de qui pourrait voir ou modifier ce qu'i
 
 ## Identifiants dans le code
 
-Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, variables, tables, colonnes, routes, clés JSON, valeurs stockées). **Les textes affichés restent en français.** Chaque terme métier ci-dessus a un identifiant anglais, à employer partout dans le code. Un nouveau terme reçoit son identifiant ici avant d'être codé.
+Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, variables, paramètres, constantes, noms des tests, tables, colonnes, routes, clés JSON et de journal, variables d'environnement, valeurs stockées). **Les commentaires, les docstrings et les textes affichés restent en français.** Chaque terme métier a un identifiant anglais, pris dans le vocabulaire standard du droit des sociétés et de la finance. On l'emploie partout dans le code. Un nouveau terme reçoit son identifiant ici avant d'être codé.
+
+### Termes
 
 | Terme métier (interface) | Identifiant (code) |
 |---|---|
 | Qualité | `capacity` |
-| fondateur, associé extérieur (qualités) | `founder`, `external_partner` |
+| fondateur, associé extérieur | `founder`, `external_shareholder` |
 | Fonction | `function` (table `function_assignments`) |
 | président, directeur général, finance | `president`, `general_manager`, `finance` |
 | responsable de pôle, employé | `department_head`, `employee` |
@@ -147,33 +149,67 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Pôle | `department` |
 | Compte | `user` (table `users`) |
 | Profil (données personnelles) | `person_profile` |
-| Session | `session` (table `sessions`) |
-| Demande de connexion | `login_request` |
+| Session, demande de connexion | `session`, `login_request` |
 | Initialisation | `bootstrap` |
 | Inscription, lien d'inscription | `signup`, `signup_link` |
 | Proposition, validation | `proposal`, `approval` |
 | Délai d'opposition, opposition | `objection_period`, `objection` |
 | Effectif, bloqué | `effective`, `blocked` |
+| Registre du capital (des mouvements) | `share_register` (table `capital_events`) |
 | Mouvement (de capital) | `capital_event` |
-| Souscription, libération, cession | `subscription`, `paying_up`, `transfer` |
+| Souscription | `subscription` |
+| Libération (mouvement) | `capital_payment` |
+| Capital souscrit, capital libéré, reste à libérer | `subscribed_capital`, `paid_up_capital`, `unpaid_capital` |
+| Cession | `share_transfer` |
 | Apport en numéraire, apport en nature | `cash_contribution`, `in_kind_contribution` |
 | Levée, prix de référence | `funding_round`, `reference_price` |
+| Valorisation | `valuation` |
 | Programme d'investissement, phase | `investment_program`, `program_phase` |
-| Paramètre statutaire | `statutory_parameter` |
+| Catégorie d'actions | `share_class` |
+| Droits de vote | `voting_rights` |
+| Paramètre statutaire | `articles_parameter` (statuts = *articles of association* ; « statutory » est un faux ami) |
+| Inaliénabilité | `lock_up` |
+| Agrément | `approval_clause` |
+| Préemption | `pre_emption_right` |
+| Sortie conjointe | `tag_along` |
+| Sortie forcée | `drag_along` |
+| Réserve légale | `legal_reserve` |
+| Dividende | `dividend` |
+| Prêt d'associé (compte courant) | `shareholder_loan` |
 | Réglage courant | `setting` |
-| Prêt d'associé | `shareholder_loan` |
-| Décision (registre des décisions) | `decision` |
+| Décision (registre des décisions), procès-verbal | `decision`, `minutes` |
+| Consultation écrite | `written_resolution` |
 | Dépense, recette | `expense`, `revenue` |
 | Note de frais | `expense_claim` |
 | Engagement récurrent | `recurring_commitment` |
-| Rapprochement | `reconciliation` |
-| Clôture (mensuelle) | `month_closure` |
+| Rapprochement (bancaire) | `bank_reconciliation` |
+| Clôture (mensuelle) | `period_close` |
 | Rapport mensuel | `monthly_report` |
 | Signalement | `report` |
-| Écriture de correction | `correction` |
+| Écriture de correction | `correcting_entry` |
 | Pourquoi | `rationale` |
 | Journal d'audit | `audit_log` (table `audit_events`) |
 | Chaîne, ancrage | `chain`, `anchor` |
 | Alerte d'intégrité | `integrity_alert` |
 | Conservation, purge | `retention`, `purge` |
 | Analyse des menaces | `threat_analysis` |
+
+### Valeurs (statuts et types de la SPEC)
+
+| Domaine | Libellé (interface) → valeur (code) |
+|---|---|
+| Mouvement de capital | souscription → `subscription` ; libération → `capital_payment` ; cession → `share_transfer` ; apport en numéraire → `cash_contribution` ; apport en nature → `in_kind_contribution` ; correction → `correction` |
+| Cession (étapes) | intention → `intent` ; inaliénabilité → `lock_up` ; agrément → `approval_clause` ; préemption → `pre_emption_right` ; expertise → `expert_valuation` ; sortie conjointe → `tag_along` ; acquéreur désigné → `buyer_designated` ; documents générés → `documents_generated` ; signé → `signed` ; proposé au registre → `register_proposed` ; en opposition → `in_objection` ; inscrit → `registered` ; formalités → `formalities` ; terminé → `completed` ; annulé → `cancelled` |
+| Dépense (validation) | brouillon → `draft` ; soumise → `submitted` ; validée → `approved` ; refusée → `rejected` ; bloquée → `blocked` |
+| Dépense (paiement) | à payer → `to_pay` ; payée → `paid` ; en retard → `overdue` ; annulée → `cancelled` |
+| Engagement récurrent | actif → `active` ; suspendu → `suspended` ; arrêté → `stopped` |
+| Bien (état) | neuf → `new` ; bon → `good` ; à réparer → `needs_repair` ; hors service → `out_of_service` ; vendu → `sold` |
+| Bien (origine) | achat → `purchase` ; don → `donation` ; apport en nature → `in_kind_contribution` |
+| Objectif (statut) | à faire → `to_do` ; en cours → `in_progress` ; bloqué → `blocked` ; atteint → `achieved` ; abandonné → `abandoned` |
+| Objectif (priorité) | basse → `low` ; moyenne → `medium` ; haute → `high` ; urgente → `urgent` |
+| Confidentialité | tous → `all` ; direction et associés → `management_and_shareholders` ; fondateurs → `founders` |
+| Signalement (type) | contestation → `dispute` ; erreur → `error` ; oubli → `omission` ; anomalie → `anomaly` |
+| Signalement (statut) | ouvert → `open` ; en examen → `under_review` ; résolu → `resolved` ; rejeté → `rejected` |
+| Modèle de document | provisoire → `provisional` ; validé → `validated` |
+| Partenariat | visé → `targeted` ; en discussion → `in_discussion` ; à signer → `to_sign` ; signé → `signed` ; terminé → `ended` |
+| Action sur un document | signer → `sign` ; démarche → `procedure` ; information → `information` |

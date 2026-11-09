@@ -1,0 +1,116 @@
+"""Interface d'envoi et ses implémentations (SMTP, journal, mémoire pour les tests).
+
+L'interface ne reçoit qu'un modèle typé (jini.mail.templates) et des destinataires : aucun chemin
+du code ne permet d'envoyer un texte composé librement.
+"""
+
+import logging
+import smtplib
+import ssl
+from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
+from typing import Protocol
+
+from jini.config import Settings
+from jini.mail.message import MailMessage
+from jini.mail.templates import MailTemplate
+
+logger = logging.getLogger(__name__)
+SMTP_TIMEOUT_SECONDS = 15
+
+
+class MailSendError(Exception):
+    """L'envoi a échoué ; le détail technique est journalisé, jamais renvoyé au client."""
+
+
+class MailSender(Protocol):
+    def send(self, recipients: tuple[str, ...], template: MailTemplate) -> None: ...
+
+
+def _compose(
+    settings: Settings, recipients: tuple[str, ...], template: MailTemplate
+) -> MailMessage:
+    if not isinstance(template, MailTemplate):
+        raise TypeError("Seul un modèle de mail (jini.mail.templates) peut être envoyé")
+    return template.render(settings, recipients)
+
+
+class SmtpSender:
+    """Envoi par un serveur SMTP (Netim en production, Mailpit en local)."""
+
+    def __init__(self, settings: Settings) -> None:
+        if settings.smtp_host is None:
+            raise ValueError("JINI_SMTP_HOST manquant")
+        self._settings = settings
+        self._host = settings.smtp_host
+
+    def send(self, recipients: tuple[str, ...], template: MailTemplate) -> None:
+        s = self._settings
+        message = _compose(s, recipients, template)
+        email_message = EmailMessage()
+        email_message["From"] = s.mail_from
+        email_message["To"] = ", ".join(message.recipients)
+        email_message["Subject"] = message.subject
+        email_message["Date"] = formatdate(usegmt=True)
+        email_message["Message-ID"] = make_msgid(domain=s.mail_from.split("@")[-1])
+        email_message.set_content(message.text)
+        for attachment in message.attachments:
+            main_type, sub_type = attachment.type.value.split("/")
+            email_message.add_attachment(
+                attachment.content, maintype=main_type, subtype=sub_type, filename=attachment.name
+            )
+        try:
+            if s.smtp_security == "ssl":
+                context = ssl.create_default_context()
+                with smtplib.SMTP_SSL(
+                    self._host, s.smtp_port, timeout=SMTP_TIMEOUT_SECONDS, context=context
+                ) as smtp:
+                    self._authenticate_and_send(smtp, email_message)
+            else:
+                with smtplib.SMTP(self._host, s.smtp_port, timeout=SMTP_TIMEOUT_SECONDS) as smtp:
+                    if s.smtp_security == "starttls":
+                        smtp.starttls(context=ssl.create_default_context())
+                    self._authenticate_and_send(smtp, email_message)
+        except (smtplib.SMTPException, OSError) as exc:
+            # Ni destinataires ni contenu dans les journaux : seulement le type d'erreur.
+            logger.error("Échec d'envoi de mail (%s)", exc.__class__.__name__)
+            raise MailSendError from exc
+
+    def _authenticate_and_send(self, smtp: smtplib.SMTP, email_message: EmailMessage) -> None:
+        s = self._settings
+        if s.smtp_user and s.smtp_password:
+            smtp.login(s.smtp_user, s.smtp_password.get_secret_value())
+        smtp.send_message(email_message)
+
+
+class LogSender:
+    """Sans serveur SMTP (développement) : rien n'est envoyé, l'événement est journalisé."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    def send(self, recipients: tuple[str, ...], template: MailTemplate) -> None:
+        _compose(self._settings, recipients, template)  # valide comme un vrai envoi
+        logger.info(
+            "Mail %s non envoyé (aucun SMTP configuré) : %d destinataire(s)",
+            type(template).__name__,
+            len(recipients),
+        )
+
+
+class MemorySender:
+    """Pour les tests : conserve les messages composés au lieu de les envoyer."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self.sent: list[MailMessage] = []
+
+    def send(self, recipients: tuple[str, ...], template: MailTemplate) -> None:
+        self.sent.append(_compose(self._settings, recipients, template))
+
+
+def make_sender(settings: Settings) -> MailSender:
+    """SMTP si un serveur est configuré ; sinon journal (refusé sur un serveur par Settings)."""
+    if settings.smtp_host is None:
+        return LogSender(settings)
+    return SmtpSender(settings)

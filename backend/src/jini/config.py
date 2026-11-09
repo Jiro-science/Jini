@@ -34,12 +34,12 @@ class Settings(BaseSettings):
     app_url: str = "http://127.0.0.1:8080"
 
     # Envoi des mails (interface remplaçable, D26) : SMTP de Netim au départ, Mailpit en local.
-    mail_expediteur: str = "noreply@taxipay-gabon.ga"
+    mail_from: str = "noreply@taxipay-gabon.ga"
     smtp_host: str | None = None
     smtp_port: int = 587
-    smtp_securite: Literal["starttls", "ssl", "aucune"] = "starttls"
-    smtp_utilisateur: str | None = None
-    smtp_mot_de_passe: SecretStr | None = None
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
 
     # Connexion OIDC via Zitadel (SPEC §10.2) : Jini est un client confidentiel (BFF).
     # L'identifiant et le secret client sont générés par Zitadel lors de la configuration
@@ -52,25 +52,25 @@ class Settings(BaseSettings):
 
     # Sessions (réglages validés par le porteur le 9 novembre 2026) : inactivité, durée maximale
     # depuis la connexion, conservation des sessions terminées avant leur purge.
-    session_inactivite_minutes: int = Field(default=30, ge=1)
-    session_duree_max_heures: int = Field(default=12, ge=1)
-    session_conservation_mois: int = Field(default=12, ge=1)
+    session_idle_minutes: int = Field(default=30, ge=1)
+    session_max_hours: int = Field(default=12, ge=1)
+    session_retention_months: int = Field(default=12, ge=1)
 
     @model_validator(mode="after")
-    def _exigences_hors_local(self) -> "Settings":
+    def _server_requirements(self) -> "Settings":
         """Sur un serveur, refuser au démarrage une configuration de mail non sûre."""
         if self.environment in ("staging", "production"):
             if not self.oidc_issuer.startswith("https://"):
                 raise ValueError("JINI_OIDC_ISSUER doit être en https sur un serveur")
             if self.smtp_host is None:
                 raise ValueError("JINI_SMTP_HOST est obligatoire sur un serveur")
-            if self.smtp_securite == "aucune":
+            if self.smtp_security == "none":
                 raise ValueError("SMTP sans chiffrement interdit sur un serveur")
             if not self.app_url.startswith("https://"):
                 raise ValueError("JINI_APP_URL doit être en https sur un serveur")
         return self
 
-    def identifiants_oidc(self) -> tuple[str, SecretStr]:
+    def oidc_client_credentials(self) -> tuple[str, SecretStr]:
         """Identifiant et secret du client OIDC, lus au moment de l'usage (les fichiers sont
         écrits par la configuration de Zitadel, qui peut se terminer après le démarrage)."""
         client_id = self.oidc_client_id

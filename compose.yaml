@@ -39,9 +39,9 @@ services:
       # Mails : Mailpit en local ; sur un serveur, le SMTP de Netim (variables du .env).
       JINI_SMTP_HOST: ${JINI_SMTP_HOST:-mailpit}
       JINI_SMTP_PORT: ${JINI_SMTP_PORT:-1025}
-      JINI_SMTP_SECURITE: ${JINI_SMTP_SECURITE:-aucune}
-      JINI_SMTP_UTILISATEUR: ${JINI_SMTP_UTILISATEUR:-}
-      JINI_SMTP_MOT_DE_PASSE: ${JINI_SMTP_MOT_DE_PASSE:-}
+      JINI_SMTP_SECURITY: ${JINI_SMTP_SECURITY:-none}
+      JINI_SMTP_USER: ${JINI_SMTP_USER:-}
+      JINI_SMTP_PASSWORD: ${JINI_SMTP_PASSWORD:-}
       # Connexion OIDC (ADR-0011) : identifiants du client écrits par zitadel-config.
       JINI_OIDC_ISSUER: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}
       JINI_OIDC_CLIENT_ID_FILE: /var/lib/jini/oidc/client_id
@@ -169,10 +169,10 @@ services:
 
   # Compte de démonstration (local et CI seulement, profil « demo ») : utilisateur « demo » dans
   # Zitadel et son compte Jini. Refusé par le code hors local et CI.
-  compte-demo:
+  demo-account:
     build:
       context: backend
-    command: ["python", "-m", "jini.identity.compte_demo"]
+    command: ["python", "-m", "jini.identity.demo_account"]
     profiles: [demo]
     user: "1000:1000"
     environment:

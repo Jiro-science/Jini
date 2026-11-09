@@ -155,15 +155,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ESSAI: ${{ github.event_name == 'workflow_dispatch' && 'oui' || 'non' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          IS_TEST: ${{ github.event_name == 'workflow_dispatch' && 'yes' || 'no' }}
         run: |
-          titre="Sécurité : le scan programmé a échoué"
-          [ "$ESSAI" = "oui" ] && titre="Sécurité : test de la chaîne d'alerte"
-          corps="@Jiro-science Exécution : $LIEN (essai : $ESSAI). Ouvrir les jobs en échec, corriger à la cause, puis fermer ce ticket."
-          existant=$(gh issue list --state open --label securite --search "\"$titre\" in:title" --json number -q '.[0].number')
-          if [ -n "$existant" ]; then
-            gh issue comment "$existant" --body "$corps"
+          title="Sécurité : le scan programmé a échoué"
+          [ "$IS_TEST" = "yes" ] && title="Sécurité : test de la chaîne d'alerte"
+          body="@Jiro-science Exécution : $RUN_URL (essai : $IS_TEST). Ouvrir les jobs en échec, corriger à la cause, puis fermer ce ticket."
+          existing=$(gh issue list --state open --label securite --search "\"$title\" in:title" --json number -q '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
           else
-            gh issue create --title "$titre" --label securite --body "$corps"
+            gh issue create --title "$title" --label securite --body "$body"
           fi

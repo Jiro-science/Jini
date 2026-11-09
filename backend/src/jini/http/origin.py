@@ -13,46 +13,46 @@ from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from jini.http.asgi import envoyer_json
+from jini.http.asgi import send_json
 
-METHODES_SURES = {"GET", "HEAD", "OPTIONS"}
-PORTS_PAR_DEFAUT = {"http": 80, "https": 443}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
-def origine_de(url: str) -> str:
+def canonical_origin(url: str) -> str:
     """Forme canonique « schéma://hôte[:port] » : minuscules, port par défaut omis."""
-    parties = urlsplit(url.strip())
-    schema = parties.scheme.lower()
-    hote = (parties.hostname or "").lower()
-    port = parties.port
-    if port is None or port == PORTS_PAR_DEFAUT.get(schema):
-        return f"{schema}://{hote}"
-    return f"{schema}://{hote}:{port}"
+    parts = urlsplit(url.strip())
+    schema = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    port = parts.port
+    if port is None or port == DEFAULT_PORTS.get(schema):
+        return f"{schema}://{host}"
+    return f"{schema}://{host}:{port}"
 
 
-class ControleOrigine:
+class OriginCheck:
     """Middleware ASGI : refuse (403) une requête modifiante venue d'un autre site."""
 
-    def __init__(self, app: ASGIApp, origine_autorisee: str) -> None:
+    def __init__(self, app: ASGIApp, allowed_origin: str) -> None:
         self.app = app
-        self.origine_autorisee = origine_de(origine_autorisee)
+        self.allowed_origin = canonical_origin(allowed_origin)
 
-    def _etrangere(self, scope: Scope) -> bool:
-        entetes = dict(scope.get("headers", []))
-        origine = entetes.get(b"origin")
-        if origine is not None:
+    def _is_foreign(self, scope: Scope) -> bool:
+        headers = dict(scope.get("headers", []))
+        origin = headers.get(b"origin")
+        if origin is not None:
             try:
-                return origine_de(origine.decode("latin-1")) != self.origine_autorisee
+                return canonical_origin(origin.decode("latin-1")) != self.allowed_origin
             except ValueError:
                 return True
-        return entetes.get(b"sec-fetch-site") == b"cross-site"
+        return headers.get(b"sec-fetch-site") == b"cross-site"
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
             scope["type"] == "http"
-            and scope["method"] not in METHODES_SURES
-            and self._etrangere(scope)
+            and scope["method"] not in SAFE_METHODS
+            and self._is_foreign(scope)
         ):
-            await envoyer_json(send, 403, {"detail": "Origine non autorisée."})
+            await send_json(send, 403, {"detail": "Origine non autorisée."})
             return
         await self.app(scope, receive, send)

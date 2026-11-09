@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  REGISTRE: ghcr.io/jiro-science
+  REGISTRY: ghcr.io/jiro-science
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 jobs:
@@ -31,32 +31,32 @@ jobs:
           persist-credentials: false
       - name: Construire
         run: |
-          docker build -t "$REGISTRE/jini-api:$GITHUB_SHA" backend
-          docker build -t "$REGISTRE/jini-proxy:$GITHUB_SHA" -f proxy/Dockerfile .
-          docker build -t "$REGISTRE/jini-db:$GITHUB_SHA" db
-          docker build -t "$REGISTRE/jini-zitadel:$GITHUB_SHA" zitadel
-          docker build -t "$REGISTRE/jini-zitadel-login:$GITHUB_SHA" zitadel-login
+          docker build -t "$REGISTRY/jini-api:$GITHUB_SHA" backend
+          docker build -t "$REGISTRY/jini-proxy:$GITHUB_SHA" -f proxy/Dockerfile .
+          docker build -t "$REGISTRY/jini-db:$GITHUB_SHA" db
+          docker build -t "$REGISTRY/jini-zitadel:$GITHUB_SHA" zitadel
+          docker build -t "$REGISTRY/jini-zitadel-login:$GITHUB_SHA" zitadel-login
       - name: Vérifier (Trivy, vulnérabilités et secrets)
         run: |
-          for nom in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do
+          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do
             # Exception datée propre à l'image Zitadel (ADR-0013), jamais aux autres images.
             exception=""
-            if [ "$nom" = jini-zitadel ]; then exception="--ignorefile /src/.trivy/zitadel.yaml"; fi
+            if [ "$name" = jini-zitadel ]; then exception="--ignorefile /src/.trivy/zitadel.yaml"; fi
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
               -v "$PWD/.trivy:/src/.trivy:ro" \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
-              --ignore-unfixed --exit-code 1 $exception "$REGISTRE/$nom:$GITHUB_SHA"
+              --ignore-unfixed --exit-code 1 $exception "$REGISTRY/$name:$GITHUB_SHA"
           done
       - name: Publier (étiquette = commit, jamais d'étiquette mobile)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for nom in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do
-            docker push "$REGISTRE/$nom:$GITHUB_SHA"
+          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do
+            docker push "$REGISTRY/$name:$GITHUB_SHA"
           done
           docker logout ghcr.io
           {
             echo "### Images publiées"
-            for nom in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do echo "- \`$REGISTRE/$nom:$GITHUB_SHA\`"; done
+            for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do echo "- \`$REGISTRY/$name:$GITHUB_SHA\`"; done
           } >> "$GITHUB_STEP_SUMMARY"

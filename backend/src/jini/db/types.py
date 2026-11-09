@@ -9,10 +9,10 @@ from decimal import Decimal
 from sqlalchemy import Numeric
 
 # 18 chiffres dont 2 décimales : couvre les montants XAF (sans décimales) et EUR (centimes).
-MONTANT_PRECISION = 18
-MONTANT_ECHELLE = 2
+AMOUNT_PRECISION = 18
+AMOUNT_SCALE = 2
 
 
-def Montant() -> Numeric[Decimal]:  # noqa: N802 (se lit comme un type de colonne)
+def Amount() -> Numeric[Decimal]:  # noqa: N802 (se lit comme un type de colonne)
     """Type de colonne pour un montant : NUMERIC exact, converti en Decimal côté Python."""
-    return Numeric(precision=MONTANT_PRECISION, scale=MONTANT_ECHELLE, asdecimal=True)
+    return Numeric(precision=AMOUNT_PRECISION, scale=AMOUNT_SCALE, asdecimal=True)

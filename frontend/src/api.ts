@@ -2,59 +2,59 @@
 // jamais manipulé par le frontend, sauf le jeton CSRF de la session, joint aux requêtes
 // modifiantes dans l'en-tête X-CSRF-Token.
 
-export type MonCompte = {
+export type Account = {
   connected_at: string
   session_expires_at: string
   previous_login_at: string | null
 }
 
-export class NonConnecte extends Error {}
+export class NotSignedInError extends Error {}
 
-function estObjet(valeur: unknown): valeur is Record<string, unknown> {
-  return typeof valeur === 'object' && valeur !== null
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
-export async function lireMonCompte(signal?: AbortSignal): Promise<MonCompte> {
-  const reponse = await fetch('/api/me', { signal, credentials: 'same-origin' })
-  if (reponse.status === 401) throw new NonConnecte()
-  if (!reponse.ok) throw new Error('Réponse inattendue')
-  const corps: unknown = await reponse.json()
+export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
+  const response = await fetch('/api/me', { signal, credentials: 'same-origin' })
+  if (response.status === 401) throw new NotSignedInError()
+  if (!response.ok) throw new Error('Réponse inattendue')
+  const body: unknown = await response.json()
   if (
-    !estObjet(corps) ||
-    typeof corps.connected_at !== 'string' ||
-    typeof corps.session_expires_at !== 'string' ||
-    !(corps.previous_login_at === null || typeof corps.previous_login_at === 'string')
+    !isObject(body) ||
+    typeof body.connected_at !== 'string' ||
+    typeof body.session_expires_at !== 'string' ||
+    !(body.previous_login_at === null || typeof body.previous_login_at === 'string')
   ) {
     throw new Error('Réponse inattendue')
   }
   return {
-    connected_at: corps.connected_at,
-    session_expires_at: corps.session_expires_at,
-    previous_login_at: corps.previous_login_at,
+    connected_at: body.connected_at,
+    session_expires_at: body.session_expires_at,
+    previous_login_at: body.previous_login_at,
   }
 }
 
-async function jetonCsrf(): Promise<string> {
-  const reponse = await fetch('/api/auth/session', { credentials: 'same-origin' })
-  if (reponse.status === 401) throw new NonConnecte()
-  const corps: unknown = await reponse.json()
-  if (!estObjet(corps) || typeof corps.csrf_token !== 'string') {
+async function fetchCsrfToken(): Promise<string> {
+  const response = await fetch('/api/auth/session', { credentials: 'same-origin' })
+  if (response.status === 401) throw new NotSignedInError()
+  const body: unknown = await response.json()
+  if (!isObject(body) || typeof body.csrf_token !== 'string') {
     throw new Error('Réponse inattendue')
   }
-  return corps.csrf_token
+  return body.csrf_token
 }
 
 /** Ferme la session Jini, puis renvoie l'adresse de déconnexion de Zitadel. */
-export async function seDeconnecter(): Promise<string> {
-  const reponse = await fetch('/api/auth/logout', {
+export async function signOut(): Promise<string> {
+  const response = await fetch('/api/auth/logout', {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'X-CSRF-Token': await jetonCsrf() },
+    headers: { 'X-CSRF-Token': await fetchCsrfToken() },
   })
-  if (!reponse.ok) throw new Error('Déconnexion impossible')
-  const corps: unknown = await reponse.json()
-  if (!estObjet(corps) || typeof corps.logout_url !== 'string') {
+  if (!response.ok) throw new Error('Déconnexion impossible')
+  const body: unknown = await response.json()
+  if (!isObject(body) || typeof body.logout_url !== 'string') {
     throw new Error('Réponse inattendue')
   }
-  return corps.logout_url
+  return body.logout_url
 }

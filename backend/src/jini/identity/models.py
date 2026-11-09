@@ -27,23 +27,23 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.db.base import Base
 
-StatutCompte = Literal["active", "disabled"]
-FinDeSession = Literal["logout", "expired", "revoked"]
-STATUTS_COMPTE = get_args(StatutCompte)
-FINS_DE_SESSION = get_args(FinDeSession)
+UserStatus = Literal["active", "disabled"]
+SessionEndReason = Literal["logout", "expired", "revoked"]
+USER_STATUSES = get_args(UserStatus)
+SESSION_END_REASONS = get_args(SessionEndReason)
 
 
 class User(Base):
     """Compte Jini, relié à l'identité Zitadel par `idp_subject` (claim `sub`)."""
 
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint(f"status IN {STATUTS_COMPTE}", name="status_known"),)
+    __table_args__ = (CheckConstraint(f"status IN {USER_STATUSES}", name="status_known"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")
     )
     idp_subject: Mapped[str] = mapped_column(String(255), unique=True)
-    status: Mapped[StatutCompte] = mapped_column(String(16), server_default="active")
+    status: Mapped[UserStatus] = mapped_column(String(16), server_default="active")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -54,7 +54,7 @@ class UserSession(Base):
     __tablename__ = "sessions"
     __table_args__ = (
         CheckConstraint(
-            f"end_reason IS NULL OR end_reason IN {FINS_DE_SESSION}", name="end_reason_known"
+            f"end_reason IS NULL OR end_reason IN {SESSION_END_REASONS}", name="end_reason_known"
         ),
         CheckConstraint("(ended_at IS NULL) = (end_reason IS NULL)", name="ended_with_reason"),
     )
@@ -77,7 +77,7 @@ class UserSession(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    end_reason: Mapped[FinDeSession | None] = mapped_column(String(16))
+    end_reason: Mapped[SessionEndReason | None] = mapped_column(String(16))
 
 
 class LoginRequest(Base):

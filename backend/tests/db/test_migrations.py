@@ -8,7 +8,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect
 
 
-def test_chaque_migration_s_applique_et_s_annule(
+def test_each_migration_applies_and_reverts(
     alembic_config: Config, migrator_engine: Engine
 ) -> None:
     revisions = list(reversed(list(ScriptDirectory.from_config(alembic_config).walk_revisions())))
@@ -23,47 +23,47 @@ def test_chaque_migration_s_applique_et_s_annule(
     assert "demo_notes" in tables
 
 
-def test_les_modeles_correspondent_aux_migrations(
-    alembic_config: Config, migrator_engine: Engine, base_a_jour: None
+def test_models_match_migrations(
+    alembic_config: Config, migrator_engine: Engine, migrated_db: None
 ) -> None:
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext
 
     from jini.db.models import Base
 
-    with migrator_engine.connect() as connexion:
-        contexte = MigrationContext.configure(
-            connexion, opts={"include_schemas": True, "version_table_schema": "jini"}
+    with migrator_engine.connect() as connection:
+        context = MigrationContext.configure(
+            connection, opts={"include_schemas": True, "version_table_schema": "jini"}
         )
         differences = [
             d
-            for d in compare_metadata(contexte, Base.metadata)
+            for d in compare_metadata(context, Base.metadata)
             if not (d[0] == "remove_table" and d[1].name == "alembic_version")
         ]
 
-    assert _sans_faux_ecarts_de_schema(differences) == [], (
+    assert _without_false_schema_diffs(differences) == [], (
         "Une migration manque pour refléter les modèles"
     )
 
 
-def _cle_fk(contrainte: Any) -> tuple[str | None, str, tuple[str, ...], str]:
+def _fk_key(constraint: Any) -> tuple[str | None, str, tuple[str, ...], str]:
     return (
-        contrainte.name,
-        contrainte.parent.name,
-        tuple(c.name for c in contrainte.columns),
-        contrainte.referred_table.name,
+        constraint.name,
+        constraint.parent.name,
+        tuple(c.name for c in constraint.columns),
+        constraint.referred_table.name,
     )
 
 
-def _sans_faux_ecarts_de_schema(differences: list[Any]) -> list[Any]:
+def _without_false_schema_diffs(differences: list[Any]) -> list[Any]:
     """Le rôle des migrations a `search_path = jini` : PostgreSQL relit alors une clé étrangère
     vers `jini.users` comme `users`, sans schéma. Une paire « retirer / ajouter » de la même
     contrainte (même nom, mêmes colonnes, même table cible) n'est donc pas un écart réel."""
-    retirees = {_cle_fk(d[1]) for d in differences if d[0] == "remove_fk"}
-    ajoutees = {_cle_fk(d[1]) for d in differences if d[0] == "add_fk"}
-    identiques = retirees & ajoutees
+    removed = {_fk_key(d[1]) for d in differences if d[0] == "remove_fk"}
+    added = {_fk_key(d[1]) for d in differences if d[0] == "add_fk"}
+    identical = removed & added
     return [
         d
         for d in differences
-        if not (d[0] in ("remove_fk", "add_fk") and _cle_fk(d[1]) in identiques)
+        if not (d[0] in ("remove_fk", "add_fk") and _fk_key(d[1]) in identical)
     ]

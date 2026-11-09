@@ -24,4 +24,4 @@ dist-ssr
 *.sw?
 
 # État local des tests navigateur (secret TOTP du compte de démonstration)
-e2e/.etat
+e2e/.state
