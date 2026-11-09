@@ -4,7 +4,7 @@ import io
 import json
 import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi import Depends
@@ -151,6 +151,53 @@ def test_limitation_de_debit_sur_une_route_sensible() -> None:
     # Une fois la fenêtre écoulée, le client est de nouveau servi.
     maintenant[0] += 61
     assert client.get("/api/essai/sensible").status_code == 200
+
+
+def _route_limitee(limite: LimiteDebit) -> Callable[[str], int]:
+    """Application avec une route limitée ; renvoie « adresse → statut de la réponse »."""
+    app = create_app(Settings())
+
+    @app.get("/api/essai/sensible", dependencies=[Depends(limite)])
+    def sensible() -> dict[str, bool]:
+        return {"ok": True}
+
+    def appeler(adresse: str) -> int:
+        return TestClient(app, client=(adresse, 50000)).get("/api/essai/sensible").status_code
+
+    return appeler
+
+
+def test_limiteur_purge_d_abord_les_clients_perimes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Une avalanche d'adresses ne remet pas à zéro le compteur d'un client encore actif
+    tant que des compteurs périmés suffisent à libérer la place."""
+    monkeypatch.setattr("jini.http.debit.CLES_MAX", 3)
+    maintenant = [1000.0]
+    limite = LimiteDebit(maximum=1, fenetre_secondes=60, horloge=lambda: maintenant[0])
+    appeler = _route_limitee(limite)
+
+    # Le client 1 est le plus ancien inscrit mais reste actif ; le client 2 devient périmé.
+    assert [appeler("192.0.2.1"), appeler("192.0.2.2")] == [200, 200]
+    maintenant[0] += 61
+    assert appeler("192.0.2.1") == 200
+    assert [appeler("192.0.2.3"), appeler("192.0.2.4")] == [200, 200]
+    # Le 4e client a dépassé la borne : seul le client périmé a été retiré, pas le plus ancien.
+    assert set(limite._appels) == {"192.0.2.1", "192.0.2.3", "192.0.2.4"}
+    # Les clients actifs gardent leur compteur : ils restent limités.
+    assert appeler("192.0.2.1") == 429
+    assert appeler("192.0.2.4") == 429
+
+
+def test_limiteur_memoire_bornee_meme_si_tous_les_clients_sont_actifs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("jini.http.debit.CLES_MAX", 3)
+    limite = LimiteDebit(maximum=5, fenetre_secondes=60, horloge=lambda: 1000.0)
+    appeler = _route_limitee(limite)
+
+    assert all(appeler(f"198.51.100.{i}") == 200 for i in range(1, 11))
+    # Aucun compteur n'est périmé : les plus anciens sont retirés, la mémoire reste bornée.
+    assert len(limite._appels) == 3
+    assert set(limite._appels) == {"198.51.100.8", "198.51.100.9", "198.51.100.10"}
 
 
 @pytest.fixture
