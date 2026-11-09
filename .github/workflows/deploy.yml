@@ -1,0 +1,90 @@
+name: Déploiement
+
+# DÉSACTIVÉ tant que le VPS n'existe pas (ADR-0002) : chaque job exige la variable de dépôt
+# DEPLOIEMENT_ACTIF = true, posée au ticket « Mise en place du staging » avec les secrets.
+#
+# - staging : automatique après la publication des images d'un commit de main ;
+# - production : manuelle uniquement (déclenchée par le porteur), version = un commit déjà
+#   déployé et vérifié sur le staging. Sauvegarde préalable et retour arrière : deploy/deploy.sh.
+#
+# Connexion : SSH à travers Cloudflare Access (aucun port SSH ouvert sur internet), clé dédiée
+# au déploiement, empreinte du serveur vérifiée (known_hosts), jeton de service Cloudflare.
+on:
+  workflow_run:
+    workflows: [Images]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environnement:
+        description: Environnement cible
+        type: choice
+        options: [staging, production]
+        required: true
+      version:
+        description: Commit à déployer (40 caractères), déjà publié par le workflow Images
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # Un seul déploiement à la fois par environnement, jamais annulé en cours de route.
+  group: deploiement-${{ github.event.inputs.environnement || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARED_IMAGE: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+
+jobs:
+  deployer:
+    name: Déployer ${{ github.event.inputs.environnement || 'staging' }}
+    runs-on: ubuntu-24.04
+    if: >-
+      vars.DEPLOIEMENT_ACTIF == 'true' && (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+        github.event_name == 'workflow_dispatch'
+      )
+    environment: ${{ github.event.inputs.environnement || 'staging' }}
+    steps:
+      - name: Déterminer la cible
+        id: cible
+        env:
+          ENV_SAISI: ${{ github.event.inputs.environnement }}
+          VERSION_SAISIE: ${{ github.event.inputs.version }}
+          VERSION_RUN: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          environnement="${ENV_SAISI:-staging}"
+          version="${VERSION_SAISIE:-$VERSION_RUN}"
+          [[ "$version" =~ ^[0-9a-f]{40}$ ]] || { echo "Version invalide : $version" >&2; exit 1; }
+          echo "environnement=$environnement" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Préparer SSH (clé de déploiement, empreinte du serveur, Cloudflare Access)
+        env:
+          CLE: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          HOTE: ${{ vars.DEPLOY_SSH_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$CLE" > ~/.ssh/deploiement && chmod 600 ~/.ssh/deploiement
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host $HOTE
+            IdentityFile ~/.ssh/deploiement
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ProxyCommand docker run -i --rm -e TUNNEL_SERVICE_TOKEN_ID -e TUNNEL_SERVICE_TOKEN_SECRET $CLOUDFLARED_IMAGE access ssh --hostname %h
+          CONFIG
+      - name: Déployer (sauvegarde, migrations, contrôle de santé, retour arrière)
+        env:
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          HOTE: ${{ vars.DEPLOY_SSH_HOST }}
+          UTILISATEUR: ${{ vars.DEPLOY_SSH_USER }}
+          ENVIRONNEMENT: ${{ steps.cible.outputs.environnement }}
+          VERSION: ${{ steps.cible.outputs.version }}
+        run: ssh "$UTILISATEUR@$HOTE" "/opt/jini/deploy.sh $ENVIRONNEMENT $VERSION"
+      - name: Effacer la clé
+        if: always()
+        run: rm -f ~/.ssh/deploiement
