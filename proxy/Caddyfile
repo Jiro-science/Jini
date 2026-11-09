@@ -3,17 +3,52 @@
 {
 	admin off
 	auto_https off
+	servers {
+		# Adresse du client : sur le serveur, seul cloudflared (réseau privé Docker) joint Caddy et
+		# transmet l'adresse réelle dans CF-Connecting-IP (que Cloudflare écrase toujours : un client
+		# ne peut pas l'imposer). Cru seulement venant d'une adresse privée ; X-Forwarded-For, forgeable,
+		# n'est jamais cru. Sinon, l'adresse de connexion fait foi.
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
 }
 
 :8080 {
 	encode zstd gzip
 
-	handle /api/* {
-		reverse_proxy api:8000
+	# En-têtes de sécurité par défaut (« ? » : posés seulement s'ils manquent) sur TOUTE réponse,
+	# erreurs de Caddy comprises. L'API pose ses propres valeurs, plus strictes (JSON uniquement),
+	# qui sont donc conservées. Interface web : aucun script ni style en ligne, aucune ressource
+	# externe, pas de cadre, fonctions sensibles du navigateur désactivées.
+	header {
+		-Server
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		?Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		?X-Content-Type-Options "nosniff"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "no-referrer"
+		?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		?Cross-Origin-Opener-Policy "same-origin"
+		?Cross-Origin-Resource-Policy "same-origin"
+		?Cross-Origin-Embedder-Policy "require-corp"
 	}
 
-	# Navigation React : toute route inconnue renvoie index.html.
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy api:8000 {
+			# Une seule adresse, déterminée par Caddy : une valeur X-Forwarded-For forgée par le
+			# client n'atteint jamais l'API (qui lit cet en-tête pour la limitation de débit).
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
 	handle {
+		# Fichiers à empreinte (Vite) : cache long ; la page elle-même : toujours revalidée.
+		@ressources path /assets/*
+		@pages not path /assets/*
+		header @ressources Cache-Control "public, max-age=31536000, immutable"
+		header @pages Cache-Control "no-cache"
+
 		root * /srv
 		try_files {path} /index.html
 		file_server
