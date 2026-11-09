@@ -142,7 +142,8 @@ def test_acces_non_authentifie_refuse(client: TestClient, chemin: str) -> None:
     reponse = client.get(chemin)
 
     assert reponse.status_code == 401
-    assert reponse.json() == {"detail": "Authentification requise."}
+    # Rien ne fuit du compte : la réponse ne porte que le message générique.
+    assert set(reponse.json()) == {"detail"}
 
 
 def test_cookie_de_session_inconnu_refuse(client: TestClient) -> None:

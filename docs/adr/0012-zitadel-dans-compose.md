@@ -23,3 +23,22 @@ Ticket #11. Zitadel v4 (D10) est déployé à côté de Jini (complète D10, D43
   - connexion par mot de passe + TOTP : `["pwd", "otp", "mfa"]` ;
   - connexion par passkey : à relever au ticket #15, qui en fait l'usage pour les rôles sensibles.
 - **Déconnexion** : le backend garde l'ID token côté serveur pendant la session (SPEC §10.2) et l'envoie en `id_token_hint`. Zitadel ferme alors sa propre session sans demander à l'utilisateur de choisir son compte. L'ID token est effacé dès que la session se termine.
+
+## Clé maîtresse de Zitadel (`ZITADEL_MASTERKEY`)
+
+Zitadel chiffre avec cette clé les données sensibles qu'il garde dans sa base : clés de signature des jetons, secrets TOTP, secrets de configuration. Décision du porteur du 9 novembre 2026 (complète D44) :
+
+- **Différente pour chaque environnement** (local, CI, staging, production), exactement 32 caractères, générée aléatoirement. La valeur de `.env.example` ne sert qu'en local et en CI.
+- **Jamais commitée**, ni écrite dans les journaux, les images ou les sauvegardes de la base.
+- **Sauvegardée dans le coffre de secours** (D44 : coffre partagé par deux fondateurs, plus une copie scellée hors ligne), **séparément des sauvegardes de la base**. Quelqu'un qui obtient une sauvegarde ne doit pas obtenir la clé avec.
+- **La restauration de Zitadel est testée avec elle** (ticket de sauvegarde, #25) : base de Zitadel restaurée + clé du coffre, puis connexion réussie.
+
+**Si elle est perdue** :
+- La base de Zitadel reste lisible, mais tout ce qu'elle chiffre devient irrécupérable : clés de signature, secrets TOTP, secrets de configuration. L'instance n'est plus utilisable telle quelle, et une sauvegarde de la base n'y change rien sans la clé.
+- Il faut repartir d'une nouvelle instance, avec une nouvelle clé :
+  1. reconfiguration par `zitadel-config` ;
+  2. recréation des personnes ;
+  3. rattachement de leurs comptes Jini (`users.idp_subject` change, par une écriture tracée) ;
+  4. réenregistrement par chacun de ses seconds facteurs et passkeys.
+- Les données de Jini ne sont pas touchées, mais **personne ne peut se connecter** tant que ce n'est pas fait.
+- La perte est donc un incident à traiter comme l'utilisation d'un accès de secours (SPEC §10.7).

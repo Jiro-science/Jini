@@ -1,5 +1,7 @@
 # Déploiement de Jini
 
+Reconstruction après sinistre et secrets du coffre de secours : [`RECONSTRUCTION.md`](RECONSTRUCTION.md).
+
 État : **préparé mais désactivé** jusqu'à la commande du VPS (ADR-0002). Activation : ticket
 « Mise en place du staging » (#26).
 

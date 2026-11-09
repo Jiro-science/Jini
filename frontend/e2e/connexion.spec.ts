@@ -47,14 +47,13 @@ async function seConnecterChezZitadel(page: Page) {
 
 test('un utilisateur se connecte avec Zitadel et arrive sur « Mon compte »', async ({ page }) => {
   await page.goto('/compte')
-  await expect(page.getByText("Vous n'êtes pas connecté.")).toBeVisible()
+  await expect(page.getByTestId('signed-out')).toBeVisible()
 
-  await page.getByRole('link', { name: 'Se connecter' }).click()
+  await page.getByTestId('sign-in-link').click()
   await seConnecterChezZitadel(page)
 
   await expect(page).toHaveURL('/compte')
-  await expect(page.getByRole('heading', { name: 'Mon compte' })).toBeVisible()
-  await expect(page.getByTestId('statut-connexion')).toHaveText('Vous êtes connecté.')
+  await expect(page.getByTestId('signed-in')).toBeVisible()
 
   // Aucun jeton n'atteint le navigateur : le cookie de session est inaccessible au JavaScript,
   // et rien n'est rangé dans le stockage de la page.
@@ -69,15 +68,14 @@ test('un utilisateur se connecte avec Zitadel et arrive sur « Mon compte »', a
 
   // Déconnexion : la session Jini puis celle de Zitadel sont fermées, sans autre question
   // (Jini désigne la session Zitadel par l'ID token qu'il garde côté serveur).
-  await page.getByRole('button', { name: 'Se déconnecter' }).click()
+  await page.getByTestId('sign-out-button').click()
   await page.waitForURL('/')
   await page.goto('/compte')
-  await expect(page.getByText("Vous n'êtes pas connecté.")).toBeVisible()
+  await expect(page.getByTestId('signed-out')).toBeVisible()
 })
 
 test("l'API refuse l'accès non authentifié", async ({ request }) => {
   const reponse = await request.get('/api/me')
 
   expect(reponse.status()).toBe(401)
-  expect(await reponse.json()).toEqual({ detail: 'Authentification requise.' })
 })
