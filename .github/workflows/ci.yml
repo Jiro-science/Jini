@@ -78,7 +78,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Lancer la pile
-        run: docker compose --env-file .env.example up --build --detach --wait --wait-timeout 300
+        # Puis le compte de démonstration (profil « demo ») pour le parcours de connexion (#11) :
+        # service ponctuel lancé à part, « up --wait » traitant sa fin normale comme un échec.
+        run: |
+          docker compose --env-file .env.example up --build --detach --wait --wait-timeout 420
+          docker compose --env-file .env.example --profile demo run --rm compte-demo
       - name: Installer Playwright
         working-directory: frontend
         run: |
@@ -89,7 +93,7 @@ jobs:
         run: npm run test:e2e
       - name: Journaux de la pile en cas d'échec
         if: failure()
-        run: docker compose --env-file .env.example logs --no-color
+        run: docker compose --env-file .env.example --profile demo logs --no-color
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

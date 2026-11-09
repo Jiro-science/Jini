@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 9 novembre 2026 (§13 : Zitadel au lot 1, Gotenberg au lot 5, ADR-0009).
+> Dernière mise à jour : 9 novembre 2026 (§13 : Zitadel au lot 1, Gotenberg au lot 5, ADR-0009 ; §7.2 et §11.3 : sessions et conservation à 12 mois, ADR-0010).
 
 ---
 
@@ -502,6 +502,8 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | Délai de clôture | Fin du mois M+1 |
 | Taille maximale des fichiers | **[À DÉFINIR, proposer 20 Mo]** |
 | Durée de validité de la ré-authentification | **[À DÉFINIR, proposer 5 minutes]** |
+| Fin de session après inactivité | 30 minutes (validé le 9 novembre 2026) |
+| Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |
 | Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
 | Durées de conservation | Section 11.3 |
 
@@ -679,7 +681,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | Fiches de paie | 10 ans |
 | Ancrages d'intégrité | 10 ans (verrouillage des objets) |
 | Comptes désactivés | Anonymisés à l'issue de la conservation nécessaire (sauf actionnaires et fondateurs) |
-| Journaux techniques, adresses IP de l'audit | **[À DÉFINIR]** |
+| Journaux techniques, adresses IP de l'audit, sessions de connexion terminées | **12 mois**, puis suppression par un rôle de purge dédié (ADR-0010) ; les adresses IP de l'audit sont conservées hors de la chaîne |
 
 ### 11.4 Minimisation
 - Aucune pièce d'identité hors des documents officiels du coffre-fort (accès restreint).
@@ -774,7 +776,7 @@ Une fonctionnalité est terminée quand :
 - **Notification CNPDCP**, notice d'information, contrat de sous-traitance OVHcloud, avant la première mise en service.
 - **Règle « pas de paiement sans saisie »** décidée par la direction.
 - **Réglages courants** de la section 7.2.
-- Durée de conservation des journaux techniques et des adresses IP ; procédure de notification d'une violation de données.
+- Procédure de notification d'une violation de données.
 - Format d'export des relevés BGFI ; format d'échange avec le comptable ; accusé de réception des fiches de paie.
 - Valorisation des apports en nature ; autres origines de biens.
 - Cloudflare Access sur la production ou non ; choix du coffre de mots de passe partagé.

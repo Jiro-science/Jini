@@ -5,6 +5,9 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: './e2e',
   forbidOnly: !!process.env.CI,
+  // Un seul navigateur à la fois : les parcours partagent le compte de démonstration de Zitadel
+  // (son second facteur, un code TOTP utilisable une seule fois).
+  workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {

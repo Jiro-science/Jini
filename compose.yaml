@@ -9,10 +9,19 @@ services:
       dockerfile: proxy/Dockerfile
     ports:
       - "127.0.0.1:${JINI_HTTP_PORT:-8080}:8080"
+    environment:
+      JINI_AUTH_HOST: ${JINI_AUTH_HOST:-auth.localhost}
     depends_on:
       api:
         condition: service_healthy
-    networks: [edge]
+      zitadel-login:
+        condition: service_healthy
+    networks:
+      edge: {}
+      # Sur le réseau interne, le proxy répond aussi au nom du domaine de connexion : l'API
+      # joint Zitadel par la même adresse que le navigateur (l'émetteur OIDC doit être identique).
+      auth:
+        aliases: ["${JINI_AUTH_HOST:-auth.localhost}"]
     read_only: true
     tmpfs: [/tmp, /var/lib/caddy-app]
     cap_drop: [ALL]
@@ -33,15 +42,159 @@ services:
       JINI_SMTP_SECURITE: ${JINI_SMTP_SECURITE:-aucune}
       JINI_SMTP_UTILISATEUR: ${JINI_SMTP_UTILISATEUR:-}
       JINI_SMTP_MOT_DE_PASSE: ${JINI_SMTP_MOT_DE_PASSE:-}
+      # Connexion OIDC (ADR-0011) : identifiants du client écrits par zitadel-config.
+      JINI_OIDC_ISSUER: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}
+      JINI_OIDC_CLIENT_ID_FILE: /var/lib/jini/oidc/client_id
+      JINI_OIDC_CLIENT_SECRET_FILE: /var/lib/jini/oidc/client_secret
+    volumes:
+      - oidc-client:/var/lib/jini/oidc:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
-    networks: [edge, data]
+      zitadel-config:
+        condition: service_completed_successfully
+    networks: [edge, data, auth]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
+
+  # Zitadel (SPEC §10.2, ADR-0012) : identité, mots de passe, passkeys, TOTP. Sa propre base et
+  # son propre rôle dans PostgreSQL ; aucun accès à internet (réseaux internes seulement).
+  zitadel:
+    build:
+      context: zitadel
+    command: ["start-from-init", "--masterkeyFromEnv", "--tlsMode", "${JINI_AUTH_TLS_MODE:-disabled}"]
+    environment:
+      ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?Définir ZITADEL_MASTERKEY dans .env (32 caractères)}
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}@db:5432/zitadel?sslmode=disable
+      ZITADEL_EXTERNALDOMAIN: ${JINI_AUTH_HOST:-auth.localhost}
+      ZITADEL_EXTERNALPORT: ${JINI_AUTH_PORT:-8080}
+      ZITADEL_EXTERNALSECURE: ${JINI_AUTH_SECURE:-false}
+      ZITADEL_TLS_ENABLED: "false"
+      # Première instance : l'organisation, son administrateur (console) et deux comptes de
+      # service dont les jetons sont écrits dans le volume d'amorçage (lecture seule ailleurs).
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: TaxiPay
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: admin
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ZITADEL_ADMIN_PASSWORD:?Définir ZITADEL_ADMIN_PASSWORD dans .env}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "true"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/jini-config.pat
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: jini-config
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: Configuration de Jini
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2030-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /zitadel/bootstrap/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Page de connexion
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2030-01-01T00:00:00Z"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}/ui/v2/login/logout?post_logout_redirect=
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data, auth]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 20s
+    restart: unless-stopped
+
+  # Page de connexion de Zitadel (« login v2 »), servie sous /ui/v2/login du domaine de connexion.
+  zitadel-login:
+    build:
+      context: zitadel-login
+    # Utilisateur de l'image (nextjs), avec le groupe de Zitadel pour lire son jeton d'amorçage.
+    user: "1001:1000"
+    environment:
+      ZITADEL_API_URL: http://zitadel:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
+      ZITADEL_SESSION_COOKIE_SECRET: ${ZITADEL_LOGIN_COOKIE_SECRET:?Définir ZITADEL_LOGIN_COOKIE_SECRET dans .env}
+      CUSTOM_REQUEST_HEADERS: Host:${JINI_AUTH_HOST:-auth.localhost},X-Forwarded-Proto:${JINI_AUTH_SCHEME:-http}
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    depends_on:
+      zitadel:
+        condition: service_healthy
+    networks: [auth]
+    read_only: true
+    tmpfs: [/tmp, /app/apps/login/.next/cache]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "/app/healthcheck.mjs", "http://localhost:3000/ui/v2/login/healthy"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  # Configuration versionnée de Zitadel (projet, application OIDC, politiques), puis s'arrête.
+  # Idempotente ; écrit l'identifiant et le secret du client OIDC pour l'API (ADR-0011).
+  zitadel-config:
+    build:
+      context: backend
+    command: ["python", "-m", "jini.identity.zitadel_config"]
+    # Même utilisateur que Zitadel : seul à pouvoir lire le jeton d'amorçage qu'il a écrit.
+    user: "1000:1000"
+    environment:
+      JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
+      JINI_APP_URL: ${JINI_APP_URL:-http://127.0.0.1:8080}
+      JINI_ZITADEL_API_URL: http://zitadel:8080
+      JINI_AUTH_HOST: ${JINI_AUTH_HOST:-auth.localhost}
+      JINI_ZITADEL_PAT_FILE: /zitadel/bootstrap/jini-config.pat
+      JINI_OIDC_CLIENT_DIR: /var/lib/jini/oidc
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+      - oidc-client:/var/lib/jini/oidc
+    depends_on:
+      zitadel:
+        condition: service_healthy
+    networks: [auth]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  # Compte de démonstration (local et CI seulement, profil « demo ») : utilisateur « demo » dans
+  # Zitadel et son compte Jini. Refusé par le code hors local et CI.
+  compte-demo:
+    build:
+      context: backend
+    command: ["python", "-m", "jini.identity.compte_demo"]
+    profiles: [demo]
+    user: "1000:1000"
+    environment:
+      JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
+      JINI_ZITADEL_API_URL: http://zitadel:8080
+      JINI_AUTH_HOST: ${JINI_AUTH_HOST:-auth.localhost}
+      JINI_ZITADEL_PAT_FILE: /zitadel/bootstrap/jini-config.pat
+      JINI_DEMO_PASSWORD: ${JINI_DEMO_PASSWORD:?Définir JINI_DEMO_PASSWORD dans .env}
+      JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      zitadel-config:
+        condition: service_completed_successfully
+    networks: [auth, data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
 
   # Applique les migrations avec le rôle des migrations, puis s'arrête.
   migrate:
@@ -83,6 +236,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
       JINI_DB_MIGRATOR_PASSWORD: ${JINI_DB_MIGRATOR_PASSWORD:?Définir JINI_DB_MIGRATOR_PASSWORD dans .env}
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
+      JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
+      ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}
     volumes:
       - db-data:/var/lib/postgresql/data
     networks: [data]
@@ -97,9 +252,16 @@ services:
 
 networks:
   # edge : proxy <-> API. data : API <-> base, sans accès à internet ni au proxy.
+  # auth : proxy <-> Zitadel, sa page de connexion, sa configuration et l'API ; sans internet.
   edge: {}
   data:
+    internal: true
+  auth:
     internal: true
 
 volumes:
   db-data: {}
+  # Jetons d'amorçage de Zitadel (comptes de service) : écrits par Zitadel, lus ailleurs.
+  zitadel-bootstrap: {}
+  # Identifiant et secret du client OIDC de Jini (ADR-0011) : écrits par zitadel-config.
+  oidc-client: {}

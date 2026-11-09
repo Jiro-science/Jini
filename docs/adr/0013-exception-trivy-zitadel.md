@@ -1,0 +1,17 @@
+# Exception Trivy datée pour l'image Zitadel (CVE-2026-78661)
+
+Trivy (#7) bloque l'image de Zitadel v4.20.2 : son binaire embarque `golang.org/x/net` v0.61.0, touché par la CVE-2026-78661 (HIGH, déni de service par du HTML piégé), corrigée en v0.62.0. C'est la même faille que pour Caddy (ADR-0006).
+
+Constat au 9 novembre 2026 :
+- v4.20.2 est la dernière version de Zitadel, et sa branche principale est encore en v0.61.0 : aucune version corrigée à court terme.
+- `govulncheck` (mode binaire) confirme que les fonctions touchées (`html.Parse`, `html.Render`) sont présentes dans le binaire.
+
+Pour Caddy, on avait recompilé le binaire. Ici, ce serait lourd et fragile à chaque mise à jour : la console Angular et le binaire Go seraient à reconstruire.
+
+Le porteur a choisi le 9 novembre 2026 une **exception datée et suivie** (complète ADR-0006 et ADR-0007) :
+- Le fichier `.trivy/zitadel.yaml` ignore **cette seule CVE**, **dans ce seul binaire** (`app/zitadel`). Il n'est passé (`--ignorefile`) **qu'à l'image `jini-zitadel`**, dans les workflows « Sécurité » et « Images ». Toutes les autres failles et toutes les autres images restent bloquantes.
+- **Expiration au 9 décembre 2026** (`expired_at`) : passé cette date, la CI échoue de nouveau et la décision doit être revue.
+- Un **ticket de suivi mensuel** (#50) vérifie si une version de Zitadel corrigée est publiée. Dès qu'elle l'est : on monte de version, on retire l'exception et on note dans cet ADR qu'elle est levée.
+- **Risque accepté** : un déni de service de Zitadel, donc de la connexion à Jini. Il n'y a ni fuite ni altération de données. Aucune mise en service réelle n'est prévue avant le lot 2, et l'audit de sécurité par agent (ADR-0004) précède toute mise en service.
+
+**Conséquences** : si la faille n'est toujours pas corrigée avant la première mise en service réelle, l'exception est réexaminée dans l'audit. La recompilation reste alors l'option de repli.

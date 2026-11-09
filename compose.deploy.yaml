@@ -10,6 +10,16 @@ services:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
   db:
     image: ghcr.io/jiro-science/jini-db:${JINI_VERSION:?Définir JINI_VERSION}
+  zitadel:
+    image: ghcr.io/jiro-science/jini-zitadel:${JINI_VERSION:?Définir JINI_VERSION}
+  zitadel-login:
+    image: ghcr.io/jiro-science/jini-zitadel-login:${JINI_VERSION:?Définir JINI_VERSION}
+  zitadel-config:
+    image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+  # Compte de démonstration : refusé par le code hors local et CI, jamais démarré sur un serveur.
+  compte-demo:
+    image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+    profiles: [jamais-sur-serveur]
   # Mailpit ne sert qu'en local : jamais démarré sur un serveur (le SMTP de Netim est configuré
   # dans le .env ; sans lui, l'API refuse de démarrer).
   mailpit:

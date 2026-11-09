@@ -87,7 +87,8 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 
 ## Commandes
 Prérequis : Docker, uv, Node 22, pre-commit (`uv tool install pre-commit` puis `pre-commit install`).
-- **Pile locale** : `docker compose --env-file .env.example up --build -d --wait`, puis http://127.0.0.1:8080 ; arrêt : `docker compose --env-file .env.example down`. Pour des valeurs locales, copier `.env.example` en `.env` (jamais versionné).
+- **Pile locale** : `docker compose --env-file .env.example up --build -d --wait`, puis le compte de démonstration `docker compose --env-file .env.example --profile demo run --rm compte-demo`, puis http://127.0.0.1:8080 ; arrêt : `docker compose --env-file .env.example down`. Pour des valeurs locales, copier `.env.example` en `.env` (jamais versionné).
+- **Connexion en local** (Zitadel, ADR-0012) : page de connexion sur http://auth.localhost:8080 ; `compte-demo` crée le compte `demo` (mot de passe `JINI_DEMO_PASSWORD`), qui enregistre un TOTP à sa première connexion. Le compte de démonstration est refusé hors local et CI.
 - **Backend** (dans `backend/`) : `uv sync`, `uv run ruff format .`, `uv run ruff check .`, `uv run mypy`, `uv run pytest`. Ajouter une dépendance : `uv add <paquet>` (justifiée dans la PR).
 - **Frontend** (dans `frontend/`) : `npm ci`, `npm run dev` (proxy `/api` vers 127.0.0.1:8000), `npm run format`, `npm run lint`, `npm run typecheck`, `npm run build`.
 - **Tests navigateur** (dans `frontend/`, pile locale lancée) : `npx playwright install chromium` une fois, puis `npm run test:e2e`.

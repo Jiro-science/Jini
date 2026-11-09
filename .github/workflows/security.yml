@@ -92,9 +92,14 @@ jobs:
           # Toutes les images de la pile : construites (api, migrate, proxy) et tierces (base).
           for image in $(docker compose --env-file .env.example config --images); do
             echo "::group::$image"
+            # Exception datée propre à l'image Zitadel construite (ADR-0013), jamais aux autres
+            # (ni à jini-zitadel-config, qui est l'image de l'API).
+            exception=""
+            if [ "$image" = jini-zitadel ]; then exception="--ignorefile /src/.trivy/zitadel.yaml"; fi
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+              -v "$PWD/.trivy:/src/.trivy:ro" \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
-              --ignore-unfixed --exit-code 1 "$image"
+              --ignore-unfixed --exit-code 1 $exception "$image"
             echo "::endgroup::"
           done
       - name: Configuration (Dockerfile, Compose)

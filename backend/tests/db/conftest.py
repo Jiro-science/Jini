@@ -54,6 +54,13 @@ def base_a_jour(alembic_config: Config) -> None:
 
 
 @pytest.fixture
+def purge_engine(settings: Settings, base_a_jour: None) -> Iterator[Engine]:
+    engine = create_engine(settings.purge_database_url())
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
 def app_engine(settings: Settings, base_a_jour: None) -> Iterator[Engine]:
     engine = create_engine(settings.app_database_url())
     yield engine

@@ -27,6 +27,14 @@ Fonction qui donne un pouvoir de validation : `president`, `finance`, `responsab
 Unité de l'organisation (technique, communication, finance…), configurable.
 _Avoid_ : département, service
 
+**Compte** :
+Accès d'une personne à Jini, relié à son identité Zitadel (`idp_subject`) ; actif ou désactivé. Jini ne stocke ni mot de passe ni second facteur.
+_Avoid_ : profil (réservé aux données personnelles de la personne)
+
+**Session** :
+Connexion en cours d'un navigateur, portée par un cookie opaque ; se termine à la déconnexion, après 30 minutes d'inactivité ou 12 heures après la connexion.
+_Avoid_ : jeton (Jini n'expose aucun jeton au navigateur)
+
 **Initialisation** :
 Commande à usage unique qui crée les premiers comptes, qualités et fonctions.
 
@@ -122,3 +130,50 @@ Alerte levée quand une chaîne recalculée ne correspond plus à ses ancrages, 
 
 **Analyse des menaces** :
 Court examen, avant de coder un module, de qui pourrait voir ou modifier ce qu'il ne doit pas, et comment.
+
+## Identifiants dans le code
+
+Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, variables, tables, colonnes, routes, clés JSON, valeurs stockées). **Les textes affichés restent en français.** Chaque terme métier ci-dessus a un identifiant anglais, à employer partout dans le code. Un nouveau terme reçoit son identifiant ici avant d'être codé.
+
+| Terme métier (interface) | Identifiant (code) |
+|---|---|
+| Qualité | `capacity` |
+| fondateur, associé extérieur (qualités) | `founder`, `external_partner` |
+| Fonction | `function` (table `function_assignments`) |
+| président, directeur général, finance | `president`, `general_manager`, `finance` |
+| responsable de pôle, employé | `department_head`, `employee` |
+| administrateur technique, RH | `tech_admin`, `hr` |
+| Pouvoir (de validation) | `approval_power` |
+| Pôle | `department` |
+| Compte | `user` (table `users`) |
+| Profil (données personnelles) | `person_profile` |
+| Session | `session` (table `sessions`) |
+| Demande de connexion | `login_request` |
+| Initialisation | `bootstrap` |
+| Inscription, lien d'inscription | `signup`, `signup_link` |
+| Proposition, validation | `proposal`, `approval` |
+| Délai d'opposition, opposition | `objection_period`, `objection` |
+| Effectif, bloqué | `effective`, `blocked` |
+| Mouvement (de capital) | `capital_event` |
+| Souscription, libération, cession | `subscription`, `paying_up`, `transfer` |
+| Apport en numéraire, apport en nature | `cash_contribution`, `in_kind_contribution` |
+| Levée, prix de référence | `funding_round`, `reference_price` |
+| Programme d'investissement, phase | `investment_program`, `program_phase` |
+| Paramètre statutaire | `statutory_parameter` |
+| Réglage courant | `setting` |
+| Prêt d'associé | `shareholder_loan` |
+| Décision (registre des décisions) | `decision` |
+| Dépense, recette | `expense`, `revenue` |
+| Note de frais | `expense_claim` |
+| Engagement récurrent | `recurring_commitment` |
+| Rapprochement | `reconciliation` |
+| Clôture (mensuelle) | `month_closure` |
+| Rapport mensuel | `monthly_report` |
+| Signalement | `report` |
+| Écriture de correction | `correction` |
+| Pourquoi | `rationale` |
+| Journal d'audit | `audit_log` (table `audit_events`) |
+| Chaîne, ancrage | `chain`, `anchor` |
+| Alerte d'intégrité | `integrity_alert` |
+| Conservation, purge | `retention`, `purge` |
+| Analyse des menaces | `threat_analysis` |

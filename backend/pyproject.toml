@@ -5,7 +5,10 @@ description = "Jini : outil interne de gestion de TaxiPay (API)"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "authlib>=1.9.5",
     "fastapi>=0.162.2",
+    "httpx2>=2.16.0",
+    "joserfc>=1.8.0",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
     "sqlalchemy>=2.1.8",
@@ -41,8 +44,8 @@ addopts = "-q --strict-markers"
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.16.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.4",
+    "types-authlib>=1.8.0.20261106",
 ]

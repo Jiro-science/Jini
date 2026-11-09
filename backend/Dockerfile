@@ -16,13 +16,18 @@ RUN uv sync --locked --no-dev --no-editable
 FROM python:3.13.18-slim-trixie AS runtime
 # Correctifs de sécurité Debian publiés après l'image de base ; pip et ses copies embarquées
 # (urllib3, msgpack…) sont inutiles à l'exécution : retirés (Trivy).
+# Point de montage du client OIDC (ADR-0011) : écrit par zitadel-config (uid 1000, celui de
+# Zitadel), lu par l'API (groupe jini) ; setgid : les fichiers créés héritent du groupe jini.
 RUN apt-get update \
  && apt-get -y --no-install-recommends upgrade \
  && rm -rf /var/lib/apt/lists/* \
  && python -m pip uninstall --yes pip \
  && rm -rf /usr/local/lib/python3.13/ensurepip \
  && groupadd --system --gid 10001 jini \
- && useradd --system --uid 10001 --gid jini --no-create-home --shell /usr/sbin/nologin jini
+ && useradd --system --uid 10001 --gid jini --no-create-home --shell /usr/sbin/nologin jini \
+ && mkdir -p /var/lib/jini/oidc \
+ && chown 1000:10001 /var/lib/jini/oidc \
+ && chmod 2750 /var/lib/jini/oidc
 WORKDIR /app
 COPY --from=build --chown=root:root /app/.venv /app/.venv
 COPY --from=build --chown=root:root /app/alembic.ini /app/alembic.ini
