@@ -44,8 +44,9 @@ def creer_session(migrator_engine: Engine, compte: uuid.UUID) -> Callable[..., u
             identifiant: uuid.UUID = connexion.execute(
                 text(
                     "INSERT INTO jini.sessions (token_hash, csrf_token, user_id, created_at, "
-                    "last_seen_at, expires_at, ended_at, end_reason) VALUES (:empreinte, 'c', "
-                    ":compte, :creation, :vue, :expiration, :fin, :raison) RETURNING id"
+                    "last_seen_at, expires_at, ended_at, end_reason, id_token) VALUES "
+                    "(:empreinte, 'c', :compte, :creation, :vue, :expiration, :fin, :raison, "
+                    ":id_token) RETURNING id"
                 ),
                 {
                     "empreinte": uuid.uuid4().bytes * 2,
@@ -55,11 +56,20 @@ def creer_session(migrator_engine: Engine, compte: uuid.UUID) -> Callable[..., u
                     "expiration": creation + timedelta(hours=12),
                     "fin": MAINTENANT - terminee_il_y_a if terminee_il_y_a else None,
                     "raison": "logout" if terminee_il_y_a else None,
+                    "id_token": None if terminee_il_y_a else "id-token-de-test",
                 },
             ).scalar_one()
         return identifiant
 
     return creer
+
+
+def _id_token(migrator_engine: Engine, identifiant: uuid.UUID) -> str | None:
+    with migrator_engine.connect() as connexion:
+        valeur: str | None = connexion.execute(
+            text("SELECT id_token FROM jini.sessions WHERE id = :id"), {"id": identifiant}
+        ).scalar_one()
+    return valeur
 
 
 def _etat(migrator_engine: Engine, identifiant: uuid.UUID) -> tuple[str | None, datetime | None]:
@@ -93,6 +103,47 @@ def test_les_sessions_expirees_sont_marquees_terminees(
         MAINTENANT - timedelta(hours=13) + timedelta(hours=12),
     )
     assert _etat(migrator_engine, active) == (None, None)
+    # Une session terminée ne garde plus l'ID token ; une session en cours, si.
+    assert _id_token(migrator_engine, inactive) is None
+    assert _id_token(migrator_engine, active) == "id-token-de-test"
+
+
+def test_les_demandes_de_connexion_abandonnees_perdent_leurs_secrets(
+    settings: Settings, app_engine: Engine, migrator_engine: Engine
+) -> None:
+    etats = {f"etat-{uuid.uuid4().hex}": minutes for minutes in (30, 2)}
+    with migrator_engine.begin() as connexion:
+        for etat, minutes in etats.items():
+            connexion.execute(
+                text(
+                    "INSERT INTO jini.login_requests (state, nonce, code_verifier, created_at, "
+                    "expires_at) VALUES (:etat, 'n', 'v', :creation, "
+                    ":creation + interval '10 minutes')"
+                ),
+                {"etat": etat, "creation": MAINTENANT - timedelta(minutes=minutes)},
+            )
+    try:
+        terminer_sessions_expirees(app_engine, settings, MAINTENANT)
+
+        with migrator_engine.connect() as connexion:
+            lignes = connexion.execute(
+                text(
+                    "SELECT state, nonce, code_verifier FROM jini.login_requests "
+                    "WHERE state = ANY(:etats)"
+                ),
+                {"etats": list(etats)},
+            ).all()
+        secrets_restants = {
+            etats[ligne.state]: (ligne.nonce, ligne.code_verifier) for ligne in lignes
+        }
+        # Expirée depuis 20 minutes : secrets effacés. Encore valable : intacte.
+        assert secrets_restants == {30: (None, None), 2: ("n", "v")}
+    finally:
+        with migrator_engine.begin() as connexion:
+            connexion.execute(
+                text("DELETE FROM jini.login_requests WHERE state = ANY(:etats)"),
+                {"etats": list(etats)},
+            )
 
 
 def test_la_purge_supprime_seulement_apres_12_mois(

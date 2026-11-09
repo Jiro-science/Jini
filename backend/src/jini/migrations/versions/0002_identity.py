@@ -48,6 +48,8 @@ def upgrade() -> None:
         sa.Column(
             "amr", postgresql.ARRAY(sa.String(length=32)), server_default="{}", nullable=False
         ),
+        sa.Column("id_token", sa.Text(), nullable=True),
+        sa.Column("previous_login_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("ip_address", sa.String(length=45), nullable=True),
         sa.Column("user_agent", sa.String(length=255), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),

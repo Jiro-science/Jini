@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from joserfc import jwt
 from sqlalchemy import Engine, text
 
 from jini.config import Settings
@@ -202,6 +203,21 @@ def test_parcours_complet_session_ouverte_sans_jeton_expose(
     compte = client.get("/api/me")
     assert compte.status_code == 200
     assert set(compte.json()) == {"connected_at", "session_expires_at", "previous_login_at"}
+    assert compte.json()["previous_login_at"] is None
+
+
+def test_mon_compte_affiche_la_connexion_precedente(
+    client: TestClient, idp: FournisseurSimule, horloge: Horloge, creer_compte: Callable[..., str]
+) -> None:
+    sub = creer_compte()
+    _connecte(client, idp, sub)
+    premiere = client.get("/api/me").json()["connected_at"]
+    horloge.avancer(days=3)
+    client.cookies.clear()
+
+    _connecte(client, idp, sub)
+
+    assert client.get("/api/me").json()["previous_login_at"] == premiere
 
 
 def test_compte_inconnu_de_jini_refuse(client: TestClient, idp: FournisseurSimule) -> None:
@@ -316,9 +332,13 @@ def test_deconnexion_exige_le_jeton_csrf(
 
 
 def test_deconnexion_termine_la_session_et_zitadel(
-    client: TestClient, idp: FournisseurSimule, creer_compte: Callable[..., str]
+    client: TestClient,
+    idp: FournisseurSimule,
+    creer_compte: Callable[..., str],
+    migrator_engine: Engine,
 ) -> None:
-    jeton = _connecte(client, idp, creer_compte())
+    sub = creer_compte()
+    jeton = _connecte(client, idp, sub)
     ancien_cookie = client.cookies.get(COOKIE_SESSION)
 
     reponse = client.post("/api/auth/logout", headers={"X-CSRF-Token": jeton})
@@ -327,8 +347,21 @@ def test_deconnexion_termine_la_session_et_zitadel(
     sortie = urlsplit(reponse.json()["logout_url"])
     assert f"{sortie.scheme}://{sortie.netloc}{sortie.path}" == f"{ISSUER}/oidc/v1/end_session"
     q = {k: v[0] for k, v in parse_qs(sortie.query).items()}
-    assert q == {"client_id": CLIENT_ID, "post_logout_redirect_uri": f"{APP_URL}/"}
+    assert set(q) == {"client_id", "post_logout_redirect_uri", "id_token_hint"}
+    assert q["client_id"] == CLIENT_ID and q["post_logout_redirect_uri"] == f"{APP_URL}/"
+    # L'ID token désigne la session Zitadel à fermer : c'est bien celui émis pour ce compte.
+    assert jwt.decode(q["id_token_hint"], idp.cle).claims["sub"] == sub
     assert "Max-Age=0" in _cookies_poses(reponse)[COOKIE_SESSION]
+    # Session terminée : l'ID token n'est plus gardé.
+    with migrator_engine.connect() as connexion:
+        restant = connexion.execute(
+            text(
+                "SELECT s.id_token FROM jini.sessions s JOIN jini.users u ON u.id = s.user_id "
+                "WHERE u.idp_subject = :sub"
+            ),
+            {"sub": sub},
+        ).scalar_one()
+    assert restant is None
     # L'ancien cookie, même rejoué, n'ouvre plus rien.
     client.cookies.set(COOKIE_SESSION, ancien_cookie or "")
     assert client.get("/api/me").status_code == 401

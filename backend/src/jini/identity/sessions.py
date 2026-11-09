@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from jini.config import Settings
 from jini.db.session import session_bd
-from jini.identity.models import User, UserSession
+from jini.identity.models import FinDeSession, User, UserSession
 from jini.identity.oidc import IdentiteVerifiee
 
 journal = logging.getLogger("jini.securite")
@@ -49,6 +49,7 @@ class SessionCourante:
     csrf_token: str
     created_at: datetime
     expires_at: datetime
+    previous_login_at: datetime | None
 
 
 def ouvrir_session(
@@ -70,6 +71,8 @@ def ouvrir_session(
             user_id=compte.id,
             auth_time=identite.auth_time,
             amr=identite.amr,
+            id_token=identite.id_token,
+            previous_login_at=compte.last_login_at,
             ip_address=ip,
             user_agent=(agent or "")[:255] or None,
             created_at=instant,
@@ -81,9 +84,11 @@ def ouvrir_session(
     return jeton
 
 
-def terminer(session: UserSession, instant: datetime, raison: str) -> None:
+def terminer(session: UserSession, instant: datetime, raison: FinDeSession) -> None:
+    """Session terminée : elle ne rouvre jamais, et l'ID token est effacé."""
     session.ended_at = instant
     session.end_reason = raison
+    session.id_token = None
 
 
 def session_courante(
@@ -123,6 +128,7 @@ def session_courante(
         csrf_token=session.csrf_token,
         created_at=session.created_at,
         expires_at=session.expires_at,
+        previous_login_at=session.previous_login_at,
     )
 
 

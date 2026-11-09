@@ -19,6 +19,7 @@ import httpx2 as httpx
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from jini.identity.oidc import adresse_apres_deconnexion, adresse_retour
 from jini.journalisation import configurer_journalisation
 
 journal = logging.getLogger("jini.zitadel_config")
@@ -73,8 +74,13 @@ class ReglagesConfig(BaseSettings):
         return self.environment in ("local", "ci")
 
 
-class ErreurConfiguration(RuntimeError):  # noqa: N818 (vocabulaire du projet)
-    pass
+class ZitadelConfigError(RuntimeError):
+    """Refus de Zitadel. Ne garde que le statut et l'identifiant d'erreur : jamais le corps de
+    la réponse, qui peut contenir un identifiant ou une adresse mail (journaux, sécurité n°11)."""
+
+    def __init__(self, requete: str, statut: int, identifiant: str) -> None:
+        super().__init__(f"{requete} : {statut} ({identifiant})")
+        self.identifiant = identifiant
 
 
 class Zitadel:
@@ -97,19 +103,22 @@ class Zitadel:
     def appeler(self, methode: str, chemin: str, corps: dict[str, Any] | None = None) -> Any:
         reponse = self._http.request(methode, chemin, json=corps)
         if reponse.status_code >= 400:
-            # Le corps d'erreur de Zitadel ne contient pas de secret ; tronqué par prudence.
-            raise ErreurConfiguration(
-                f"{methode} {chemin} : {reponse.status_code} {reponse.text[:300]}"
-            )
+            identifiant = "inconnu"
+            try:
+                details = reponse.json().get("details") or [{}]
+                identifiant = str(details[0].get("id", "inconnu"))
+            except (ValueError, AttributeError, IndexError):
+                pass
+            raise ZitadelConfigError(f"{methode} {chemin}", reponse.status_code, identifiant)
         return reponse.json() if reponse.content else {}
 
     def modifier(self, methode: str, chemin: str, corps: dict[str, Any]) -> None:
         """Mise à jour idempotente : Zitadel refuse une modification qui ne change rien, ce qui
-        signifie « déjà à jour ». Reconnu par l'identifiant de l'erreur, pas par son texte."""
+        signifie « déjà à jour ». Reconnu par l'identifiant de l'erreur, pas par son message."""
         try:
             self.appeler(methode, chemin, corps)
-        except ErreurConfiguration as erreur:
-            if not any(code in str(erreur) for code in SANS_CHANGEMENT):
+        except ZitadelConfigError as erreur:
+            if erreur.identifiant not in SANS_CHANGEMENT:
                 raise
 
     def fermer(self) -> None:
@@ -147,10 +156,9 @@ def configurer_projet(zitadel: Zitadel) -> str:
 
 
 def config_oidc(reglages: ReglagesConfig) -> dict[str, Any]:
-    base = reglages.app_url.rstrip("/")
     return {
-        "redirectUris": [f"{base}/api/auth/callback"],
-        "postLogoutRedirectUris": [f"{base}/"],
+        "redirectUris": [adresse_retour(reglages.app_url)],
+        "postLogoutRedirectUris": [adresse_apres_deconnexion(reglages.app_url)],
         "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
         "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
         "appType": "OIDC_APP_TYPE_WEB",
@@ -216,7 +224,7 @@ def main() -> int:
         configurer_politique(zitadel)
         projet = configurer_projet(zitadel)
         configurer_application(zitadel, reglages, projet)
-    except (ErreurConfiguration, httpx.HTTPError) as erreur:
+    except (ZitadelConfigError, httpx.HTTPError) as erreur:
         journal.error("Configuration de Zitadel impossible : %s", erreur)
         return 1
     finally:

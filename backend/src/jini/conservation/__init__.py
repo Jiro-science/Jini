@@ -2,7 +2,8 @@
 
 Deux étapes, chacune avec le rôle le plus restreint possible :
 1. `terminer_sessions_expirees` (rôle applicatif, UPDATE) : une session expirée que personne n'a
-   rouverte est marquée « terminée », à l'instant où elle a réellement expiré ;
+   rouverte est marquée « terminée », à l'instant où elle a réellement expiré, et perd son ID
+   token ; une demande de connexion abandonnée perd son nonce et son vérificateur PKCE ;
 2. `purger` (rôle de purge, SELECT et DELETE sur les seules tables techniques) : supprime ce qui
    a dépassé la durée de conservation (12 mois par défaut, réglage).
 
@@ -25,9 +26,13 @@ journal = logging.getLogger("jini.conservation")
 TERMINER_EXPIREES = text(
     "UPDATE jini.sessions "
     "SET ended_at = LEAST(expires_at, last_seen_at + make_interval(mins => :inactivite)), "
-    "end_reason = 'expired' "
+    "end_reason = 'expired', id_token = NULL "
     "WHERE ended_at IS NULL "
     "AND LEAST(expires_at, last_seen_at + make_interval(mins => :inactivite)) <= :maintenant"
+)
+OUBLIER_DEMANDES_ABANDONNEES = text(
+    "UPDATE jini.login_requests SET nonce = NULL, code_verifier = NULL "
+    "WHERE expires_at <= :maintenant AND (nonce IS NOT NULL OR code_verifier IS NOT NULL)"
 )
 PURGER_SESSIONS = text(
     "DELETE FROM jini.sessions WHERE COALESCE(ended_at, "
@@ -46,6 +51,7 @@ def terminer_sessions_expirees(moteur_app: Engine, settings: Settings, maintenan
             TERMINER_EXPIREES,
             {"inactivite": settings.session_inactivite_minutes, "maintenant": maintenant},
         )
+        connexion.execute(OUBLIER_DEMANDES_ABANDONNEES, {"maintenant": maintenant})
     return resultat.rowcount
 
 

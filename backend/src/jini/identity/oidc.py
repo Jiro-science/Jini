@@ -2,14 +2,15 @@
 
 Tout le protocole et la cryptographie sont délégués à Authlib et joserfc (CLAUDE.md, sécurité
 n°2) : construction de l'URL d'autorisation, échange du code, vérification de la signature et des
-claims de l'ID token. Jini ne garde aucun jeton : seul le résultat vérifié (sub, auth_time, amr)
-sort d'ici.
+claims de l'ID token. Seul le résultat vérifié (sub, auth_time, amr)
+sort d'ici, avec l'ID token brut que le backend garde côté serveur le temps de la session (pour
+fermer la session Zitadel à la déconnexion, SPEC §10.2). Le jeton d'accès est oublié.
 """
 
 import logging
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
@@ -42,6 +43,18 @@ class IdentiteVerifiee:
     sub: str
     auth_time: datetime | None
     amr: list[str]
+    # Jamais affiché (repr) : il ne doit pas finir dans un journal.
+    id_token: str = field(repr=False)
+
+
+def adresse_retour(app_url: str) -> str:
+    """Adresse de retour de Zitadel vers Jini (déclarée dans l'application OIDC)."""
+    return f"{app_url.rstrip('/')}/api/auth/callback"
+
+
+def adresse_apres_deconnexion(app_url: str) -> str:
+    """Adresse où Zitadel renvoie le navigateur après la déconnexion."""
+    return f"{app_url.rstrip('/')}/"
 
 
 class FournisseurOidc:
@@ -101,12 +114,14 @@ class FournisseurOidc:
             )
         return str(url)
 
-    def url_deconnexion(self, post_logout_redirect_uri: str) -> str:
+    def url_deconnexion(self, post_logout_redirect_uri: str, id_token: str | None) -> str:
+        """Déconnexion côté Zitadel (OIDC RP-Initiated Logout). Avec l'ID token, Zitadel sait
+        quelle session fermer sans demander à l'utilisateur de choisir son compte."""
         client_id, _ = self._settings.identifiants_oidc()
-        parametres = urlencode(
-            {"client_id": client_id, "post_logout_redirect_uri": post_logout_redirect_uri}
-        )
-        return f"{self.metadonnees()['end_session_endpoint']}?{parametres}"
+        parametres = {"client_id": client_id, "post_logout_redirect_uri": post_logout_redirect_uri}
+        if id_token:
+            parametres["id_token_hint"] = id_token
+        return f"{self.metadonnees()['end_session_endpoint']}?{urlencode(parametres)}"
 
     def echanger_code(
         self, *, code: str, code_verifier: str, redirect_uri: str, nonce: str
@@ -165,4 +180,5 @@ class FournisseurOidc:
             sub=sub,
             auth_time=datetime.fromtimestamp(auth_time, tz=UTC) if auth_time else None,
             amr=[str(m) for m in amr],
+            id_token=id_token,
         )

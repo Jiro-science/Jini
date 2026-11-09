@@ -67,11 +67,9 @@ test('un utilisateur se connecte avec Zitadel et arrive sur « Mon compte »', a
   const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-jini_session')
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
 
-  // Déconnexion : la session Jini est fermée, puis celle de Zitadel (la page de Zitadel demande
-  // de choisir le compte, Jini ne gardant pas l'ID token qui permettrait de le désigner).
+  // Déconnexion : la session Jini puis celle de Zitadel sont fermées, sans autre question
+  // (Jini désigne la session Zitadel par l'ID token qu'il garde côté serveur).
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
-  await page.waitForURL(/\/ui\/v2\/login\/logout/)
-  await page.getByText(IDENTIFIANT, { exact: true }).first().click()
   await page.waitForURL('/')
   await page.goto('/compte')
   await expect(page.getByText("Vous n'êtes pas connecté.")).toBeVisible()

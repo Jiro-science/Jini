@@ -15,7 +15,7 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 
 from jini.config import Settings
-from jini.identity.zitadel_config import ErreurConfiguration, ReglagesConfig, Zitadel
+from jini.identity.zitadel_config import ReglagesConfig, Zitadel, ZitadelConfigError
 from jini.journalisation import configurer_journalisation
 
 journal = logging.getLogger("jini.compte_demo")
@@ -24,7 +24,7 @@ NOM_UTILISATEUR = "demo"
 
 
 class ReglagesDemo(ReglagesConfig):
-    demo_password: SecretStr
+    demo_password: SecretStr = SecretStr("")
 
 
 def creer_dans_zitadel(zitadel: Zitadel, mot_de_passe: SecretStr) -> str:
@@ -60,14 +60,17 @@ def creer_dans_zitadel(zitadel: Zitadel, mot_de_passe: SecretStr) -> str:
 
 def main() -> int:
     configurer_journalisation()
-    reglages = ReglagesDemo()  # type: ignore[call-arg]
+    reglages = ReglagesDemo()
     if reglages.environment not in ("local", "ci"):
         journal.error("Compte de démonstration refusé hors du local et de la CI")
+        return 1
+    if not reglages.demo_password.get_secret_value():
+        journal.error("JINI_DEMO_PASSWORD manquant")
         return 1
     zitadel = Zitadel(reglages)
     try:
         sub = creer_dans_zitadel(zitadel, reglages.demo_password)
-    except ErreurConfiguration as erreur:
+    except ZitadelConfigError as erreur:
         journal.error("Compte de démonstration impossible : %s", erreur)
         return 1
     finally:

@@ -18,3 +18,7 @@ Ticket #11. Zitadel v4 (D10) est déployé à côté de Jini (complète D10, D43
 - La pile locale démarre trois conteneurs de plus. La compilation n'est pas concernée : les images sont téléchargées.
 - Sur un serveur : HTTPS assuré par Cloudflare (`JINI_AUTH_SECURE=true`, `JINI_AUTH_PORT=443`, mode TLS externe), console d'administration derrière Cloudflare Access (SPEC §10.2). Le déploiement reste désactivé jusqu'à la fin du lot 1 (ADR-0002) ; ces réglages seront vérifiés au premier déploiement sur le staging.
 - La valeur de la politique de **verrouillage après échecs** n'est pas fixée par la SPEC : question posée au porteur, laissée au réglage par défaut de Zitadel d'ici là.
+- **Valeurs réelles de `amr`** (D25, SPEC §10.2), relevées sur la pile locale avec Zitadel v4.20.2 :
+  - connexion par mot de passe + TOTP : `["pwd", "otp", "mfa"]` ;
+  - connexion par passkey : à relever au ticket #15, qui en fait l'usage pour les rôles sensibles.
+- **Déconnexion** : le backend garde l'ID token côté serveur pendant la session (SPEC §10.2) et l'envoie en `id_token_hint`. Zitadel ferme alors sa propre session sans demander à l'utilisateur de choisir son compte. L'ID token est effacé dès que la session se termine.

@@ -1,13 +1,16 @@
 """Comptes, sessions et demandes de connexion.
 
 Aucune donnée d'authentification n'est stockée par Jini (SPEC §8.2) : ni mot de passe, ni secret
-de second facteur, ni jeton de Zitadel. La table `sessions` ne garde que l'empreinte SHA-256 du
-cookie de session ; `login_requests` efface son vérificateur PKCE et son nonce dès l'usage.
+de second facteur. Le backend garde l'ID token côté serveur pendant la session (SPEC §10.2 : il
+sert à fermer la session Zitadel à la déconnexion) et l'efface dès qu'elle se termine. La table
+`sessions` ne garde que l'empreinte SHA-256 du cookie ; `login_requests` efface son vérificateur
+PKCE et son nonce dès l'usage ou l'expiration.
 `sessions` et `login_requests` sont des tables techniques, purgées par un rôle dédié (ADR-0010).
 """
 
 import uuid
 from datetime import datetime
+from typing import Literal, get_args
 
 from sqlalchemy import (
     ARRAY,
@@ -16,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     LargeBinary,
     String,
+    Text,
     func,
     text,
 )
@@ -23,8 +27,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.db.base import Base
 
-STATUTS_COMPTE = ("active", "disabled")
-FINS_DE_SESSION = ("logout", "expired", "revoked")
+StatutCompte = Literal["active", "disabled"]
+FinDeSession = Literal["logout", "expired", "revoked"]
+STATUTS_COMPTE = get_args(StatutCompte)
+FINS_DE_SESSION = get_args(FinDeSession)
 
 
 class User(Base):
@@ -37,7 +43,7 @@ class User(Base):
         primary_key=True, server_default=text("gen_random_uuid()")
     )
     idp_subject: Mapped[str] = mapped_column(String(255), unique=True)
-    status: Mapped[str] = mapped_column(String(16), server_default="active")
+    status: Mapped[StatutCompte] = mapped_column(String(16), server_default="active")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -61,13 +67,17 @@ class UserSession(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
     auth_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     amr: Mapped[list[str]] = mapped_column(ARRAY(String(32)), server_default="{}")
+    # ID token de Zitadel, côté serveur seulement, effacé (NULL) dès la fin de la session.
+    id_token: Mapped[str | None] = mapped_column(Text)
+    # Connexion précédente du compte, figée à l'ouverture (affichée dans « Mon compte »).
+    previous_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ip_address: Mapped[str | None] = mapped_column(String(45))
     user_agent: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    end_reason: Mapped[str | None] = mapped_column(String(16))
+    end_reason: Mapped[FinDeSession | None] = mapped_column(String(16))
 
 
 class LoginRequest(Base):

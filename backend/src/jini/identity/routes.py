@@ -14,14 +14,19 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.config import Settings
 from jini.db.session import session_bd
 from jini.http.debit import LimiteDebit
 from jini.identity.models import LoginRequest, User, UserSession
-from jini.identity.oidc import FournisseurOidc, OidcError
+from jini.identity.oidc import (
+    FournisseurOidc,
+    OidcError,
+    adresse_apres_deconnexion,
+    adresse_retour,
+)
 from jini.identity.sessions import (
     COOKIE_SESSION,
     SessionAvecCsrf,
@@ -65,7 +70,7 @@ def _reglages(requete: Request) -> Settings:
 
 
 def _adresse_retour(requete: Request) -> str:
-    return f"{_reglages(requete).app_url.rstrip('/')}/api/auth/callback"
+    return adresse_retour(_reglages(requete).app_url)
 
 
 def _poser_cookie(reponse: Response, nom: str, valeur: str, duree: timedelta) -> None:
@@ -206,10 +211,13 @@ def deconnexion(
 ) -> Deconnexion:
     """Ferme la session Jini ; le navigateur part ensuite fermer la session Zitadel."""
     ligne = db.get(UserSession, session.id, with_for_update=True)
+    id_token = ligne.id_token if ligne is not None else None
     if ligne is not None and ligne.ended_at is None:
         terminer(ligne, maintenant(requete), "logout")
     _retirer_cookie(reponse, COOKIE_SESSION)
-    url = _fournisseur(requete).url_deconnexion(f"{_reglages(requete).app_url.rstrip('/')}/")
+    url = _fournisseur(requete).url_deconnexion(
+        adresse_apres_deconnexion(_reglages(requete).app_url), id_token
+    )
     return Deconnexion(logout_url=url)
 
 
@@ -220,14 +228,9 @@ class MonCompte(BaseModel):
 
 
 @router.get("/me", response_model=MonCompte)
-def mon_compte(session: SessionValide, db: BD) -> MonCompte:
-    precedente = db.execute(
-        select(func.max(UserSession.created_at)).where(
-            UserSession.user_id == session.user_id, UserSession.id != session.id
-        )
-    ).scalar_one()
+def mon_compte(session: SessionValide) -> MonCompte:
     return MonCompte(
         connected_at=session.created_at,
         session_expires_at=session.expires_at,
-        previous_login_at=precedente,
+        previous_login_at=session.previous_login_at,
     )

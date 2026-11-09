@@ -8,6 +8,7 @@ dependencies = [
     "authlib>=1.9.5",
     "fastapi>=0.162.2",
     "httpx2>=2.16.0",
+    "joserfc>=1.8.0",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
     "sqlalchemy>=2.1.8",
