@@ -1,0 +1,43 @@
+# Passkey proposée en premier à tout le monde, TOTP en secours
+
+Avec le second facteur obligatoire (SPEC §10.2), la façon de se connecter pèse directement sur l'adoption, principal risque du projet (SPEC §1.2) :
+- mot de passe + code TOTP à recopier : plusieurs étapes à chaque connexion, et à chaque reconnexion après 30 minutes d'inactivité ;
+- **passkey** : un seul geste (empreinte, visage ou code du téléphone), qui remplace le mot de passe et le second facteur ;
+- la passkey est aussi plus sûre : elle ne peut pas être hameçonnée (menace (a), D19).
+
+Décision du porteur du 9 novembre 2026 (complète D19, D25 et D52 ; **les règles de D19 sont inchangées**) :
+
+## Règle
+
+- **La passkey est proposée en premier à tout le monde** : à l'activation du compte (initialisation, invitation, lien d'inscription) et sur la page de connexion.
+- **Le TOTP reste le secours** pour les comptes non sensibles.
+- **Inchangé (D19)** : passkey **imposée** aux rôles sensibles (fondateur, Président, finance, administrateur technique), **au moins deux par personne**, vérifiée par Jini via `amr` (D25) ; pas de SMS.
+
+## Récupération
+
+- **Codes de secours remis à l'activation**, à tout le monde (SPEC §6.A).
+- **Compte non sensible avec une seule passkey** : le TOTP ou les codes de secours servent de repli.
+- **Compte sensible** : la seconde passkey (D19) puis les codes de secours servent de repli.
+- **Perte de tous les facteurs** : **procédure de réinitialisation tracée** :
+  - les facteurs sont réinitialisés dans Zitadel ;
+  - la personne enregistre de nouveaux facteurs à sa connexion suivante ;
+  - l'opération est inscrite au journal d'audit, et ancrée pour un rôle sensible ;
+  - la personne est notifiée, et les fondateurs aussi pour un rôle sensible.
+  - **Confirmation de l'identité par deux personnes** (décision du porteur du 9 novembre 2026), car c'est le point le plus exposé à l'ingénierie sociale :
+    - le Président confirme l'identité, en face à face ou en visio ;
+    - pour un rôle sensible, ou si la personne est le Président, deux fondateurs non concernés la confirment ;
+    - l'administrateur technique exécute la réinitialisation ;
+    - jamais la personne elle-même, ni l'administrateur technique seul.
+
+## Appareils partagés
+
+À l'activation et dans le guide (SPEC §4.9), Jini recommande d'utiliser **la passkey de son téléphone**, par la connexion par QR code proposée par le navigateur, plutôt que d'enregistrer une passkey sur un ordinateur commun. Une passkey enregistrée sur un poste partagé est utilisable par quiconque se sert de ce poste.
+
+## Conséquences
+
+- Tickets concernés :
+  - #16 (initialisation et activation) et #19 (inscription) : ordre de proposition des facteurs, codes de secours, recommandation pour les appareils partagés ;
+  - #15 : refus sans passkey pour un rôle sensible, et valeurs de `amr` d'une connexion par passkey ;
+  - #23 (guide) : section sur les appareils partagés.
+- La disponibilité des **codes de secours** dans Zitadel v4 (page de connexion « login v2 ») est à vérifier au ticket #16. S'ils manquent, le porteur tranche avant l'implémentation.
+- Les confirmations d'identité et la réinitialisation sont des événements de l'audit (ancrés pour un rôle sensible). Les règles « qui confirme » vivent dans le module `policies` et sont testées par tableaux de cas (D24), comme les circuits.
