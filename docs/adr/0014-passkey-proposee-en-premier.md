@@ -19,10 +19,11 @@ Décision du porteur du 9 novembre 2026 (complète D19, D25 et D52 ; **les règl
 - **Compte non sensible avec une seule passkey** : le TOTP ou les codes de secours servent de repli.
 - **Compte sensible** : la seconde passkey (D19) puis les codes de secours servent de repli.
 - **Perte de tous les facteurs** : **procédure de réinitialisation tracée** :
+  - **avant** la réinitialisation, toutes les sessions de la personne sont fermées : sessions Jini révoquées, sessions Zitadel terminées ;
   - les facteurs sont réinitialisés dans Zitadel ;
   - la personne enregistre de nouveaux facteurs à sa connexion suivante ;
   - l'opération est inscrite au journal d'audit, et ancrée pour un rôle sensible ;
-  - la personne est notifiée, et les fondateurs aussi pour un rôle sensible.
+  - **après** la réinitialisation, un mail part à la personne **et à tous les fondateurs**, quel que soit son rôle. Si c'était un imposteur, la vraie personne et les fondateurs le voient aussitôt. Ce mail est un modèle typé sans donnée sensible (ADR-0008) : un lien vers Jini, rien de plus ;
   - **Confirmation de l'identité par deux personnes** (décision du porteur du 9 novembre 2026), car c'est le point le plus exposé à l'ingénierie sociale :
     - le Président confirme l'identité, en face à face ou en visio ;
     - pour un rôle sensible, ou si la personne est le Président, deux fondateurs non concernés la confirment ;
@@ -41,3 +42,9 @@ Décision du porteur du 9 novembre 2026 (complète D19, D25 et D52 ; **les règl
   - #23 (guide) : section sur les appareils partagés.
 - La disponibilité des **codes de secours** dans Zitadel v4 (page de connexion « login v2 ») est à vérifier au ticket #16. S'ils manquent, le porteur tranche avant l'implémentation.
 - Les confirmations d'identité et la réinitialisation sont des événements de l'audit (ancrés pour un rôle sensible). Les règles « qui confirme » vivent dans le module `policies` et sont testées par tableaux de cas (D24), comme les circuits.
+
+## Complément du 9 novembre 2026
+
+Ajouté après la fusion de cet ADR, à la demande du porteur :
+- fermeture de toutes les sessions avant une réinitialisation des facteurs ;
+- mail à la personne et à tous les fondateurs après la réinitialisation.

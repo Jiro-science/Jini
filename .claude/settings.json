@@ -26,7 +26,23 @@
       "PowerShell(git push -f*)",
       "PowerShell(git push * -f*)",
       "PowerShell(git push *+*)",
-      "PowerShell(gh pr merge*)"
+      "PowerShell(gh pr merge*)",
+      "Bash(git add -A*)",
+      "Bash(git add --all*)",
+      "Bash(git add -u*)",
+      "Bash(git add --update*)",
+      "Bash(git add .)",
+      "Bash(git add . *)",
+      "Bash(git commit -a*)",
+      "Bash(git commit --all*)",
+      "PowerShell(git add -A*)",
+      "PowerShell(git add --all*)",
+      "PowerShell(git add -u*)",
+      "PowerShell(git add --update*)",
+      "PowerShell(git add .)",
+      "PowerShell(git add . *)",
+      "PowerShell(git commit -a*)",
+      "PowerShell(git commit --all*)"
     ]
   }
 }
