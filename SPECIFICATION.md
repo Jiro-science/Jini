@@ -598,7 +598,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 - **Mobile** (phase 2) : Authorization Code + PKCE natif, jetons dans le stockage sécurisé du téléphone ; l'API valide signature, émetteur, audience, expiration ; même logique d'autorisation.
 - Lien : `sub` Zitadel → `users.idp_subject`.
 - **Passkeys imposées aux rôles sensibles** (au moins deux par personne) : l'application lit `amr` à chaque connexion et refuse sinon ; valeurs exactes de `amr` à vérifier au lot 1 ; un test le prouve.
-- **Passkey proposée en premier à tous**, TOTP en secours pour les comptes non sensibles (ADR-0014). Récupération : codes de secours remis à l'activation ; seconde passkey ou codes de secours pour un compte sensible ; TOTP ou codes de secours pour un compte non sensible avec une seule passkey. Perte de tous les facteurs : réinitialisation dans Zitadel, inscrite au journal d'audit (ancrée pour un rôle sensible), personne notifiée (et fondateurs pour un rôle sensible) ; **qui confirme l'identité avant la réinitialisation : [À DÉFINIR]**.
+- **Passkey proposée en premier à tous**, TOTP en secours pour les comptes non sensibles (ADR-0014). Récupération : codes de secours remis à l'activation ; seconde passkey ou codes de secours pour un compte sensible ; TOTP ou codes de secours pour un compte non sensible avec une seule passkey. Perte de tous les facteurs : réinitialisation dans Zitadel, inscrite au journal d'audit (ancrée pour un rôle sensible), personne notifiée (et fondateurs pour un rôle sensible) ; identité confirmée par deux personnes : confirmation de l'identité en face à face ou en visio par le Président, ou par deux fondateurs non concernés pour un rôle sensible ou si la personne est le Président ; exécution par l'administrateur technique ; jamais la personne elle-même ni l'administrateur seul (ADR-0014, module `policies`).
 - Exploitation : conteneur dédié, base dédiée (utilisateur distinct), version figée, configuration versionnée dans le dépôt, alertes de sécurité du projet suivies, mises à jour testées sur le staging ; console d'administration derrière **Cloudflare Access** ; restauration testée au lot 1. Si Zitadel tombe, plus personne ne se connecte : surveillé comme la base.
 
 ### 10.3 Contrôle d'accès dans le code [VALIDÉ]
@@ -772,7 +772,6 @@ Une fonctionnalité est terminée quand :
 
 - **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `directeur_general`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.
-- **Réinitialisation des facteurs** d'une personne qui les a tous perdus : qui confirme son identité avant la réinitialisation (ADR-0014).
 - **DKIM** (clé Netim, enregistrement Cloudflare) et tests de délivrabilité, avant la première mise en service.
 - **Notification CNPDCP**, notice d'information, contrat de sous-traitance OVHcloud, avant la première mise en service.
 - **Règle « pas de paiement sans saisie »** décidée par la direction.

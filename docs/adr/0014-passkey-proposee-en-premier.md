@@ -23,7 +23,11 @@ Décision du porteur du 9 novembre 2026 (complète D19, D25 et D52 ; **les règl
   - la personne enregistre de nouveaux facteurs à sa connexion suivante ;
   - l'opération est inscrite au journal d'audit, et ancrée pour un rôle sensible ;
   - la personne est notifiée, et les fondateurs aussi pour un rôle sensible.
-  - **Qui confirme l'identité de la personne avant la réinitialisation : [À DÉFINIR]** (SPEC §15). C'est le point le plus exposé à l'ingénierie sociale, et il n'est pas tranché.
+  - **Confirmation de l'identité par deux personnes** (décision du porteur du 9 novembre 2026), car c'est le point le plus exposé à l'ingénierie sociale :
+    - le Président confirme l'identité, en face à face ou en visio ;
+    - pour un rôle sensible, ou si la personne est le Président, deux fondateurs non concernés la confirment ;
+    - l'administrateur technique exécute la réinitialisation ;
+    - jamais la personne elle-même, ni l'administrateur technique seul.
 
 ## Appareils partagés
 
@@ -36,4 +40,4 @@ Décision du porteur du 9 novembre 2026 (complète D19, D25 et D52 ; **les règl
   - #15 : refus sans passkey pour un rôle sensible, et valeurs de `amr` d'une connexion par passkey ;
   - #23 (guide) : section sur les appareils partagés.
 - La disponibilité des **codes de secours** dans Zitadel v4 (page de connexion « login v2 ») est à vérifier au ticket #16. S'ils manquent, le porteur tranche avant l'implémentation.
-- La réinitialisation après perte de tous les facteurs attend la décision sur la confirmation d'identité.
+- Les confirmations d'identité et la réinitialisation sont des événements de l'audit (ancrés pour un rôle sensible). Les règles « qui confirme » vivent dans le module `policies` et sont testées par tableaux de cas (D24), comme les circuits.
