@@ -2,6 +2,13 @@
 
 Jini est l'outil interne de gestion de TaxiPay (SAS gabonaise, devise XAF) : capital, finances, engagements, patrimoine, coffre-fort, objectifs et décisions, signature, partenaires, paie, consultations. But : transparence et traçabilité vérifiable, sans ingérence.
 
+## Démarrage de session (avant de proposer quoi que ce soit)
+1. Lire ce fichier `CLAUDE.md`.
+2. Lire **`SPECIFICATION.md`**, le seul document de référence, qui fait foi : au moins les sections du lot en cours (voir « Lot en cours » et SPEC §13). L'issue #3 n'en est que le résumé ; les tickets de lot en découlent.
+3. Lire les ADR de `docs/adr/`.
+4. Faire le point : état Git (`git status`, `git log`), PR ouvertes et leur CI (`gh pr list`, `gh pr checks`), tickets ouverts (`gh issue list`).
+5. Seulement ensuite, proposer la suite. Tout écart entre les tickets et la SPEC est signalé au porteur : la SPEC fait foi.
+
 ## Où chercher
 - **`SPECIFICATION.md`** : ce qu'il faut construire. À lire avant toute tâche fonctionnelle : rôles et matrice (§3), règles transverses (§4), **circuits de validation** (§5), modules (§6), paramètres statutaires et réglages (§7), modèle de données (§8), règles RG-xx (§9), sécurité (§10), conformité (§11), architecture (§12), lots (§13), points ouverts (§15).
 - **`GLOSSARY.md`** : le vocabulaire du projet, à employer dans le code, les tickets, les tests et l'interface.
@@ -10,7 +17,7 @@ Jini est l'outil interne de gestion de TaxiPay (SAS gabonaise, devise XAF) : cap
 - **`docs/security/`** : rapports des passes d'attaque et des audits de sécurité par agent.
 
 ## Lot en cours
-**Lot 0 (mise en place).** Mettre à jour cette ligne à chaque lot. Pas de VPS avant la fin du lot 1 : tout se teste en local avec Docker Compose, le déploiement est préparé mais désactivé.
+**Lot 1 (socle).** Mettre à jour cette ligne à chaque lot. Pas de VPS avant la fin du lot 1 : tout se teste en local avec Docker Compose, le déploiement est préparé mais désactivé.
 
 ## Règles métier non négociables
 1. **Une règle absente ou marquée [À DÉFINIR] est une question pour le porteur**, posée avant d'implémenter. La SPEC et le journal des décisions ne changent qu'avec sa validation explicite.
