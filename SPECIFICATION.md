@@ -202,6 +202,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
 ### 4.10 Notifications [VALIDÉ]
 - Dans l'outil et par mail, via une **interface d'envoi remplaçable** (Netim au départ, D26).
 - Les mails ne contiennent **pas de données sensibles** : un lien vers l'outil. Exceptions : le code de signature des externes, l'empreinte d'ancrage envoyée aux fondateurs, la copie du document signé envoyée à chaque signataire (D15).
+- **Aucun texte libre** : chaque mail est un **modèle typé** dont les variables ont un format strict validé (empreinte = 64 caractères hexadécimaux, code = 6 chiffres, chemin interne à Jini, pièce jointe PDF vérifiée sur son contenu) ; une variable mal formée est refusée avant tout envoi (ADR-0008).
 
 ---
 
