@@ -1,5 +1,8 @@
 """Point d'entrée de l'API : assemble les modules sous le préfixe /api."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
@@ -13,6 +16,13 @@ from jini.journalisation import configurer_journalisation
 API_PREFIX = "/api"
 
 
+@asynccontextmanager
+async def demarrage(_app: FastAPI) -> AsyncIterator[None]:
+    # Uvicorn configure ses journaux avant de démarrer l'application : on les remplace ici.
+    configurer_journalisation()
+    yield
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     docs = settings.api_docs_enabled
@@ -21,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=f"{API_PREFIX}/docs" if docs else None,
         redoc_url=None,
         openapi_url=f"{API_PREFIX}/openapi.json" if docs else None,
+        lifespan=demarrage,
     )
     app.include_router(health_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, erreur_de_validation)
@@ -33,6 +44,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-# Uvicorn configure ses journaux avant d'importer l'application : on les remplace ici.
-configurer_journalisation()
 app = create_app()

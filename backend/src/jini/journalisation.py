@@ -17,20 +17,29 @@ from typing import TextIO
 from jini.http.requete import identifiant_requete
 
 MASQUE = "[masqué]"
+# Chaque motif garde son préfixe (groupe 1) et remplace la valeur secrète.
 _JETONS = [
+    # Jeton porteur : « Bearer <jeton> ».
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*"),
-    re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"),
+    # JWT (en-tête.charge.signature), même sans « Bearer ».
+    re.compile(r"()eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"),
+    # Identifiants dans une URL : « schéma://utilisateur:mot_de_passe@hôte ».
+    re.compile(r"([a-z][a-z0-9+.-]*://)[^\s/@:]+:[^\s/@]+(?=@)", re.IGNORECASE),
+    # Paires « clé=valeur » ou « clé: valeur » dont la clé désigne un secret.
+    re.compile(
+        r"(?i)\b((?:password|passwd|mot_de_passe|secret|token|jeton|api[_-]?key|cle)"
+        r"\s*[=:]\s*)[^\s,;&\"']+"
+    ),
 ]
+# Rappel de conception : ne jamais mettre de jeton dans le CHEMIN d'une URL (il serait
+# journalisé par jini.acces) ; le passer dans le corps de la requête ou un en-tête.
 # Champs ajoutés par `extra=` et autorisés dans la sortie (liste fermée).
 CHAMPS_AUTORISES = ("request_id", "methode", "chemin", "statut", "duree_ms")
 
 
 def masquer(texte: str) -> str:
     for motif in _JETONS:
-        texte = motif.sub(
-            lambda m: (m.group(1) if m.lastindex else "") + MASQUE,
-            texte,
-        )
+        texte = motif.sub(lambda m: m.group(1) + MASQUE, texte)
     return texte
 
 

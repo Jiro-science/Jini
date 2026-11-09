@@ -50,3 +50,13 @@ test('une requête modifiante venue d’un autre site est refusée par l’API',
 
   expect(reponse.status()).toBe(403)
 })
+
+test("/api sans barre finale est servi par l'API, pas par l'interface web", async ({ request }) => {
+  const reponse = await request.get('/api')
+
+  expect(reponse.status()).toBe(404)
+  expect(reponse.headers()['content-type']).toContain('application/json')
+  expect(reponse.headers()['content-security-policy']).toBe(
+    "default-src 'none'; frame-ancestors 'none'",
+  )
+})

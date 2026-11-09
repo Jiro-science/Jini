@@ -97,7 +97,7 @@ def test_erreur_inattendue_message_generique_sans_detail_interne(
     assert reponse.status_code == 500
     assert reponse.json() == {
         "detail": "Erreur interne. Réessayez plus tard.",
-        "reference": identifiant,
+        "request_id": identifiant,
     }
     assert DETAIL_INTERNE not in reponse.text
     # Le détail reste dans les journaux internes, rattaché à la même référence.
@@ -115,7 +115,7 @@ def test_erreur_de_validation_ne_renvoie_pas_la_saisie() -> None:
     assert reponse.status_code == 422
     assert saisie_sensible not in reponse.text
     assert reponse.json()["detail"] == [
-        {"champ": "body.montant", "message": "Valeur invalide pour ce champ."}
+        {"field": "body.montant", "message": "Valeur invalide pour ce champ."}
     ]
 
 
@@ -129,7 +129,7 @@ def test_chaque_reponse_porte_un_identifiant_de_requete() -> None:
 
 def test_limitation_de_debit_sur_une_route_sensible() -> None:
     maintenant = [1000.0]
-    limite = LimiteDebit("essai", maximum=3, fenetre_secondes=60, horloge=lambda: maintenant[0])
+    limite = LimiteDebit(maximum=3, fenetre_secondes=60, horloge=lambda: maintenant[0])
     app = create_app(Settings())
 
     @app.get("/api/essai/sensible", dependencies=[Depends(limite)])
@@ -191,3 +191,28 @@ def test_les_jetons_sont_masques_dans_les_journaux(journaux: io.StringIO) -> Non
     contenu = journaux.getvalue()
     assert jwt not in contenu
     assert contenu.count("[masqué]") == 2
+
+
+def test_les_secrets_des_traces_d_erreur_sont_masques(journaux: io.StringIO) -> None:
+    _client_avec_routes_de_test().get("/api/essai/boum")
+    logging.getLogger("jini.essai").warning("connexion password=Tr3sS3cret! et token=abcd1234")
+
+    contenu = journaux.getvalue()
+    assert "motdepasse" not in contenu
+    assert "Tr3sS3cret!" not in contenu
+    assert "abcd1234" not in contenu
+    assert "postgresql://[masqué]@db/jini" in contenu
+
+
+def test_requete_modifiante_inter_sites_refusee_meme_sans_origin() -> None:
+    reponse = _client().post("/api/health", headers={"Sec-Fetch-Site": "cross-site"})
+
+    assert reponse.status_code == 403
+
+
+def test_origine_avec_port_par_defaut_reconnue() -> None:
+    client = TestClient(create_app(Settings(app_url="https://app.example.com")))
+
+    reponse = client.post("/api/health", headers={"Origin": "https://APP.example.com:443"})
+
+    assert reponse.status_code == 405

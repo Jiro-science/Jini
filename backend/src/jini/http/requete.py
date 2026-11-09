@@ -5,7 +5,6 @@ l'en-tête X-Request-ID et repris dans les journaux. Une erreur inattendue renvo
 générique et cet identifiant ; le détail (trace, message interne) ne va que dans les journaux.
 """
 
-import json
 import logging
 import time
 import uuid
@@ -15,6 +14,8 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from jini.http.asgi import envoyer_json, remplacer_entetes
 
 journal = logging.getLogger("jini.requete")
 journal_acces = logging.getLogger("jini.acces")
@@ -46,12 +47,7 @@ class GestionRequete:
             if message["type"] == "http.response.start":
                 reponse_commencee = True
                 statut = message["status"]
-                autres = [
-                    (nom, valeur)
-                    for nom, valeur in message.get("headers", [])
-                    if nom.lower() != b"x-request-id"
-                ]
-                message["headers"] = [*autres, (b"x-request-id", identifiant.encode())]
+                remplacer_entetes(message, {"x-request-id": identifiant})
             await send(message)
 
         try:
@@ -60,20 +56,9 @@ class GestionRequete:
             journal.exception("Erreur inattendue", extra={"request_id": identifiant})
             if reponse_commencee:
                 raise
-            corps = json.dumps(
-                {"detail": MESSAGE_ERREUR_INTERNE, "reference": identifiant}, ensure_ascii=False
-            ).encode()
-            await envoyer(
-                {
-                    "type": "http.response.start",
-                    "status": 500,
-                    "headers": [
-                        (b"content-type", b"application/json"),
-                        (b"content-length", str(len(corps)).encode()),
-                    ],
-                }
+            await envoyer_json(
+                envoyer, 500, {"detail": MESSAGE_ERREUR_INTERNE, "request_id": identifiant}
             )
-            await envoyer({"type": "http.response.body", "body": corps})
         finally:
             # Chemin sans paramètres d'URL (ils peuvent contenir des jetons) ; ni IP ni corps.
             journal_acces.info(
@@ -95,7 +80,7 @@ async def erreur_de_validation(_requete: Request, erreur: Exception) -> JSONResp
         raise erreur
     champs = [
         {
-            "champ": ".".join(str(partie) for partie in detail.get("loc", ())),
+            "field": ".".join(str(partie) for partie in detail.get("loc", ())),
             "message": "Valeur invalide pour ce champ.",
         }
         for detail in erreur.errors()

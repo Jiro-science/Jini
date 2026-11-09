@@ -7,6 +7,8 @@ sans le proxy (défense en profondeur).
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from jini.http.asgi import remplacer_entetes
+
 ENTETES_API: dict[str, str] = {
     "strict-transport-security": "max-age=63072000; includeSubDomains",
     "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
@@ -33,15 +35,7 @@ class EntetesSecurite:
 
         async def envoyer(message: Message) -> None:
             if message["type"] == "http.response.start":
-                autres = [
-                    (nom, valeur)
-                    for nom, valeur in message.get("headers", [])
-                    if nom.decode("latin-1").lower() not in ENTETES_API
-                ]
-                message["headers"] = autres + [
-                    (nom.encode("latin-1"), valeur.encode("latin-1"))
-                    for nom, valeur in ENTETES_API.items()
-                ]
+                remplacer_entetes(message, ENTETES_API)
             await send(message)
 
         await self.app(scope, receive, envoyer)

@@ -33,7 +33,9 @@ USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
   CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status == 200 else 1)"]
-# --proxy-headers : l'adresse du client vient de X-Forwarded-For, posé par Caddy. L'API n'est
-# joignable que par le proxy (réseau edge), d'où la confiance accordée à toute adresse source.
+# --proxy-headers : l'adresse du client vient de X-Forwarded-For, que Caddy réécrit avec une
+# seule adresse qu'il a déterminée (CF-Connecting-IP de confiance, sinon l'adresse de connexion).
+# L'API n'est joignable que par le proxy (réseau edge), d'où la confiance à toute adresse source.
 # --no-access-log : remplacé par le journal jini.acces (sans paramètres d'URL ni IP).
-CMD ["uvicorn", "jini.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header",      "--no-access-log", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["uvicorn", "jini.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", \
+     "--no-access-log", "--proxy-headers", "--forwarded-allow-ips", "*"]
