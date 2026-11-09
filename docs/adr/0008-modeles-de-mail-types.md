@@ -1,6 +1,6 @@
 # Modèles de mail typés : aucune donnée en texte libre, variables au format strict
 
-La première interface de mail (#9) n'acceptait qu'un titre pris dans une liste fermée et un lien. C'est sûr, mais cela empêche des envois déjà décidés : l'empreinte d'ancrage envoyée aux fondateurs (D4, D13), le code à usage unique d'un signataire externe et la copie du PDF signé avec son certificat (D8, D15). Chaque mail est donc désormais un **modèle typé** (`jini.mail.modeles`). Ses variables ont un **type au format strict, validé à la construction** (`jini.mail.variables`) :
+La première interface de mail (#9) n'acceptait qu'un titre pris dans une liste fermée et un lien. C'est sûr, mais cela empêche des envois déjà décidés : l'empreinte d'ancrage envoyée aux fondateurs (D4, D13), le code à usage unique d'un signataire externe et la copie du PDF signé avec son certificat (D8, D15). Chaque mail est donc désormais un **modèle typé** (`jini.mail.templates`). Ses variables ont un **type au format strict, validé à la construction** (`jini.mail.variables`) :
 - empreinte : 64 caractères hexadécimaux ;
 - code : 6 chiffres ;
 - code de vérification : `XXXX-XXXX-XXXX-XXXX` ;

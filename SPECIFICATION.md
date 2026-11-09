@@ -84,8 +84,8 @@ Une personne cumule des **qualités** (liées au capital) et des **fonctions** (
 - Les fonctions sont **datées** (début, fin) et rattachées à la **décision de nomination**. L'historique garde qui occupait quelle fonction à quelle date : on sait toujours à quel titre une validation a été faite.
 - Le **Président n'est pas forcément un fondateur** et peut changer. Un Président fondateur cumule les deux ensembles de droits.
 - Le **comptable fait partie du pôle finance** et exerce la fonction `finance` ; il est **interne uniquement** (D21). D'autres postes pourront s'ajouter au pôle finance.
-- `directeur_general` : fonction optionnelle, droits **[À DÉFINIR selon les nouveaux statuts]** (D40).
-- `rh` : fonction future, qui pourra demander l'inscription d'employés (D33).
+- `general_manager` : fonction optionnelle, droits **[À DÉFINIR selon les nouveaux statuts]** (D40).
+- `hr` : fonction future, qui pourra demander l'inscription d'employés (D33).
 - **Fin de mandat** : les droits de la fonction disparaissent, les validations en attente passent au nouveau titulaire, la personne garde ses qualités.
 - **Sortie du capital** : un associé ou fondateur qui cède **toutes** ses actions perd ses droits liés à la qualité ; s'il n'a aucune fonction, son compte est désactivé. L'historique reste intact (« ancien associé », « ancien fondateur »). Il reçoit une copie des documents qui le concernent. La sortie est déclenchée automatiquement quand la cession de ses dernières actions devient effective (RG-29).
 
@@ -149,11 +149,11 @@ Avant la fermeture du compte, l'outil liste ses **biens attribués**, ses **vali
 
 ### 4.4 Signalements [VALIDÉ]
 - Bouton **« Signaler »** :
-  - sur les **lignes d'investissement** : `contestation` (montant, prix, date, nombre d'actions), `erreur`, `oubli` ;
-  - sur les **dépenses et recettes** : `anomalie` (doublon, montant différent du justificatif, justificatif manquant ou incohérent).
+  - sur les **lignes d'investissement** : `dispute` (montant, prix, date, nombre d'actions), `error`, `omission` ;
+  - sur les **dépenses et recettes** : `anomaly` (doublon, montant différent du justificatif, justificatif manquant ou incohérent).
 - **Qui peut signaler** : chaque actionnaire sur ses propres lignes d'investissement, les fondateurs sur toutes ; pour les finances, les personnes qui voient la ligne.
 - **Pourquoi obligatoire**, justificatif possible.
-- Statuts : `ouvert` → `en_examen` → `resolu` ou `rejete` (motif obligatoire). Fil de discussion.
+- Statuts : `open` → `under_review` → `resolved` ou `rejected` (motif obligatoire). Fil de discussion.
 - **La donnée n'est pas modifiée pendant l'examen** ; badge « contestée » visible par ceux qui la voient.
 - **Qui traite** : section 5.6 (D39).
 - Résolution acceptée → **écriture de correction** par le circuit de l'objet corrigé.
@@ -255,7 +255,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 | Opération | Proposition | Validation | Délai d'opposition | Ancrage |
 |---|---|---|---|---|
 | Inscription d'un employé sans pouvoir | Administrateur technique (à la demande du Président ou de la fonction RH) | — | — | — |
-| Attribution d'un pouvoir (`finance`, `responsable_pole`, `directeur_general`) | Administrateur technique, avec décision liée | `president` | Oui | Immédiat |
+| Attribution d'un pouvoir (`finance`, `department_head`, `general_manager`) | Administrateur technique, avec décision liée | `president` | Oui | Immédiat |
 | Nomination du Président | Administrateur technique, avec décision liée | `finance` | Oui | Immédiat |
 | Attribution d'une qualité (fondateur, associé), dont le rattachement d'un compte inscrit par lien | Administrateur technique, avec décision liée | `president` | Oui | Immédiat |
 | Fin d'une fonction | Comme l'attribution | Comme l'attribution | Oui | Immédiat |
@@ -298,7 +298,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Le type d'actionnaire (fondateur, associé extérieur) est saisi à l'enregistrement (il détermine le prix de référence applicable) mais n'est pas mis en avant dans les vues principales. Statut éventuel de « Fondateur principal » si les nouveaux statuts le conservent **[À DÉFINIR]**.
 
 **Registre des mouvements**
-- Types : `souscription`, `liberation` (rattachée à une souscription, avec justificatif bancaire), `cession`, `apport_numeraire`, `apport_nature` (technologique ou matériel), `correction`.
+- Types : `subscription`, `capital_payment` (rattachée à une souscription, avec justificatif bancaire), `share_transfer`, `cash_contribution`, `in_kind_contribution` (technologique ou matériel), `correction`.
 - Chaque mouvement : actionnaire(s), nombre d'actions, catégorie d'actions éventuelle, **prix unitaire figé**, montant d'origine, devise, montant XAF, levée et programme liés, justificatifs, pourquoi.
 - Circuit : section 5.2. La répartition ne change que quand le mouvement devient **effectif**.
 - Un apport en nature **matériel** crée la fiche du bien dans le patrimoine. Valorisation des apports en nature : **[À DÉFINIR]**.
@@ -309,7 +309,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Ce que finance l'argent levé, découpé en **phases**, avec pourquoi. L'utilisation de l'argent d'un associé par programme est calculée à partir des **libérations**.
 
 **Levées et prix de référence**
-- Une levée a un **prix de référence par action**, fixé par une **décision**. Catégorie optionnelle (`fondateur`) ; catégorie vide = « s'applique à tous » (RG-08).
+- Une levée a un **prix de référence par action**, fixé par une **décision**. Catégorie optionnelle (`founder`) ; catégorie vide = « s'applique à tous » (RG-08).
 - Valorisation de l'entreprise optionnelle.
 - Règle de décision pour l'augmentation de capital : paramètre statutaire (section 7).
 
@@ -333,7 +333,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Champs : pôle, catégorie, montant, devise (XAF ou EUR), date, description, **pourquoi**, justificatif(s), lien optionnel objectif / programme.
 - Deux cas : **payée par l'entreprise** ou **avancée par un employé** (note de frais, remboursement sur le **RIB de l'employé**, visible par la finance seule).
 - Circuit : section 5.3, puis paiement et rapprochement par la finance.
-- Statuts de validation : `brouillon`, `soumise`, `validee`, `refusee`, `bloquee`. Statuts de paiement : `a_payer`, `payee`, `en_retard`, `annulee`.
+- Statuts de validation : `draft`, `submitted`, `approved`, `rejected`, `blocked`. Statuts de paiement : `to_pay`, `paid`, `overdue`, `cancelled`.
 - **Dépenses à venir** : échéance et pourquoi.
 
 **Règles automatiques**
@@ -359,15 +359,15 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 ### D. Engagements récurrents [VALIDÉ]
 - Tout ce qui revient ou a une échéance : loyer, salaires, assurances, téléphonie, logiciels, hébergement, nom de domaine, contrats de service, location de matériel, adhésions.
-- Champs : nom, type, référent, pôle, **pourquoi** (saisi une fois), périodicité, prochaine échéance, renouvellement automatique ou non, date limite de résiliation, délai de rappel, statut (`actif`, `suspendu`, `arrete`).
+- Champs : nom, type, référent, pôle, **pourquoi** (saisi une fois), périodicité, prochaine échéance, renouvellement automatique ou non, date limite de résiliation, délai de rappel, statut (`active`, `suspended`, `stopped`).
 - **Montants datés** ; une occurrence utilise le montant en vigueur à sa date (RG-15).
-- Génère automatiquement les dépenses `a_payer` (qui suivent le circuit 5.3) et alimente la trésorerie prévisionnelle.
+- Génère automatiquement les dépenses `to_pay` (qui suivent le circuit 5.3) et alimente la trésorerie prévisionnelle.
 - **Avant chaque renouvellement**, le référent reçoit « Toujours utile ? » : oui → renouvelé ; non → arrêté avant la date limite de résiliation.
 
 ### E. Patrimoine [VALIDÉ]
-- Fiche par bien : nom, catégorie, photos, justificatifs, valeur, date, **état** (`neuf`, `bon`, `a_reparer`, `hors_service`, `vendu`), **personne attributaire**, **pourquoi de l'acquisition**, lien optionnel vers un objectif.
-- **Origine** : `achat` (crée la dépense, même transaction, RG-14) ; `don` (valeur estimée, pas de dépense) ; `apport_nature` (lié au mouvement de capital) ; autres **[À DÉFINIR si nécessaire]**.
-- Passage à `hors_service` ou `vendu` : pourquoi obligatoire ; historique des états.
+- Fiche par bien : nom, catégorie, photos, justificatifs, valeur, date, **état** (`new`, `good`, `needs_repair`, `out_of_service`, `sold`), **personne attributaire**, **pourquoi de l'acquisition**, lien optionnel vers un objectif.
+- **Origine** : `purchase` (crée la dépense, même transaction, RG-14) ; `donation` (valeur estimée, pas de dépense) ; `in_kind_contribution` (lié au mouvement de capital) ; autres **[À DÉFINIR si nécessaire]**.
+- Passage à `out_of_service` ou `sold` : pourquoi obligatoire ; historique des états.
 - Plus tard : véhicules et équipements liés à l'activité (entretien, assurance, kilométrage).
 
 ### F. Coffre-fort documentaire [VALIDÉ]
@@ -380,9 +380,9 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 ### G. Objectifs et décisions [VALIDÉ]
 **Objectifs**
 - Objectifs globaux avec **pôles concernés** ; déclinaisons optionnelles ; avancement calculé si elles existent.
-- **Statut** : `a_faire`, `en_cours`, `bloque`, `atteint`, `abandonne`. **Priorité** : `basse`, `moyenne`, `haute`, `urgente`. Les deux affichés.
+- **Statut** : `to_do`, `in_progress`, `blocked`, `achieved`, `abandoned`. **Priorité** : `low`, `medium`, `high`, `urgent`. Les deux affichés.
 - **Pourquoi** (impact attendu) ; abandon : pourquoi obligatoire ; historique de chaque modification.
-- **Confidentialité** : `tous` (par défaut), `direction_associes`, `fondateurs`.
+- **Confidentialité** : `all` (par défaut), `management_and_shareholders`, `founders`.
 - Seuls le porteur et les pôles concernés modifient ; les autres consultent.
 
 **Registre des décisions** (D38)
@@ -393,7 +393,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 ### H. Documents, signature et cession [VALIDÉ]
 **Documents et modèles**
 - Import **Word ou PDF** ; Word converti en PDF pour signature (Gotenberg, D45).
-- **Modèles DOCX** remplis avec `docxtpl`, versionnés, statut `provisoire` / `valide` ; filigrane **« PROVISOIRE, à valider »** ajouté après conversion tant que le modèle n'est pas validé (RG-28). L'outil remplit des modèles, il ne rédige pas le droit.
+- **Modèles DOCX** remplis avec `docxtpl`, versionnés, statut `provisional` / `validated` ; filigrane **« PROVISOIRE, à valider »** ajouté après conversion tant que le modèle n'est pas validé (RG-28). L'outil remplit des modèles, il ne rédige pas le droit.
 
 **Signature électronique maison** (D8, D15, D46)
 - Signataires **internes** (comptes) ou **externes** (mail, sans compte). Invitation par mail et dans l'outil ; une seule signature suffit.
@@ -406,7 +406,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
   - **certificat de preuve** joint ;
   - **copie du PDF signé et du certificat envoyée immédiatement à chaque signataire**.
 - La signature dessinée est purement visuelle.
-- **Actions assignées** sur un document : `signer`, `demarche`, `information` ; personne, échéance, statut.
+- **Actions assignées** sur un document : `sign`, `procedure`, `information` ; personne, échéance, statut.
 - **Code de vérification** permettant à un tiers de contrôler qu'un document est authentique et non modifié.
 - Limite assumée : la valeur juridique repose sur la prémisse de D8 (traçabilité jusqu'à la personne), non vérifiée par un avocat **[PROVISOIRE]**.
 
@@ -414,7 +414,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 1. Déclaration d'intention par le cédant (nombre d'actions, prix).
 2. Contrôle de l'**inaliénabilité** : pendant la période, accord unanime requis.
 3. **Agrément** si cession à un tiers (majorité paramétrable) et adhésion de l'acquéreur au pacte ; cession entre actionnaires libre ou non selon paramètre.
-4. **Préemption** par ordre de priorité (fondateurs, puis autres actionnaires), au même prix, délai réglable ; désaccord sur le prix → statut `expertise`.
+4. **Préemption** par ordre de priorité (fondateurs, puis autres actionnaires), au même prix, délai réglable ; désaccord sur le prix → statut `expert_valuation`.
 5. **Sortie conjointe** (totale ou proportionnelle) et **sortie forcée** au-delà du seuil.
 6. Désignation de l'acquéreur ; génération de l'acte de cession et de l'ordre de mouvement à partir des modèles.
 7. Signature.
@@ -422,13 +422,13 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 9. Formalités : acte écrit déposé, **signification à la société**, suivi de l'enregistrement au **RCCM** jusqu'au récépissé (dépôt ANPI).
 10. Sortie automatique du capital si le cédant n'a plus d'actions.
 
-Statuts : `intention`, `inalienabilite`, `agrement`, `preemption`, `expertise`, `sortie_conjointe`, `acquereur_designe`, `documents_generes`, `signe`, `propose_registre`, `en_opposition`, `inscrit`, `formalites`, `termine`, `annule`.
+Statuts : `intent`, `lock_up`, `approval_clause`, `pre_emption_right`, `expert_valuation`, `tag_along`, `buyer_designated`, `documents_generated`, `signed`, `register_proposed`, `in_objection`, `registered`, `formalities`, `completed`, `cancelled`.
 
 ### I. Partenaires [VALIDÉ]
-- Statuts : `vise`, `en_discussion`, `a_signer`, `signe`, `termine`.
+- Statuts : `targeted`, `in_discussion`, `to_sign`, `signed`, `ended`.
 - **Pourquoi** : intérêt du partenariat.
 - Un **référent** (met à jour le statut) ; les autres suivent et commentent.
-- La signature passe par le module H ; une fois signé, le partenariat passe à `signe` et le document est rangé dans le coffre-fort.
+- La signature passe par le module H ; une fois signé, le partenariat passe à `signed` et le document est rangé dans le coffre-fort.
 - Visibilité : fondateurs et direction voient tout ; les pôles voient ce qui les concerne.
 
 ### J. Paie [VALIDÉ] (D9)
@@ -525,11 +525,11 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 - L'interface relie au moment de l'affichage l'UUID à la personne ; après anonymisation, elle affiche un libellé stable (« Ancien employé n°X »).
 
 ### 8.3 Tables principales
-- **Identité et droits** : `users`, `person_profiles`, `poles`, `shareholders` (person_id, type, statut), `function_assignments` (user, fonction, pôle, début, fin, décision) et ses événements chaînés, `signup_links`, `bootstrap_runs` (une seule ligne possible).
-- **Transverse** : `audit_events` (chaîné), `integrity_anchors` (chaîne, séquence, empreinte, date, destination), `files` (clé R2, nom d'origine, MIME vérifié, taille, SHA-256, confidentialité), `reports` et `report_messages`, `notifications`, `settings` et `statutory_parameters` (valeurs versionnées, décision liée).
+- **Identité et droits** : `users`, `person_profiles`, `departments`, `shareholders` (person_id, type, statut), `function_assignments` (user, fonction, pôle, début, fin, décision) et ses événements chaînés, `signup_links`, `bootstrap_runs` (une seule ligne possible).
+- **Transverse** : `audit_events` (chaîné), `integrity_anchors` (chaîne, séquence, empreinte, date, destination), `files` (clé R2, nom d'origine, MIME vérifié, taille, SHA-256, confidentialité), `reports` et `report_messages`, `notifications`, `settings` et `articles_parameters` (valeurs versionnées, décision liée).
 - **Capital** : `decisions`, `investment_programs`, `program_phases`, `funding_rounds`, `reference_prices`, `share_classes`, `capital_events` (chaîné : proposition, validation, opposition, suspension, effet, vérification par l'associé), `share_transfers` (workflow de cession), `shareholder_loans`, `loan_repayments`, `dividend_distributions`, `dividend_lines`.
-- **Finances** : `expense_categories`, `expenses`, `approval_events` (chaîné), `revenues`, `bank_imports`, `bank_transactions`, `reconciliations`, `budgets`, `budget_positions`, `recurring_commitments`, `commitment_amounts`, `month_closures`.
-- **Patrimoine, documents, objectifs, partenaires** : `assets`, `asset_state_history`, `company_documents`, `objectives`, `objective_poles`, `objective_items`, `document_templates` (type, version, fichier, statut), `signature_requests`, `signers`, `signature_events` (chaîné), `signature_evidence`, `document_actions`, `partners`.
+- **Finances** : `expense_categories`, `expenses`, `approval_events` (chaîné), `revenues`, `bank_imports`, `bank_transactions`, `bank_reconciliations`, `budgets`, `budget_positions`, `recurring_commitments`, `commitment_amounts`, `period_closes`.
+- **Patrimoine, documents, objectifs, partenaires** : `assets`, `asset_state_history`, `company_documents`, `objectives`, `objective_departments`, `objective_items`, `document_templates` (type, version, fichier, statut), `signature_requests`, `signers`, `signature_events` (chaîné), `signature_evidence`, `document_actions`, `partners`.
 - **Paie** : `employment_contracts`, `payroll_periods`, `payroll_items`, `payroll_imports`, `payslips` (rectifie_payslip_id, template_version_id, accusé de réception nullable).
 - **Consultations** (module K) : à définir au lot concerné.
 
@@ -546,7 +546,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | RG-05 | Un mouvement de capital est proposé par la finance, validé par le Président, et effectif seulement après le délai d'opposition sans suspension. | D22, D29 |
 | RG-06 | La répartition du capital est calculée à partir des mouvements effectifs. | D5, D29 |
 | RG-07 | Le prix unitaire est copié dans le mouvement ; modifier une grille ne change jamais l'historique. | D5 |
-| RG-08 | Une levée sans prix de catégorie applique le prix « tous » ; une ligne `fondateur` prévaut pour les fondateurs. | D5 |
+| RG-08 | Une levée sans prix de catégorie applique le prix « tous » ; une ligne `founder` prévaut pour les fondateurs. | D5 |
 | RG-09 | Les dividendes exigent une décision liée ; la réserve légale est dotée d'abord ; la répartition suit la règle statutaire à la date de la décision. | D5, D37 |
 | RG-10 | Une dépense suit le circuit de la section 5.3. | D23 |
 | RG-11 | Un refus de validation exige un motif ; une opposition exige un motif. | D5, D29 |
@@ -772,7 +772,7 @@ Une fonctionnalité est terminée quand :
 
 ## 15. Points ouverts
 
-- **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `directeur_general`, autorisation de la consultation électronique.
+- **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `general_manager`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.
 - **DKIM** (clé Netim, enregistrement Cloudflare) et tests de délivrabilité, avant la première mise en service.
 - **Notification CNPDCP**, notice d'information, contrat de sous-traitance OVHcloud, avant la première mise en service.

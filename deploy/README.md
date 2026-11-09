@@ -53,6 +53,6 @@ Secrets du dépôt : `DEPLOY_SSH_KEY`, `DEPLOY_SSH_KNOWN_HOSTS`, `CF_ACCESS_CLIE
 
 ```bash
 # Images locales étiquetées ghcr.io/jiro-science/jini-*:<commit>, dossier staging préparé :
-JINI_RACINE=/chemin/essai JINI_PULL=0 JINI_SANTE_URL=http://127.0.0.1:18080/api/health \
+JINI_ROOT=/chemin/essai JINI_PULL=0 JINI_HEALTH_URL=http://127.0.0.1:18080/api/health \
   bash deploy/deploy.sh staging <commit>
 ```

@@ -13,7 +13,7 @@ Ce rôle servira aussi aux autres durées de conservation : chaque nouvelle tabl
 **Mise en œuvre au ticket #11** :
 - rôle créé à l'initialisation de la base (`db/init/10-roles.sh`) ;
 - droits donnés par la migration 0002 ;
-- commande `python -m jini.conservation`, en deux étapes :
+- commande `python -m jini.retention`, en deux étapes :
   1. le rôle applicatif marque terminées les sessions expirées, à l'instant réel de leur expiration ;
   2. le rôle de purge supprime ce qui a dépassé 12 mois.
 
