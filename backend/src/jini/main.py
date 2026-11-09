@@ -1,9 +1,14 @@
 """Point d'entrée de l'API : assemble les modules sous le préfixe /api."""
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 
 from jini.config import Settings, get_settings
 from jini.health.routes import router as health_router
+from jini.http.entetes import EntetesSecurite
+from jini.http.origine import ControleOrigine
+from jini.http.requete import GestionRequete, erreur_de_validation
+from jini.journalisation import configurer_journalisation
 
 API_PREFIX = "/api"
 
@@ -18,7 +23,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=f"{API_PREFIX}/openapi.json" if docs else None,
     )
     app.include_router(health_router, prefix=API_PREFIX)
+    app.add_exception_handler(RequestValidationError, erreur_de_validation)
+    # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
+    # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et
+    # erreurs inattendues → contrôle d'origine → routes.
+    app.add_middleware(ControleOrigine, origine_autorisee=settings.app_url)
+    app.add_middleware(GestionRequete)
+    app.add_middleware(EntetesSecurite)
     return app
 
 
+# Uvicorn configure ses journaux avant d'importer l'application : on les remplace ici.
+configurer_journalisation()
 app = create_app()

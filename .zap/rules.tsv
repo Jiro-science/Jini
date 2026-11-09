@@ -1,8 +1,11 @@
 # Règles OWASP ZAP (analyse passive). Format : identifiant<TAB>action<TAB>commentaire.
 # Actions : IGNORE, INFO, WARN, FAIL. ZAP échoue la CI sur FAIL ; les WARN sont rapportés.
-# Les en-têtes de sécurité passeront en FAIL avec le ticket « Socle de sécurité HTTP ».
-10020	WARN	En-tête anti-clickjacking absent (ticket Socle de sécurité HTTP)
-10021	WARN	X-Content-Type-Options absent (ticket Socle de sécurité HTTP)
-10035	WARN	HSTS absent (ticket Socle de sécurité HTTP ; HTTPS assuré par Cloudflare)
-10038	WARN	Content-Security-Policy absente (ticket Socle de sécurité HTTP)
-10063	WARN	Permissions-Policy absente (ticket Socle de sécurité HTTP)
+# En-têtes de sécurité : FAIL depuis le ticket « Socle de sécurité HTTP » (#10).
+10020	FAIL	En-tête anti-clickjacking absent
+10021	FAIL	X-Content-Type-Options absent
+10035	FAIL	HSTS absent (vérifié par ZAP sur HTTPS uniquement)
+10038	FAIL	Content-Security-Policy absente
+10055	FAIL	Content-Security-Policy faible
+10063	FAIL	Permissions-Policy absente
+90004	FAIL	Cross-Origin-Embedder-Policy absente ou invalide
+10036	FAIL	Le serveur annonce son logiciel (en-tête Server)
