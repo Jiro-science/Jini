@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from jini.audit.journal import Context
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.http.rate_limit import RateLimit
@@ -31,6 +32,7 @@ from jini.identity.permissions import PUBLIC, Permission, requires
 from jini.identity.sessions import (
     COOKIE_SESSION,
     CurrentSession,
+    audit_session,
     end_session,
     now,
     open_session,
@@ -223,7 +225,21 @@ def logout(
     row = db.get(UserSession, session.id, with_for_update=True)
     id_token = row.id_token if row is not None else None
     if row is not None and row.ended_at is None:
-        end_session(row, now(request), "logout")
+        instant = now(request)
+        end_session(row, instant, "logout")
+        audit_session(
+            db,
+            "session.closed",
+            row,
+            actor_id=session.user_id,
+            instant=instant,
+            before={"status": "open"},
+            after={"status": "ended", "reason": "logout"},
+            context=Context(
+                ip_address=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent"),
+            ),
+        )
     _delete_cookie(response, COOKIE_SESSION)
     url = _provider(request).logout_url(post_logout_url(_app_settings(request).app_url), id_token)
     return LogoutResponse(logout_url=url)

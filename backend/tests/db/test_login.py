@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from joserfc import jwt
 from sqlalchemy import Engine, text
 
+from jini.audit.verify import verify_chain
 from jini.config import Settings
 from jini.identity.oidc import OidcProvider
 from jini.main import create_app
@@ -470,3 +471,33 @@ def test_no_authentication_data_stored(
     assert session.amr == ["pwd", "mfa", "otp"]
     # Une demande utilisée ne garde ni nonce ni vérificateur PKCE.
     assert open_requests == 0
+
+
+def test_login_and_logout_are_recorded_in_the_audit_chain(
+    client: TestClient,
+    idp: FakeOidcProvider,
+    create_user: Callable[..., str],
+    migrator_engine: Engine,
+    app_engine: Engine,
+) -> None:
+    sub = create_user()
+    csrf_token = _signed_in(client, idp, sub)
+    client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf_token})
+
+    with migrator_engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT e.action, e.resource_type, c.ip_address IS NOT NULL AS has_ip "
+                "FROM jini.audit_events e "
+                "LEFT JOIN jini.audit_event_contexts c ON c.event_id = e.id "
+                "JOIN jini.users u ON u.id = e.actor_id "
+                "WHERE e.chain = 'audit' AND u.idp_subject = :sub ORDER BY e.sequence"
+            ),
+            {"sub": sub},
+        ).all()
+    assert [(r.action, r.resource_type, r.has_ip) for r in rows] == [
+        ("session.opened", "session", True),
+        ("session.closed", "session", True),
+    ]
+    with app_engine.connect() as connection:
+        assert verify_chain(connection, "audit").ok
