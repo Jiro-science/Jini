@@ -11,11 +11,11 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi.testclient import TestClient
-from jini.identity.roles import Capacity, Function
 from pydantic import BaseModel
 from sqlalchemy import Engine, text
 
 from jini.identity.permissions import Permission, requires
+from jini.identity.roles import Capacity, Function
 
 from .fake_oidc_provider import FakeOidcProvider
 from .login_support import _signed_in
