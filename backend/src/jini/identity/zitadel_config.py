@@ -2,9 +2,10 @@
 
 Lancé par le service `zitadel-config` après le démarrage de Zitadel, avec le jeton du compte de
 service créé par la première instance. Idempotent : chaque lancement remet Zitadel dans l'état
-décrit ici (politique de connexion, projet, application OIDC). L'identifiant et le secret du
-client OIDC sont écrits dans le volume privé lu par l'API ; le secret n'est régénéré que s'il
-manque. Rien n'est journalisé du secret ni du jeton.
+décrit ici (politique de connexion, projet, application OIDC, compte de service de l'API).
+L'identifiant et le secret du client OIDC, et le jeton du compte de service `jini-api`
+(ADR-0020), sont écrits dans des volumes privés lus par l'API ; un secret ou un jeton n'est
+régénéré que s'il manque. Rien n'est journalisé d'un secret ni d'un jeton.
 
 Usage : `python -m jini.identity.zitadel_config`.
 """
@@ -26,6 +27,11 @@ logger = logging.getLogger("jini.zitadel_config")
 
 PROJECT_NAME = "Jini"
 APPLICATION_NAME = "Jini web"
+# Compte de service de l'API (ADR-0020) : gestionnaire des utilisateurs de l'organisation, rien
+# d'autre (ni l'instance, ni les politiques, ni les projets).
+SERVICE_USERNAME = "jini-api"
+SERVICE_ROLES = ["ORG_USER_MANAGER"]
+SERVICE_ACCOUNT_FILENAME = "token"
 
 # Politique de connexion de l'instance (SPEC §10.2, D19) : second facteur obligatoire pour tous,
 # passkeys autorisées (exigées pour les rôles sensibles par Jini via `amr`, ticket #15), TOTP et
@@ -69,6 +75,7 @@ class ConfigSettings(BaseSettings):
     auth_host: str = "auth.localhost"
     zitadel_pat_file: Path = Path("/zitadel/bootstrap/jini-config.pat")
     oidc_client_dir: Path = Path("/var/lib/jini/oidc")
+    service_token_dir: Path = Path("/var/lib/jini/zitadel")
     timeout_seconds: float = Field(default=15, gt=0)
 
     @property
@@ -220,6 +227,60 @@ def configure_application(zitadel: Zitadel, app_settings: ConfigSettings, projec
     logger.info("Application OIDC à jour")
 
 
+def _find_user(zitadel: Zitadel, username: str) -> str | None:
+    found = zitadel.call(
+        "POST",
+        "/v2/users",
+        {
+            "queries": [
+                {"userNameQuery": {"userName": username, "method": "TEXT_QUERY_METHOD_EQUALS"}}
+            ]
+        },
+    ).get("result", [])
+    return str(found[0]["userId"]) if found else None
+
+
+def configure_service_account(zitadel: Zitadel, app_settings: ConfigSettings) -> None:
+    """Compte machine `jini-api`, membre de l'organisation avec ORG_USER_MANAGER seulement."""
+    user_id = _find_user(zitadel, SERVICE_USERNAME)
+    if user_id is None:
+        user_id = str(
+            zitadel.call(
+                "POST",
+                "/management/v1/users/machine",
+                {
+                    "userName": SERVICE_USERNAME,
+                    "name": "Jini API",
+                    "description": "Compte de service de l'API Jini (ADR-0020)",
+                    "accessTokenType": "ACCESS_TOKEN_TYPE_BEARER",
+                },
+            )["userId"]
+        )
+        logger.info("Compte de service de l'API créé")
+    members = zitadel.call(
+        "POST",
+        "/management/v1/orgs/me/members/_search",
+        {"queries": [{"userIdQuery": {"userId": user_id}}]},
+    ).get("result", [])
+    if members:
+        zitadel.update("PUT", f"/management/v1/orgs/me/members/{user_id}", {"roles": SERVICE_ROLES})
+    else:
+        zitadel.call(
+            "POST", "/management/v1/orgs/me/members", {"userId": user_id, "roles": SERVICE_ROLES}
+        )
+    directory = app_settings.service_token_dir
+    if (directory / SERVICE_ACCOUNT_FILENAME).exists():
+        return
+    # Fichier absent : les jetons précédents sont révoqués, un seul jeton valide à la fois.
+    for token in zitadel.call("POST", f"/management/v1/users/{user_id}/pats/_search", {}).get(
+        "result", []
+    ):
+        zitadel.call("DELETE", f"/management/v1/users/{user_id}/pats/{token['id']}")
+    created = zitadel.call("POST", f"/management/v1/users/{user_id}/pats", {})
+    _write(directory, SERVICE_ACCOUNT_FILENAME, created["token"])
+    logger.info("Jeton du compte de service émis (fichier absent)")
+
+
 def main() -> int:
     configure_logging()
     app_settings = ConfigSettings()
@@ -228,6 +289,7 @@ def main() -> int:
         configure_policies(zitadel)
         project = configure_project(zitadel)
         configure_application(zitadel, app_settings, project)
+        configure_service_account(zitadel, app_settings)
     except (ZitadelConfigError, httpx.HTTPError) as exc:
         logger.error("Configuration de Zitadel impossible : %s", exc)
         return 1
