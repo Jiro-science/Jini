@@ -95,11 +95,11 @@ Une personne cumule des **qualités** (liées au capital) et des **fonctions** (
 |---|---|---|
 | **Fondateur** | Tout, en détail, **sauf** le détail des salaires par poste, les fiches contrat et les fiches de paie | S'opposer à une opération sensible pendant le délai d'opposition (D29) ; traiter, à tour de rôle, les signalements sur le capital (D39) ; exporter le registre du capital ; voir les objectifs et documents de niveau « fondateurs » ; recevoir les ancrages et traiter les alertes d'intégrité (à deux) |
 | **Associé extérieur** | Répartition du capital ; **ses** investissements en détail (souscrit, libéré, reste à libérer, justificatifs) ; registre des décisions ; finances **en totaux** (mois, catégorie, pôle) ; utilisation de son argent par programme ; dépenses **au-dessus du seuil de visibilité** (totaux seulement tant que le seuil n'est pas fixé, D28) ; rapport mensuel | Consulter ; vérifier ses lignes ; signaler sur **ses propres** lignes d'investissement |
-| **Président** | Finances en détail (tous les pôles), postes et rémunérations en détail, fiches contrat et fiches de paie, capital (répartition, mouvements, justificatifs) | Valider les mouvements de capital (D22) et les attributions de pouvoirs (D33) ; seconde validation des dépenses au-dessus du seuil (D23) ; modifier les réglages courants (tracé, avec pourquoi) ; demander l'inscription d'employés ; **n'accède pas** aux objectifs et documents « fondateurs » ni à l'export du registre, sauf s'il est fondateur |
-| **Finance** | Dépenses, recettes, relevés, budgets, postes et rémunérations, fiches contrat et fiches de paie, registre du capital et justificatifs, RIB des employés (D47) | Proposer et valider les mouvements de capital (D21, D22) ; valider des dépenses en recours (D23) ; payer, marquer payé, importer le relevé, rapprocher, saisir les recettes ; préparer la paie ; traiter les signalements sur les dépenses (D39) ; proposer les corrections après clôture (D32) |
+| **Président** | Finances en détail (tous les pôles), postes et rémunérations en détail, fiches contrat et fiches de paie, capital (répartition, mouvements, justificatifs) | Valider les mouvements de capital (D22) ; inscrire ou confirmer les décisions du registre, dont découlent fonctions et qualités (ADR-0017) ; seconde validation des dépenses au-dessus du seuil (D23) ; modifier les réglages courants (tracé, avec pourquoi) ; demander l'inscription d'employés ; **n'accède pas** aux objectifs et documents « fondateurs » ni à l'export du registre, sauf s'il est fondateur |
+| **Finance** | Dépenses, recettes, relevés, budgets, postes et rémunérations, fiches contrat et fiches de paie, registre du capital et justificatifs, RIB des employés (D47) | Proposer et valider les mouvements de capital (D21, D22) ; inscrire ou confirmer les décisions du registre (ADR-0017) ; valider des dépenses en recours (D23) ; payer, marquer payé, importer le relevé, rapprocher, saisir les recettes ; préparer la paie ; traiter les signalements sur les dépenses (D39) ; proposer les corrections après clôture (D32) |
 | **Responsable de pôle** | Dépenses et budget **de son pôle**, objectifs visibles | Valider ou refuser (avec motif) les dépenses de son pôle, sauf les siennes |
 | **Employé** | **Ses propres** dépenses, ses fiches de paie, objectifs visibles selon confidentialité, ses documents et actions | Saisir ses dépenses et notes de frais, signer, réaliser ses actions assignées, signaler une anomalie sur ce qu'il voit |
-| **Administrateur technique** | Comptes, rôles, paramètres techniques | Inscrire des employés à la demande du Président ; proposer les attributions de pouvoirs et de qualités ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
+| **Administrateur technique** | Comptes, rôles, paramètres techniques | Inscrire des employés à la demande du Président ; aucun rôle dans les pouvoirs et qualités (ADR-0017) ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
 
 ### 3.3 Salaires [VALIDÉ]
 - **Jamais nominatifs** dans les vues partagées.
@@ -113,9 +113,9 @@ Jini **ne gère pas le recrutement** : le Président (plus tard la fonction RH) 
 |---|---|---|
 | **Initialisation** (une seule fois) | Commande à usage unique, à partir d'un fichier relu par le Président et au moins un fondateur : premiers comptes, qualités et fonctions (dont la fonction finance, D30) | Entièrement tracée et ancrée, puis désactivée définitivement (D34) |
 | **Fondateur ou associé connu** | Listé dans le fichier d'initialisation ; invitation par mail ; la personne active elle-même son compte (mot de passe et **deux passkeys**) | D52 |
-| **Fondateur ou associé non listé** | S'inscrit via un **lien d'inscription à durée limitée** partagé par le Président ; le compte n'a **aucun droit** et reste en attente ; rattaché ensuite à sa ligne d'actionnaire, la qualité est attribuée selon le circuit 5.4 | D52 ; inscriptions en double ou inconnues signalées et rejetées avec motif |
+| **Fondateur ou associé non listé** | S'inscrit via un **lien d'inscription à durée limitée** partagé par le Président ; le compte n'a **aucun droit** et reste en attente ; rattaché ensuite à sa ligne d'actionnaire, la qualité découle d'une décision inscrite et confirmée au registre (§5.4) | D52 ; inscriptions en double ou inconnues signalées et rejetées avec motif |
 | **Employé sans pouvoir** | Inscrit par l'administrateur technique à la demande du Président (ou de la fonction RH) ; invitation par mail ; rattachement à un pôle | Tracé ; pas de double validation ni de délai d'opposition |
-| **Attribution d'un pouvoir ou d'une qualité** | Voir le circuit 5.4 | Décision liée, validation par une autre personne, délai d'opposition, ancrage |
+| **Pouvoir ou qualité** | Découle d'une décision votée hors de Jini, inscrite et confirmée au registre (§5.4) | Inscription et confirmation par deux personnes différentes, trace chaînée, ancrage |
 
 Pas d'inscription libre en dehors du lien à durée limitée. La désactivation d'un compte se fait dans Zitadel **et** dans l'application.
 
@@ -250,18 +250,19 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 - Seuil de double validation : réglage courant **[À DÉFINIR]**.
 - **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2.
 
-### 5.4 Pouvoirs et qualités (D33, D52)
+### 5.4 Pouvoirs et qualités (D33, D52, ADR-0017)
 
-| Opération | Proposition | Validation | Délai d'opposition | Ancrage |
+**Le pouvoir ne s'attribue pas dans Jini.** Il se décide hors de l'outil (vote, assemblée, procès-verbal). Jini enregistre la décision au **registre des décisions**, et **les fonctions et qualités en découlent** : il n'existe pas d'opération séparée d'attribution.
+
+| Opération | Inscription | Confirmation | Délai d'opposition | Ancrage |
 |---|---|---|---|---|
 | Inscription d'un employé sans pouvoir | Administrateur technique (à la demande du Président ou de la fonction RH) | — | — | — |
-| Attribution d'un pouvoir (`finance`, `department_head`, `general_manager`) | Administrateur technique, avec décision liée | `president` | Non (ADR-0017) | Immédiat |
-| Nomination du Président | Administrateur technique, avec décision liée | `finance` | Non (ADR-0017) | Immédiat |
-| Attribution d'une qualité (fondateur, associé), dont le rattachement d'un compte inscrit par lien | Administrateur technique, avec décision liée | `president` | Non (ADR-0017) | Immédiat |
-| Fin d'une fonction | Comme l'attribution | Comme l'attribution | Non (ADR-0017) | Immédiat |
+| Décision qui nomme ou met fin à une fonction (`president`, `finance`, `department_head`, `general_manager`) ou qui attribue une qualité (fondateur, associé, dont le rattachement d'un compte inscrit par lien) | `president` ou `finance`, avec le procès-verbal | Une **autre** personne `president` ou `finance` | Non | Immédiat |
 
-- L'administrateur technique **ne peut jamais** s'attribuer une fonction métier ni un pouvoir de validation, ni valider une attribution.
-- Ces décisions sont votées **hors de Jini** ; Jini les enregistre : l'attribution prend effet dès la validation, sans délai d'opposition (ADR-0017).
+- Les fonctions et qualités prévues par la décision ne prennent effet qu'**à la confirmation**.
+- Personne ne confirme sa propre inscription (§5.1). La personne nommée par la décision ne la confirme pas non plus (interprétation de §5.1, à confirmer par le porteur). Personne d'éligible → blocage et alerte.
+- L'administrateur technique n'a **aucun rôle** dans les pouvoirs et qualités. Il ne s'attribue jamais une fonction métier ni un pouvoir de validation.
+- Exception unique : l'**initialisation** (§3.4, D34) crée les premières fonctions et qualités, à partir d'un fichier relu par le Président et au moins un fondateur.
 - Le mode d'élection et la durée du mandat du Président sont des **paramètres statutaires** (section 7) ; l'outil enregistre la décision et la fin de mandat.
 
 ### 5.5 Paramètres statutaires (D37)
@@ -388,7 +389,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 **Registre des décisions** (D38)
 - Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.
-- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Jini **calcule les droits de vote** (actions effectives, pondérations statutaires) pour préparer chaque décision.
+- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président ou la finance et **confirmée** par une autre de ces personnes ; les nominations et qualités qu'elle prévoit en découlent à la confirmation (§5.4, ADR-0017). Jini **calcule les droits de vote** (actions effectives, pondérations statutaires) pour préparer chaque décision.
 - Version légère au lot 2 (prix de référence, dividendes, nominations, suspensions), complète au lot 6.
 
 ### H. Documents, signature et cession [VALIDÉ]
@@ -563,7 +564,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | RG-21 | Toute route de l'API est refusée par défaut ; elle déclare explicitement sa permission. | D6 |
 | RG-22 | Les actions sensibles (validations de capital, de pouvoirs et de paramètres, opposition, export du registre, signature, modification de réglage) exigent une authentification récente avec second facteur. | D6 |
 | RG-23 | Un rôle sensible (fondateur, Président, finance, administrateur technique) n'ouvre une session qu'avec une passkey, vérifiée par l'application. | D19, D25 |
-| RG-24 | L'attribution d'un pouvoir ou d'une qualité suit le circuit 5.4 ; l'administrateur technique ne s'attribue jamais une fonction métier ni un pouvoir de validation. | D33, D52 |
+| RG-24 | Fonctions et qualités découlent des décisions inscrites et confirmées au registre (§5.4) ; l'administrateur technique n'y a aucun rôle et ne s'attribue jamais une fonction métier ni un pouvoir de validation. | D33, D52, ADR-0017 |
 | RG-25 | Une fiche de paie et une fiche contrat ne sont visibles que par l'employé concerné, la fonction finance et le Président. | D5 |
 | RG-26 | Une fiche de paie n'est jamais remplacée ; une correction est une fiche rectificative liée. | D5 |
 | RG-27 | L'outil ne calcule aucune cotisation ni aucun impôt. | D9 |
@@ -575,7 +576,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | RG-33 | Un montant en EUR est converti au taux fixe de 655,957 XAF ; le montant d'origine est conservé. | D27 |
 | RG-34 | Une libération est rattachée à une souscription ; le reste à libérer et son échéance sont affichés et rappelés. | D41 |
 | RG-35 | L'initialisation ne peut s'exécuter qu'une seule fois. | D34 |
-| RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'il n'est pas rattaché par le circuit 5.4. | D52 |
+| RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'une décision confirmée au registre ne lui attribue pas une qualité (§5.4). | D52, ADR-0017 |
 | RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
 | RG-38 | Un prêt d'associé va uniquement de l'associé vers l'entreprise. | D31 |
 
@@ -732,7 +733,7 @@ Ordre : D14 ; découpage des conteneurs : ADR-0009. Chaque lot se termine par un
 | Lot | Contenu | Critère de fin |
 |---|---|---|
 | 0 | Dépôt, structure `backend/` et `frontend/`, Docker Compose (PostgreSQL, API, proxy Caddy, Mailpit), squelettes FastAPI et React, formatage, linting, typage, **outillage de sécurité** (secrets, dépendances, images, analyse statique), CI, gestion des secrets, interface d'envoi de mails | `docker compose up` lance la pile du lot 0 ; CI verte avec contrôles de sécurité |
-| 1 | Socle : Zitadel dans Docker Compose (base et utilisateur dédiés), OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 (effet à la validation, ADR-0017), pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
+| 1 | Socle : Zitadel dans Docker Compose (base et utilisateur dédiés), OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, pouvoirs et qualités découlant du registre des décisions (§5.4, ADR-0017), pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
 | 2 | Capital : actionnaires, souscription et libération, programmes et phases, levées et prix, registre chaîné avec circuit 5.2 et délai d'opposition, corrections, paramètres statutaires (7.1), décisions (version légère) et calcul des droits de vote, fiches actionnaires, graphiques, EUR, import Excel, vérification par les associés, signalements, prêts, dividendes, export chiffré | **Première mise en service réelle** : données importées et validées, chaque associé vérifie ses lignes ; DKIM et CNPDCP faits ; audit de sécurité par agent passé (failles critiques et élevées corrigées) |
 | 3 | Dépenses (2 cas), justificatifs ordinateur et téléphone, circuit 5.3, règles automatiques, dépenses à venir, engagements récurrents, recettes, signalements, clôture calendaire, graphiques | Règle « pas de paiement sans saisie » activable |
 | 4 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
