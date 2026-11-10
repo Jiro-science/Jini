@@ -51,6 +51,9 @@ class CurrentSession:
     created_at: datetime
     expires_at: datetime
     previous_login_at: datetime | None
+    # Dernière authentification chez Zitadel et méthodes employées (ID token, ADR-0019).
+    auth_time: datetime | None
+    amr: tuple[str, ...]
 
 
 def open_session(
@@ -175,6 +178,8 @@ def current_session(
         created_at=session.created_at,
         expires_at=session.expires_at,
         previous_login_at=session.previous_login_at,
+        auth_time=session.auth_time,
+        amr=tuple(session.amr),
     )
 
 

@@ -57,6 +57,17 @@ export default function Account() {
       )}
       {state.type === 'signed-in' && (
         <>
+          {state.account.passkey_required && (
+            <div className="notice" role="alert" data-testid="passkey-required">
+              <p>
+                Votre fonction exige une connexion avec votre passkey. Reconnectez-vous en
+                l'utilisant pour retrouver vos accès.
+              </p>
+              <a className="button" href="/api/auth/login" data-testid="passkey-sign-in-link">
+                Me reconnecter avec ma passkey
+              </a>
+            </div>
+          )}
           <Menu permissions={state.account.permissions} />
           <p data-testid="signed-in">Vous êtes connecté.</p>
           <dl className="details">

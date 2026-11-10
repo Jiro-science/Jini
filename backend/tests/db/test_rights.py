@@ -4,15 +4,13 @@
 Couture 1 : l'API HTTP contre un vrai PostgreSQL, avec le fournisseur OIDC simulé.
 """
 
-import uuid
-from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
+from datetime import timedelta
 from typing import Annotated, Any
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
-from sqlalchemy import Engine, text
 
 from jini.identity.permissions import Permission, requires
 from jini.identity.roles import Capacity, Function
@@ -20,55 +18,12 @@ from jini.identity.roles import Capacity, Function
 from .fake_oidc_provider import FakeOidcProvider
 from .login_support import _signed_in
 
+# Les rôles sensibles exigent une passkey (D25) : testée dans test_strong_authentication.py.
+PASSKEY = {"amr": ["user", "mfa"]}
+
 
 class Ok(BaseModel):
     ok: bool
-
-
-@pytest.fixture
-def assign(migrator_engine: Engine) -> Iterator[Callable[..., None]]:
-    """Donne une fonction ou une qualité, datée (comme le fera une décision, #17)."""
-    created: list[uuid.UUID] = []
-
-    def give(
-        sub: str,
-        *,
-        function: Function | None = None,
-        capacity: Capacity | None = None,
-        started: timedelta = timedelta(days=-1),
-        ended: timedelta | None = None,
-    ) -> None:
-        now = datetime.now(UTC)
-        table, column, value = (
-            ("function_assignments", "function", function)
-            if function
-            else ("capacity_assignments", "capacity", capacity)
-        )
-        with migrator_engine.begin() as connection:
-            row_id = connection.execute(
-                text(
-                    f"INSERT INTO jini.{table} (user_id, {column}, started_at, ended_at) "  # noqa: S608 (noms de table et colonne fixes)
-                    "SELECT id, :value, :started, :ended FROM jini.users WHERE idp_subject = :sub "
-                    "RETURNING id"
-                ),
-                {
-                    "value": str(value),
-                    "started": now + started,
-                    "ended": now + ended if ended is not None else None,
-                    "sub": sub,
-                },
-            ).scalar_one()
-        created.append(row_id)
-
-    yield give
-    with migrator_engine.begin() as connection:
-        for row_id in created:
-            connection.execute(
-                text("DELETE FROM jini.function_assignments WHERE id = :id"), {"id": row_id}
-            )
-            connection.execute(
-                text("DELETE FROM jini.capacity_assignments WHERE id = :id"), {"id": row_id}
-            )
 
 
 @pytest.fixture
@@ -93,7 +48,7 @@ def test_rights_follow_current_functions(
     assign: Callable[..., None],
 ) -> None:
     sub = create_user()
-    _signed_in(decisions_client, idp, sub)
+    _signed_in(decisions_client, idp, sub, claims=PASSKEY)
     assert decisions_client.get("/api/test/decisions").status_code == 403
 
     assign(sub, function=Function.FINANCE)
@@ -124,7 +79,7 @@ def test_only_current_functions_count(
 ) -> None:
     sub = create_user()
     assign(sub, function=Function.PRESIDENT, started=started, ended=ended)
-    _signed_in(decisions_client, idp, sub)
+    _signed_in(decisions_client, idp, sub, claims=PASSKEY)
 
     status = decisions_client.get("/api/test/decisions").status_code
 
@@ -140,7 +95,7 @@ def test_capacity_grants_its_rights_until_lot_2(
     """ADR-0018 : RG-02 (au moins une action effective) s'appliquera au lot 2."""
     sub = create_user()
     assign(sub, capacity=Capacity.FOUNDER)
-    _signed_in(decisions_client, idp, sub)
+    _signed_in(decisions_client, idp, sub, claims=PASSKEY)
 
     assert decisions_client.get("/api/test/decisions").status_code == 200
 
@@ -167,7 +122,7 @@ def test_tech_admin_has_no_business_rights(
 ) -> None:
     sub = create_user()
     assign(sub, function=Function.TECH_ADMIN)
-    _signed_in(decisions_client, idp, sub)
+    _signed_in(decisions_client, idp, sub, claims=PASSKEY)
 
     assert decisions_client.get("/api/test/employees").status_code == 200
     assert decisions_client.get("/api/test/decisions").status_code == 403
@@ -183,7 +138,7 @@ def test_my_account_shows_only_my_own_roles(
     assign(mine, function=Function.FINANCE)
     assign(other, function=Function.PRESIDENT)
     assign(other, capacity=Capacity.FOUNDER)
-    _signed_in(client, idp, mine)
+    _signed_in(client, idp, mine, claims=PASSKEY)
 
     account = client.get("/api/me").json()
 

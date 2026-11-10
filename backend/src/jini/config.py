@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=30, ge=1)
     session_max_hours: int = Field(default=12, ge=1)
     session_retention_months: int = Field(default=12, ge=1)
+    # Validité de la ré-authentification des actions sensibles (SPEC §7.2, validée le
+    # 10 novembre 2026).
+    reauthentication_minutes: int = Field(default=5, ge=1)
 
     @model_validator(mode="after")
     def _server_requirements(self) -> "Settings":
