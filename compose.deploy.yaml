@@ -8,6 +8,8 @@ services:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
   migrate:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+  worker:
+    image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
   db:
     image: ghcr.io/jiro-science/jini-db:${JINI_VERSION:?Définir JINI_VERSION}
   zitadel:

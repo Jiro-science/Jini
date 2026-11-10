@@ -10,9 +10,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
 
+from jini.audit.journal import Category, Context, record_event
+from jini.audit.verify import verify_chain
 from jini.config import Settings
-from jini.retention import end_expired_sessions, purge
+from jini.retention import end_expired_sessions, purge, run_retention
 
 NOW = datetime(2027, 11, 9, 12, 0, tzinfo=UTC)
 
@@ -192,3 +195,81 @@ def test_purge_deletes_old_login_requests(
                 text("DELETE FROM jini.login_requests WHERE state = ANY(:states)"),
                 {"states": list(states)},
             )
+
+
+def _audit_with_context(app_engine: Engine, occurred_at: datetime) -> uuid.UUID:
+    with Session(app_engine) as db, db.begin():
+        event = record_event(
+            db,
+            category=Category.SECURITY,
+            action="test.context",
+            actor_id=None,
+            resource_type="test",
+            resource_id=None,
+            occurred_at=occurred_at,
+            context=Context(ip_address="192.0.2.10", user_agent="navigateur de test"),
+        )
+        return event.id
+
+
+def _has_context(migrator_engine: Engine, event_id: uuid.UUID) -> bool:
+    with migrator_engine.connect() as connection:
+        return bool(
+            connection.execute(
+                text("SELECT count(*) FROM jini.audit_event_contexts WHERE event_id = :id"),
+                {"id": event_id},
+            ).scalar_one()
+        )
+
+
+def test_audit_ip_addresses_are_purged_after_12_months(
+    settings: Settings, app_engine: Engine, purge_engine: Engine, migrator_engine: Engine
+) -> None:
+    """ADR-0010 : IP et appareil hors de la chaîne, purgés à 12 mois ; l'entrée reste."""
+    old = _audit_with_context(app_engine, NOW - timedelta(days=370))
+    recent = _audit_with_context(app_engine, NOW - timedelta(days=200))
+
+    summary = purge(purge_engine, settings, NOW)
+
+    assert not _has_context(migrator_engine, old)
+    assert _has_context(migrator_engine, recent)
+    assert summary["audit_contexts"] >= 1
+    with migrator_engine.connect() as connection:
+        assert verify_chain(connection, "audit").ok
+
+
+def test_purge_role_cannot_touch_the_audit_chain(purge_engine: Engine) -> None:
+    with purge_engine.connect() as connection, pytest.raises(Exception, match="permission"):
+        connection.execute(text("DELETE FROM jini.audit_events"))
+
+
+def test_retention_pass_leaves_a_verifiable_audit_entry(
+    settings: Settings,
+    app_engine: Engine,
+    purge_engine: Engine,
+    migrator_engine: Engine,
+    create_session: Callable[..., uuid.UUID],
+) -> None:
+    create_session(timedelta(days=400), ended_ago=timedelta(days=370))
+    summary = run_retention(app_engine, purge_engine, settings, NOW)
+
+    with migrator_engine.connect() as connection:
+        entry = connection.execute(
+            text(
+                "SELECT category, actor_id, resource_type, after FROM jini.audit_events "
+                "WHERE action = 'retention.completed' ORDER BY sequence DESC LIMIT 1"
+            )
+        ).one()
+        assert verify_chain(connection, "audit").ok
+    assert entry.category == "security"
+    assert entry.actor_id is None
+    assert entry.resource_type == "retention"
+    # Uniquement des nombres (D48).
+    assert set(entry.after) == {
+        "sessions_ended",
+        "sessions_deleted",
+        "login_requests_deleted",
+        "audit_contexts_deleted",
+    }
+    assert all(isinstance(value, int) for value in entry.after.values())
+    assert entry.after["sessions_deleted"] == summary["sessions_deleted"] >= 1

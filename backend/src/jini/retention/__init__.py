@@ -5,18 +5,21 @@ Deux étapes, chacune avec le rôle le plus restreint possible :
    rouverte est marquée « terminée », à l'instant où elle a réellement expiré, et perd son ID
    token ; une demande de connexion abandonnée perd son nonce et son vérificateur PKCE ;
 2. `purge` (rôle de purge, SELECT et DELETE sur les seules tables techniques) : supprime ce qui
-   a dépassé la durée de conservation (12 mois par défaut, réglage).
+   a dépassé la durée de conservation (12 mois par défaut, réglage), y compris les adresses IP et
+   appareils de l'audit, gardés hors de la chaîne ; la chaîne elle-même reste intouchable.
 
-Lancement : `python -m jini.retention` (planifié par le worker quand il existera). La trace de
-chaque passage dans le journal d'audit chaîné viendra avec ce journal (ticket #13) ; d'ici là,
-le bilan est écrit dans le journal technique.
+`run_retention` enchaîne les deux et inscrit le bilan au journal d'audit chaîné (uniquement des
+nombres, D48). Lancement : chaque jour par le worker (`python -m jini.worker`, #49), ou à la
+main avec `python -m jini.retention`.
 """
 
 import logging
 from datetime import datetime
 
 from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
 
+from jini.audit.journal import Category, record_event
 from jini.config import Settings
 
 logger = logging.getLogger("jini.retention")
@@ -42,6 +45,10 @@ PURGE_SESSIONS = text(
 PURGE_LOGIN_REQUESTS = text(
     "DELETE FROM jini.login_requests WHERE expires_at < :now - make_interval(months => :months)"
 )
+PURGE_AUDIT_CONTEXTS = text(
+    "DELETE FROM jini.audit_event_contexts "
+    "WHERE created_at < :now - make_interval(months => :ip_months)"
+)
 
 
 def end_expired_sessions(app_engine: Engine, settings: Settings, now: datetime) -> int:
@@ -59,14 +66,48 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "idle": settings.session_idle_minutes,
         "now": now,
         "months": settings.session_retention_months,
+        "ip_months": settings.ip_retention_months,
     }
     with purge_engine.begin() as connection:
         sessions = connection.execute(PURGE_SESSIONS, parameters).rowcount
         login_requests = connection.execute(PURGE_LOGIN_REQUESTS, parameters).rowcount
-    summary = {"sessions": sessions, "login_requests": login_requests}
+        audit_contexts = connection.execute(PURGE_AUDIT_CONTEXTS, parameters).rowcount
+    summary = {
+        "sessions": sessions,
+        "login_requests": login_requests,
+        "audit_contexts": audit_contexts,
+    }
     logger.info(
-        "Purge des données techniques : %d sessions, %d demandes de connexion",
+        "Purge des données techniques : %d sessions, %d demandes de connexion, "
+        "%d contextes d'audit",
         sessions,
         login_requests,
+        audit_contexts,
     )
+    return summary
+
+
+def run_retention(
+    app_engine: Engine, purge_engine: Engine, settings: Settings, now: datetime
+) -> dict[str, int]:
+    """Un passage complet, puis sa trace dans le journal d'audit chaîné."""
+    ended = end_expired_sessions(app_engine, settings, now)
+    purged = purge(purge_engine, settings, now)
+    summary = {
+        "sessions_ended": ended,
+        "sessions_deleted": purged["sessions"],
+        "login_requests_deleted": purged["login_requests"],
+        "audit_contexts_deleted": purged["audit_contexts"],
+    }
+    with Session(app_engine) as db, db.begin():
+        record_event(
+            db,
+            category=Category.SECURITY,
+            action="retention.completed",
+            actor_id=None,
+            resource_type="retention",
+            resource_id=None,
+            occurred_at=now,
+            after=summary,
+        )
     return summary

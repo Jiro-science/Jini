@@ -75,7 +75,7 @@ fi
 
 # 4. Retour arrière du code.
 log "ÉCHEC du démarrage ou du contrôle de santé de $VERSION"
-JINI_VERSION="$VERSION" compose logs --no-color --tail 50 api migrate proxy || true
+JINI_VERSION="$VERSION" compose logs --no-color --tail 50 api worker migrate proxy || true
 if [ -z "$PREVIOUS" ]; then
   log "Aucune version précédente : rien à rétablir"
   exit 1
@@ -84,7 +84,7 @@ log "Retour à la version précédente $PREVIOUS"
 # Sans repasser par les migrations (--no-deps) : l'ancienne version ne connaît pas une révision
 # plus récente et Alembic échouerait. D'où la règle : migrations compatibles avec la version
 # précédente du code (ajouter d'abord, retirer dans une livraison ultérieure).
-if JINI_VERSION="$PREVIOUS" compose up --detach --no-build --no-deps --wait --wait-timeout 180 api proxy && health_check; then
+if JINI_VERSION="$PREVIOUS" compose up --detach --no-build --no-deps --wait --wait-timeout 180 api worker proxy && health_check; then
   log "Version précédente rétablie ($PREVIOUS)."
 else
   log "ALERTE : la version précédente ne redémarre pas non plus."
