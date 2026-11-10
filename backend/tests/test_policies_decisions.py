@@ -17,6 +17,7 @@ from jini.policies.decisions import (
     Function,
     Organisation,
     Person,
+    confirmation_required,
     eligible_confirmers,
     may_confirm,
     may_record,
@@ -111,17 +112,46 @@ def test_who_may_record(case: str, author: Person, record: DecisionRecord, allow
     assert may_record(author, record).allowed is allowed
 
 
-# --- Qui peut confirmer ---
+# --- Confirmation : jamais pour le Président, toujours par le Président pour la finance ---
+
+DIRECT = [
+    # (cas, organisation, auteur de l'inscription, décision, confirmation exigée)
+    (
+        "le Président nomme : effet direct",
+        FULL,
+        PRESIDENT,
+        appoint(EMPLOYEE, Function.FINANCE),
+        False,
+    ),
+    (
+        "le Président se renomme : effet direct",
+        FULL,
+        PRESIDENT,
+        appoint(PRESIDENT, Function.PRESIDENT),
+        False,
+    ),
+    ("le Président inscrit sans nomination : effet direct", FULL, PRESIDENT, PLAIN, False),
+    (
+        "la finance inscrit : confirmation exigée",
+        FULL,
+        FINANCE,
+        appoint(EMPLOYEE, Function.DEPARTMENT_HEAD),
+        True,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("case", "organisation", "recorder", "record", "required"), DIRECT, ids=[d[0] for d in DIRECT]
+)
+def test_president_decisions_take_effect_directly(
+    case: str, organisation: Organisation, recorder: Person, record: DecisionRecord, required: bool
+) -> None:
+    assert confirmation_required(organisation, recorder.id) is required
+
 
 CONFIRMING = [
     # (cas, organisation, auteur de l'inscription, décision, confirmateurs attendus ; vide = bloqué)
-    (
-        "le Président inscrit, la finance confirme",
-        FULL,
-        PRESIDENT,
-        appoint(EMPLOYEE, Function.DEPARTMENT_HEAD),
-        {FINANCE.id},
-    ),
     (
         "la finance inscrit, le Président confirme",
         FULL,
@@ -130,52 +160,31 @@ CONFIRMING = [
         {PRESIDENT.id},
     ),
     (
-        "deux membres de la finance : l'autre peut aussi confirmer",
+        "deux membres de la finance : seul le Président confirme",
         Organisation((PRESIDENT, FINANCE, FINANCE_2, EMPLOYEE)),
         FINANCE,
         appoint(EMPLOYEE, Function.DEPARTMENT_HEAD),
-        {PRESIDENT.id, FINANCE_2.id},
+        {PRESIDENT.id},
     ),
     (
-        "la personne nommée ne confirme pas (finance nommée Présidente)",
-        FULL,
-        PRESIDENT,
-        appoint(FINANCE, Function.PRESIDENT),
-        set(),
-    ),
-    (
-        "la personne nommée ne confirme pas : l'autre membre de la finance confirme",
-        Organisation((PRESIDENT, FINANCE, FINANCE_2)),
-        PRESIDENT,
-        appoint(FINANCE, Function.PRESIDENT),
-        {FINANCE_2.id},
-    ),
-    (
-        "fin de la présidence : la finance confirme",
-        FULL,
-        PRESIDENT,
-        end(PRESIDENT, Function.PRESIDENT),
-        {FINANCE.id},
-    ),
-    (
-        "fin de la présidence inscrite par la finance : personne d'autre, bloqué",
+        "la finance inscrit la fin de la présidence : le Président ne confirme pas sa propre fin",
         FULL,
         FINANCE,
         end(PRESIDENT, Function.PRESIDENT),
         set(),
     ),
     (
-        "l'admin aussi membre de la finance ne confirme pas",
-        Organisation((PRESIDENT, ADMIN_FINANCE, EMPLOYEE)),
-        PRESIDENT,
+        "pas de Président : décision de la finance bloquée",
+        Organisation((FINANCE, FINANCE_2, EMPLOYEE)),
+        FINANCE,
         appoint(EMPLOYEE, Function.DEPARTMENT_HEAD),
         set(),
     ),
     (
-        "seul le Président en place : personne pour confirmer, bloqué",
-        Organisation((PRESIDENT, EMPLOYEE)),
-        PRESIDENT,
-        PLAIN,
+        "un Président aussi administrateur technique ne confirme pas",
+        Organisation((person(8, Function.PRESIDENT, Function.TECH_ADMIN), FINANCE, EMPLOYEE)),
+        FINANCE,
+        appoint(EMPLOYEE, Function.DEPARTMENT_HEAD),
         set(),
     ),
 ]
@@ -204,11 +213,13 @@ def test_eligible_confirmers(
 
 def test_nobody_confirms_their_own_recording() -> None:
     record = appoint(EMPLOYEE, Function.DEPARTMENT_HEAD)
+    org = Organisation((PRESIDENT, FINANCE, FINANCE_2, ADMIN, FOUNDER, EMPLOYEE))
 
-    assert not may_confirm(FULL, PRESIDENT.id, record, PRESIDENT.id).allowed
-    assert may_confirm(FULL, PRESIDENT.id, record, FINANCE.id).allowed
-    assert not may_confirm(FULL, PRESIDENT.id, record, ADMIN.id).allowed
-    assert not may_confirm(FULL, PRESIDENT.id, record, FOUNDER.id).allowed
+    assert may_confirm(org, FINANCE.id, record, PRESIDENT.id).allowed
+    assert not may_confirm(org, FINANCE.id, record, FINANCE.id).allowed
+    assert not may_confirm(org, FINANCE.id, record, FINANCE_2.id).allowed
+    assert not may_confirm(org, FINANCE.id, record, ADMIN.id).allowed
+    assert not may_confirm(org, FINANCE.id, record, FOUNDER.id).allowed
 
 
 @pytest.mark.parametrize(

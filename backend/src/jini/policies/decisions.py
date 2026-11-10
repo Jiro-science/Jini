@@ -1,18 +1,21 @@
 """Registre des décisions : qui inscrit, qui confirme (§5.4, §5.1, ADR-0017, D24).
 
 Le pouvoir ne s'attribue pas dans Jini. Une décision votée hors de l'outil est **inscrite** par
-une personne `president` ou `finance`, puis **confirmée** par une autre de ces personnes. Les
-fonctions et qualités qu'elle prévoit en découlent à la confirmation, sans délai d'opposition.
+une personne `president` ou `finance` :
+- inscrite par le **Président**, elle prend effet **tout de suite**, sans confirmation (décision
+  du porteur du 10 novembre 2026) ;
+- inscrite par la **finance**, elle doit être **confirmée par le Président**.
+Les fonctions et qualités qu'elle prévoit en découlent à l'effet, sans délai d'opposition.
 
 Interface pure : on lui donne l'organisation en place, l'auteur de l'inscription et la décision ;
 elle répond « autorisé », « qui peut confirmer », ou « bloqué » avec un motif. Les tableaux de
 cas de tests/test_policies_decisions.py en sont la spécification.
 
 Règles :
-- Inscrire et confirmer : `president` ou `finance` ; jamais l'administrateur technique, même
-  s'il cumule une de ces fonctions (aucun rôle dans les pouvoirs).
-- Personne ne confirme sa propre inscription ; la personne nommée par la décision ne la
-  confirme pas non plus (interprétation de §5.1, à confirmer par le porteur).
+- Inscrire : `president` ou `finance` ; confirmer : `president` ; jamais l'administrateur
+  technique, même s'il cumule une de ces fonctions (aucun rôle dans les pouvoirs).
+- Personne ne confirme sa propre inscription ; le Président ne confirme pas une décision qui le
+  nomme ou met fin à sa fonction (§5.1).
 - Personne d'éligible → blocage et alerte, jamais de confirmation automatique.
 - Une décision ne nomme qu'aux fonctions de direction (`president`, `finance`,
   `department_head`, `general_manager`) ; les employés sont inscrits par l'administrateur
@@ -93,8 +96,15 @@ class Organisation:
 
     people: tuple[Person, ...]
 
-    def recorders(self) -> frozenset[uuid.UUID]:
-        return frozenset(p.id for p in self.people if p.records_decisions)
+    def find(self, person_id: uuid.UUID) -> Person | None:
+        return next((p for p in self.people if p.id == person_id), None)
+
+    def presidents(self) -> frozenset[uuid.UUID]:
+        return frozenset(
+            p.id
+            for p in self.people
+            if Function.PRESIDENT in p.functions and Function.TECH_ADMIN not in p.functions
+        )
 
 
 def _malformed(record: DecisionRecord) -> str | None:
@@ -116,14 +126,20 @@ def may_record(author: Person, record: DecisionRecord) -> PolicyDecision:
     return allow()
 
 
+def confirmation_required(organisation: Organisation, recorder_id: uuid.UUID) -> bool:
+    """Une décision inscrite par le Président prend effet tout de suite ; toute autre (finance)
+    attend la confirmation du Président."""
+    return recorder_id not in organisation.presidents()
+
+
 def eligible_confirmers(
     organisation: Organisation, recorder_id: uuid.UUID, record: DecisionRecord
 ) -> PolicyDecision:
-    eligible = organisation.recorders() - {recorder_id} - record.beneficiaries
+    eligible = organisation.presidents() - {recorder_id} - record.beneficiaries
     if not eligible:
         return block(
-            "aucune personne pour confirmer (Président ou finance, hors auteur de l'inscription "
-            "et personnes nommées) : décision bloquée, alerte"
+            "aucun Président pour confirmer (hors auteur de l'inscription et personnes "
+            "nommées) : décision bloquée, alerte"
         )
     return allow(eligible)
 
