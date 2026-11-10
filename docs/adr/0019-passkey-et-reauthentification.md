@@ -20,5 +20,5 @@ Méthode : compte de test `e2e-passkey`, passkey jouée par l'authentificateur v
 
 **Conséquences** :
 - Les codes `passkey_required` et `reauthentication_required` sont stables : l'interface et les tests s'appuient sur eux, jamais sur le message.
-- **Point à confirmer par le porteur** : Zitadel autorise aussi la clé de sécurité (U2F) comme second facteur. WebAuthn la signale probablement aussi par `user`. Elle compterait alors comme une passkey pour un rôle sensible : elle résiste aussi à l'hameçonnage.
+- **Clé de sécurité (U2F)** : acceptée comme une passkey pour un rôle sensible (décision du porteur du 10 novembre 2026). WebAuthn la signale aussi par `user`, et elle résiste aussi à l'hameçonnage. Elle reste un choix possible, jamais une obligation : la porter partout peut être lourd, et la passkey du téléphone ou de l'ordinateur reste proposée en premier (ADR-0014).
 - Aucune action sensible n'existe encore : la signature, les validations de capital et les réglages s'en serviront en la déclarant.
