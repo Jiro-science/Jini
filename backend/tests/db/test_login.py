@@ -106,6 +106,7 @@ def test_full_flow_opens_session_without_exposing_tokens(
         "functions",
         "capacities",
         "permissions",
+        "passkey_required",
     }
     # Sans fonction ni qualité : seules les permissions sur son propre compte.
     assert user.json()["permissions"] == [

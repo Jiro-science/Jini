@@ -31,7 +31,8 @@ from jini.identity.oidc import (
 from jini.identity.permissions import (
     PUBLIC,
     Permission,
-    permissions_for,
+    effective_permissions,
+    passkey_missing,
     requires,
     roles_of,
 )
@@ -259,6 +260,8 @@ class AccountResponse(BaseModel):
     functions: list[str]
     capacities: list[str]
     permissions: list[str]
+    # Rôle sensible connecté sans passkey : l'interface propose de se reconnecter avec elle.
+    passkey_required: bool
 
 
 @router.get("/me", response_model=AccountResponse)
@@ -274,5 +277,6 @@ def my_account(
         previous_login_at=session.previous_login_at,
         functions=sorted(roles.functions),
         capacities=sorted(roles.capacities),
-        permissions=sorted(permissions_for(roles)),
+        permissions=sorted(effective_permissions(roles, session.amr)),
+        passkey_required=passkey_missing(roles, session.amr),
     )

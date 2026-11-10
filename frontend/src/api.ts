@@ -9,6 +9,8 @@ export type Account = {
   functions: string[]
   capacities: string[]
   permissions: string[]
+  // Rôle sensible connecté sans passkey : seules les permissions de base restent ouvertes.
+  passkey_required: boolean
 }
 
 function isStringList(value: unknown): value is string[] {
@@ -33,7 +35,8 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     !(body.previous_login_at === null || typeof body.previous_login_at === 'string') ||
     !isStringList(body.functions) ||
     !isStringList(body.capacities) ||
-    !isStringList(body.permissions)
+    !isStringList(body.permissions) ||
+    typeof body.passkey_required !== 'boolean'
   ) {
     throw new Error('Réponse inattendue')
   }
@@ -44,6 +47,7 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     functions: body.functions,
     capacities: body.capacities,
     permissions: body.permissions,
+    passkey_required: body.passkey_required,
   }
 }
 

@@ -8,12 +8,21 @@ Une route sans déclaration empêche l'application de démarrer (`jini.http.rout
 Les droits d'une personne sont la somme de ses qualités actives et de ses fonctions en cours
 (RG-01), calculés à chaque requête (#15) : une permission absente de ROLE_PERMISSIONS n'est
 jamais accordée. RG-02 (au moins une action effective) s'appliquera au lot 2 (ADR-0018).
+
+Authentification forte (D25, ADR-0014, ADR-0019), vérifiée à chaque requête sur les claims de
+l'ID token gardés dans la session :
+- un rôle sensible sans passkey (`user` absent de `amr`) ne garde que les permissions de base
+  (son compte, sa session) : 403 `passkey_required` ailleurs ;
+- une action sensible (`requires(..., recent_auth=True)`) exige une authentification avec second
+  facteur (`mfa` dans `amr`) datant de moins de 5 minutes (`auth_time`) : 403
+  `reauthentication_required` sinon.
 """
 
+import logging
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Any
 
@@ -21,15 +30,24 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from jini.config import Settings
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment
-from jini.identity.roles import Capacity, Function
+from jini.identity.roles import SENSITIVE_ROLES, Capacity, Function
 from jini.identity.sessions import CurrentSession, current_session, now, require_csrf
 
 # Attribut posé sur chaque dépendance de déclaration ; lu par jini.http.route_check.
 PERMISSION_ATTRIBUTE = "__jini_permission__"
 PUBLIC_PERMISSION = "public"
 FORBIDDEN = "Accès refusé."
+
+logger = logging.getLogger("jini.security")
+
+# Valeurs réelles de `amr` émises par Zitadel, relevées le 10 novembre 2026 (ADR-0019) :
+# passkey seule ["user", "mfa"], mot de passe puis passkey ["pwd", "user", "mfa"], mot de passe
+# et TOTP ["pwd", "otp", "mfa"]. `user` = présence vérifiée sur un authentificateur WebAuthn.
+PASSKEY_AMR = "user"
+SECOND_FACTOR_AMR = "mfa"
 
 
 class Permission(StrEnum):
@@ -101,6 +119,30 @@ def permissions_for(roles: Roles) -> frozenset[Permission]:
     return frozenset(granted)
 
 
+def passkey_missing(roles: Roles, amr: tuple[str, ...]) -> bool:
+    """Rôle sensible connecté sans passkey (D25)."""
+    held: set[Function | Capacity] = {*roles.functions, *roles.capacities}
+    return bool(held & SENSITIVE_ROLES) and PASSKEY_AMR not in amr
+
+
+def effective_permissions(roles: Roles, amr: tuple[str, ...]) -> frozenset[Permission]:
+    """Permissions réellement ouvertes : celles de base seulement tant qu'une passkey manque."""
+    return BASE_PERMISSIONS if passkey_missing(roles, amr) else permissions_for(roles)
+
+
+def recently_authenticated(session: CurrentSession, instant: datetime, settings: Settings) -> bool:
+    """Authentification avec second facteur datant de moins de `reauthentication_minutes`."""
+    if session.auth_time is None or SECOND_FACTOR_AMR not in session.amr:
+        return False
+    age = instant - session.auth_time
+    return timedelta(0) <= age <= timedelta(minutes=settings.reauthentication_minutes)
+
+
+def _refused(code: str, message: str) -> HTTPException:
+    """403 avec un code stable, lu par l'interface pour proposer la bonne reconnexion."""
+    return HTTPException(status_code=403, detail={"code": code, "message": message})
+
+
 def _declare(dependency: Callable[..., Any], permission: str) -> Callable[..., Any]:
     setattr(dependency, PERMISSION_ATTRIBUTE, permission)
     return dependency
@@ -113,9 +155,10 @@ def _public() -> None:
 PUBLIC = Depends(_declare(_public, PUBLIC_PERMISSION))
 
 
-def requires(permission: Permission, *, csrf: bool = False) -> Any:
-    """Dépendance : session valide (et jeton CSRF si `csrf`), puis permission exigée ; 403
-    sinon. Renvoie la session courante."""
+def requires(permission: Permission, *, csrf: bool = False, recent_auth: bool = False) -> Any:
+    """Dépendance : session valide (et jeton CSRF si `csrf`), passkey pour un rôle sensible,
+    permission exigée, puis ré-authentification récente si `recent_auth` ; 403 sinon. Renvoie la
+    session courante."""
     base = require_csrf if csrf else current_session
 
     def check(
@@ -123,9 +166,16 @@ def requires(permission: Permission, *, csrf: bool = False) -> Any:
         session: Annotated[CurrentSession, Depends(base)],
         db: Annotated[Session, Depends(db_session)],
     ) -> CurrentSession:
-        roles = roles_of(db, session.user_id, now(request))
+        instant = now(request)
+        roles = roles_of(db, session.user_id, instant)
+        if permission not in BASE_PERMISSIONS and passkey_missing(roles, session.amr):
+            logger.warning("Accès refusé : rôle sensible connecté sans passkey")
+            raise _refused("passkey_required", "Connectez-vous avec votre passkey.")
         if permission not in permissions_for(roles):
             raise HTTPException(status_code=403, detail=FORBIDDEN)
+        if recent_auth and not recently_authenticated(session, instant, request.app.state.settings):
+            logger.info("Action sensible : ré-authentification demandée")
+            raise _refused("reauthentication_required", "Confirmez votre identité pour continuer.")
         return session
 
     return Depends(_declare(check, permission))

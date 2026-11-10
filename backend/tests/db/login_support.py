@@ -16,6 +16,7 @@ from sqlalchemy import Engine, text
 
 from jini.config import Settings
 from jini.identity.oidc import OidcProvider
+from jini.identity.roles import Capacity, Function
 from jini.main import create_app
 
 from .fake_oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeOidcProvider
@@ -130,10 +131,56 @@ def _sign_in(client: TestClient, idp: FakeOidcProvider, sub: str, **authorizatio
     return client.get("/api/auth/callback", params=callback_params)
 
 
-def _signed_in(client: TestClient, idp: FakeOidcProvider, sub: str) -> str:
-    response = _sign_in(client, idp, sub)
+def _signed_in(client: TestClient, idp: FakeOidcProvider, sub: str, **authorization: Any) -> str:
+    response = _sign_in(client, idp, sub, **authorization)
     assert response.status_code == 302 and response.headers["location"] == "/account"
     session = client.get("/api/auth/session")
     assert session.status_code == 200
     csrf_token: str = session.json()["csrf_token"]
     return csrf_token
+
+
+@pytest.fixture
+def assign(migrator_engine: Engine) -> Iterator[Callable[..., None]]:
+    """Donne une fonction ou une qualité, datée (comme le fera une décision, #17)."""
+    created: list[uuid.UUID] = []
+
+    def give(
+        sub: str,
+        *,
+        function: Function | None = None,
+        capacity: Capacity | None = None,
+        started: timedelta = timedelta(days=-1),
+        ended: timedelta | None = None,
+    ) -> None:
+        now = datetime.now(UTC)
+        table, column, value = (
+            ("function_assignments", "function", function)
+            if function
+            else ("capacity_assignments", "capacity", capacity)
+        )
+        with migrator_engine.begin() as connection:
+            row_id = connection.execute(
+                text(
+                    f"INSERT INTO jini.{table} (user_id, {column}, started_at, ended_at) "  # noqa: S608 (noms de table et colonne fixes)
+                    "SELECT id, :value, :started, :ended FROM jini.users WHERE idp_subject = :sub "
+                    "RETURNING id"
+                ),
+                {
+                    "value": str(value),
+                    "started": now + started,
+                    "ended": now + ended if ended is not None else None,
+                    "sub": sub,
+                },
+            ).scalar_one()
+        created.append(row_id)
+
+    yield give
+    with migrator_engine.begin() as connection:
+        for row_id in created:
+            connection.execute(
+                text("DELETE FROM jini.function_assignments WHERE id = :id"), {"id": row_id}
+            )
+            connection.execute(
+                text("DELETE FROM jini.capacity_assignments WHERE id = :id"), {"id": row_id}
+            )
