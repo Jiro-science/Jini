@@ -4,7 +4,9 @@ Le pouvoir ne s'attribue pas dans Jini. Une décision votée hors de l'outil est
 une personne `president` ou `finance` :
 - inscrite par le **Président**, elle prend effet **tout de suite**, sans confirmation (décision
   du porteur du 10 novembre 2026) ;
-- inscrite par la **finance**, elle doit être **confirmée par le Président**.
+- inscrite par la **finance**, elle doit être **confirmée par le Président** ;
+- la **présidence** (nomination ou fin) est inscrite par un **fondateur**, y compris pour
+  lui-même, et **confirmée par un autre fondateur** (décision du porteur du 10 novembre 2026).
 Les fonctions et qualités qu'elle prévoit en découlent à l'effet, sans délai d'opposition.
 
 Interface pure : on lui donne l'organisation en place, l'auteur de l'inscription et la décision ;
@@ -12,10 +14,11 @@ elle répond « autorisé », « qui peut confirmer », ou « bloqué » avec un
 cas de tests/test_policies_decisions.py en sont la spécification.
 
 Règles :
-- Inscrire : `president` ou `finance` ; confirmer : `president` ; jamais l'administrateur
-  technique, même s'il cumule une de ces fonctions (aucun rôle dans les pouvoirs).
-- Personne ne confirme sa propre inscription ; le Président ne confirme pas une décision qui le
-  nomme ou met fin à sa fonction (§5.1).
+- Inscrire : `president` ou `finance` (un fondateur pour la présidence) ; confirmer :
+  `president` (un autre fondateur pour la présidence) ; jamais l'administrateur technique, même
+  s'il cumule une de ces fonctions ou qualités (aucun rôle dans les pouvoirs).
+- Personne ne confirme sa propre inscription, ni une décision qui le nomme ou met fin à sa
+  fonction (§5.1).
 - Personne d'éligible → blocage et alerte, jamais de confirmation automatique.
 - Une décision ne nomme qu'aux fonctions de direction (`president`, `finance`,
   `department_head`, `general_manager`) ; les employés sont inscrits par l'administrateur
@@ -76,12 +79,21 @@ class DecisionRecord:
     def beneficiaries(self) -> frozenset[uuid.UUID]:
         return frozenset(effect.person_id for effect in self.effects)
 
+    @property
+    def concerns_presidency(self) -> bool:
+        """Nomination ou fin de la présidence : inscrite et confirmée par des fondateurs."""
+        return any(effect.function is Function.PRESIDENT for effect in self.effects)
+
 
 @dataclass(frozen=True)
 class Person:
     id: uuid.UUID
     functions: frozenset[Function] = field(default_factory=frozenset)
     capacities: frozenset[Capacity] = field(default_factory=frozenset)
+
+    @property
+    def is_founder(self) -> bool:
+        return Capacity.FOUNDER in self.capacities and Function.TECH_ADMIN not in self.functions
 
     @property
     def records_decisions(self) -> bool:
@@ -98,6 +110,9 @@ class Organisation:
 
     def find(self, person_id: uuid.UUID) -> Person | None:
         return next((p for p in self.people if p.id == person_id), None)
+
+    def founders(self) -> frozenset[uuid.UUID]:
+        return frozenset(p.id for p in self.people if p.is_founder)
 
     def presidents(self) -> frozenset[uuid.UUID]:
         return frozenset(
@@ -118,7 +133,10 @@ def _malformed(record: DecisionRecord) -> str | None:
 
 
 def may_record(author: Person, record: DecisionRecord) -> PolicyDecision:
-    if not author.records_decisions:
+    if record.concerns_presidency:
+        if not author.is_founder:
+            return block("seul un fondateur inscrit la nomination ou la fin de la présidence")
+    elif not author.records_decisions:
         return block("seuls le Président et la finance inscrivent une décision")
     malformed = _malformed(record)
     if malformed:
@@ -126,19 +144,27 @@ def may_record(author: Person, record: DecisionRecord) -> PolicyDecision:
     return allow()
 
 
-def confirmation_required(organisation: Organisation, recorder_id: uuid.UUID) -> bool:
-    """Une décision inscrite par le Président prend effet tout de suite ; toute autre (finance)
-    attend la confirmation du Président."""
+def confirmation_required(
+    organisation: Organisation, recorder_id: uuid.UUID, record: DecisionRecord
+) -> bool:
+    """La présidence est toujours confirmée par un autre fondateur ; une autre décision inscrite
+    par le Président prend effet tout de suite ; celle de la finance attend le Président."""
+    if record.concerns_presidency:
+        return True
     return recorder_id not in organisation.presidents()
 
 
 def eligible_confirmers(
     organisation: Organisation, recorder_id: uuid.UUID, record: DecisionRecord
 ) -> PolicyDecision:
-    eligible = organisation.presidents() - {recorder_id} - record.beneficiaries
+    if record.concerns_presidency:
+        candidates, who = organisation.founders(), "fondateur"
+    else:
+        candidates, who = organisation.presidents(), "Président"
+    eligible = candidates - {recorder_id} - record.beneficiaries
     if not eligible:
         return block(
-            "aucun Président pour confirmer (hors auteur de l'inscription et personnes "
+            f"aucun {who} pour confirmer (hors auteur de l'inscription et personnes "
             "nommées) : décision bloquée, alerte"
         )
     return allow(eligible)

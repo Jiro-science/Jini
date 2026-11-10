@@ -7,7 +7,8 @@ Le porteur a décidé les 9 et 10 novembre 2026 (modifie D33, D52 et la SPEC §3
 - La décision est **inscrite au registre des décisions** (#17), avec le procès-verbal :
   - par le **Président** : elle prend effet **tout de suite**, sans confirmation (décision du porteur du 10 novembre 2026) ;
   - par la **finance** : elle prend effet à la **confirmation du Président**.
-- Le Président ne confirme pas une décision de la finance qui le nomme ou met fin à sa fonction (§5.1) : blocage et alerte.
+  - la **présidence** (nomination, fin de mandat, révocation) est inscrite par un **fondateur**, y compris pour lui-même, et prend effet à la **confirmation d'un autre fondateur** (décision du porteur du 10 novembre 2026).
+- Personne ne confirme sa propre inscription, ni une décision qui le nomme ou met fin à sa fonction (§5.1) : blocage et alerte si personne d'autre ne peut confirmer.
 - Les **fonctions et qualités** prévues par la décision (nomination, fin de fonction, qualité de fondateur ou d'associé, rattachement d'un compte inscrit par lien) **en découlent à l'effet**. Il n'y a pas d'opération séparée d'attribution.
 - **Pas de délai d'opposition** : la décision a déjà été votée.
 - Inscription, confirmation et effets sont **tracés dans une chaîne et ancrés immédiatement** (#13, #14).
@@ -19,4 +20,4 @@ Le délai d'opposition reste en place pour les **mouvements de capital (§5.2, D
 
 **Conséquences** :
 - Le ticket #18 devient le module `policies` de l'inscription et de la confirmation des décisions. Le #17 (registre) porte les effets d'une décision confirmée. Le #15 calcule les droits à partir des fonctions et qualités ainsi établies.
-- **Risque accepté par le porteur** : le Président peut ouvrir seul des droits, y compris à lui-même, par une décision qu'il inscrit. Le filet est la trace chaînée et ancrée, consultable par les fondateurs et reprise dans le rapport mensuel. La finance ne peut jamais ouvrir seule des droits.
+- **Risque accepté par le porteur** : le Président peut ouvrir seul des droits, y compris à lui-même, par une décision qu'il inscrit. Le filet est la trace chaînée et ancrée, consultable par les fondateurs et reprise dans le rapport mensuel. La finance ne peut jamais ouvrir seule des droits. La présidence elle-même ne s'obtient jamais seul : deux fondateurs différents sont nécessaires.

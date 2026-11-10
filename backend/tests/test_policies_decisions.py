@@ -36,6 +36,9 @@ FINANCE_2 = person(4, Function.FINANCE)
 EMPLOYEE = person(5, Function.EMPLOYEE)
 FOUNDER = person(6, capacities=frozenset({Capacity.FOUNDER}))
 ADMIN_FINANCE = person(7, Function.TECH_ADMIN, Function.FINANCE)
+FOUNDER_2 = person(9, capacities=frozenset({Capacity.FOUNDER}))
+ADMIN_FOUNDER = person(10, Function.TECH_ADMIN, capacities=frozenset({Capacity.FOUNDER}))
+PRESIDENT_NOT_FOUNDER = person(11, Function.PRESIDENT)
 FULL = Organisation((ADMIN, PRESIDENT, FINANCE, EMPLOYEE, FOUNDER))
 
 
@@ -85,6 +88,48 @@ RECORDING = [
     ("un employé n'inscrit pas", EMPLOYEE, PLAIN, False),
     ("un fondateur seul n'inscrit pas", FOUNDER, PLAIN, False),
     (
+        "un fondateur inscrit la nomination du Président",
+        FOUNDER,
+        appoint(EMPLOYEE, Function.PRESIDENT),
+        True,
+    ),
+    (
+        "un fondateur inscrit sa propre nomination",
+        FOUNDER,
+        appoint(FOUNDER, Function.PRESIDENT),
+        True,
+    ),
+    (
+        "un fondateur inscrit la fin de la présidence",
+        FOUNDER,
+        end(PRESIDENT, Function.PRESIDENT),
+        True,
+    ),
+    (
+        "un Président non fondateur n'inscrit pas la présidence",
+        PRESIDENT_NOT_FOUNDER,
+        appoint(PRESIDENT_NOT_FOUNDER, Function.PRESIDENT),
+        False,
+    ),
+    (
+        "la finance n'inscrit pas la nomination du Président",
+        FINANCE,
+        appoint(FOUNDER, Function.PRESIDENT),
+        False,
+    ),
+    (
+        "un admin fondateur n'inscrit pas la présidence",
+        ADMIN_FOUNDER,
+        appoint(EMPLOYEE, Function.PRESIDENT),
+        False,
+    ),
+    (
+        "un fondateur n'inscrit pas une autre nomination",
+        FOUNDER,
+        appoint(EMPLOYEE, Function.FINANCE),
+        False,
+    ),
+    (
         "une décision ne nomme pas un administrateur technique",
         PRESIDENT,
         appoint(EMPLOYEE, Function.TECH_ADMIN),
@@ -124,11 +169,11 @@ DIRECT = [
         False,
     ),
     (
-        "le Président se renomme : effet direct",
+        "la présidence : toujours confirmée, même inscrite par le Président fondateur",
         FULL,
         PRESIDENT,
         appoint(PRESIDENT, Function.PRESIDENT),
-        False,
+        True,
     ),
     ("le Président inscrit sans nomination : effet direct", FULL, PRESIDENT, PLAIN, False),
     (
@@ -147,7 +192,7 @@ DIRECT = [
 def test_president_decisions_take_effect_directly(
     case: str, organisation: Organisation, recorder: Person, record: DecisionRecord, required: bool
 ) -> None:
-    assert confirmation_required(organisation, recorder.id) is required
+    assert confirmation_required(organisation, recorder.id, record) is required
 
 
 CONFIRMING = [
@@ -167,10 +212,45 @@ CONFIRMING = [
         {PRESIDENT.id},
     ),
     (
-        "la finance inscrit la fin de la présidence : le Président ne confirme pas sa propre fin",
-        FULL,
-        FINANCE,
+        "présidence : un autre fondateur confirme",
+        Organisation((PRESIDENT, FOUNDER, FOUNDER_2, EMPLOYEE)),
+        FOUNDER,
+        appoint(EMPLOYEE, Function.PRESIDENT),
+        {PRESIDENT.id, FOUNDER_2.id},
+    ),
+    (
+        "présidence : le fondateur qui s'inscrit ne se confirme pas",
+        Organisation((FOUNDER, FOUNDER_2, EMPLOYEE)),
+        FOUNDER,
+        appoint(FOUNDER, Function.PRESIDENT),
+        {FOUNDER_2.id},
+    ),
+    (
+        "présidence : le fondateur nommé ne confirme pas",
+        Organisation((FOUNDER, FOUNDER_2, EMPLOYEE)),
+        FOUNDER,
+        appoint(FOUNDER_2, Function.PRESIDENT),
+        set(),
+    ),
+    (
+        "fin de la présidence : le Président visé ne confirme pas",
+        Organisation((PRESIDENT, FOUNDER, FOUNDER_2)),
+        FOUNDER,
         end(PRESIDENT, Function.PRESIDENT),
+        {FOUNDER_2.id},
+    ),
+    (
+        "présidence : un admin fondateur ne confirme pas",
+        Organisation((FOUNDER, ADMIN_FOUNDER, EMPLOYEE)),
+        FOUNDER,
+        appoint(EMPLOYEE, Function.PRESIDENT),
+        set(),
+    ),
+    (
+        "présidence : un seul fondateur, bloqué",
+        Organisation((FOUNDER, FINANCE, EMPLOYEE)),
+        FOUNDER,
+        appoint(FOUNDER, Function.PRESIDENT),
         set(),
     ),
     (
