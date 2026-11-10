@@ -6,6 +6,13 @@ export type Account = {
   connected_at: string
   session_expires_at: string
   previous_login_at: string | null
+  functions: string[]
+  capacities: string[]
+  permissions: string[]
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
 }
 
 export class NotSignedInError extends Error {}
@@ -23,7 +30,10 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     !isObject(body) ||
     typeof body.connected_at !== 'string' ||
     typeof body.session_expires_at !== 'string' ||
-    !(body.previous_login_at === null || typeof body.previous_login_at === 'string')
+    !(body.previous_login_at === null || typeof body.previous_login_at === 'string') ||
+    !isStringList(body.functions) ||
+    !isStringList(body.capacities) ||
+    !isStringList(body.permissions)
   ) {
     throw new Error('Réponse inattendue')
   }
@@ -31,6 +41,9 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     connected_at: body.connected_at,
     session_expires_at: body.session_expires_at,
     previous_login_at: body.previous_login_at,
+    functions: body.functions,
+    capacities: body.capacities,
+    permissions: body.permissions,
   }
 }
 

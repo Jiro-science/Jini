@@ -1,0 +1,13 @@
+// Menu filtré par les permissions de la personne (SPEC §4.8, ticket #15) : une entrée n'apparaît
+// que si la permission qu'elle exige figure dans « Mon compte ». Le serveur reste seul juge :
+// une route cachée ici est de toute façon refusée par l'API sans la permission.
+
+type MenuEntry = { path: string; label: string; permission: string; testId: string }
+
+export const MENU: readonly MenuEntry[] = [
+  { path: '/account', label: 'Mon compte', permission: 'own_account.read', testId: 'menu-account' },
+]
+
+export function visibleEntries(permissions: readonly string[]): MenuEntry[] {
+  return MENU.filter((entry) => permissions.includes(entry.permission))
+}

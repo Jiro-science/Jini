@@ -6,17 +6,25 @@ Chaque route déclare exactement une permission :
 Une route sans déclaration empêche l'application de démarrer (`jini.http.route_check`).
 
 Les droits d'une personne sont la somme de ses qualités actives et de ses fonctions en cours
-(RG-01), calculés au ticket #15. D'ici là, toute session valide n'a que les permissions de
-base sur son propre compte : tout le reste est refusé.
+(RG-01), calculés à chaque requête (#15) : une permission absente de ROLE_PERMISSIONS n'est
+jamais accordée. RG-02 (au moins une action effective) s'appliquera au lot 2 (ADR-0018).
 """
 
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
-from jini.identity.sessions import CurrentSession, current_session, require_csrf
+from jini.db.session import db_session
+from jini.identity.models import CapacityAssignment, FunctionAssignment
+from jini.identity.roles import Capacity, Function
+from jini.identity.sessions import CurrentSession, current_session, now, require_csrf
 
 # Attribut posé sur chaque dépendance de déclaration ; lu par jini.http.route_check.
 PERMISSION_ATTRIBUTE = "__jini_permission__"
@@ -27,17 +35,64 @@ FORBIDDEN = "Accès refusé."
 class Permission(StrEnum):
     OWN_ACCOUNT_READ = "own_account.read"
     OWN_SESSION_MANAGE = "own_session.manage"
+    DECISIONS_READ = "decisions.read"
+    DECISIONS_RECORD = "decisions.record"
+    EMPLOYEES_REGISTER = "employees.register"
 
 
-# Permissions de toute session valide, avant le calcul des droits (#15).
+# Permissions de toute session valide (sur son propre compte).
 BASE_PERMISSIONS: frozenset[Permission] = frozenset(
     {Permission.OWN_ACCOUNT_READ, Permission.OWN_SESSION_MANAGE}
 )
 
+# Permissions ouvertes par chaque fonction en cours ou qualité active (SPEC §3.2). Inscrire une
+# décision n'ouvre que le droit de la proposer : qui inscrit quoi est décidé par `policies`.
+ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
+    Function.PRESIDENT: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
+    Function.FINANCE: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
+    # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
+    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
+    # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
+    Capacity.FOUNDER: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
+    Capacity.EXTERNAL_SHAREHOLDER: frozenset({Permission.DECISIONS_READ}),
+}
 
-def permissions_for(session: CurrentSession) -> frozenset[Permission]:
-    """Permissions de la personne de la session, calculées côté serveur à chaque requête."""
-    return BASE_PERMISSIONS
+
+@dataclass(frozen=True)
+class Roles:
+    functions: frozenset[Function]
+    capacities: frozenset[Capacity]
+
+
+def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
+    """Fonctions en cours et qualités actives à l'instant `at` (dates de début et de fin)."""
+    functions = db.scalars(
+        select(FunctionAssignment.function).where(
+            FunctionAssignment.user_id == user_id,
+            FunctionAssignment.started_at <= at,
+            or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
+        )
+    )
+    capacities = db.scalars(
+        select(CapacityAssignment.capacity).where(
+            CapacityAssignment.user_id == user_id,
+            CapacityAssignment.started_at <= at,
+            or_(CapacityAssignment.ended_at.is_(None), CapacityAssignment.ended_at > at),
+        )
+    )
+    return Roles(
+        functions=frozenset(Function(v) for v in functions),
+        capacities=frozenset(Capacity(v) for v in capacities),
+    )
+
+
+def permissions_for(roles: Roles) -> frozenset[Permission]:
+    """Somme des permissions de base et de celles de chaque rôle (RG-01)."""
+    granted = set(BASE_PERMISSIONS)
+    held: list[Function | Capacity] = [*roles.functions, *roles.capacities]
+    for role in held:
+        granted |= ROLE_PERMISSIONS.get(role, frozenset())
+    return frozenset(granted)
 
 
 def _declare(dependency: Callable[..., Any], permission: str) -> Callable[..., Any]:
@@ -57,8 +112,13 @@ def requires(permission: Permission, *, csrf: bool = False) -> Any:
     sinon. Renvoie la session courante."""
     base = require_csrf if csrf else current_session
 
-    def check(session: Annotated[CurrentSession, Depends(base)]) -> CurrentSession:
-        if permission not in permissions_for(session):
+    def check(
+        request: Request,
+        session: Annotated[CurrentSession, Depends(base)],
+        db: Annotated[Session, Depends(db_session)],
+    ) -> CurrentSession:
+        roles = roles_of(db, session.user_id, now(request))
+        if permission not in permissions_for(roles):
             raise HTTPException(status_code=403, detail=FORBIDDEN)
         return session
 

@@ -28,7 +28,13 @@ from jini.identity.oidc import (
     callback_url,
     post_logout_url,
 )
-from jini.identity.permissions import PUBLIC, Permission, requires
+from jini.identity.permissions import (
+    PUBLIC,
+    Permission,
+    permissions_for,
+    requires,
+    roles_of,
+)
 from jini.identity.sessions import (
     COOKIE_SESSION,
     CurrentSession,
@@ -249,14 +255,24 @@ class AccountResponse(BaseModel):
     connected_at: datetime
     session_expires_at: datetime
     previous_login_at: datetime | None
+    # Ses propres rôles et permissions (jamais ceux d'une autre personne) : menu filtré.
+    functions: list[str]
+    capacities: list[str]
+    permissions: list[str]
 
 
 @router.get("/me", response_model=AccountResponse)
 def my_account(
+    request: Request,
     session: Annotated[CurrentSession, requires(Permission.OWN_ACCOUNT_READ)],
+    db: DB,
 ) -> AccountResponse:
+    roles = roles_of(db, session.user_id, now(request))
     return AccountResponse(
         connected_at=session.created_at,
         session_expires_at=session.expires_at,
         previous_login_at=session.previous_login_at,
+        functions=sorted(roles.functions),
+        capacities=sorted(roles.capacities),
+        permissions=sorted(permissions_for(roles)),
     )
