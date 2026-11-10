@@ -26,6 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.db.base import Base
+from jini.identity.roles import Capacity, Function
 
 UserStatus = Literal["active", "disabled"]
 SessionEndReason = Literal["logout", "expired", "revoked"]
@@ -95,3 +96,51 @@ class LoginRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+FUNCTIONS = tuple(str(f) for f in Function)
+CAPACITIES = tuple(str(c) for c in Capacity)
+
+
+class FunctionAssignment(Base):
+    """Fonction datée d'une personne (SPEC §3.1) : en cours entre `started_at` et `ended_at`.
+    Établie par une décision du registre (`decision_id`, #17) ou par l'initialisation (#16) ;
+    le pôle (`department_id`) vient avec le ticket des pôles (#20)."""
+
+    __tablename__ = "function_assignments"
+    __table_args__ = (
+        CheckConstraint(f"function IN {FUNCTIONS}", name="function_known"),
+        CheckConstraint("ended_at IS NULL OR ended_at > started_at", name="dates_ordered"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    function: Mapped[str] = mapped_column(String(32))
+    department_id: Mapped[uuid.UUID | None] = mapped_column()
+    decision_id: Mapped[uuid.UUID | None] = mapped_column()
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CapacityAssignment(Base):
+    """Qualité datée (fondateur, associé extérieur). RG-02 (au moins une action effective)
+    s'appliquera avec le registre du capital, au lot 2 (ADR-0018)."""
+
+    __tablename__ = "capacity_assignments"
+    __table_args__ = (
+        CheckConstraint(f"capacity IN {CAPACITIES}", name="capacity_known"),
+        CheckConstraint("ended_at IS NULL OR ended_at > started_at", name="dates_ordered"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    capacity: Mapped[str] = mapped_column(String(32))
+    decision_id: Mapped[uuid.UUID | None] = mapped_column()
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

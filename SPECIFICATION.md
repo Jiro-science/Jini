@@ -506,7 +506,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | Délai de signalement sur les investissements | **[À DÉFINIR]** |
 | Délai de clôture | Fin du mois M+1 |
 | Taille maximale des fichiers | **[À DÉFINIR, proposer 20 Mo]** |
-| Durée de validité de la ré-authentification | **[À DÉFINIR, proposer 5 minutes]** |
+| Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
 | Fin de session après inactivité | 30 minutes (validé le 9 novembre 2026) |
 | Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |
 | Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
@@ -544,7 +544,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | ID | Règle | Décision |
 |---|---|---|
 | RG-01 | Les droits d'un utilisateur sont la somme de ses qualités actives et de ses fonctions en cours, vérifiés côté serveur à chaque requête. | D5 |
-| RG-02 | Une qualité d'associé ou de fondateur n'ouvre des droits que si l'actionnaire détient au moins une action effective. | D5 |
+| RG-02 | Une qualité d'associé ou de fondateur n'ouvre des droits que si l'actionnaire détient au moins une action effective (appliquée avec le registre du capital, au lot 2 : ADR-0018). | D5, ADR-0018 |
 | RG-03 | Aucune donnée métier n'est supprimée ; toute correction est une nouvelle écriture liée, avec pourquoi ; la suppression est refusée par la base. | D42 |
 | RG-04 | Personne ne valide sa propre opération ; deux validations viennent de deux personnes différentes de l'auteur ; personne d'éligible → blocage et alerte. | D22, D23 |
 | RG-05 | Un mouvement de capital est proposé par la finance, validé par le Président, et effectif seulement après le délai d'opposition sans suspension. | D22, D29 |

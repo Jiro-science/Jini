@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { fetchAccount, NotSignedInError, signOut, type Account as AccountData } from '../api'
+import { Menu } from '../components/Menu'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
@@ -56,6 +57,7 @@ export default function Account() {
       )}
       {state.type === 'signed-in' && (
         <>
+          <Menu permissions={state.account.permissions} />
           <p data-testid="signed-in">Vous êtes connecté.</p>
           <dl className="details">
             <dt>Connecté depuis</dt>

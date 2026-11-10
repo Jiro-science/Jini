@@ -29,23 +29,8 @@ import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from jini.identity.roles import Capacity, Function
 from jini.policies.common import PolicyDecision, allow, block
-
-
-class Function(StrEnum):
-    PRESIDENT = "president"
-    GENERAL_MANAGER = "general_manager"
-    FINANCE = "finance"
-    DEPARTMENT_HEAD = "department_head"
-    EMPLOYEE = "employee"
-    TECH_ADMIN = "tech_admin"
-    HR = "hr"
-
-
-class Capacity(StrEnum):
-    FOUNDER = "founder"
-    EXTERNAL_SHAREHOLDER = "external_shareholder"
-
 
 # Fonctions qu'une décision peut nommer ou terminer.
 NAMED_FUNCTIONS = frozenset(

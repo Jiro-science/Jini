@@ -57,6 +57,8 @@ test('user signs in with Zitadel and lands on the account page', async ({ page }
 
   await expect(page).toHaveURL('/account')
   await expect(page.getByTestId('signed-in')).toBeVisible()
+  // Menu filtré par les permissions : « Mon compte » pour toute session valide.
+  await expect(page.getByTestId('menu-account')).toBeVisible()
 
   // Aucun jeton n'atteint le navigateur : le cookie de session est inaccessible au JavaScript,
   // et rien n'est rangé dans le stockage de la page.
