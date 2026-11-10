@@ -21,6 +21,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from jini.audit.journal import Category, Context, record_event
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.identity.models import SessionEndReason, User, UserSession
@@ -62,26 +63,62 @@ def open_session(
     ip: str | None,
     user_agent: str | None,
 ) -> str:
-    """Crée la session et renvoie le jeton du cookie (jamais stocké en clair)."""
+    """Crée la session et renvoie le jeton du cookie (jamais stocké en clair). L'ouverture est
+    inscrite au journal d'audit chaîné, avec l'adresse IP et l'appareil hors de la chaîne."""
     token = secrets.token_urlsafe(32)
-    db.add(
-        UserSession(
-            token_hash=hash_token(token),
-            csrf_token=secrets.token_urlsafe(32),
-            user_id=user.id,
-            auth_time=identity.auth_time,
-            amr=identity.amr,
-            id_token=identity.id_token,
-            previous_login_at=user.last_login_at,
-            ip_address=ip,
-            user_agent=(user_agent or "")[:255] or None,
-            created_at=instant,
-            last_seen_at=instant,
-            expires_at=instant + timedelta(hours=settings.session_max_hours),
-        )
+    session = UserSession(
+        token_hash=hash_token(token),
+        csrf_token=secrets.token_urlsafe(32),
+        user_id=user.id,
+        auth_time=identity.auth_time,
+        amr=identity.amr,
+        id_token=identity.id_token,
+        previous_login_at=user.last_login_at,
+        ip_address=ip,
+        user_agent=(user_agent or "")[:255] or None,
+        created_at=instant,
+        last_seen_at=instant,
+        expires_at=instant + timedelta(hours=settings.session_max_hours),
+    )
+    db.add(session)
+    db.flush()
+    audit_session(
+        db,
+        "session.opened",
+        session,
+        actor_id=user.id,
+        instant=instant,
+        after={"status": "open"},
+        context=Context(ip_address=ip, user_agent=user_agent),
     )
     user.last_login_at = instant
     return token
+
+
+def audit_session(
+    db: Session,
+    action: str,
+    session: UserSession,
+    *,
+    actor_id: uuid.UUID | None,
+    instant: datetime,
+    before: dict[str, str] | None = None,
+    after: dict[str, str] | None = None,
+    context: Context | None = None,
+) -> None:
+    """Événement de sécurité sur une session (que des identifiants dans la chaîne, D48)."""
+    record_event(
+        db,
+        category=Category.SECURITY,
+        action=action,
+        actor_id=actor_id,
+        resource_type="session",
+        resource_id=session.id,
+        occurred_at=instant,
+        before=before,
+        after=after,
+        context=context,
+    )
 
 
 def end_session(session: UserSession, instant: datetime, reason: SessionEndReason) -> None:
@@ -118,6 +155,15 @@ def current_session(
         raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
     if user.status != "active":
         end_session(session, instant, "revoked")
+        audit_session(
+            db,
+            "session.revoked",
+            session,
+            actor_id=None,
+            instant=instant,
+            before={"status": "open"},
+            after={"status": "ended", "reason": "user_disabled"},
+        )
         db.commit()
         logger.warning("Session refusée : compte désactivé")
         raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
