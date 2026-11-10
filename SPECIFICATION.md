@@ -255,12 +255,13 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 | Opération | Proposition | Validation | Délai d'opposition | Ancrage |
 |---|---|---|---|---|
 | Inscription d'un employé sans pouvoir | Administrateur technique (à la demande du Président ou de la fonction RH) | — | — | — |
-| Attribution d'un pouvoir (`finance`, `department_head`, `general_manager`) | Administrateur technique, avec décision liée | `president` | Oui | Immédiat |
-| Nomination du Président | Administrateur technique, avec décision liée | `finance` | Oui | Immédiat |
-| Attribution d'une qualité (fondateur, associé), dont le rattachement d'un compte inscrit par lien | Administrateur technique, avec décision liée | `president` | Oui | Immédiat |
-| Fin d'une fonction | Comme l'attribution | Comme l'attribution | Oui | Immédiat |
+| Attribution d'un pouvoir (`finance`, `department_head`, `general_manager`) | Administrateur technique, avec décision liée | `president` | Non (ADR-0017) | Immédiat |
+| Nomination du Président | Administrateur technique, avec décision liée | `finance` | Non (ADR-0017) | Immédiat |
+| Attribution d'une qualité (fondateur, associé), dont le rattachement d'un compte inscrit par lien | Administrateur technique, avec décision liée | `president` | Non (ADR-0017) | Immédiat |
+| Fin d'une fonction | Comme l'attribution | Comme l'attribution | Non (ADR-0017) | Immédiat |
 
 - L'administrateur technique **ne peut jamais** s'attribuer une fonction métier ni un pouvoir de validation, ni valider une attribution.
+- Ces décisions sont votées **hors de Jini** ; Jini les enregistre : l'attribution prend effet dès la validation, sans délai d'opposition (ADR-0017).
 - Le mode d'élection et la durée du mandat du Président sont des **paramètres statutaires** (section 7) ; l'outil enregistre la décision et la fin de mandat.
 
 ### 5.5 Paramètres statutaires (D37)
@@ -731,7 +732,7 @@ Ordre : D14 ; découpage des conteneurs : ADR-0009. Chaque lot se termine par un
 | Lot | Contenu | Critère de fin |
 |---|---|---|
 | 0 | Dépôt, structure `backend/` et `frontend/`, Docker Compose (PostgreSQL, API, proxy Caddy, Mailpit), squelettes FastAPI et React, formatage, linting, typage, **outillage de sécurité** (secrets, dépendances, images, analyse statique), CI, gestion des secrets, interface d'envoi de mails | `docker compose up` lance la pile du lot 0 ; CI verte avec contrôles de sécurité |
-| 1 | Socle : Zitadel dans Docker Compose (base et utilisateur dédiés), OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 avec délai d'opposition, pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
+| 1 | Socle : Zitadel dans Docker Compose (base et utilisateur dédiés), OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, circuit 5.4 (effet à la validation, ADR-0017), pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
 | 2 | Capital : actionnaires, souscription et libération, programmes et phases, levées et prix, registre chaîné avec circuit 5.2 et délai d'opposition, corrections, paramètres statutaires (7.1), décisions (version légère) et calcul des droits de vote, fiches actionnaires, graphiques, EUR, import Excel, vérification par les associés, signalements, prêts, dividendes, export chiffré | **Première mise en service réelle** : données importées et validées, chaque associé vérifie ses lignes ; DKIM et CNPDCP faits ; audit de sécurité par agent passé (failles critiques et élevées corrigées) |
 | 3 | Dépenses (2 cas), justificatifs ordinateur et téléphone, circuit 5.3, règles automatiques, dépenses à venir, engagements récurrents, recettes, signalements, clôture calendaire, graphiques | Règle « pas de paiement sans saisie » activable |
 | 4 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
