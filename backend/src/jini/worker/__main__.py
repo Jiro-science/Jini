@@ -16,8 +16,9 @@ from jini.worker import run_forever
 
 logger = logging.getLogger("jini.worker")
 
-# Marqueur lu par le contrôle de santé du conteneur (compose.yaml).
-READY_FILE = Path("/tmp/jini-worker-ready")  # noqa: S108 (tmpfs propre au conteneur)
+# Marqueur lu par le contrôle de santé du conteneur : tmpfs propre au worker, réservé à son
+# utilisateur (compose.yaml).
+READY_FILE = Path("/run/jini-worker/ready")
 
 
 def main() -> None:

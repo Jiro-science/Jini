@@ -214,13 +214,15 @@ services:
     # démarrage). Chaque passage laisse son entrée dans le journal d'audit ; un échec, une erreur
     # journalisée.
     healthcheck:
-      test: ["CMD", "python", "-c", "import os, sys; sys.exit(not os.path.exists('/tmp/jini-worker-ready'))"]
+      test: ["CMD", "python", "-c", "import os, sys; sys.exit(not os.path.exists('/run/jini-worker/ready'))"]
       interval: 10s
       timeout: 3s
       retries: 5
     networks: [data]
     read_only: true
-    tmpfs: [/tmp]
+    tmpfs:
+      - /tmp
+      - /run/jini-worker:uid=10001,gid=10001,mode=0700
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
