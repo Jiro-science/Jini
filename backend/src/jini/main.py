@@ -16,6 +16,7 @@ from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
 from jini.identity.routes import router as identity_router
 from jini.log_config import configure_logging
+from jini.organisation.routes import router as organisation_router
 
 API_PREFIX = "/api"
 
@@ -50,6 +51,7 @@ def create_app(
     app.state.oidc_provider = oidc_provider or OidcProvider(settings)
     app.include_router(health_router, prefix=API_PREFIX)
     app.include_router(identity_router, prefix=API_PREFIX)
+    app.include_router(organisation_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

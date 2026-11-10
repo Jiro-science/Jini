@@ -57,8 +57,15 @@ test('user signs in with Zitadel and lands on the account page', async ({ page }
 
   await expect(page).toHaveURL('/account')
   await expect(page.getByTestId('signed-in')).toBeVisible()
-  // Menu filtré par les permissions : « Mon compte » pour toute session valide.
+  // Menu filtré par les permissions : « Mon compte » et l'annuaire pour toute session valide ;
+  // la gestion des pôles est réservée au Président (#20).
   await expect(page.getByTestId('menu-account')).toBeVisible()
+  await expect(page.getByTestId('menu-departments')).toHaveCount(0)
+  await page.getByTestId('menu-directory').click()
+  await expect(page.getByTestId('org-chart')).toBeVisible()
+  await expect(page.getByTestId('directory-person').first()).toBeVisible()
+  await page.goto('/account')
+  await expect(page.getByTestId('signed-in')).toBeVisible()
 
   // Aucun jeton n'atteint le navigateur : le cookie de session est inaccessible au JavaScript,
   // et rien n'est rangé dans le stockage de la page.
@@ -80,7 +87,7 @@ test('user signs in with Zitadel and lands on the account page', async ({ page }
 })
 
 test('API refuses unauthenticated access', async ({ request }) => {
-  const response = await request.get('/api/me')
-
-  expect(response.status()).toBe(401)
+  for (const path of ['/api/me', '/api/directory', '/api/departments']) {
+    expect((await request.get(path)).status()).toBe(401)
+  }
 })

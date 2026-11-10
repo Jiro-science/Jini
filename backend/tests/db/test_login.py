@@ -108,7 +108,11 @@ def test_full_flow_opens_session_without_exposing_tokens(
         "permissions",
     }
     # Sans fonction ni qualité : seules les permissions sur son propre compte.
-    assert user.json()["permissions"] == ["own_account.read", "own_session.manage"]
+    assert user.json()["permissions"] == [
+        "directory.read",
+        "own_account.read",
+        "own_session.manage",
+    ]
     assert user.json()["previous_login_at"] is None
 
 

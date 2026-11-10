@@ -102,6 +102,13 @@ def create_user(migrator_engine: Engine) -> Iterator[Callable[..., str]]:
                 {"sub": sub},
             )
             connection.execute(
+                text(
+                    "DELETE FROM jini.person_profiles WHERE user_id IN "
+                    "(SELECT id FROM jini.users WHERE idp_subject = :sub)"
+                ),
+                {"sub": sub},
+            )
+            connection.execute(
                 text("DELETE FROM jini.users WHERE idp_subject = :sub"), {"sub": sub}
             )
 
