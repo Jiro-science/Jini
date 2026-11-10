@@ -142,7 +142,3 @@ def require_csrf(
         logger.warning("Requête refusée : jeton CSRF absent ou invalide")
         raise HTTPException(status_code=403, detail="Requête refusée.")
     return session
-
-
-ValidSession = Annotated[CurrentSession, Depends(current_session)]
-SessionWithCsrf = Annotated[CurrentSession, Depends(require_csrf)]

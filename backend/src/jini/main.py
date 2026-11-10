@@ -11,6 +11,7 @@ from jini.config import Settings, get_settings
 from jini.health.routes import router as health_router
 from jini.http.origin import OriginCheck
 from jini.http.request import RequestHandling, validation_error_handler
+from jini.http.route_check import check_routes
 from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
 from jini.identity.routes import router as identity_router
@@ -20,9 +21,11 @@ API_PREFIX = "/api"
 
 
 @asynccontextmanager
-async def startup(_app: FastAPI) -> AsyncIterator[None]:
+async def startup(app: FastAPI) -> AsyncIterator[None]:
     # Uvicorn configure ses journaux avant de démarrer l'application : on les remplace ici.
     configure_logging()
+    # Refus par défaut : une route sans permission ni schéma déclarés n'est jamais servie.
+    check_routes(app)
     yield
 
 
@@ -54,6 +57,7 @@ def create_app(
     app.add_middleware(OriginCheck, allowed_origin=settings.app_url)
     app.add_middleware(RequestHandling)
     app.add_middleware(SecurityHeaders)
+    check_routes(app)
     return app
 
 

@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from jini.config import Settings
 from jini.http.rate_limit import RateLimit
+from jini.identity.permissions import PUBLIC
 from jini.log_config import configure_logging
 from jini.main import create_app
 
@@ -73,14 +74,14 @@ INTERNAL_DETAIL = "postgresql://jini_app:motdepasse@db/jini"
 def _client_with_test_routes() -> TestClient:
     app = create_app(Settings())
 
-    @app.get("/api/test/boom")
+    @app.get("/api/test/boom", dependencies=[PUBLIC])
     def boom() -> None:
         raise RuntimeError(f"Connexion impossible à {INTERNAL_DETAIL}")
 
     class UserInput(BaseModel):
         amount: int
 
-    @app.post("/api/test/input")
+    @app.post("/api/test/input", dependencies=[PUBLIC])
     def user_input(data: UserInput) -> UserInput:
         return data
 
@@ -128,7 +129,7 @@ def test_rate_limit_on_sensitive_route() -> None:
     limit = RateLimit(maximum=3, window_seconds=60, clock=lambda: now[0])
     app = create_app(Settings())
 
-    @app.get("/api/test/sensitive", dependencies=[Depends(limit)])
+    @app.get("/api/test/sensitive", dependencies=[PUBLIC, Depends(limit)])
     def sensitive() -> dict[str, bool]:
         return {"ok": True}
 
@@ -153,7 +154,7 @@ def _rate_limited_route(limit: RateLimit) -> Callable[[str], int]:
     """Application avec une route limitée ; renvoie « adresse → statut de la réponse »."""
     app = create_app(Settings())
 
-    @app.get("/api/test/sensitive", dependencies=[Depends(limit)])
+    @app.get("/api/test/sensitive", dependencies=[PUBLIC, Depends(limit)])
     def sensitive() -> dict[str, bool]:
         return {"ok": True}
 
