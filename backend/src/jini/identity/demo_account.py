@@ -5,7 +5,9 @@ Jini reliés par `idp_subject` :
 - « demo », pour se connecter à la main en développement ;
 - « e2e », réservé aux tests Playwright : les facteurs qu'une personne enregistre sur « demo »
   (une clé de sécurité, par exemple) ne gênent jamais les tests, et les tests ne déclenchent
-  jamais l'authentificateur de la machine.
+  jamais l'authentificateur de la machine ;
+- « e2e-passkey », réservé aux tests Playwright de la passkey (authentificateur virtuel du
+  navigateur de test, ticket #15).
 Les vrais comptes naîtront de l'initialisation (#16) et de l'inscription (#19). Le second facteur
 est enregistré par la personne à sa première connexion.
 
@@ -24,7 +26,7 @@ from jini.log_config import configure_logging
 
 logger = logging.getLogger("jini.demo_account")
 
-USERNAMES = ("demo", "e2e")
+USERNAMES = ("demo", "e2e", "e2e-passkey")
 
 
 class DemoSettings(ConfigSettings):

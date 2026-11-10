@@ -17,3 +17,9 @@ class Function(StrEnum):
 class Capacity(StrEnum):
     FOUNDER = "founder"
     EXTERNAL_SHAREHOLDER = "external_shareholder"
+
+
+# Rôles sensibles : passkey exigée à chaque connexion (D25, SPEC §10.3).
+SENSITIVE_ROLES: frozenset[Function | Capacity] = frozenset(
+    {Capacity.FOUNDER, Function.PRESIDENT, Function.FINANCE, Function.TECH_ADMIN}
+)

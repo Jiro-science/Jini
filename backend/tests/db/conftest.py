@@ -20,7 +20,7 @@ from jini.config import Settings
 from .guard import MARKER_SETTING, NotATestDatabaseError, check_test_database
 
 # Fixtures de connexion, partagées par les tests de connexion et de droits.
-from .login_support import application, client, clock, create_user, idp  # noqa: F401
+from .login_support import application, assign, client, clock, create_user, idp  # noqa: F401
 
 BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
