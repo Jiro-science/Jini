@@ -16,6 +16,7 @@ from jini.http.route_check import check_routes
 from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
 from jini.identity.routes import router as identity_router
+from jini.identity.zitadel_accounts import PasskeyRegistry
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
 from jini.organisation.routes import router as organisation_router
@@ -40,6 +41,7 @@ def create_app(
     settings: Settings | None = None,
     oidc_provider: OidcProvider | None = None,
     mail_sender: MailSender | None = None,
+    passkey_registry: PasskeyRegistry | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     docs = settings.api_docs_enabled
@@ -54,6 +56,8 @@ def create_app(
     app.state.clock = _clock
     app.state.oidc_provider = oidc_provider or OidcProvider(settings)
     app.state.mail_sender = mail_sender or make_sender(settings)
+    # Client Zitadel des passkeys, créé au premier usage s'il n'est pas fourni (ADR-0023).
+    app.state.passkey_registry = passkey_registry
     app.include_router(health_router, prefix=API_PREFIX)
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(organisation_router, prefix=API_PREFIX)

@@ -107,9 +107,14 @@ def test_full_flow_opens_session_without_exposing_tokens(
         "capacities",
         "permissions",
         "passkey_required",
+        "passkey_count",
+        "second_passkey_required",
         "bootstrap_review_pending",
     }
     assert user.json()["bootstrap_review_pending"] is False
+    # Passkeys relevées dans Zitadel à la connexion (faux registre : deux).
+    assert user.json()["passkey_count"] == 2
+    assert user.json()["second_passkey_required"] is False
     # Sans fonction ni qualité : les permissions de base seulement. La page de l'initialisation
     # est filtrée par `policies` : 404 pour qui n'est pas Président ou fondateur du fichier.
     assert user.json()["permissions"] == [

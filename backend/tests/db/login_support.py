@@ -17,6 +17,7 @@ from sqlalchemy import Engine, text
 from jini.config import Settings
 from jini.identity.oidc import OidcProvider
 from jini.identity.roles import Capacity, Function
+from jini.identity.zitadel_config import ZitadelConfigError
 from jini.main import create_app
 
 from .fake_oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeOidcProvider
@@ -37,6 +38,31 @@ class Clock:
         self.now += timedelta(**duration)
 
 
+class FakePasskeys:
+    """Faux registre des passkeys de Zitadel : deux par personne sauf mention, pannes au choix."""
+
+    def __init__(self) -> None:
+        self.counts: dict[str, int] = {}
+        self.broken = False
+        self.calls = 0
+
+    def passkey_count(self, subject: str) -> int:
+        self.calls += 1
+        if self.broken:
+            raise ZitadelConfigError("POST passkeys", 500, "TEST")
+        return self.counts.get(subject, 2)
+
+    def login_name(self, subject: str) -> str:
+        if self.broken:
+            raise ZitadelConfigError("GET user", 500, "TEST")
+        return f"{subject}@example.org"
+
+
+@pytest.fixture
+def passkeys() -> FakePasskeys:
+    return FakePasskeys()
+
+
 @pytest.fixture
 def idp() -> FakeOidcProvider:
     return FakeOidcProvider()
@@ -49,7 +75,12 @@ def clock() -> Clock:
 
 @pytest.fixture
 def application(
-    settings: Settings, migrated_db: None, idp: FakeOidcProvider, clock: Clock, tmp_path: Path
+    settings: Settings,
+    migrated_db: None,
+    idp: FakeOidcProvider,
+    clock: Clock,
+    passkeys: FakePasskeys,
+    tmp_path: Path,
 ) -> Iterator[Any]:
     secret_file = tmp_path / "client_secret"
     secret_file.write_text(CLIENT_SECRET + "\n", encoding="utf-8")
@@ -62,7 +93,9 @@ def application(
         }
     )
     app = create_app(
-        app_settings, oidc_provider=OidcProvider(app_settings, transport=idp.transport())
+        app_settings,
+        oidc_provider=OidcProvider(app_settings, transport=idp.transport()),
+        passkey_registry=passkeys,
     )
     app.state.clock = clock
     yield app

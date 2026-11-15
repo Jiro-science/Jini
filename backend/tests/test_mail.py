@@ -207,6 +207,9 @@ def test_account_invitation_links_to_identity_provider_only() -> None:
         in message.text
     )
     assert "passkey" in message.text
+    # Passkey proposée en premier (ADR-0014, ADR-0023) : le mail guide vers elle.
+    assert "« Passkey »" in message.text
+    assert "seconde passkey" in message.text
 
 
 def test_account_invitation_refuses_untyped_variables() -> None:

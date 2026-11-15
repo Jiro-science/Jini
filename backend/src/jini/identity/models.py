@@ -18,6 +18,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     func,
@@ -58,12 +59,18 @@ class UserSession(Base):
             f"end_reason IS NULL OR end_reason IN {SESSION_END_REASONS}", name="end_reason_known"
         ),
         CheckConstraint("(ended_at IS NULL) = (end_reason IS NULL)", name="ended_with_reason"),
+        CheckConstraint(
+            "passkey_count IS NULL OR passkey_count >= 0", name="passkey_count_positive"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")
     )
     token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    # Passkeys enregistrées dans Zitadel, relevées à la connexion et à la demande de la personne
+    # (ADR-0023) ; NULL si Zitadel n'a pas répondu : un rôle sensible reste alors en attente.
+    passkey_count: Mapped[int | None] = mapped_column(SmallInteger)
     csrf_token: Mapped[str] = mapped_column(String(64))
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
     auth_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
