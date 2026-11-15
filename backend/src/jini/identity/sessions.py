@@ -54,6 +54,8 @@ class CurrentSession:
     # Dernière authentification chez Zitadel et méthodes employées (ID token, ADR-0019).
     auth_time: datetime | None
     amr: tuple[str, ...]
+    # Passkeys enregistrées dans Zitadel ; None si inconnu (ADR-0023).
+    passkey_count: int | None
 
 
 def open_session(
@@ -65,6 +67,7 @@ def open_session(
     settings: Settings,
     ip: str | None,
     user_agent: str | None,
+    passkey_count: int | None,
 ) -> str:
     """Crée la session et renvoie le jeton du cookie (jamais stocké en clair). L'ouverture est
     inscrite au journal d'audit chaîné, avec l'adresse IP et l'appareil hors de la chaîne."""
@@ -75,6 +78,7 @@ def open_session(
         user_id=user.id,
         auth_time=identity.auth_time,
         amr=identity.amr,
+        passkey_count=passkey_count,
         id_token=identity.id_token,
         previous_login_at=user.last_login_at,
         ip_address=ip,
@@ -105,8 +109,8 @@ def audit_session(
     *,
     actor_id: uuid.UUID | None,
     instant: datetime,
-    before: dict[str, str] | None = None,
-    after: dict[str, str] | None = None,
+    before: dict[str, str | int | None] | None = None,
+    after: dict[str, str | int | None] | None = None,
     context: Context | None = None,
 ) -> None:
     """Événement de sécurité sur une session (que des identifiants dans la chaîne, D48)."""
@@ -180,6 +184,7 @@ def current_session(
         previous_login_at=session.previous_login_at,
         auth_time=session.auth_time,
         amr=tuple(session.amr),
+        passkey_count=session.passkey_count,
     )
 
 

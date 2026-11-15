@@ -14,6 +14,8 @@ const ACCOUNT = {
   capacities: [],
   permissions: ['bootstrap.review', 'directory.read', 'own_account.read', 'own_session.manage'],
   passkey_required: false,
+  passkey_count: 2,
+  second_passkey_required: false,
   bootstrap_review_pending: true,
 }
 

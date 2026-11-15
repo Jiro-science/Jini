@@ -8,10 +8,11 @@ Parcours : /api/auth/login (départ vers Zitadel) → page de connexion de Zitad
 import hmac
 import logging
 import secrets
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -29,6 +30,7 @@ from jini.identity.oidc import (
     callback_url,
     post_logout_url,
 )
+from jini.identity.passkeys import read_passkey_count, setup_url
 from jini.identity.permissions import (
     PUBLIC,
     Permission,
@@ -36,6 +38,7 @@ from jini.identity.permissions import (
     passkey_missing,
     requires,
     roles_of,
+    second_passkey_missing,
 )
 from jini.identity.sessions import (
     COOKIE_SESSION,
@@ -59,14 +62,26 @@ FAILURE_PAGE = "/sign-in?error=1"
 MAX_LOGINS, LOGIN_WINDOW_SECONDS = 20, 60
 
 
-async def login_rate_limit(request: Request) -> None:
+# Relevé des passkeys et lien d'ajout : chaque appel interroge Zitadel.
+MAX_PASSKEY_CHECKS, PASSKEY_WINDOW_SECONDS = 10, 60
+
+
+async def _limit(request: Request, name: str, maximum: int, window: int) -> None:
     """Limiteur propre à chaque application (ses compteurs ne sont pas partagés)."""
     state = request.app.state
-    limit: RateLimit | None = getattr(state, "login_rate_limit", None)
+    limit: RateLimit | None = getattr(state, name, None)
     if limit is None:
-        limit = RateLimit(MAX_LOGINS, LOGIN_WINDOW_SECONDS)
-        state.login_rate_limit = limit
+        limit = RateLimit(maximum, window)
+        setattr(state, name, limit)
     await limit(request)
+
+
+async def login_rate_limit(request: Request) -> None:
+    await _limit(request, "login_rate_limit", MAX_LOGINS, LOGIN_WINDOW_SECONDS)
+
+
+async def passkey_rate_limit(request: Request) -> None:
+    await _limit(request, "passkey_rate_limit", MAX_PASSKEY_CHECKS, PASSKEY_WINDOW_SECONDS)
 
 
 def _provider(request: Request) -> OidcProvider:
@@ -193,6 +208,7 @@ def callback(
         settings=_app_settings(request),
         ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
+        passkey_count=read_passkey_count(request, identity.sub),
     )
     response = RedirectResponse(ACCOUNT_PAGE, status_code=302)
     _delete_cookie(response, LOGIN_COOKIE)
@@ -263,8 +279,28 @@ class AccountResponse(BaseModel):
     permissions: list[str]
     # Rôle sensible connecté sans passkey : l'interface propose de se reconnecter avec elle.
     passkey_required: bool
+    # Passkeys enregistrées dans Zitadel (None : inconnu) ; un rôle sensible en exige deux
+    # (D19, ADR-0023) : l'interface propose d'en ajouter une.
+    passkey_count: int | None
+    second_passkey_required: bool
     # Une initialisation attend sa confirmation ou sa contestation (ADR-0022).
     bootstrap_review_pending: bool
+
+
+def _account(request: Request, db: Session, session: CurrentSession) -> AccountResponse:
+    roles = roles_of(db, session.user_id, now(request))
+    return AccountResponse(
+        connected_at=session.created_at,
+        session_expires_at=session.expires_at,
+        previous_login_at=session.previous_login_at,
+        functions=sorted(roles.functions),
+        capacities=sorted(roles.capacities),
+        permissions=sorted(effective_permissions(roles, session.amr, session.passkey_count)),
+        passkey_required=passkey_missing(roles, session.amr),
+        passkey_count=session.passkey_count,
+        second_passkey_required=second_passkey_missing(roles, session.passkey_count),
+        bootstrap_review_pending=review_pending_for(db, session.user_id),
+    )
 
 
 @router.get("/me", response_model=AccountResponse)
@@ -273,14 +309,60 @@ def my_account(
     session: Annotated[CurrentSession, requires(Permission.OWN_ACCOUNT_READ)],
     db: DB,
 ) -> AccountResponse:
-    roles = roles_of(db, session.user_id, now(request))
-    return AccountResponse(
-        connected_at=session.created_at,
-        session_expires_at=session.expires_at,
-        previous_login_at=session.previous_login_at,
-        functions=sorted(roles.functions),
-        capacities=sorted(roles.capacities),
-        permissions=sorted(effective_permissions(roles, session.amr)),
-        passkey_required=passkey_missing(roles, session.amr),
-        bootstrap_review_pending=review_pending_for(db, session.user_id),
-    )
+    return _account(request, db, session)
+
+
+def _subject(db: Session, session: CurrentSession) -> str:
+    user = db.get(User, session.user_id)
+    if user is None:
+        raise HTTPException(status_code=401)
+    return user.idp_subject
+
+
+@router.post(
+    "/me/passkeys/refresh",
+    response_model=AccountResponse,
+    dependencies=[Depends(passkey_rate_limit)],
+)
+def refresh_passkeys(
+    request: Request,
+    session: Annotated[CurrentSession, requires(Permission.OWN_SESSION_MANAGE, csrf=True)],
+    db: DB,
+) -> AccountResponse:
+    """Relève à nouveau ses passkeys dans Zitadel, après en avoir ajouté une (ADR-0023)."""
+    count = read_passkey_count(request, _subject(db, session))
+    row = db.get(UserSession, session.id, with_for_update=True)
+    if row is not None and count != row.passkey_count:
+        # Nombres bruts : un nombre inconnu (None) est une valeur admise du journal.
+        before: dict[str, str | int | None] = {"passkey_count": row.passkey_count}
+        row.passkey_count = count
+        audit_session(
+            db,
+            "session.passkeys_counted",
+            row,
+            actor_id=session.user_id,
+            instant=now(request),
+            before=before,
+            after={"passkey_count": count},
+        )
+    return _account(request, db, replace(session, passkey_count=count))
+
+
+@router.get(
+    "/me/passkeys/setup",
+    response_class=RedirectResponse,
+    dependencies=[Depends(passkey_rate_limit)],
+)
+def passkey_setup(
+    request: Request,
+    session: Annotated[CurrentSession, requires(Permission.OWN_SESSION_MANAGE)],
+    db: DB,
+) -> RedirectResponse:
+    """Vers la page d'ajout d'une passkey de Zitadel, pour la personne connectée seulement."""
+    url = setup_url(request, _subject(db, session))
+    if url is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "passkey_setup_unavailable", "message": "Réessayez plus tard."},
+        )
+    return RedirectResponse(url, status_code=302)

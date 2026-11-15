@@ -1,7 +1,8 @@
 """Comptes des personnes dans Zitadel, par le compte de service de l'API (ADR-0020).
 
 Seules les opérations dont Jini a besoin : retrouver ou créer un compte, savoir s'il est
-activé, obtenir un code d'invitation. Le code est rendu à l'appelant, qui l'envoie dans un mail
+activé, obtenir un code d'invitation, compter ses passkeys et lire son identifiant de connexion
+(ADR-0023). Le code est rendu à l'appelant, qui l'envoie dans un mail
 typé (ADR-0022) : Jini ne l'écrit nulle part et ne le journalise jamais.
 
 Les erreurs de Zitadel ne gardent que le statut et l'identifiant d'erreur
@@ -14,7 +15,7 @@ from urllib.parse import urlsplit
 import httpx2 as httpx
 
 from jini.config import Settings
-from jini.identity.zitadel_config import ConfigSettings, Zitadel
+from jini.identity.zitadel_config import ConfigSettings, Zitadel, ZitadelConfigError
 from jini.mail.variables import InvitationCode
 
 
@@ -26,6 +27,14 @@ class IdentityAccounts(Protocol):
     def is_activated(self, subject: str) -> bool: ...
 
     def invitation_code(self, subject: str) -> InvitationCode: ...
+
+
+class PasskeyRegistry(Protocol):
+    """Passkeys d'une personne (ADR-0023), remplaçable par un faux dans les tests."""
+
+    def passkey_count(self, subject: str) -> int: ...
+
+    def login_name(self, subject: str) -> str: ...
 
 
 class ZitadelAccounts:
@@ -75,6 +84,19 @@ class ZitadelAccounts:
     def invitation_code(self, subject: str) -> InvitationCode:
         created = self._zitadel.call("POST", f"/v2/users/{subject}/invite_code", {"returnCode": {}})
         return InvitationCode(str(created["inviteCode"]))
+
+    def passkey_count(self, subject: str) -> int:
+        """Passkeys enregistrées (clés de sécurité comprises, ADR-0019)."""
+        found = self._zitadel.call("POST", f"/v2/users/{subject}/passkeys/_search", {})
+        return len(found.get("result", []))
+
+    def login_name(self, subject: str) -> str:
+        """Identifiant de connexion, pour ouvrir la page d'ajout d'une passkey de Zitadel."""
+        user = self._zitadel.call("GET", f"/v2/users/{subject}").get("user", {})
+        name = user.get("preferredLoginName")
+        if not isinstance(name, str) or not name:
+            raise ZitadelConfigError("GET /v2/users/{id}", 200, "NO_LOGIN_NAME")
+        return name
 
     def close(self) -> None:
         self._zitadel.close()

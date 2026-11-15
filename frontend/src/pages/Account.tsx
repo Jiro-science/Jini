@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 
-import { fetchAccount, NotSignedInError, signOut, type Account as AccountData } from '../api'
+import {
+  fetchAccount,
+  NotSignedInError,
+  PASSKEY_SETUP_URL,
+  refreshPasskeys,
+  signOut,
+  type Account as AccountData,
+} from '../api'
 import { Menu } from '../components/Menu'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
@@ -68,6 +75,12 @@ export default function Account() {
               </a>
             </div>
           )}
+          {!state.account.passkey_required && (
+            <PasskeySetup
+              account={state.account}
+              onRefreshed={(account) => setState({ type: 'signed-in', account })}
+            />
+          )}
           {state.account.bootstrap_review_pending && (
             <div className="notice" role="alert" data-testid="bootstrap-review-pending">
               <p>
@@ -105,5 +118,82 @@ export default function Account() {
         </>
       )}
     </main>
+  )
+}
+
+// Ajout d'une passkey (ADR-0014, ADR-0023). Un rôle sensible en exige deux, sur deux appareils :
+// ses accès restent en attente d'ici là. Aux autres comptes sans passkey, Jini la recommande.
+// L'enregistrement se fait chez Zitadel, dans un nouvel onglet ; la personne revient ensuite
+// ici et demande à Jini de relever ses passkeys.
+function PasskeySetup({
+  account,
+  onRefreshed,
+}: {
+  account: AccountData
+  onRefreshed: (account: AccountData) => void
+}) {
+  const [checking, setChecking] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const required = account.second_passkey_required
+  if (!required && account.passkey_count !== 0) return null
+
+  async function check() {
+    setChecking(true)
+    setFailed(false)
+    try {
+      onRefreshed(await refreshPasskeys())
+    } catch {
+      setFailed(true)
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  return (
+    <div
+      className="notice"
+      role={required ? 'alert' : 'status'}
+      data-testid={required ? 'second-passkey-required' : 'passkey-recommended'}
+    >
+      {required ? (
+        <p>
+          Votre fonction exige deux passkeys, sur deux appareils différents (
+          {account.passkey_count ?? '?'} enregistrée pour l'instant). Vos accès s'ouvriront dès la
+          seconde. Si vous perdez un appareil, l'autre vous permettra encore de vous connecter.
+        </p>
+      ) : (
+        <p>
+          Ajoutez une passkey : vous vous connecterez d'un seul geste (empreinte, visage ou code de
+          l'appareil), sans mot de passe ni code à recopier.
+        </p>
+      )}
+      <p>
+        Préférez la passkey de votre téléphone : si l'ordinateur affiche un QR code, scannez-le avec
+        votre téléphone. N'enregistrez pas de passkey sur un ordinateur partagé.
+      </p>
+      <a
+        className="button"
+        href={PASSKEY_SETUP_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="passkey-setup-link"
+      >
+        Ajouter une passkey
+      </a>{' '}
+      <button
+        type="button"
+        className="button"
+        onClick={() => void check()}
+        disabled={checking}
+        data-testid="passkey-refresh"
+      >
+        C'est fait : vérifier
+      </button>
+      {failed && (
+        <p role="alert" data-testid="passkey-refresh-error">
+          Vérification impossible pour l'instant. Réessayez dans un instant.
+        </p>
+      )}
+    </div>
   )
 }

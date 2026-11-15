@@ -13,6 +13,8 @@ Authentification forte (D25, ADR-0014, ADR-0019), vérifiée à chaque requête 
 l'ID token gardés dans la session :
 - un rôle sensible sans passkey (`user` absent de `amr`) ne garde que les permissions de base
   (son compte, sa session) : 403 `passkey_required` ailleurs ;
+- un rôle sensible qui n'a pas encore deux passkeys enregistrées (D19, ADR-0023), ou dont le
+  nombre est inconnu, ne garde aussi que les permissions de base : 403 `second_passkey_required` ;
 - une action sensible (`requires(..., recent_auth=True)`) exige une authentification avec second
   facteur (`mfa` dans `amr`) datant de moins de 5 minutes (`auth_time`) : 403
   `reauthentication_required` sinon.
@@ -34,6 +36,7 @@ from jini.bootstrap.status import confirmed_runs
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment
+from jini.identity.passkeys import REQUIRED_PASSKEYS
 from jini.identity.roles import SENSITIVE_ROLES, Capacity, Function
 from jini.identity.sessions import CurrentSession, current_session, now, require_csrf
 
@@ -136,15 +139,29 @@ def permissions_for(roles: Roles) -> frozenset[Permission]:
     return frozenset(granted)
 
 
+def _sensitive(roles: Roles) -> bool:
+    held: set[Function | Capacity] = {*roles.functions, *roles.capacities}
+    return bool(held & SENSITIVE_ROLES)
+
+
 def passkey_missing(roles: Roles, amr: tuple[str, ...]) -> bool:
     """Rôle sensible connecté sans passkey (D25)."""
-    held: set[Function | Capacity] = {*roles.functions, *roles.capacities}
-    return bool(held & SENSITIVE_ROLES) and PASSKEY_AMR not in amr
+    return _sensitive(roles) and PASSKEY_AMR not in amr
 
 
-def effective_permissions(roles: Roles, amr: tuple[str, ...]) -> frozenset[Permission]:
-    """Permissions réellement ouvertes : celles de base seulement tant qu'une passkey manque."""
-    return BASE_PERMISSIONS if passkey_missing(roles, amr) else permissions_for(roles)
+def second_passkey_missing(roles: Roles, passkey_count: int | None) -> bool:
+    """Rôle sensible avec moins de deux passkeys, ou un nombre inconnu (D19, ADR-0023)."""
+    return _sensitive(roles) and (passkey_count is None or passkey_count < REQUIRED_PASSKEYS)
+
+
+def effective_permissions(
+    roles: Roles, amr: tuple[str, ...], passkey_count: int | None
+) -> frozenset[Permission]:
+    """Permissions réellement ouvertes : celles de base seulement tant qu'une passkey manque, à
+    la connexion (D25) ou à l'enregistrement (D19)."""
+    if passkey_missing(roles, amr) or second_passkey_missing(roles, passkey_count):
+        return BASE_PERMISSIONS
+    return permissions_for(roles)
 
 
 def recently_authenticated(session: CurrentSession, instant: datetime, settings: Settings) -> bool:
@@ -188,6 +205,11 @@ def requires(permission: Permission, *, csrf: bool = False, recent_auth: bool = 
         if permission not in BASE_PERMISSIONS and passkey_missing(roles, session.amr):
             logger.warning("Accès refusé : rôle sensible connecté sans passkey")
             raise _refused("passkey_required", "Connectez-vous avec votre passkey.")
+        if permission not in BASE_PERMISSIONS and second_passkey_missing(
+            roles, session.passkey_count
+        ):
+            logger.warning("Accès refusé : rôle sensible avec moins de deux passkeys")
+            raise _refused("second_passkey_required", "Enregistrez une seconde passkey.")
         if permission not in permissions_for(roles):
             raise HTTPException(status_code=403, detail=FORBIDDEN)
         if recent_auth and not recently_authenticated(session, instant, request.app.state.settings):
