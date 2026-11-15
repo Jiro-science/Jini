@@ -94,10 +94,24 @@ def test_capacity_grants_its_rights_until_lot_2(
 ) -> None:
     """ADR-0018 : RG-02 (au moins une action effective) s'appliquera au lot 2."""
     sub = create_user()
-    assign(sub, capacity=Capacity.EXTERNAL_SHAREHOLDER)
+    assign(sub, capacity=Capacity.FOUNDER)
     _signed_in(decisions_client, idp, sub, claims=PASSKEY)
 
     assert decisions_client.get("/api/test/decisions").status_code == 200
+
+
+def test_external_shareholder_does_not_see_decisions(
+    decisions_client: TestClient,
+    idp: FakeOidcProvider,
+    create_user: Callable[..., str],
+    assign: Callable[..., None],
+) -> None:
+    """ADR-0017, complément : l'associé extérieur ne voit pas le registre des décisions."""
+    sub = create_user()
+    assign(sub, capacity=Capacity.EXTERNAL_SHAREHOLDER)
+    _signed_in(decisions_client, idp, sub)
+
+    assert decisions_client.get("/api/test/decisions").status_code == 403
 
 
 def test_tech_admin_has_no_business_rights(

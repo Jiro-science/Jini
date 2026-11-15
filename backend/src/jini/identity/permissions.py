@@ -78,7 +78,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
     Capacity.FOUNDER: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
-    Capacity.EXTERNAL_SHAREHOLDER: frozenset({Permission.DECISIONS_READ}),
+    # Ne voit pas le registre des décisions (ADR-0017, complément) ; ses droits arrivent au lot 2.
+    Capacity.EXTERNAL_SHAREHOLDER: frozenset(),
 }
 
 

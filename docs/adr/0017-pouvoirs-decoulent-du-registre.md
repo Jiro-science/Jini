@@ -21,3 +21,5 @@ Le délai d'opposition reste en place pour les **mouvements de capital (§5.2, D
 **Conséquences** :
 - Le ticket #18 devient le module `policies` de l'inscription et de la confirmation des décisions. Le #17 (registre) porte les effets d'une décision confirmée. Le #15 calcule les droits à partir des fonctions et qualités ainsi établies.
 - **Risque accepté par le porteur** : le Président peut ouvrir seul des droits, y compris à lui-même, par une décision qu'il inscrit. Le filet est la trace chaînée et ancrée, consultable par les fondateurs et reprise dans le rapport mensuel. La finance ne peut jamais ouvrir seule des droits. La présidence elle-même ne s'obtient jamais seul : deux fondateurs différents sont nécessaires.
+
+**Complément (décision du porteur du 10 novembre 2026)** : les décisions sont prises hors de Jini ; le registre n'est pas le cœur de l'outil. L'**associé extérieur ne voit pas le registre des décisions** (SPEC §3.2 alignée). Le registre reste visible du Président, de la finance et des fondateurs.
