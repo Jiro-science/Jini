@@ -333,7 +333,8 @@ def refresh_passkeys(
     count = read_passkey_count(request, _subject(db, session))
     row = db.get(UserSession, session.id, with_for_update=True)
     if row is not None and count != row.passkey_count:
-        before = {"passkey_count": str(row.passkey_count)}
+        # Nombres bruts : un nombre inconnu (None) est une valeur admise du journal.
+        before: dict[str, str | int | None] = {"passkey_count": row.passkey_count}
         row.passkey_count = count
         audit_session(
             db,
@@ -342,7 +343,7 @@ def refresh_passkeys(
             actor_id=session.user_id,
             instant=now(request),
             before=before,
-            after={"passkey_count": str(count)},
+            after={"passkey_count": count},
         )
     return _account(request, db, replace(session, passkey_count=count))
 
