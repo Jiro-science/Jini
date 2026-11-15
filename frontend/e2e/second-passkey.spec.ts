@@ -1,4 +1,4 @@
-// Seconde passkey des rôles sensibles et passkey recommandée (D19, ADR-0014, ADR-0023) :
+// Seconde passkey exigée des rôles sensibles, recommandée aux autres (D19, ADR-0014, ADR-0023) :
 // parcours d'interface sur « Mon compte », API simulée. La règle (droits en attente, relevé
 // dans Zitadel, lien pour soi seulement) est vérifiée par les tests du backend
 // (test_second_passkey.py) ; l'enregistrement réel d'une passkey par passkey.spec.ts.
@@ -88,6 +88,20 @@ test('an account without passkey is advised to add one', async ({ page }) => {
   await expect(page.getByTestId('second-passkey-required')).toHaveCount(0)
 })
 
+test('an account with one passkey is advised to add a backup one', async ({ page }) => {
+  // Codes de secours reportés (#75) : la seconde passkey est le secours recommandé (ADR-0014).
+  await mockAccount(
+    page,
+    account({ functions: ['employee'], passkey_count: 1, second_passkey_required: false }),
+  )
+
+  await page.goto('/account')
+
+  await expect(page.getByTestId('backup-passkey-recommended')).toBeVisible()
+  await expect(page.getByTestId('passkey-setup-link')).toBeVisible()
+  await expect(page.getByTestId('second-passkey-required')).toHaveCount(0)
+})
+
 test('nothing is shown once the passkeys are there', async ({ page }) => {
   await mockAccount(page, account({ passkey_count: 2, second_passkey_required: false }))
 
@@ -95,5 +109,6 @@ test('nothing is shown once the passkeys are there', async ({ page }) => {
 
   await expect(page.getByTestId('signed-in')).toBeVisible()
   await expect(page.getByTestId('passkey-recommended')).toHaveCount(0)
+  await expect(page.getByTestId('backup-passkey-recommended')).toHaveCount(0)
   await expect(page.getByTestId('second-passkey-required')).toHaveCount(0)
 })
