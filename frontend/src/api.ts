@@ -11,6 +11,9 @@ export type Account = {
   permissions: string[]
   // Rôle sensible connecté sans passkey : seules les permissions de base restent ouvertes.
   passkey_required: boolean
+  // Passkeys enregistrées (null : inconnu). Un rôle sensible en exige deux (D19, ADR-0023).
+  passkey_count: number | null
+  second_passkey_required: boolean
   // Une initialisation attend la confirmation ou la contestation de la personne (ADR-0022).
   bootstrap_review_pending: boolean
 }
@@ -29,7 +32,18 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
   const response = await fetch('/api/me', { signal, credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
   if (!response.ok) throw new Error('Réponse inattendue')
-  const body: unknown = await response.json()
+  return asAccount(await response.json())
+}
+
+/** Relève à nouveau ses passkeys dans Zitadel, après en avoir ajouté une (ADR-0023). */
+export async function refreshPasskeys(): Promise<Account> {
+  return asAccount(await sendJson('POST', '/api/me/passkeys/refresh', {}))
+}
+
+// Page d'ajout d'une passkey de Zitadel, pour la personne connectée (redirection par l'API).
+export const PASSKEY_SETUP_URL = '/api/me/passkeys/setup'
+
+function asAccount(body: unknown): Account {
   if (
     !isObject(body) ||
     typeof body.connected_at !== 'string' ||
@@ -39,6 +53,8 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     !isStringList(body.capacities) ||
     !isStringList(body.permissions) ||
     typeof body.passkey_required !== 'boolean' ||
+    !(body.passkey_count === null || typeof body.passkey_count === 'number') ||
+    typeof body.second_passkey_required !== 'boolean' ||
     typeof body.bootstrap_review_pending !== 'boolean'
   ) {
     throw new Error('Réponse inattendue')
@@ -51,6 +67,8 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     capacities: body.capacities,
     permissions: body.permissions,
     passkey_required: body.passkey_required,
+    passkey_count: body.passkey_count,
+    second_passkey_required: body.second_passkey_required,
     bootstrap_review_pending: body.bootstrap_review_pending,
   }
 }
