@@ -77,8 +77,8 @@ def upgrade() -> None:
     op.create_index(
         op.f("ix_jini_bootstrap_reviews_run_id"), "bootstrap_reviews", ["run_id"], schema="jini"
     )
-    for table in ("bootstrap_runs", "bootstrap_reviews"):
-        op.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.{table} FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.bootstrap_runs FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.bootstrap_reviews FROM jini_app")
     for table in ASSIGNMENT_TABLES:
         op.add_column(table, sa.Column("bootstrap_run_id", sa.Uuid(), nullable=True), schema="jini")
         op.create_foreign_key(
