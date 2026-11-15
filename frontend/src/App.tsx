@@ -4,6 +4,7 @@ import Account from './pages/Account'
 import BootstrapReview from './pages/BootstrapReview'
 import Departments from './pages/Departments'
 import Directory from './pages/Directory'
+import Files from './pages/Files'
 import SignIn from './pages/SignIn'
 
 type ApiStatus = 'checking' | 'up' | 'down'
@@ -38,6 +39,8 @@ export default function App() {
       return <Directory />
     case '/departments':
       return <Departments />
+    case '/files':
+      return <Files />
     case '/initialisation':
       return <BootstrapReview />
     default:

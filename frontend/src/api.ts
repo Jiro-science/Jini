@@ -294,3 +294,66 @@ export async function contestBootstrap(runId: string, reason: string): Promise<B
     await sendJson('POST', '/api/bootstrap/review/contest', { run_id: runId, reason }),
   )
 }
+
+// --- Justificatifs (#21, SPEC §4.7) ---
+
+export type StoredFile = {
+  id: string
+  name: string
+  kind: string
+  size_bytes: number
+  uploaded_at: string
+}
+
+// Liste blanche (le serveur vérifie le type réel ; ceci ne sert qu'au sélecteur de fichiers).
+export const FILE_ACCEPT =
+  '.pdf,.jpg,.jpeg,.png,.heic,.heif,.docx,.xlsx,application/pdf,image/jpeg,image/png,image/heic'
+
+function isStoredFile(value: unknown): value is StoredFile {
+  return (
+    isObject(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.kind === 'string' &&
+    typeof value.size_bytes === 'number' &&
+    typeof value.uploaded_at === 'string'
+  )
+}
+
+export async function fetchMyFiles(signal?: AbortSignal): Promise<StoredFile[]> {
+  const body = await getJson('/api/files', signal)
+  if (!isObject(body) || !Array.isArray(body.files) || !body.files.every(isStoredFile))
+    throw new Error('Réponse inattendue')
+  return body.files
+}
+
+/** Envoie le fichier brut ; le nom d'origine part encodé dans l'en-tête X-File-Name. */
+export async function uploadFile(file: File): Promise<StoredFile> {
+  const response = await fetch('/api/files', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-CSRF-Token': await fetchCsrfToken(),
+      'X-File-Name': encodeURIComponent(file.name),
+    },
+    body: file,
+  })
+  if (response.status === 401) throw new NotSignedInError()
+  const payload: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = isObject(payload) ? payload.detail : null
+    const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
+    throw new ApiError(response.status, code)
+  }
+  if (!isStoredFile(payload)) throw new Error('Réponse inattendue')
+  return payload
+}
+
+/** Lien temporaire à usage unique vers le fichier (RG-19). */
+export async function fileLink(id: string): Promise<string> {
+  const body = await sendJson('POST', `/api/files/${encodeURIComponent(id)}/link`, {})
+  if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith('/api/files/'))
+    throw new Error('Réponse inattendue')
+  return body.url
+}
