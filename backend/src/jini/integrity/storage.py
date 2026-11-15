@@ -7,16 +7,21 @@ modifie jamais un ancrage, et chaque ancrage a une clé neuve.
 
 from typing import TYPE_CHECKING, Protocol
 
-import boto3
-from botocore.config import Config
-
 from jini.config import Settings
+from jini.storage import StorageNotConfiguredError, make_client
 
 if TYPE_CHECKING:
-    # Annotations de types seulement (dépendance de développement).
     from types_boto3_s3 import S3Client
 
 PREFIX = "anchors/"
+
+__all__ = [
+    "PREFIX",
+    "AnchorStore",
+    "MemoryAnchorStore",
+    "S3AnchorStore",
+    "StorageNotConfiguredError",
+]
 
 
 class AnchorStore(Protocol):
@@ -27,31 +32,14 @@ class AnchorStore(Protocol):
     def get(self, key: str) -> bytes: ...
 
 
-class StorageNotConfiguredError(RuntimeError):
-    """Pas de bucket d'ancrage configuré (JINI_ANCHOR_S3_*)."""
-
-
 def s3_client(settings: Settings) -> "S3Client":
-    """Client S3 du bucket des ancrages : identifiants propres, délais courts, peu de reprises."""
-    if (
-        settings.anchor_s3_endpoint is None
-        or settings.anchor_s3_access_key_id is None
-        or settings.anchor_s3_secret_access_key is None
-    ):
-        raise StorageNotConfiguredError("Bucket d'ancrage non configuré (JINI_ANCHOR_S3_*)")
-    return boto3.client(
-        "s3",
-        endpoint_url=settings.anchor_s3_endpoint,
-        region_name=settings.anchor_s3_region,
-        aws_access_key_id=settings.anchor_s3_access_key_id,
-        aws_secret_access_key=settings.anchor_s3_secret_access_key.get_secret_value(),
-        config=Config(
-            connect_timeout=5,
-            read_timeout=15,
-            retries={"max_attempts": 3, "mode": "standard"},
-            # R2 et RustFS : adresses de chemin (bucket dans le chemin, pas dans le domaine).
-            s3={"addressing_style": "path"},
-        ),
+    """Client du bucket des ancrages, avec ses identifiants propres."""
+    return make_client(
+        settings.anchor_s3_endpoint,
+        settings.anchor_s3_region,
+        settings.anchor_s3_access_key_id,
+        settings.anchor_s3_secret_access_key,
+        "JINI_ANCHOR_S3_*",
     )
 
 

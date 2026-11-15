@@ -9,6 +9,8 @@ from fastapi.exceptions import RequestValidationError
 
 from jini.bootstrap.routes import router as bootstrap_router
 from jini.config import Settings, get_settings
+from jini.files.routes import router as files_router
+from jini.files.storage import FileStore
 from jini.health.routes import router as health_router
 from jini.http.origin import OriginCheck
 from jini.http.request import RequestHandling, validation_error_handler
@@ -42,8 +44,10 @@ def create_app(
     oidc_provider: OidcProvider | None = None,
     mail_sender: MailSender | None = None,
     passkey_registry: PasskeyRegistry | None = None,
+    file_store: FileStore | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    settings.require_file_storage()
     docs = settings.api_docs_enabled
     app = FastAPI(
         title="Jini",
@@ -58,10 +62,13 @@ def create_app(
     app.state.mail_sender = mail_sender or make_sender(settings)
     # Client Zitadel des passkeys, créé au premier usage s'il n'est pas fourni (ADR-0023).
     app.state.passkey_registry = passkey_registry
+    # Bucket des fichiers, créé au premier usage s'il n'est pas fourni (#21).
+    app.state.file_store = file_store
     app.include_router(health_router, prefix=API_PREFIX)
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(organisation_router, prefix=API_PREFIX)
     app.include_router(bootstrap_router, prefix=API_PREFIX)
+    app.include_router(files_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

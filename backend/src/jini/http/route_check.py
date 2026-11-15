@@ -3,8 +3,8 @@
 Chaque route de l'API doit :
 - déclarer sa permission (`PUBLIC` ou `requires(...)`, jini.identity.permissions) ;
 - déclarer un schéma de réponse explicite : un modèle Pydantic (`response_model`), jamais un
-  objet ORM ni un dictionnaire libre ; seules les redirections (`RedirectResponse`) en sont
-  dispensées.
+  objet ORM ni un dictionnaire libre ; seules les redirections (`RedirectResponse`) et les
+  fichiers vérifiés (`VerifiedFileResponse`, #21) en sont dispensés.
 Sinon l'application refuse de démarrer : une route oubliée n'est jamais servie.
 """
 
@@ -19,6 +19,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from starlette.routing import BaseRoute
 
+from jini.http.file_response import VerifiedFileResponse
 from jini.identity.permissions import PERMISSION_ATTRIBUTE
 
 
@@ -100,7 +101,7 @@ def iter_api_routes(app: FastAPI) -> Iterator[DeclaredRoute]:
 
 
 def _explicit_schema(route: APIRoute) -> bool:
-    if route.response_class is RedirectResponse:
+    if route.response_class in (RedirectResponse, VerifiedFileResponse):
         return True
     model: Any = route.response_model
     return isinstance(model, type) and issubclass(model, BaseModel)

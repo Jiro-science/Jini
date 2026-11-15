@@ -17,7 +17,14 @@ from .fake_oidc_provider import ISSUER, FakeOidcProvider
 from .login_support import FakePasskeys, _signed_in
 
 PASSKEY = {"amr": ["user", "mfa"]}
-BASE = ["bootstrap.review", "directory.read", "own_account.read", "own_session.manage"]
+BASE = [
+    "bootstrap.review",
+    "directory.read",
+    "files.read_own",
+    "files.upload",
+    "own_account.read",
+    "own_session.manage",
+]
 
 
 def _manage_departments(client: TestClient, csrf: str) -> Any:

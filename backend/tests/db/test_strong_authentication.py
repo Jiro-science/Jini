@@ -122,6 +122,8 @@ def test_sensitive_role_without_passkey_keeps_only_own_account(
     assert sorted(account["permissions"]) == [
         "bootstrap.review",
         "directory.read",
+        "files.read_own",
+        "files.upload",
         "own_account.read",
         "own_session.manage",
     ]

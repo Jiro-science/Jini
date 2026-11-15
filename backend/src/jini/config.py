@@ -77,6 +77,17 @@ class Settings(BaseSettings):
     anchor_s3_secret_access_key: SecretStr | None = None
     # Rétention du verrou, posée par `storage-config` en local (SPEC §11.3 : 10 ans).
     anchor_retention_days: int = Field(default=3650, ge=1)
+    # Fichiers et justificatifs (SPEC §4.7, #21) : bucket privé propre (R2 sur un serveur,
+    # RustFS en local), taille maximale validée par le porteur le 15 novembre 2026 (20 Mo),
+    # liens de téléchargement temporaires et à usage unique.
+    files_s3_endpoint: str | None = None
+    files_s3_region: str = "auto"
+    files_s3_bucket: str = "jini-files"
+    files_s3_access_key_id: str | None = None
+    files_s3_secret_access_key: SecretStr | None = None
+    file_max_mb: int = Field(default=20, ge=1, le=100)
+    file_link_seconds: int = Field(default=60, ge=10, le=600)
+
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)
     verification_hour_utc: int = Field(default=3, ge=0, le=23)
@@ -94,6 +105,14 @@ class Settings(BaseSettings):
             if not self.app_url.startswith("https://"):
                 raise ValueError("JINI_APP_URL doit être en https sur un serveur")
         return self
+
+    def require_file_storage(self) -> None:
+        """Sur un serveur, le bucket privé des fichiers (#21) est obligatoire, en https : l'API
+        refuse de démarrer sans lui."""
+        if self.environment in ("staging", "production") and (
+            self.files_s3_endpoint is None or not self.files_s3_endpoint.startswith("https://")
+        ):
+            raise RuntimeError("JINI_FILES_S3_ENDPOINT (https) est obligatoire sur un serveur")
 
     def require_anchor_storage(self) -> None:
         """Sur un serveur, l'ancrage hors du serveur est obligatoire (D13, ADR-0025) : le worker

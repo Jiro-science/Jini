@@ -45,6 +45,11 @@ PURGE_SESSIONS = text(
 PURGE_LOGIN_REQUESTS = text(
     "DELETE FROM jini.login_requests WHERE expires_at < :now - make_interval(months => :months)"
 )
+# Liens de téléchargement (#21) : valables quelques secondes ; gardés comme les demandes de
+# connexion, puis supprimés (le téléchargement lui-même reste au journal d'audit).
+PURGE_FILE_LINKS = text(
+    "DELETE FROM jini.file_links WHERE expires_at < :now - make_interval(months => :months)"
+)
 PURGE_AUDIT_CONTEXTS = text(
     "DELETE FROM jini.audit_event_contexts "
     "WHERE created_at < :now - make_interval(months => :ip_months)"
@@ -72,17 +77,20 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         sessions = connection.execute(PURGE_SESSIONS, parameters).rowcount
         login_requests = connection.execute(PURGE_LOGIN_REQUESTS, parameters).rowcount
         audit_contexts = connection.execute(PURGE_AUDIT_CONTEXTS, parameters).rowcount
+        file_links = connection.execute(PURGE_FILE_LINKS, parameters).rowcount
     summary = {
         "sessions": sessions,
         "login_requests": login_requests,
         "audit_contexts": audit_contexts,
+        "file_links": file_links,
     }
     logger.info(
         "Purge des données techniques : %d sessions, %d demandes de connexion, "
-        "%d contextes d'audit",
+        "%d contextes d'audit, %d liens de fichiers",
         sessions,
         login_requests,
         audit_contexts,
+        file_links,
     )
     return summary
 
@@ -98,6 +106,7 @@ def run_retention(
         "sessions_deleted": purged["sessions"],
         "login_requests_deleted": purged["login_requests"],
         "audit_contexts_deleted": purged["audit_contexts"],
+        "file_links_deleted": purged["file_links"],
     }
     with Session(app_engine) as db, db.begin():
         record_event(
