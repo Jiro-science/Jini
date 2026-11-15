@@ -93,6 +93,10 @@ jobs:
       - name: Tests Playwright
         working-directory: frontend
         run: npm run test:e2e
+      - name: Sauvegarde et restauration (#25)
+        # Clé jetable, sauvegarde chiffrée, restauration dans des bases d'essai, contrôle des
+        # lignes, des chaînes et des ancrages (ADR-0027).
+        run: sh deploy/restore-test.sh
       - name: Journaux de la pile en cas d'échec
         if: failure()
         run: docker compose --env-file .env.example --profile demo logs --no-color

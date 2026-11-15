@@ -25,6 +25,7 @@ from jini.integrity.anchoring import (
     request_anchor,
     verify_against_anchors,
 )
+from jini.integrity.check import check
 from jini.integrity.export import export_lines
 from jini.integrity.hashing import entry_hash
 from jini.integrity.offline import check_chains, compare
@@ -329,3 +330,31 @@ def test_offline_verification_from_an_export(
     assert compare(hashes, mailed) == [
         f"mail : chaîne {chain}, n°{sequence} différente de l'ancrage"
     ]
+
+
+def test_restored_state_tolerates_newer_anchors_but_not_rewrites(
+    app_engine: Engine,
+    migrator_engine: Engine,
+    settings: Settings,
+    chain: str,
+    write: Any,
+) -> None:
+    """Contrôle après restauration (#25) : un ancrage postérieur à l'état restauré signale une
+    perte de données depuis la sauvegarde, pas une falsification ; une réécriture reste un écart."""
+    write(2)
+    store, sender = MemoryAnchorStore(), MemorySender(settings)
+    anchor(app_engine, store, sender, datetime.now(UTC), "daily")
+    write(1)
+    anchor(app_engine, store, sender, datetime.now(UTC), "daily")
+    # « Restauration » d'un état antérieur : la dernière entrée a disparu.
+    with migrator_engine.begin() as c:
+        c.execute(
+            text("DELETE FROM jini.audit_events WHERE chain = :c AND sequence = 3"), {"c": chain}
+        )
+
+    report = check(app_engine, store)
+    assert report.problems == [] and report.newer >= 1 and report.chains[chain] == 2
+
+    _rewrite(migrator_engine, chain, "session.closed")
+    rewritten = check(app_engine, store)
+    assert f"chaîne {chain} : n°2 différente de l'ancrage" in rewritten.problems

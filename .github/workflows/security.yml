@@ -86,11 +86,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Construire les images
-        run: docker compose --env-file .env.example build
+        # Profil « backup » compris : son image est analysée comme les autres (#25).
+        run: docker compose --env-file .env.example --profile backup build
       - name: Vulnérabilités et secrets des images
         run: |
           # Toutes les images de la pile : construites (api, migrate, proxy) et tierces (base).
-          for image in $(docker compose --env-file .env.example config --images); do
+          for image in $(docker compose --env-file .env.example --profile backup config --images); do
             echo "::group::$image"
             # Exception datée propre à l'image Zitadel construite (ADR-0013), jamais aux autres
             # (ni à jini-zitadel-config, qui est l'image de l'API).

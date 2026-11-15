@@ -300,6 +300,44 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Sauvegarde chiffrée des bases et des ancrages (#25, ADR-0027) : chaque jour, ou à la demande
+  # (`run --rm backup backup`). Profil « backup » : sans clé publique « age », rien à chiffrer.
+  # Lecture seule de la base (rôle jini_backup) ; la restauration passe le superutilisateur à part.
+  backup:
+    build:
+      context: backup
+    profiles: [backup]
+    environment:
+      PGHOST: db
+      PGUSER: jini_backup
+      PGPASSWORD: ${JINI_DB_BACKUP_PASSWORD:?Définir JINI_DB_BACKUP_PASSWORD dans .env}
+      PGDATABASE: jini
+      JINI_BACKUP_AGE_RECIPIENT: ${JINI_BACKUP_AGE_RECIPIENT:-}
+      JINI_BACKUP_HOUR_UTC: ${JINI_BACKUP_HOUR_UTC:-0}
+      JINI_BACKUP_S3_ENDPOINT: ${JINI_BACKUP_S3_ENDPOINT:-http://storage:9000}
+      JINI_BACKUP_S3_BUCKET: ${JINI_BACKUP_S3_BUCKET:-jini-backups}
+      JINI_BACKUP_S3_ACCESS_KEY_ID: ${JINI_BACKUP_S3_ACCESS_KEY_ID:-${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_BACKUP_S3_ACCESS_KEY_ID dans .env}}
+      JINI_BACKUP_S3_SECRET_ACCESS_KEY: ${JINI_BACKUP_S3_SECRET_ACCESS_KEY:-${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_BACKUP_S3_SECRET_ACCESS_KEY dans .env}}
+      # Copie des ancrages dans chaque sauvegarde (lecture seule du bucket verrouillé).
+      JINI_ANCHOR_S3_ENDPOINT: ${JINI_ANCHOR_S3_ENDPOINT:-http://storage:9000}
+      JINI_ANCHOR_S3_ACCESS_KEY_ID: ${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_ANCHOR_S3_ACCESS_KEY_ID dans .env}
+      JINI_ANCHOR_S3_SECRET_ACCESS_KEY: ${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_ANCHOR_S3_SECRET_ACCESS_KEY dans .env}
+      # Restauration : propriétaires des bases et rôles autorisés à s'y connecter.
+      JINI_RESTORE_OWNERS: "jini=jini_owner zitadel=zitadel"
+      JINI_RESTORE_CONNECT: "jini=jini_migrator,jini_app,jini_purge,jini_backup zitadel=zitadel,jini_backup"
+    depends_on:
+      db:
+        condition: service_healthy
+      storage-config:
+        condition: service_completed_successfully
+        required: false
+    networks: [data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
   # Crée le bucket des ancrages verrouillé (local et CI seulement), puis s'arrête.
   storage-config:
     build:
@@ -346,6 +384,7 @@ services:
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
       JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
       ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}
+      JINI_DB_BACKUP_PASSWORD: ${JINI_DB_BACKUP_PASSWORD:?Définir JINI_DB_BACKUP_PASSWORD dans .env}
     # PostgreSQL 18 : le volume se monte sur /var/lib/postgresql (données dans 18/docker).
     # Nouveau volume par version majeure : l'ancien reste intact pour le retour arrière (ADR-0015).
     volumes:

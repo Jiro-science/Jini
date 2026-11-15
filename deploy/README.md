@@ -42,6 +42,11 @@ retirer ou renommer que dans une livraison ultérieure, une fois la précédente
   la clé autorisée peut être limitée à `command="/opt/jini/deploy.sh ..."`.
 - Accès au registre : `docker login ghcr.io` avec un jeton en lecture seule (`read:packages`).
 - Staging et production : ports `JINI_HTTP_PORT` distincts dans chaque `.env`.
+- **Sauvegardes (ADR-0027)** : un bucket R2 séparé par environnement (jeton propre), plus la
+  seconde copie chez Scaleway avec verrouillage des objets (SPEC §12.3). Dans le `.env` :
+  `COMPOSE_PROFILES=backup`, `JINI_BACKUP_AGE_RECIPIENT` (clé **publique** « age » ; la clé privée
+  reste dans le coffre de secours, D44), `JINI_BACKUP_S3_*`, `JINI_DB_BACKUP_PASSWORD`. Procédure
+  de reconstruction : `deploy/RECONSTRUCTION.md`.
 - **Bucket des fichiers (ADR-0026)** : un bucket R2 privé par environnement, en **juridiction UE**,
   sans accès public ; un jeton R2 propre (lecture et écriture d'objets de ce bucket) dans le
   `.env` : `JINI_FILES_S3_ENDPOINT` (https), `JINI_FILES_S3_BUCKET`, `JINI_FILES_S3_ACCESS_KEY_ID`,

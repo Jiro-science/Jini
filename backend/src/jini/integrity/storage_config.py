@@ -8,6 +8,7 @@ et son verrou sont posés chez Cloudflare (`deploy/README.md`), jamais par Jini.
 """
 
 import logging
+import os
 import sys
 
 from botocore.exceptions import ClientError
@@ -49,8 +50,9 @@ def configure_bucket(settings: Settings) -> None:
     logger.info("Bucket des ancrages verrouillé (%s jours)", retention.get("Days"))
 
 
-def configure_files_bucket(settings: Settings) -> None:
-    """Bucket privé des fichiers (#21), sans verrou : aucune lecture publique, clés régénérées."""
+def configure_files_bucket(settings: Settings, bucket: str | None = None) -> None:
+    """Bucket privé sans verrou : fichiers (#21) ; sauvegardes en local (#25, avec le même
+    stockage et les mêmes identifiants ; sur un serveur, R2 et Scaleway, ADR-0027)."""
     if settings.environment not in ("local", "ci"):
         raise RuntimeError("Bucket des fichiers : configuré chez l'hébergeur hors local et CI")
     client = make_client(
@@ -61,8 +63,8 @@ def configure_files_bucket(settings: Settings) -> None:
         "JINI_FILES_S3_*",
     )
     try:
-        client.create_bucket(Bucket=settings.files_s3_bucket)
-        logger.info("Bucket des fichiers créé")
+        client.create_bucket(Bucket=bucket or settings.files_s3_bucket)
+        logger.info("Bucket privé créé : %s", bucket or settings.files_s3_bucket)
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") not in ALREADY_THERE:
             raise
@@ -73,6 +75,7 @@ def main() -> int:
     settings = get_settings()
     configure_bucket(settings)
     configure_files_bucket(settings)
+    configure_files_bucket(settings, os.environ.get("JINI_BACKUP_S3_BUCKET", "jini-backups"))
     return 0
 
 
