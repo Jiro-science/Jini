@@ -117,8 +117,10 @@ def test_sensitive_role_without_passkey_keeps_only_own_account(
     account = client.get("/api/me").json()
 
     assert account["passkey_required"] is True
-    # Permissions de base seulement : son compte, sa session et l'annuaire (#20).
+    # Permissions de base seulement : son compte, sa session, l'annuaire (#20) et la page de
+    # l'initialisation (filtrée par `policies`, ADR-0022).
     assert sorted(account["permissions"]) == [
+        "bootstrap.review",
         "directory.read",
         "own_account.read",
         "own_session.manage",

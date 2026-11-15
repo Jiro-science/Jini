@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
 from jini.identity.models import CapacityAssignment, FunctionAssignment
 from jini.identity.roles import Capacity, Function
-from jini.policies.bootstrap import Review, ReviewOutcome, RunMember, RunStatus, run_status
+from jini.policies.bootstrap import (
+    Review,
+    ReviewOutcome,
+    RunMember,
+    RunStatus,
+    may_review,
+    run_status,
+)
 
 
 def run_members(db: Session, run_id: uuid.UUID) -> list[RunMember]:
@@ -65,3 +72,11 @@ def blocking_run(db: Session) -> uuid.UUID | None:
         if status_of(db, run_id) is not RunStatus.CONTESTED:
             return run_id
     return None
+
+
+def review_pending_for(db: Session, user_id: uuid.UUID) -> bool:
+    """Une initialisation attend la réponse de cette personne (« Mon compte »)."""
+    run_id = blocking_run(db)
+    if run_id is None:
+        return False
+    return may_review(user_id, run_members(db, run_id), run_reviews(db, run_id)).allowed

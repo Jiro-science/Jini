@@ -5,7 +5,6 @@ Zitadel est remplacé par un faux (`FakeAccounts`) ; les mails restent en mémoi
 
 import json
 import uuid
-from collections.abc import Iterator
 from datetime import UTC, date, datetime
 
 import pytest
@@ -19,108 +18,16 @@ from jini.bootstrap.plan import Plan, parse_plan
 from jini.config import Settings
 from jini.identity.permissions import roles_of
 from jini.identity.roles import Capacity, Function
-from jini.identity.zitadel_config import ZitadelConfigError
-from jini.mail import InvitationCode, MemorySender
+from jini.mail import MemorySender
+
+from .bootstrap_support import FakeAccounts, bootstrap_file
 
 INSTANT = datetime(2026, 11, 15, 9, 0, tzinfo=UTC)
 
 
-class FakeAccounts:
-    """Faux Zitadel : un compte par adresse, des comptes activés au choix, des pannes au choix."""
-
-    def __init__(self) -> None:
-        self.subjects: dict[str, str] = {}
-        self.activated: set[str] = set()
-        self.broken_invitations: set[str] = set()
-
-    def ensure_person(self, given_name: str, family_name: str, email: str) -> str:
-        return self.subjects.setdefault(email, str(10**17 + len(self.subjects) + 1))
-
-    def is_activated(self, subject: str) -> bool:
-        return subject in self.activated
-
-    def invitation_code(self, subject: str) -> InvitationCode:
-        if subject in self.broken_invitations:
-            raise ZitadelConfigError("POST invite_code", 500, "TEST")
-        return InvitationCode("AB12CD")
-
-
-def _file(tag: str) -> bytes:
-    return f"""
-departments = ["Direction {tag}", "Finance {tag}"]
-
-[[people]]
-given_name = "Awa"
-family_name = "Présidente"
-email = "awa-{tag}@example.org"
-functions = [{{ function = "president", since = 2024-03-01, department = "Direction {tag}" }}]
-capacities = [{{ capacity = "founder", since = 2023-01-15 }}]
-
-[[people]]
-given_name = "Bilal"
-family_name = "Fondateur"
-email = "bilal-{tag}@example.org"
-capacities = [{{ capacity = "founder", since = 2023-01-15 }}]
-
-[[people]]
-given_name = "Chloé"
-family_name = "Finance"
-email = "chloe-{tag}@example.org"
-functions = [{{ function = "finance", since = 2025-06-01, department = "Finance {tag}" }}]
-
-[[people]]
-given_name = "Dimitri"
-family_name = "Admin"
-email = "dimitri-{tag}@example.org"
-functions = [{{ function = "tech_admin", since = 2026-11-01 }}]
-capacities = [{{ capacity = "founder", since = 2023-01-15 }}]
-""".encode()
-
-
-def _clean(migrator_engine: Engine) -> None:
-    """Retire toutes les données d'initialisation (le rôle applicatif ne peut pas supprimer)."""
-    with migrator_engine.begin() as c:
-        c.execute(text("DELETE FROM jini.bootstrap_reviews"))
-        ids = [
-            row[0]
-            for row in c.execute(
-                text(
-                    "SELECT user_id FROM jini.function_assignments "
-                    "WHERE bootstrap_run_id IS NOT NULL UNION "
-                    "SELECT user_id FROM jini.capacity_assignments "
-                    "WHERE bootstrap_run_id IS NOT NULL"
-                )
-            )
-        ]
-        departments = [
-            row[0]
-            for row in c.execute(
-                text(
-                    "SELECT department_id FROM jini.function_assignments "
-                    "WHERE bootstrap_run_id IS NOT NULL AND department_id IS NOT NULL"
-                )
-            )
-        ]
-        c.execute(text("DELETE FROM jini.function_assignments WHERE bootstrap_run_id IS NOT NULL"))
-        c.execute(text("DELETE FROM jini.capacity_assignments WHERE bootstrap_run_id IS NOT NULL"))
-        c.execute(text("DELETE FROM jini.bootstrap_runs"))
-        for user_id in set(ids):
-            c.execute(text("DELETE FROM jini.person_profiles WHERE user_id = :u"), {"u": user_id})
-            c.execute(text("DELETE FROM jini.users WHERE id = :u"), {"u": user_id})
-        for department_id in set(departments):
-            c.execute(text("DELETE FROM jini.departments WHERE id = :d"), {"d": department_id})
-
-
 @pytest.fixture
-def clean(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
-    _clean(migrator_engine)
-    yield
-    _clean(migrator_engine)
-
-
-@pytest.fixture
-def plan(clean: None) -> Plan:
-    return parse_plan(_file(uuid.uuid4().hex[:8]), date(2026, 11, 15))
+def plan(bootstrap_clean: None) -> Plan:
+    return parse_plan(bootstrap_file(uuid.uuid4().hex[:8]), date(2026, 11, 15))
 
 
 def _run(

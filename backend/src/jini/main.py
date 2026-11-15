@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
+from jini.bootstrap.routes import router as bootstrap_router
 from jini.config import Settings, get_settings
 from jini.health.routes import router as health_router
 from jini.http.origin import OriginCheck
@@ -16,6 +17,7 @@ from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
 from jini.identity.routes import router as identity_router
 from jini.log_config import configure_logging
+from jini.mail import MailSender, make_sender
 from jini.organisation.routes import router as organisation_router
 
 API_PREFIX = "/api"
@@ -35,7 +37,9 @@ def _clock() -> datetime:
 
 
 def create_app(
-    settings: Settings | None = None, oidc_provider: OidcProvider | None = None
+    settings: Settings | None = None,
+    oidc_provider: OidcProvider | None = None,
+    mail_sender: MailSender | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     docs = settings.api_docs_enabled
@@ -49,9 +53,11 @@ def create_app(
     app.state.settings = settings
     app.state.clock = _clock
     app.state.oidc_provider = oidc_provider or OidcProvider(settings)
+    app.state.mail_sender = mail_sender or make_sender(settings)
     app.include_router(health_router, prefix=API_PREFIX)
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(organisation_router, prefix=API_PREFIX)
+    app.include_router(bootstrap_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et
