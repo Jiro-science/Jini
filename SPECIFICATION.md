@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 9 novembre 2026 (§13 : Zitadel au lot 1, Gotenberg au lot 5, ADR-0009 ; §7.2 et §11.3 : sessions et conservation à 12 mois, ADR-0010).
+> Dernière mise à jour : 15 novembre 2026 (§13 : recentrage sur le cœur, socle réduit et nouvel ordre des lots, ADR-0021).
 
 ---
 
@@ -392,7 +392,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 **Registre des décisions** (D38)
 - Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.
 - Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président (effet immédiat) ou par la finance (effet à la confirmation du Président) ; la présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les nominations et qualités prévues en découlent (§5.4, ADR-0017). Jini **calcule les droits de vote** (actions effectives, pondérations statutaires) pour préparer chaque décision.
-- Version légère au lot 2 (prix de référence, dividendes, nominations, suspensions), complète au lot 6.
+- Version légère au lot 2 (prix de référence, dividendes, nominations, suspensions), complète au lot 5 (ADR-0021).
 
 ### H. Documents, signature et cession [VALIDÉ]
 **Documents et modèles**
@@ -642,7 +642,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 |---|---|
 | **Chaque lot** | Passe d'attaque manuelle sur les nouveaux points d'entrée : IDOR/BOLA d'un rôle à l'autre, élévation de privilèges (y compris administrateur technique → fonction métier), contournement des circuits et du délai d'opposition, injection, fichiers piégés, CSRF, rejeu de session, manipulation des jetons et des cookies. **Chaque faille trouvée devient un test automatisé permanent.** |
 | **CI** | Analyse dynamique automatisée (OWASP ZAP) contre la pile Docker Compose lancée en CI, puis contre le staging dès qu'il existe ; analyse des dépendances, des images et du code. |
-| **Avant chaque mise en service réelle, et avant l'usage réel de la signature et des cessions (lot 7)** | **Audit de sécurité obligatoire mené par un agent auditeur** (voir ci-dessous). |
+| **Avant chaque mise en service réelle, et avant l'usage réel de la signature et des cessions (lot 6)** | **Audit de sécurité obligatoire mené par un agent auditeur** (voir ci-dessous). |
 
 **Audit de sécurité par agent** [VALIDÉ] (D50, ADR-0004)
 - Mené par un **agent auditeur distinct** de celui qui développe : nouvelle session, **sans le contexte de développement**.
@@ -723,27 +723,30 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 ### 12.4 Environnements et livraison [VALIDÉ]
 - Local (Docker Compose), staging, production ; identifiants distincts.
 - CI GitHub Actions : formatage, linting, typage, tests unitaires et d'intégration, **tests navigateur Playwright** des parcours critiques, **tests de migration** (appliquer puis annuler chaque migration), analyses de sécurité (section 10.5), ZAP (section 10.6) ; images construites et poussées dans le registre privé GitHub.
-- **Avant le VPS** (ADR-0002) : le VPS est commandé **à la fin du lot 1**. D'ici là, la CI est complète, les images sont construites, le **déploiement est préparé mais désactivé**, et les tests se font en local avec Docker Compose.
+- **Avant le VPS** (ADR-0002) : le VPS est commandé **à la fin**, au moment choisi par le porteur, juste avant la première mise en service réelle (ADR-0021). D'ici là, la CI est complète, les images sont construites, le **déploiement est préparé mais désactivé**, et les tests se font en local avec Docker Compose.
 - **Ensuite** : déploiement automatique sur le staging après fusion ; **déploiement en production manuel** et validé, avec sauvegarde préalable, migration, vérification et retour arrière possible.
 
 ---
 
 ## 13. Lots
 
-Ordre : D14 ; découpage des conteneurs : ADR-0009. Chaque lot se termine par une version testée, déployée sur le staging dès que le VPS existe (fin du lot 1) ; une **mise en service réelle** exige en plus l'**audit de sécurité par agent** avec failles critiques et élevées corrigées (10.6), une restauration testée, et les obligations de la section 11.2 pour la première.
+Ordre : D14, recentré sur le cœur de Jini par ADR-0021 (capital, dépenses, patrimoine, objectifs, signature) ; découpage des conteneurs : ADR-0009, Gotenberg arrivant désormais au lot 6. Chaque lot se termine par une version testée, déployée sur le staging dès que le VPS existe (à la fin, ADR-0021) ; une **mise en service réelle** exige en plus l'**audit de sécurité par agent** avec failles critiques et élevées corrigées (10.6), une restauration testée, et les obligations de la section 11.2 pour la première.
 
 | Lot | Contenu | Critère de fin |
 |---|---|---|
 | 0 | Dépôt, structure `backend/` et `frontend/`, Docker Compose (PostgreSQL, API, proxy Caddy, Mailpit), squelettes FastAPI et React, formatage, linting, typage, **outillage de sécurité** (secrets, dépendances, images, analyse statique), CI, gestion des secrets, interface d'envoi de mails | `docker compose up` lance la pile du lot 0 ; CI verte avec contrôles de sécurité |
-| 1 | Socle : Zitadel dans Docker Compose (base et utilisateur dédiés), OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, initialisation, invitations, lien d'inscription, qualités et fonctions datées, pouvoirs et qualités découlant du registre des décisions (§5.4, ADR-0017), pôles, module de politiques, refus par défaut, **audit chaîné, ancrage, vérification (y compris hors du serveur)**, rôle de base minimal, SSH durci, fichiers (R2 UE), navigation et accueil par rôle, « À faire pour moi », notifications, guide filtré, notice d'information, registre des traitements, départ simple, restauration de Zitadel testée en local ; CI complète, images construites, déploiement préparé mais désactivé ; **commande du VPS OVHcloud (8 Go, France) en fin de lot**, puis premier déploiement staging | Un utilisateur se connecte avec passkey ou TOTP selon son rôle et ne voit que son périmètre ; tests de permissions et d'intégrité verts ; passe d'attaque du lot faite |
-| 2 | Capital : actionnaires, souscription et libération, programmes et phases, levées et prix, registre chaîné avec circuit 5.2 et délai d'opposition, corrections, paramètres statutaires (7.1), décisions (version légère) et calcul des droits de vote, fiches actionnaires, graphiques, EUR, import Excel, vérification par les associés, signalements, prêts, dividendes, export chiffré | **Première mise en service réelle** : données importées et validées, chaque associé vérifie ses lignes ; DKIM et CNPDCP faits ; audit de sécurité par agent passé (failles critiques et élevées corrigées) |
-| 3 | Dépenses (2 cas), justificatifs ordinateur et téléphone, circuit 5.3, règles automatiques, dépenses à venir, engagements récurrents, recettes, signalements, clôture calendaire, graphiques | Règle « pas de paiement sans saisie » activable |
-| 4 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
-| 5 | Patrimoine, coffre-fort documentaire, moteur de documents (docxtpl, Gotenberg dans Docker Compose, filigrane), **paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
-| 6 | Objectifs et registre des décisions complet | |
-| 7 | Signature maison (scellement, horodatage, copies), actions sur documents, code de vérification, **cession complète** (mécanismes statutaires), modèles provisoires | Usage réel de la signature et des cessions seulement après l'audit de sécurité par agent (10.6) et la correction des failles critiques et élevées |
-| 8 | Partenaires | Fin de la phase web |
-| K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 6 |
+| 1 | **Socle réduit** (ADR-0021) : Zitadel dans Docker Compose (base et utilisateur dédiés), OIDC via Zitadel (BFF, cookie), passkeys imposées (`amr`), ré-authentification, qualités et fonctions datées, pouvoirs et qualités découlant du registre des décisions (§5.4, ADR-0017), module de politiques, refus par défaut, **audit chaîné et vérification**, rôle de base minimal, pôles, purge planifiée, **initialisation** (premiers comptes : fondateurs, associés connus, Président, finance), **fichiers** (R2 UE), **sauvegarde et restauration testées en local** (dont Zitadel), navigation minimale ; CI complète, images construites, déploiement préparé mais désactivé (VPS et déploiement à la fin, ADR-0021) | Les comptes initiaux se connectent avec passkey ou TOTP selon leur rôle et ne voient que leur périmètre ; tests de permissions et d'intégrité verts ; restauration testée ; passe d'attaque du lot faite |
+| 2 | **Capital, en tranches.** **2a** : actionnaires, import Excel du registre par le circuit 5.2 (proposition, validation, délai d'opposition), registre chaîné, **ancrage et vérification hors du serveur**, « ma ligne » et vérification par chaque associé avec justificatifs, signalements, décisions en version légère (suspensions), « À faire pour moi » et notifications minimales (validations, oppositions, vérifications), notice d'information, RG-02 (ADR-0018). **2b** : souscription et libération, corrections, paramètres statutaires (7.1), calcul des droits de vote. **2c** : programmes et phases, levées et prix, fiches actionnaires, graphiques, EUR, export chiffré. **2d** : prêts, dividendes. Lien d'inscription d'un associé non listé (§3.4) si l'initialisation ne couvre pas tout le monde. | Chaque tranche testée en local, de l'import à la vérification de sa ligne par chaque associé ; RG-02 branchée (ADR-0018) |
+| 3 | Dépenses (2 cas), justificatifs ordinateur et téléphone, circuit 5.3, règles automatiques, dépenses à venir, engagements récurrents, recettes, signalements, clôture calendaire, graphiques ; **inscription des employés** (§3.4) et rattachement à un pôle ; départ d'un collaborateur (version simple, §3.5) | Règle « pas de paiement sans saisie » activable |
+| 4 | Patrimoine (module E) : fiches, états, attributaire, origine (un achat crée sa dépense, RG-14) | |
+| 5 | Objectifs et registre des décisions complet | |
+| 6 | Moteur de documents (docxtpl, Gotenberg dans Docker Compose, filigrane), coffre-fort documentaire, signature maison (scellement, horodatage, copies), actions sur documents, code de vérification, **cession complète** (mécanismes statutaires), modèles provisoires | Usage réel de la signature et des cessions seulement après l'audit de sécurité par agent (10.6) et la correction des failles critiques et élevées |
+| 7 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
+| 8 | **Paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
+| 9 | Partenaires | Fin de la phase web |
+| K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 5 |
+
+**Déploiement et première mise en service réelle** (ADR-0021) : **à la fin**, au moment choisi par le porteur. Commande du VPS OVHcloud (8 Go, France), staging, puis production. Conditions : données du capital importées et validées, chaque associé vérifie ses lignes ; audit de sécurité par agent passé (failles critiques et élevées corrigées) ; restauration testée ; obligations de la section 11.2 (DKIM, CNPDCP, notice). Jusque-là, tout se teste en local avec Docker Compose.
 
 Phase 2 : application mobile sur la même API.
 
@@ -788,5 +791,5 @@ Une fonctionnalité est terminée quand :
 - Cloudflare Access sur la production ou non ; choix du coffre de mots de passe partagé.
 - Organisation GitHub de l'entreprise ; **réactiver la protection de `main` dès sa création** (ADR-0005).
 - Avis d'un avocat (facultatif) : signature (D8), cessions, ANPI, données personnelles (D47).
-- **Commande du VPS OVHcloud (8 Go, France) à la fin du lot 1.**
+- **Commande du VPS OVHcloud (8 Go, France) à la fin**, au moment choisi par le porteur, juste avant la première mise en service réelle (ADR-0021).
 - Temps disponible pour planifier les lots.
