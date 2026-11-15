@@ -11,9 +11,11 @@ from jini.identity.models import (
     User,
     UserSession,
 )
+from jini.integrity.models import AnchorRequest, IntegrityAnchor
 from jini.organisation.models import Department, PersonProfile
 
 __all__ = [
+    "AnchorRequest",
     "AuditEvent",
     "AuditEventContext",
     "Base",
@@ -23,6 +25,7 @@ __all__ = [
     "DemoNote",
     "Department",
     "FunctionAssignment",
+    "IntegrityAnchor",
     "LoginRequest",
     "PersonProfile",
     "User",

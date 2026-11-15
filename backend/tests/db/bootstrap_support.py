@@ -65,6 +65,7 @@ def _clean(migrator_engine: Engine) -> None:
     """Retire toutes les données d'initialisation (le rôle applicatif ne peut pas supprimer)."""
     with migrator_engine.begin() as c:
         c.execute(text("DELETE FROM jini.bootstrap_reviews"))
+        c.execute(text("DELETE FROM jini.anchor_requests WHERE reason = 'bootstrap.executed'"))
         ids = [
             row[0]
             for row in c.execute(

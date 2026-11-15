@@ -212,6 +212,17 @@ def test_audit_holds_identifiers_only_and_chain_verifies(
     executed = next(row.after for row in rows if row.action == "bootstrap.executed")
     assert executed["file_sha256"] == plan.file_sha256.hex()
     assert result.ok, result.reason
+    # Ancrage immédiat demandé dans la même transaction (SPEC §3.4, ADR-0025).
+    with app_engine.connect() as c:
+        reasons = (
+            c.execute(
+                text("SELECT reason FROM jini.anchor_requests WHERE requested_at >= :t"),
+                {"t": INSTANT},
+            )
+            .scalars()
+            .all()
+        )
+    assert "bootstrap.executed" in reasons
 
 
 def test_run_and_reviews_are_append_only(

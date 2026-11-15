@@ -10,9 +10,12 @@ from types import FrameType
 from sqlalchemy import create_engine, text
 
 from jini.config import get_settings
+from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
+from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
 from jini.log_config import configure_logging
+from jini.mail import make_sender
 from jini.retention import run_retention
-from jini.worker import run_forever
+from jini.worker import Job, daily, next_minute, run_schedule
 
 logger = logging.getLogger("jini.worker")
 
@@ -45,13 +48,37 @@ def main() -> None:
     def retention(_slot: datetime) -> None:
         run_retention(app_engine, purge_engine, settings, datetime.now(UTC))
 
-    logger.info(
-        "Worker démarré : conservation chaque jour à %02d h UTC", settings.retention_hour_utc
-    )
+    jobs = [Job("retention", retention, daily(settings.retention_hour_utc))]
+    settings.require_anchor_storage()
     try:
-        run_forever(
-            retention,
-            hour=settings.retention_hour_utc,
+        store: AnchorStore = S3AnchorStore(settings)
+    except StorageNotConfiguredError:
+        # Sans bucket, pas d'ancrage : seulement en local (refusé sur un serveur juste avant).
+        logger.warning("Ancrage désactivé : bucket non configuré (JINI_ANCHOR_S3_*)")
+    else:
+        sender = make_sender(settings)
+        jobs += [
+            Job(
+                "anchoring",
+                lambda _slot: anchor(app_engine, store, sender, datetime.now(UTC), "daily"),
+                daily(settings.anchoring_hour_utc),
+            ),
+            Job(
+                "verification",
+                lambda _slot: verify_against_anchors(app_engine, store, sender, datetime.now(UTC)),
+                daily(settings.verification_hour_utc),
+            ),
+            Job(
+                "immediate_anchoring",
+                lambda _slot: anchor_if_requested(app_engine, store, sender, datetime.now(UTC)),
+                next_minute,
+            ),
+        ]
+
+    logger.info("Worker démarré : %s", ", ".join(job.name for job in jobs))
+    try:
+        run_schedule(
+            jobs,
             clock=lambda: datetime.now(UTC),
             sleep=lambda seconds: stop.wait(max(seconds, 0)),
             should_stop=stop.is_set,

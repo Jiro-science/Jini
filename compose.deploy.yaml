@@ -26,3 +26,11 @@ services:
   # dans le .env ; sans lui, l'API refuse de démarrer).
   mailpit:
     profiles: [jamais-sur-serveur]
+  # Bucket des ancrages local (RustFS) : jamais sur un serveur, où les ancrages vont dans R2
+  # (JINI_ANCHOR_S3_*, verrou posé chez Cloudflare, ADR-0025 ; sans eux, le worker refuse de
+  # démarrer).
+  storage:
+    profiles: [jamais-sur-serveur]
+  storage-config:
+    image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+    profiles: [jamais-sur-serveur]

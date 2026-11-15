@@ -213,9 +213,24 @@ services:
       JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
       JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
+      # Ancrage hors du serveur (ADR-0025) : mails aux fondateurs par Mailpit en local.
+      JINI_SMTP_HOST: ${JINI_SMTP_HOST:-mailpit}
+      JINI_SMTP_PORT: ${JINI_SMTP_PORT:-1025}
+      JINI_SMTP_SECURITY: ${JINI_SMTP_SECURITY:-none}
+      JINI_SMTP_USER: ${JINI_SMTP_USER:-}
+      JINI_SMTP_PASSWORD: ${JINI_SMTP_PASSWORD:-}
+      JINI_APP_URL: ${JINI_APP_URL:-http://127.0.0.1:8080}
+      JINI_OIDC_ISSUER: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}
+      JINI_ANCHOR_S3_ENDPOINT: ${JINI_ANCHOR_S3_ENDPOINT:-http://storage:9000}
+      JINI_ANCHOR_S3_ACCESS_KEY_ID: ${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_ANCHOR_S3_ACCESS_KEY_ID dans .env}
+      JINI_ANCHOR_S3_SECRET_ACCESS_KEY: ${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_ANCHOR_S3_SECRET_ACCESS_KEY dans .env}
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Local et CI seulement : absent d'un serveur (R2, compose.deploy.yaml).
+      storage-config:
+        condition: service_completed_successfully
+        required: false
     # Pas de serveur HTTP : prêt quand il a joint la base avec ses deux rôles (marqueur écrit au
     # démarrage). Chaque passage laisse son entrée dans le journal d'audit ; un échec, une erreur
     # journalisée.
@@ -252,6 +267,49 @@ services:
 
   # Faux serveur de mail du développement : capture tout, n'envoie rien vers l'extérieur.
   # Désactivé sur les serveurs (compose.deploy.yaml) ; interface : compose.test.yaml.
+  # Bucket des ancrages en local et en CI (ADR-0025) : RustFS, compatible S3, verrouillage des
+  # objets en mode conformité. En production : R2 (juridiction UE), verrou posé chez Cloudflare.
+  # Console d'administration désactivée ; joignable seulement depuis le réseau des données.
+  storage:
+    image: rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74
+    environment:
+      RUSTFS_ACCESS_KEY: ${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_ANCHOR_S3_ACCESS_KEY_ID dans .env}
+      RUSTFS_SECRET_KEY: ${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_ANCHOR_S3_SECRET_ACCESS_KEY dans .env}
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - storage-data:/data
+    networks: [data]
+    read_only: true
+    tmpfs: [/tmp, /logs]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Crée le bucket des ancrages verrouillé (local et CI seulement), puis s'arrête.
+  storage-config:
+    build:
+      context: backend
+    command: ["python", "-m", "jini.integrity.storage_config"]
+    environment:
+      JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
+      JINI_ANCHOR_S3_ENDPOINT: http://storage:9000
+      JINI_ANCHOR_S3_ACCESS_KEY_ID: ${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_ANCHOR_S3_ACCESS_KEY_ID dans .env}
+      JINI_ANCHOR_S3_SECRET_ACCESS_KEY: ${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_ANCHOR_S3_SECRET_ACCESS_KEY dans .env}
+    depends_on:
+      storage:
+        condition: service_healthy
+    networks: [data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
   mailpit:
     image: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
     environment:
@@ -305,3 +363,5 @@ volumes:
   # Identifiant et secret du client OIDC de Jini (ADR-0011) : écrits par zitadel-config.
   oidc-client: {}
   zitadel-service: {}
+  # Ancrages en local (RustFS) : supprimés avec `down -v` comme la base locale.
+  storage-data: {}

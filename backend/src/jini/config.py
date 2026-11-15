@@ -67,6 +67,20 @@ class Settings(BaseSettings):
     # 10 novembre 2026).
     reauthentication_minutes: int = Field(default=5, ge=1)
 
+    # Ancrage hors du serveur (ADR-0025) : bucket compatible S3 verrouillé, R2 en production
+    # (juridiction UE, verrou posé chez Cloudflare), RustFS en local. Identifiants propres à ce
+    # bucket. Sans adresse, aucun ancrage n'est envoyé (tests).
+    anchor_s3_endpoint: str | None = None
+    anchor_s3_region: str = "auto"
+    anchor_s3_bucket: str = "jini-anchors"
+    anchor_s3_access_key_id: str | None = None
+    anchor_s3_secret_access_key: SecretStr | None = None
+    # Rétention du verrou, posée par `storage-config` en local (SPEC §11.3 : 10 ans).
+    anchor_retention_days: int = Field(default=3650, ge=1)
+    # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
+    anchoring_hour_utc: int = Field(default=1, ge=0, le=23)
+    verification_hour_utc: int = Field(default=3, ge=0, le=23)
+
     @model_validator(mode="after")
     def _server_requirements(self) -> "Settings":
         """Sur un serveur, refuser au démarrage une configuration de mail non sûre."""
@@ -80,6 +94,14 @@ class Settings(BaseSettings):
             if not self.app_url.startswith("https://"):
                 raise ValueError("JINI_APP_URL doit être en https sur un serveur")
         return self
+
+    def require_anchor_storage(self) -> None:
+        """Sur un serveur, l'ancrage hors du serveur est obligatoire (D13, ADR-0025) : le worker
+        refuse de démarrer sans bucket en https."""
+        if self.environment in ("staging", "production") and (
+            self.anchor_s3_endpoint is None or not self.anchor_s3_endpoint.startswith("https://")
+        ):
+            raise RuntimeError("JINI_ANCHOR_S3_ENDPOINT (https) est obligatoire sur un serveur")
 
     def oidc_client_credentials(self) -> tuple[str, SecretStr]:
         """Identifiant et secret du client OIDC, lus au moment de l'usage (les fichiers sont

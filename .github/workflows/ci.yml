@@ -33,7 +33,7 @@ jobs:
       - run: uv run mypy
       - name: Lancer PostgreSQL (rôles créés par db/init) et Mailpit
         working-directory: .
-        run: docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up --detach --wait db-test mailpit
+        run: docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up --detach --wait db-test mailpit storage-test
       - name: Tests (base et Mailpit obligatoires, migrations appliquées puis annulées)
         run: |
           set -a; . ../.env.example; set +a
@@ -44,6 +44,7 @@ jobs:
           JINI_DB_NAME: jini_test
           JINI_REQUIRE_DB: "1"
           JINI_REQUIRE_MAILPIT: "1"
+          JINI_REQUIRE_STORAGE: "1"
 
   frontend:
     name: Frontend (format, lint, typage, build)
