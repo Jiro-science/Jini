@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Context
+from jini.bootstrap.status import review_pending_for
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.http.rate_limit import RateLimit
@@ -262,6 +263,8 @@ class AccountResponse(BaseModel):
     permissions: list[str]
     # Rôle sensible connecté sans passkey : l'interface propose de se reconnecter avec elle.
     passkey_required: bool
+    # Une initialisation attend sa confirmation ou sa contestation (ADR-0022).
+    bootstrap_review_pending: bool
 
 
 @router.get("/me", response_model=AccountResponse)
@@ -279,4 +282,5 @@ def my_account(
         capacities=sorted(roles.capacities),
         permissions=sorted(effective_permissions(roles, session.amr)),
         passkey_required=passkey_missing(roles, session.amr),
+        bootstrap_review_pending=review_pending_for(db, session.user_id),
     )

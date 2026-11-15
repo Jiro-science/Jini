@@ -58,6 +58,12 @@ def _reviewers(members: Iterable[RunMember]) -> tuple[frozenset[uuid.UUID], froz
     return presidents, founders
 
 
+def eligible_reviewers(members: Iterable[RunMember]) -> frozenset[uuid.UUID]:
+    """Personnes qui peuvent voir le contenu, confirmer ou contester."""
+    presidents, founders = _reviewers(members)
+    return presidents | founders
+
+
 def can_be_confirmed(members: Iterable[RunMember]) -> PolicyDecision:
     """Contrôle du fichier avant l'exécution : la confirmation doit rester possible (§5.1)."""
     presidents, founders = _reviewers(members)

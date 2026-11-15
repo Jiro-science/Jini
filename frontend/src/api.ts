@@ -11,6 +11,8 @@ export type Account = {
   permissions: string[]
   // Rôle sensible connecté sans passkey : seules les permissions de base restent ouvertes.
   passkey_required: boolean
+  // Une initialisation attend la confirmation ou la contestation de la personne (ADR-0022).
+  bootstrap_review_pending: boolean
 }
 
 function isStringList(value: unknown): value is string[] {
@@ -36,7 +38,8 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     !isStringList(body.functions) ||
     !isStringList(body.capacities) ||
     !isStringList(body.permissions) ||
-    typeof body.passkey_required !== 'boolean'
+    typeof body.passkey_required !== 'boolean' ||
+    typeof body.bootstrap_review_pending !== 'boolean'
   ) {
     throw new Error('Réponse inattendue')
   }
@@ -48,6 +51,7 @@ export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
     capacities: body.capacities,
     permissions: body.permissions,
     passkey_required: body.passkey_required,
+    bootstrap_review_pending: body.bootstrap_review_pending,
   }
 }
 
@@ -180,4 +184,95 @@ export async function updateDepartment(
   })
   if (!isDepartment(body)) throw new Error('Réponse inattendue')
   return body
+}
+
+// --- Confirmation de l'initialisation (#16, ADR-0022) ---
+
+export type RunStatus = 'pending' | 'confirmed' | 'contested'
+export type ReviewOutcome = 'confirmed' | 'contested'
+export type ReviewedPerson = {
+  given_name: string
+  family_name: string
+  email: string | null
+  functions: { function: string; department: string | null; since: string }[]
+  capacities: { capacity: string; since: string }[]
+}
+export type BootstrapReview = {
+  run_id: string
+  file_sha256: string
+  executed_at: string
+  status: RunStatus
+  my_review: ReviewOutcome | null
+  can_review: boolean
+  people: ReviewedPerson[]
+}
+
+const RUN_STATUSES: readonly string[] = ['pending', 'confirmed', 'contested']
+
+function isReviewedPerson(value: unknown): value is ReviewedPerson {
+  return (
+    isObject(value) &&
+    typeof value.given_name === 'string' &&
+    typeof value.family_name === 'string' &&
+    (value.email === null || typeof value.email === 'string') &&
+    Array.isArray(value.functions) &&
+    value.functions.every(
+      (f: unknown) =>
+        isObject(f) &&
+        typeof f.function === 'string' &&
+        (f.department === null || typeof f.department === 'string') &&
+        typeof f.since === 'string',
+    ) &&
+    Array.isArray(value.capacities) &&
+    value.capacities.every(
+      (c: unknown) => isObject(c) && typeof c.capacity === 'string' && typeof c.since === 'string',
+    )
+  )
+}
+
+function asBootstrapReview(body: unknown): BootstrapReview {
+  if (
+    !isObject(body) ||
+    typeof body.run_id !== 'string' ||
+    typeof body.file_sha256 !== 'string' ||
+    typeof body.executed_at !== 'string' ||
+    typeof body.status !== 'string' ||
+    !RUN_STATUSES.includes(body.status) ||
+    !(
+      body.my_review === null ||
+      body.my_review === 'confirmed' ||
+      body.my_review === 'contested'
+    ) ||
+    typeof body.can_review !== 'boolean' ||
+    !Array.isArray(body.people) ||
+    !body.people.every(isReviewedPerson)
+  ) {
+    throw new Error('Réponse inattendue')
+  }
+  return body as BootstrapReview
+}
+
+/** Lit l'initialisation à examiner. L'API répond 404 à qui n'a pas à la voir. */
+export async function fetchBootstrapReview(signal?: AbortSignal): Promise<BootstrapReview> {
+  const response = await fetch('/api/bootstrap/review', { signal, credentials: 'same-origin' })
+  if (response.status === 401) throw new NotSignedInError()
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null)
+    const detail = isObject(payload) ? payload.detail : null
+    const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
+    throw new ApiError(response.status, code)
+  }
+  return asBootstrapReview(await response.json())
+}
+
+export async function confirmBootstrap(runId: string): Promise<BootstrapReview> {
+  return asBootstrapReview(
+    await sendJson('POST', '/api/bootstrap/review/confirm', { run_id: runId }),
+  )
+}
+
+export async function contestBootstrap(runId: string, reason: string): Promise<BootstrapReview> {
+  return asBootstrapReview(
+    await sendJson('POST', '/api/bootstrap/review/contest', { run_id: runId, reason }),
+  )
 }

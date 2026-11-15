@@ -139,3 +139,16 @@ h1 {
 .notice p {
   margin: 0 0 0.75rem;
 }
+
+/* Empreinte SHA-256 : 64 caractères, coupés à la largeur d'un téléphone. */
+.fingerprint {
+  overflow-wrap: anywhere;
+}
+
+.people {
+  padding-left: 1.25rem;
+}
+
+.people > li {
+  margin: 0.75rem 0;
+}

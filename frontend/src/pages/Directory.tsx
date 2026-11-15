@@ -7,17 +7,7 @@ import {
   type Department,
   type Person,
 } from '../api'
-
-// Libellés des fonctions (GLOSSARY.md).
-const FUNCTION_LABELS: Record<string, string> = {
-  president: 'Président',
-  general_manager: 'Directeur général',
-  finance: 'Finance',
-  department_head: 'Responsable de pôle',
-  employee: 'Employé',
-  tech_admin: 'Administrateur technique',
-  hr: 'Ressources humaines',
-}
+import { functionLabel as label } from '../labels'
 
 // Fonctions de direction, en tête de l'organigramme, dans cet ordre.
 const LEADERSHIP = ['president', 'general_manager', 'finance']
@@ -30,10 +20,6 @@ type State =
 
 function fullName(person: Person): string {
   return `${person.given_name} ${person.family_name}`
-}
-
-function label(fn: string): string {
-  return FUNCTION_LABELS[fn] ?? fn
 }
 
 export default function Directory() {

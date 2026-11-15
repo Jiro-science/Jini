@@ -33,6 +33,7 @@ FOOTER = "Message automatique de Jini, merci de ne pas y répondre.\n"
 
 class NotificationTitle(StrEnum):
     TEST = "Message d'essai de Jini"
+    BOOTSTRAP_CONTESTED = "L'initialisation de Jini a été contestée"
 
 
 @dataclass(frozen=True)

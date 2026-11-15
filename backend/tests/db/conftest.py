@@ -17,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 
 from jini.config import Settings
 
+from .bootstrap_support import bootstrap_clean  # noqa: F401
 from .guard import MARKER_SETTING, NotATestDatabaseError, check_test_database
 
 # Fixtures de connexion, partagées par les tests de connexion et de droits.

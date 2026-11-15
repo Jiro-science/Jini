@@ -107,9 +107,13 @@ def test_full_flow_opens_session_without_exposing_tokens(
         "capacities",
         "permissions",
         "passkey_required",
+        "bootstrap_review_pending",
     }
-    # Sans fonction ni qualité : seules les permissions sur son propre compte.
+    assert user.json()["bootstrap_review_pending"] is False
+    # Sans fonction ni qualité : les permissions de base seulement. La page de l'initialisation
+    # est filtrée par `policies` : 404 pour qui n'est pas Président ou fondateur du fichier.
     assert user.json()["permissions"] == [
+        "bootstrap.review",
         "directory.read",
         "own_account.read",
         "own_session.manage",
