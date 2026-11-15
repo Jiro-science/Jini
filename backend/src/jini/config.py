@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=30, ge=1)
     session_max_hours: int = Field(default=12, ge=1)
     session_retention_months: int = Field(default=12, ge=1)
+    # Adresses IP et appareils de l'audit, hors de la chaîne (ADR-0010, SPEC §11.3).
+    ip_retention_months: int = Field(default=12, ge=1)
+    # Heure (UTC) du passage quotidien de la conservation par le worker (#49).
+    retention_hour_utc: int = Field(default=2, ge=0, le=23)
     # Validité de la ré-authentification des actions sensibles (SPEC §7.2, validée le
     # 10 novembre 2026).
     reauthentication_minutes: int = Field(default=5, ge=1)

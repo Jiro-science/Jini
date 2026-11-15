@@ -196,6 +196,37 @@ services:
     security_opt: [no-new-privileges:true]
     restart: "no"
 
+  # Worker (SPEC §12.1, #49) : même image que l'API ; tâches planifiées, dont la conservation
+  # chaque jour (rôle applicatif pour marquer, rôle de purge pour supprimer). Réseau des données
+  # seulement : ni internet, ni proxy, ni Zitadel.
+  worker:
+    build:
+      context: backend
+    command: ["python", "-m", "jini.worker"]
+    environment:
+      JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
+      JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
+      JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Pas de serveur HTTP : prêt quand il a joint la base avec ses deux rôles (marqueur écrit au
+    # démarrage). Chaque passage laisse son entrée dans le journal d'audit ; un échec, une erreur
+    # journalisée.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys; sys.exit(not os.path.exists('/run/jini-worker/ready'))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [data]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/jini-worker:uid=10001,gid=10001,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
   # Applique les migrations avec le rôle des migrations, puis s'arrête.
   migrate:
     build:
