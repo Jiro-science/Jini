@@ -33,6 +33,28 @@ class OneTimeCode:
 
 
 @dataclass(frozen=True)
+class IdentityUserId:
+    """Identifiant d'un compte dans Zitadel : des chiffres seulement (ni nom ni adresse)."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[0-9]{6,32}", self.value):
+            raise ValueError("Identifiant de compte invalide (6 à 32 chiffres attendus)")
+
+
+@dataclass(frozen=True)
+class InvitationCode:
+    """Code d'invitation généré par Zitadel : 6 à 12 lettres majuscules ou chiffres."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[A-Z0-9]{6,12}", self.value):
+            raise ValueError("Code d'invitation invalide")
+
+
+@dataclass(frozen=True)
 class VerificationCode:
     """Code de vérification d'un document signé : 4 groupes de 4 caractères (base32 Crockford)."""
 

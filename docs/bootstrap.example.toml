@@ -1,0 +1,41 @@
+# Fichier d'initialisation de Jini : EXEMPLE FICTIF (ADR-0022, D34).
+#
+# Le vrai fichier contient des données personnelles : il ne se versionne jamais. Il est relu par
+# le Président et au moins un fondateur, puis exécuté une seule fois par l'administrateur
+# technique :
+#   python -m jini.bootstrap fichier.toml            (prévisualisation, rien n'est écrit)
+#   python -m jini.bootstrap fichier.toml --execute  (exécution)
+# Les droits restent en attente jusqu'à la confirmation, dans Jini, du Président et d'un
+# fondateur (deux personnes différentes, administrateur technique exclu).
+#
+# Fonctions : president, general_manager, finance, department_head (pôle obligatoire),
+#             employee, tech_admin, hr
+# Qualités  : founder, external_shareholder
+# « since » : date réelle de début (par exemple celle du procès-verbal), jamais dans le futur.
+
+departments = ["Direction", "Finance", "Technique"]
+
+[[people]]
+given_name = "Awa"
+family_name = "Exemple"
+email = "awa@example.org"
+functions = [{ function = "president", since = 2024-03-01, department = "Direction" }]
+capacities = [{ capacity = "founder", since = 2023-01-15 }]
+
+[[people]]
+given_name = "Bilal"
+family_name = "Exemple"
+email = "bilal@example.org"
+capacities = [{ capacity = "founder", since = 2023-01-15 }]
+
+[[people]]
+given_name = "Chloé"
+family_name = "Exemple"
+email = "chloe@example.org"
+functions = [{ function = "finance", since = 2025-06-01, department = "Finance" }]
+
+[[people]]
+given_name = "Dimitri"
+family_name = "Exemple"
+email = "dimitri@example.org"
+functions = [{ function = "tech_admin", since = 2026-11-01, department = "Technique" }]

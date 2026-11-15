@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     oidc_client_id: str | None = None
     oidc_client_id_file: Path | None = None
     oidc_client_secret_file: Path | None = None
+    # Compte de service de l'API (ADR-0020) : gestion des comptes de l'organisation seulement ;
+    # jeton lu dans un fichier d'un volume privé, jamais par une variable ni par le dépôt.
+    zitadel_api_url: str = "http://zitadel:8080"
+    zitadel_service_token_file: Path | None = None
 
     # Sessions (réglages validés par le porteur le 9 novembre 2026) : inactivité, durée maximale
     # depuis la connexion, conservation des sessions terminées avant leur purge.
