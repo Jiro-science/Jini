@@ -46,8 +46,12 @@ services:
       JINI_OIDC_ISSUER: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}
       JINI_OIDC_CLIENT_ID_FILE: /var/lib/jini/oidc/client_id
       JINI_OIDC_CLIENT_SECRET_FILE: /var/lib/jini/oidc/client_secret
+      # Compte de service Zitadel (ADR-0020) : gestion des comptes de l'organisation seulement.
+      JINI_ZITADEL_API_URL: http://zitadel:8080
+      JINI_ZITADEL_SERVICE_TOKEN_FILE: /var/lib/jini/zitadel/token
     volumes:
       - oidc-client:/var/lib/jini/oidc:ro
+      - zitadel-service:/var/lib/jini/zitadel:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -154,9 +158,11 @@ services:
       JINI_AUTH_HOST: ${JINI_AUTH_HOST:-auth.localhost}
       JINI_ZITADEL_PAT_FILE: /zitadel/bootstrap/jini-config.pat
       JINI_OIDC_CLIENT_DIR: /var/lib/jini/oidc
+      JINI_SERVICE_TOKEN_DIR: /var/lib/jini/zitadel
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap:ro
       - oidc-client:/var/lib/jini/oidc
+      - zitadel-service:/var/lib/jini/zitadel
     depends_on:
       zitadel:
         condition: service_healthy
@@ -298,3 +304,4 @@ volumes:
   zitadel-bootstrap: {}
   # Identifiant et secret du client OIDC de Jini (ADR-0011) : écrits par zitadel-config.
   oidc-client: {}
+  zitadel-service: {}
