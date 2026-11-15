@@ -111,7 +111,7 @@ Jini **ne gère pas le recrutement** : le Président (plus tard la fonction RH) 
 
 | Cas | Comment | Contrôle |
 |---|---|---|
-| **Initialisation** (une seule fois) | Commande à usage unique, à partir d'un fichier relu par le Président et au moins un fondateur : premiers comptes, qualités et fonctions (dont la fonction finance, D30) | Entièrement tracée et ancrée, puis désactivée définitivement (D34) |
+| **Initialisation** (une seule fois) | Commande à usage unique, à partir d'un fichier relu par le Président et au moins un fondateur : premiers comptes, qualités et fonctions (dont la fonction finance, D30) | Entièrement tracée et ancrée, puis désactivée définitivement (D34) ; les droits restent **en attente** jusqu'à la confirmation, dans Jini, du Président et d'un fondateur (deux personnes différentes) ; une contestation motivée la bloque et permet une nouvelle initialisation (ADR-0022) |
 | **Fondateur ou associé connu** | Listé dans le fichier d'initialisation ; invitation par mail ; la personne active elle-même son compte (mot de passe et **deux passkeys**) | D52 |
 | **Fondateur ou associé non listé** | S'inscrit via un **lien d'inscription à durée limitée** partagé par le Président ; le compte n'a **aucun droit** et reste en attente ; rattaché ensuite à sa ligne d'actionnaire, la qualité découle d'une décision du registre (§5.4) | D52 ; inscriptions en double ou inconnues signalées et rejetées avec motif |
 | **Employé sans pouvoir** | Inscrit par l'administrateur technique à la demande du Président (ou de la fonction RH) ; invitation par mail ; rattachement à un pôle | Tracé ; pas de double validation ni de délai d'opposition |
@@ -264,7 +264,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 - La **présidence** (nomination, fin de mandat, révocation) est inscrite par un fondateur et prend effet à la **confirmation d'un autre fondateur**. Une autre décision inscrite par le Président prend effet **tout de suite** ; inscrite par la finance, elle prend effet **à la confirmation du Président** (décisions du porteur du 10 novembre 2026).
 - Personne ne confirme sa propre inscription, ni une décision qui le nomme ou met fin à sa fonction (§5.1). Personne d'éligible pour confirmer → blocage et alerte.
 - L'administrateur technique n'a **aucun rôle** dans les pouvoirs et qualités. Il ne s'attribue jamais une fonction métier ni un pouvoir de validation.
-- Exception unique : l'**initialisation** (§3.4, D34) crée les premières fonctions et qualités, à partir d'un fichier relu par le Président et au moins un fondateur.
+- Exception unique : l'**initialisation** (§3.4, D34) crée les premières fonctions et qualités, à partir d'un fichier relu par le Président et au moins un fondateur ; elles n'ouvrent de droit qu'après la confirmation des deux dans Jini (ADR-0022).
 - Le mode d'élection et la durée du mandat du Président sont des **paramètres statutaires** (section 7) ; l'outil enregistre la décision et la fin de mandat.
 
 ### 5.5 Paramètres statutaires (D37)
@@ -577,7 +577,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | RG-32 | L'empreinte de tête de chaque chaîne est ancrée chaque jour, et immédiatement après une validation de capital, une signature, un export du registre ou une modification de réglage ou de paramètre. | D13 |
 | RG-33 | Un montant en EUR est converti au taux fixe de 655,957 XAF ; le montant d'origine est conservé. | D27 |
 | RG-34 | Une libération est rattachée à une souscription ; le reste à libérer et son échéance sont affichés et rappelés. | D41 |
-| RG-35 | L'initialisation ne peut s'exécuter qu'une seule fois. | D34 |
+| RG-35 | Il n'existe qu'une seule initialisation non contestée : tant qu'une initialisation est en attente de confirmation ou confirmée, toute nouvelle exécution est refusée. | D34, ADR-0022 |
 | RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'une décision du registre ayant pris effet ne lui attribue pas une qualité (§5.4). | D52, ADR-0017 |
 | RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
 | RG-38 | Un prêt d'associé va uniquement de l'associé vers l'entreprise. | D31 |

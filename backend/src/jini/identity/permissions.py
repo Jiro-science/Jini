@@ -30,6 +30,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from jini.bootstrap.status import confirmed_runs
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment
@@ -90,24 +91,31 @@ class Roles:
 
 
 def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
-    """Fonctions en cours et qualités actives à l'instant `at` (dates de début et de fin)."""
-    functions = db.scalars(
-        select(FunctionAssignment.function).where(
+    """Fonctions en cours et qualités actives à l'instant `at` (dates de début et de fin).
+
+    Une fonction ou qualité créée par l'initialisation ne compte qu'une fois l'initialisation
+    confirmée par le Président et un fondateur (ADR-0022)."""
+    functions = db.execute(
+        select(FunctionAssignment.function, FunctionAssignment.bootstrap_run_id).where(
             FunctionAssignment.user_id == user_id,
             FunctionAssignment.started_at <= at,
             or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
         )
-    )
-    capacities = db.scalars(
-        select(CapacityAssignment.capacity).where(
+    ).all()
+    capacities = db.execute(
+        select(CapacityAssignment.capacity, CapacityAssignment.bootstrap_run_id).where(
             CapacityAssignment.user_id == user_id,
             CapacityAssignment.started_at <= at,
             or_(CapacityAssignment.ended_at.is_(None), CapacityAssignment.ended_at > at),
         )
-    )
+    ).all()
+    runs = {run for _, run in [*functions, *capacities] if run is not None}
+    confirmed = confirmed_runs(db, runs) if runs else frozenset()
     return Roles(
-        functions=frozenset(Function(v) for v in functions),
-        capacities=frozenset(Capacity(v) for v in capacities),
+        functions=frozenset(Function(v) for v, run in functions if run is None or run in confirmed),
+        capacities=frozenset(
+            Capacity(v) for v, run in capacities if run is None or run in confirmed
+        ),
     )
 
 

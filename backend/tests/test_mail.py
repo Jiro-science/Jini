@@ -8,13 +8,16 @@ from pydantic import ValidationError
 
 from jini.config import Settings
 from jini.mail import (
+    AccountInvitation,
     Attachment,
     AttachmentType,
     ChainName,
     Digest,
     DurationMinutes,
     ExternalSignatureCode,
+    IdentityUserId,
     IntegrityAnchor,
+    InvitationCode,
     JiniPath,
     LogSender,
     MailMessage,
@@ -176,6 +179,39 @@ def test_anchor_contains_chain_sequence_and_digest() -> None:
     assert message.subject == "Jini : ancrage d'intégrité (journal d'audit, n° 42)"
     assert DIGEST in message.text
     assert "2026-11-09T06:00:00Z" in message.text
+
+
+@pytest.mark.parametrize("value", ["12345", "1" * 33, "12a456", "", "123456\n", "awa@example.org"])
+def test_malformed_identity_user_id_refused(value: str) -> None:
+    with pytest.raises(ValueError):
+        IdentityUserId(value)
+
+
+@pytest.mark.parametrize("value", ["ABC12", "A" * 13, "abc123", "ABC 12", "ABC12\n", ""])
+def test_malformed_invitation_code_refused(value: str) -> None:
+    with pytest.raises(ValueError):
+        InvitationCode(value)
+
+
+def test_account_invitation_links_to_identity_provider_only() -> None:
+    settings = Settings(app_url="https://app.example.com", oidc_issuer="https://auth.example.com/")
+    sender = MemorySender(settings)
+    sender.send(
+        RECIPIENT, AccountInvitation(IdentityUserId("399738481653317636"), InvitationCode("B3CK0A"))
+    )
+    message = sender.sent[0]
+
+    assert message.subject == "Jini : activez votre compte"
+    assert (
+        "https://auth.example.com/ui/v2/login/verify?userId=399738481653317636&code=B3CK0A&invite=true"
+        in message.text
+    )
+    assert "passkey" in message.text
+
+
+def test_account_invitation_refuses_untyped_variables() -> None:
+    with pytest.raises(ValueError):
+        AccountInvitation("399738481653317636", InvitationCode("B3CK0A"))  # type: ignore[arg-type]
 
 
 def test_external_signature_code() -> None:

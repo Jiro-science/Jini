@@ -97,7 +97,7 @@ def _name_taken(db: Session, name: str, except_id: uuid.UUID | None = None) -> b
     return db.scalar(query) is not None
 
 
-def _unique_code(db: Session, name: str) -> str:
+def unique_code(db: Session, name: str) -> str:
     base, suffix = slug(name), 1
     code = base
     while db.scalar(select(Department.id).where(Department.code == code)) is not None:
@@ -129,7 +129,7 @@ def create_department(
         raise HTTPException(status_code=409, detail=NAME_TAKEN)
     instant = now(request)
     department = Department(
-        code=_unique_code(db, body.name),
+        code=unique_code(db, body.name),
         name=body.name,
         active=True,
         created_at=instant,

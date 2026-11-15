@@ -15,6 +15,7 @@ from jini.mail.sender import (
     make_sender,
 )
 from jini.mail.templates import (
+    AccountInvitation,
     ExternalSignatureCode,
     IntegrityAnchor,
     MailTemplate,
@@ -28,6 +29,8 @@ from jini.mail.variables import (
     ChainName,
     Digest,
     DurationMinutes,
+    IdentityUserId,
+    InvitationCode,
     JiniPath,
     OneTimeCode,
     SequenceNumber,
@@ -36,13 +39,16 @@ from jini.mail.variables import (
 )
 
 __all__ = [
+    "AccountInvitation",
     "Attachment",
     "AttachmentType",
     "ChainName",
     "Digest",
     "DurationMinutes",
     "ExternalSignatureCode",
+    "IdentityUserId",
     "IntegrityAnchor",
+    "InvitationCode",
     "JiniPath",
     "LogSender",
     "MailMessage",

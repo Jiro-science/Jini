@@ -10,6 +10,7 @@ Ajouter un mail = ajouter un modèle ici (revu en PR), jamais construire un text
 import typing
 from dataclasses import dataclass, fields
 from enum import StrEnum
+from urllib.parse import urlencode
 
 from jini.config import Settings
 from jini.mail.message import MailMessage
@@ -18,6 +19,8 @@ from jini.mail.variables import (
     ChainName,
     Digest,
     DurationMinutes,
+    IdentityUserId,
+    InvitationCode,
     JiniPath,
     OneTimeCode,
     SequenceNumber,
@@ -66,6 +69,31 @@ class NotificationAction(MailTemplate):
             f"{FOOTER}"
         )
         return MailMessage(recipients, f"Jini : {self.title.value}", text)
+
+
+@dataclass(frozen=True)
+class AccountInvitation(MailTemplate):
+    """Invitation à activer son compte (initialisation, ADR-0022) : lien vers la page
+    d'activation de Zitadel, construit depuis l'émetteur OIDC configuré (jamais une adresse
+    reçue de l'extérieur). Aucun nom, aucune fonction dans le mail."""
+
+    user: IdentityUserId
+    code: InvitationCode
+
+    def render(self, settings: Settings, recipients: tuple[str, ...]) -> MailMessage:
+        query = urlencode({"userId": self.user.value, "code": self.code.value, "invite": "true"})
+        link = f"{settings.oidc_issuer.rstrip('/')}/ui/v2/login/verify?{query}"
+        text = (
+            "Bonjour,\n\n"
+            "Un compte Jini, l'outil interne de TaxiPay, a été créé pour vous.\n"
+            f"Pour l'activer, ouvrez ce lien : {link}\n\n"
+            "Vous choisirez votre mot de passe, puis vous enregistrerez une passkey, de\n"
+            "préférence celle de votre téléphone plutôt que celle d'un ordinateur partagé.\n\n"
+            "Ce lien vous est personnel : ne le transférez à personne. Si vous n'attendiez pas\n"
+            "ce message, ignorez-le.\n"
+            f"{FOOTER}"
+        )
+        return MailMessage(recipients, "Jini : activez votre compte", text)
 
 
 @dataclass(frozen=True)

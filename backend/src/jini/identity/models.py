@@ -104,7 +104,8 @@ CAPACITIES = tuple(str(c) for c in Capacity)
 
 class FunctionAssignment(Base):
     """Fonction datée d'une personne (SPEC §3.1) : en cours entre `started_at` et `ended_at`.
-    Établie par une décision du registre (`decision_id`, #17) ou par l'initialisation (#16) ;
+    Établie par une décision du registre (`decision_id`, #17) ou par l'initialisation
+    (`bootstrap_run_id`, #16) ;
     `department_id` : pôle de la fonction (#20), clé étrangère vers `departments`."""
 
     __tablename__ = "function_assignments"
@@ -120,6 +121,10 @@ class FunctionAssignment(Base):
     function: Mapped[str] = mapped_column(String(32))
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.departments.id"))
     decision_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Fonction ou qualité créée par l'initialisation : sans droit avant sa confirmation (ADR-0022).
+    bootstrap_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jini.bootstrap_runs.id"), index=True
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -141,6 +146,10 @@ class CapacityAssignment(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
     capacity: Mapped[str] = mapped_column(String(32))
     decision_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Fonction ou qualité créée par l'initialisation : sans droit avant sa confirmation (ADR-0022).
+    bootstrap_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jini.bootstrap_runs.id"), index=True
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
