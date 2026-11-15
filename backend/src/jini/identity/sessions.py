@@ -109,8 +109,8 @@ def audit_session(
     *,
     actor_id: uuid.UUID | None,
     instant: datetime,
-    before: dict[str, str] | None = None,
-    after: dict[str, str] | None = None,
+    before: dict[str, str | int | None] | None = None,
+    after: dict[str, str | int | None] | None = None,
     context: Context | None = None,
 ) -> None:
     """Événement de sécurité sur une session (que des identifiants dans la chaîne, D48)."""

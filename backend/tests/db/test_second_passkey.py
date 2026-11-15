@@ -134,9 +134,39 @@ def test_refresh_opens_rights_once_the_second_passkey_exists(
             ),
             {"sub": sub},
         ).all()
-    assert [(dict(b), dict(a)) for b, a in events] == [
-        ({"passkey_count": "1"}, {"passkey_count": "2"})
-    ]
+    assert [(dict(b), dict(a)) for b, a in events] == [({"passkey_count": 1}, {"passkey_count": 2})]
+
+
+def test_refresh_recovers_from_an_unknown_count(
+    client: TestClient,
+    idp: FakeOidcProvider,
+    passkeys: FakePasskeys,
+    create_user: Any,
+    assign: Any,
+    migrator_engine: Engine,
+) -> None:
+    """Zitadel injoignable à la connexion, revenu ensuite : la vérification ouvre les droits."""
+    sub = create_user()
+    assign(sub, capacity=Capacity.FOUNDER)
+    passkeys.broken = True
+    csrf = _signed_in(client, idp, sub, claims=PASSKEY)
+    passkeys.broken = False
+
+    refreshed = client.post("/api/me/passkeys/refresh", headers={"X-CSRF-Token": csrf})
+    assert refreshed.status_code == 200
+    assert refreshed.json()["passkey_count"] == 2
+    assert refreshed.json()["second_passkey_required"] is False
+    with migrator_engine.connect() as connection:
+        before, after = connection.execute(
+            text(
+                "SELECT e.before, e.after FROM jini.audit_events e "
+                "JOIN jini.sessions s ON s.id = e.resource_id "
+                "JOIN jini.users u ON u.id = s.user_id "
+                "WHERE u.idp_subject = :sub AND e.action = 'session.passkeys_counted'"
+            ),
+            {"sub": sub},
+        ).one()
+    assert (before, after) == ({"passkey_count": None}, {"passkey_count": 2})
 
 
 def test_setup_redirects_to_zitadel_for_oneself_only(
