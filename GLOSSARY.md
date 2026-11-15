@@ -40,7 +40,7 @@ Connexion en cours d'un navigateur, portée par un cookie opaque ; se termine à
 _Avoid_ : jeton (Jini n'expose aucun jeton au navigateur)
 
 **Initialisation** :
-Commande à usage unique qui crée les premiers comptes, qualités et fonctions.
+Commande à usage unique qui crée les premiers comptes, pôles, qualités et fonctions. Ses droits restent en attente jusqu'à la **confirmation** du Président et d'un fondateur ; une **contestation** motivée la bloque (ADR-0022).
 
 ## Circuits
 
@@ -155,7 +155,8 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Compte | `user` (table `users`) |
 | Profil (données personnelles) | `person_profile` |
 | Session, demande de connexion | `session`, `login_request` |
-| Initialisation | `bootstrap` |
+| Initialisation, exécution de l'initialisation | `bootstrap`, `bootstrap_run` |
+| Confirmer, contester (l'initialisation) | `confirm`, `contest` |
 | Inscription, lien d'inscription | `signup`, `signup_link` |
 | Proposition, validation | `proposal`, `approval` |
 | Délai d'opposition, opposition | `objection_period`, `objection` |
