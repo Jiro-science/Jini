@@ -17,13 +17,14 @@ Le porteur a décidé le 15 novembre 2026 (modifie l'ordre des lots de D14 et la
 - **Le socle est réduit** à ce qu'exige la mise en service du capital. Ce qui ne sert pas le cœur est reporté vers le lot qui en a besoin. L'inscription des employés arrive avec les dépenses, puisque ce sont eux qui les saisissent.
 - **Ordre des lots :** socle réduit → capital → dépenses → patrimoine → objectifs et registre des décisions complet → signature et cession → rapprochement et rapports → paie → partenaires. Les dépenses passent avant le patrimoine, à un niveau de priorité proche : un achat de bien crée sa dépense (RG-14).
 - **Le lot 2 est découpé en tranches.** La **première mise en service réelle** a lieu à la fin de la **tranche 2a** (import, registre, « ma ligne », vérification). Les autres tranches suivent sur des données déjà en service. D14 le prévoyait déjà : « mise en service réelle du capital dès qu'il est prêt ».
+- **Le VPS et le déploiement viennent le plus tard possible** : commande du VPS, staging puis production à la fin de la tranche 2a, juste avant la première mise en service réelle (modifie ADR-0002, qui le plaçait à la fin du lot 1). D'ici là, tout se teste en local avec Docker Compose, et le déploiement reste préparé mais désactivé.
 - **Rien ne change** sur la sécurité, la traçabilité, la conformité ni la définition de « terminé ». Les conditions d'une mise en service réelle (SPEC §10.6, §11.2, §13) restent entières : audit par agent, restauration testée, notice d'information, CNPDCP, DKIM.
 
 ## Correspondance des anciens lots
 
 | Ancien lot | Nouveau lot |
 |---|---|
-| 1 Socle | 1 Socle réduit ; reports : ancrage, notifications minimales, notice et décisions en version légère au lot 2, inscription des employés et départ au lot 3 |
+| 1 Socle | 1 Socle réduit ; reports : VPS et staging à la fin de la tranche 2a, ancrage, notifications minimales, notice et décisions en version légère au lot 2, inscription des employés et départ au lot 3 |
 | 2 Capital | 2 Capital, en tranches 2a à 2d |
 | 3 Dépenses | 3 Dépenses |
 | 4 Rapprochement, budgets, rapports | 7 |

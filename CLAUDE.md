@@ -17,7 +17,7 @@ Jini est l'outil interne de gestion de TaxiPay (SAS gabonaise, devise XAF) : cap
 - **`docs/security/`** : rapports des passes d'attaque et des audits de sécurité par agent.
 
 ## Lot en cours
-**Lot 1 (socle réduit, ADR-0021).** Mettre à jour cette ligne à chaque lot. Pas de VPS avant la fin du lot 1 : tout se teste en local avec Docker Compose, le déploiement est préparé mais désactivé.
+**Lot 1 (socle réduit, ADR-0021).** Mettre à jour cette ligne à chaque lot. Pas de VPS avant la fin de la tranche 2a du capital (ADR-0021) : tout se teste en local avec Docker Compose, le déploiement est préparé mais désactivé.
 
 **Cœur de Jini** (ADR-0021) : transparence du capital pour les actionnaires, puis dépenses, patrimoine, objectifs, et la signature en dernier. Premier usage réel : la tranche 2a du capital. Un ticket qui ne rapproche pas du cœur est reporté ou réduit au strict nécessaire.
 
