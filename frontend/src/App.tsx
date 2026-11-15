@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import Account from './pages/Account'
+import BootstrapReview from './pages/BootstrapReview'
 import Departments from './pages/Departments'
 import Directory from './pages/Directory'
 import SignIn from './pages/SignIn'
@@ -37,6 +38,8 @@ export default function App() {
       return <Directory />
     case '/departments':
       return <Departments />
+    case '/initialisation':
+      return <BootstrapReview />
     default:
       return <Home />
   }

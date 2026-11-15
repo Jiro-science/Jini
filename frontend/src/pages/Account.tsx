@@ -68,6 +68,17 @@ export default function Account() {
               </a>
             </div>
           )}
+          {state.account.bootstrap_review_pending && (
+            <div className="notice" role="alert" data-testid="bootstrap-review-pending">
+              <p>
+                L'initialisation de Jini attend votre réponse : vérifiez qu'elle correspond au
+                fichier que vous avez relu, puis confirmez ou contestez.
+              </p>
+              <a className="button" href="/initialisation" data-testid="bootstrap-review-link">
+                Examiner l'initialisation
+              </a>
+            </div>
+          )}
           <Menu permissions={state.account.permissions} />
           <p data-testid="signed-in">Vous êtes connecté.</p>
           <dl className="details">
