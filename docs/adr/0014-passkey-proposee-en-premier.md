@@ -48,3 +48,17 @@ Décision du porteur du 9 novembre 2026 (complète D19, D25 et D52 ; **les règl
 Ajouté après la fusion de cet ADR, à la demande du porteur :
 - fermeture de toutes les sessions avant une réinitialisation des facteurs ;
 - mail à la personne et à tous les fondateurs après la réinitialisation.
+
+## Complément du 15 novembre 2026 : codes de secours reportés, seconde passkey en secours
+
+Vérification faite au ticket #16 (ADR-0023) : Zitadel v4 sait générer des codes de secours, mais sa page de connexion (login v2) ne permet pas de les saisir. **Le porteur les a reportés** jusqu'à ce que ce soit possible (#75).
+
+Autre constat : dans Zitadel, le TOTP est un **second facteur**. On se connecte avec un mot de passe, puis le code. Une personne activée par passkey seule n'a pas de mot de passe, et Zitadel ne peut pas lui en faire créer un sans serveur de mail (ADR-0022). Un TOTP ne lui servirait donc pas de secours. De plus, il serait souvent sur le même téléphone que sa passkey.
+
+Décision du porteur du 15 novembre 2026, tant que #75 n'est pas résolu :
+
+- **Compte non sensible avec une seule passkey** : Jini lui **recommande une seconde passkey** sur un autre appareil (ordinateur personnel, clé de sécurité), dans « Mon compte » et dans le mail d'invitation. C'est une recommandation, pas une obligation. Sans seconde passkey, sa seule issue en cas de perte est la réinitialisation tracée, confirmée par deux personnes (ci-dessus, #70).
+- **Compte sensible** : inchangé, deux passkeys exigées avant l'ouverture de ses droits (D19, ADR-0023).
+- Un compte non sensible activé avec un mot de passe garde le TOTP comme second facteur (ADR-0012).
+
+La section « Récupération » ci-dessus se lit donc ainsi : codes de secours reportés ; seconde passkey en secours pour tous, exigée des rôles sensibles et recommandée aux autres ; TOTP pour les comptes non sensibles qui ont un mot de passe ; réinitialisation tracée en dernier recours.
