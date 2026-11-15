@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 
 import Account from './pages/Account'
+import Departments from './pages/Departments'
+import Directory from './pages/Directory'
 import SignIn from './pages/SignIn'
 
 type ApiStatus = 'checking' | 'up' | 'down'
@@ -31,6 +33,10 @@ export default function App() {
       return <Account />
     case '/sign-in':
       return <SignIn />
+    case '/directory':
+      return <Directory />
+    case '/departments':
+      return <Departments />
     default:
       return <Home />
   }

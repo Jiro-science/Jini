@@ -56,17 +56,23 @@ class Permission(StrEnum):
     DECISIONS_READ = "decisions.read"
     DECISIONS_RECORD = "decisions.record"
     EMPLOYEES_REGISTER = "employees.register"
+    DIRECTORY_READ = "directory.read"
+    DEPARTMENTS_MANAGE = "departments.manage"
 
 
-# Permissions de toute session valide (sur son propre compte).
+# Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
+# (SPEC §6.A, #20 : chacun les consulte).
 BASE_PERMISSIONS: frozenset[Permission] = frozenset(
-    {Permission.OWN_ACCOUNT_READ, Permission.OWN_SESSION_MANAGE}
+    {Permission.OWN_ACCOUNT_READ, Permission.OWN_SESSION_MANAGE, Permission.DIRECTORY_READ}
 )
 
 # Permissions ouvertes par chaque fonction en cours ou qualité active (SPEC §3.2). Inscrire une
 # décision n'ouvre que le droit de la proposer : qui inscrit quoi est décidé par `policies`.
 ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
-    Function.PRESIDENT: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
+    # Le Président crée, renomme et désactive les pôles (#20).
+    Function.PRESIDENT: frozenset(
+        {Permission.DECISIONS_READ, Permission.DECISIONS_RECORD, Permission.DEPARTMENTS_MANAGE}
+    ),
     Function.FINANCE: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
     # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
     Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),

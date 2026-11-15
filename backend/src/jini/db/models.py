@@ -10,6 +10,7 @@ from jini.identity.models import (
     User,
     UserSession,
 )
+from jini.organisation.models import Department, PersonProfile
 
 __all__ = [
     "AuditEvent",
@@ -17,8 +18,10 @@ __all__ = [
     "Base",
     "CapacityAssignment",
     "DemoNote",
+    "Department",
     "FunctionAssignment",
     "LoginRequest",
+    "PersonProfile",
     "User",
     "UserSession",
 ]

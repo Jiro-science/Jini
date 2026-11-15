@@ -105,7 +105,7 @@ CAPACITIES = tuple(str(c) for c in Capacity)
 class FunctionAssignment(Base):
     """Fonction datée d'une personne (SPEC §3.1) : en cours entre `started_at` et `ended_at`.
     Établie par une décision du registre (`decision_id`, #17) ou par l'initialisation (#16) ;
-    le pôle (`department_id`) vient avec le ticket des pôles (#20)."""
+    `department_id` : pôle de la fonction (#20), clé étrangère vers `departments`."""
 
     __tablename__ = "function_assignments"
     __table_args__ = (
@@ -118,7 +118,7 @@ class FunctionAssignment(Base):
     )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
     function: Mapped[str] = mapped_column(String(32))
-    department_id: Mapped[uuid.UUID | None] = mapped_column()
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.departments.id"))
     decision_id: Mapped[uuid.UUID | None] = mapped_column()
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

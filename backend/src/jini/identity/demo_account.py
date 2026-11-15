@@ -87,13 +87,22 @@ def main() -> int:
     engine = create_engine(Settings().app_database_url())
     try:
         with engine.begin() as connection:
-            for sub in subs:
+            for username, sub in zip(USERNAMES, subs, strict=True):
                 connection.execute(
                     text(
                         "INSERT INTO jini.users (idp_subject) VALUES (:sub) "
                         "ON CONFLICT (idp_subject) DO NOTHING"
                     ),
                     {"sub": sub},
+                )
+                # Fiche fictive : l'annuaire montre au moins ces comptes en local (#20).
+                connection.execute(
+                    text(
+                        "INSERT INTO jini.person_profiles (user_id, given_name, family_name) "
+                        "SELECT id, 'Compte', :family FROM jini.users WHERE idp_subject = :sub "
+                        "ON CONFLICT (user_id) DO NOTHING"
+                    ),
+                    {"sub": sub, "family": username},
                 )
     finally:
         engine.dispose()

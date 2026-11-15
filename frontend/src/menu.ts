@@ -6,6 +6,18 @@ type MenuEntry = { path: string; label: string; permission: string; testId: stri
 
 export const MENU: readonly MenuEntry[] = [
   { path: '/account', label: 'Mon compte', permission: 'own_account.read', testId: 'menu-account' },
+  {
+    path: '/directory',
+    label: 'Annuaire et organigramme',
+    permission: 'directory.read',
+    testId: 'menu-directory',
+  },
+  {
+    path: '/departments',
+    label: 'Pôles',
+    permission: 'departments.manage',
+    testId: 'menu-departments',
+  },
 ]
 
 export function visibleEntries(permissions: readonly string[]): MenuEntry[] {

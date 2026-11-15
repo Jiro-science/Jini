@@ -117,7 +117,12 @@ def test_sensitive_role_without_passkey_keeps_only_own_account(
     account = client.get("/api/me").json()
 
     assert account["passkey_required"] is True
-    assert sorted(account["permissions"]) == ["own_account.read", "own_session.manage"]
+    # Permissions de base seulement : son compte, sa session et l'annuaire (#20).
+    assert sorted(account["permissions"]) == [
+        "directory.read",
+        "own_account.read",
+        "own_session.manage",
+    ]
     # La fonction reste affichée : la personne sait pourquoi une passkey lui est demandée.
     assert account["functions"] == ["president"]
 
