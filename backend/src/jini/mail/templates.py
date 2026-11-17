@@ -38,6 +38,9 @@ class NotificationTitle(StrEnum):
     INTEGRITY_ALERT = "Alerte d'intégrité : un écart a été détecté dans Jini"
     # Personne d'éligible pour valider un mouvement de capital (§5.1) : blocage et alerte.
     CAPITAL_BLOCKED = "Un mouvement de capital est bloqué : personne ne peut le valider"
+    # Signalement à traiter (§5.6) et lignes à vérifier (D20).
+    REPORT_ASSIGNED = "Un signalement sur le capital vous est confié"
+    CAPITAL_LINES_TO_VERIFY = "Des lignes du capital attendent votre vérification"
 
 
 @dataclass(frozen=True)

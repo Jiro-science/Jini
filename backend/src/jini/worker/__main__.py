@@ -9,7 +9,7 @@ from types import FrameType
 
 from sqlalchemy import create_engine, text
 
-from jini.capital.service import make_effective, objection_period
+from jini.capital.service import make_effective, objection_period, remind_unverified
 from jini.config import get_settings
 from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
@@ -68,6 +68,12 @@ def main() -> None:
     else:
         sender = make_sender(settings)
         jobs += [
+            # Relance du lundi (7 h UTC) : lignes du capital non vérifiées (D20).
+            Job(
+                "capital_reminders",
+                lambda _slot: remind_unverified(app_engine, sender, datetime.now(UTC)),
+                daily(7),
+            ),
             Job(
                 "anchoring",
                 lambda _slot: anchor(app_engine, store, sender, datetime.now(UTC), "daily"),
