@@ -1,0 +1,26 @@
+# Surcharge de la CI (#81 « CI allégée ») : nomme chaque image construite, pour que
+# docker/bake-action la charge sous le nom qu'attend Docker Compose (`up --no-build`), avec le
+# cache des couches de GitHub Actions. Jamais utilisée en local ni sur un serveur.
+services:
+  api:
+    image: jini-api
+  migrate:
+    image: jini-migrate
+  worker:
+    image: jini-worker
+  zitadel-config:
+    image: jini-zitadel-config
+  demo-account:
+    image: jini-demo-account
+  storage-config:
+    image: jini-storage-config
+  backup:
+    image: jini-backup
+  proxy:
+    image: jini-proxy
+  db:
+    image: jini-db
+  zitadel:
+    image: jini-zitadel
+  zitadel-login:
+    image: jini-zitadel-login
