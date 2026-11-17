@@ -6,7 +6,9 @@ name: CI
 # - À chaque push : jobs rapides (formatage, lint, typage, tests backend avec base, frontend,
 #   gitleaks, Bandit, Semgrep), seulement pour les parties modifiées (filtres par chemin).
 #   gitleaks tourne toujours, même si seule la documentation change.
-# - PR prête à relire (pas en brouillon), main, scan du lundi : job lourd « Pile complète »,
+# - Fusion dans main : gitleaks seulement (ADR-0033) ; le contenu a eu son passage complet dans
+#   la PR, à jour avec main.
+# - PR prête à relire (pas en brouillon), scan du lundi : job lourd « Pile complète »,
 #   qui construit les images UNE fois (cache des couches de GitHub) puis enchaîne Trivy, la pile,
 #   Playwright, ZAP, pip-audit et npm audit.
 # - « Passage complet » échoue sur une PR en brouillon : une PR ne se fusionne qu'après le
