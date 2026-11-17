@@ -22,19 +22,24 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 - **Recettes mensuelles** (#95) : saisie par la finance, corrections liées. RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
 - **Délais et visibilité** (#96, ADR-0032) : signalements rappelés à 7 jours, remontés au registre des décisions à 14 jours ; 30 jours pour signaler un investissement ; l'associé extérieur voit les totaux des dépenses approuvées et le détail au-dessus de 5 000 000 XAF (sans auteur, justificatif ni RIB).
 
-### PR groupée en cours (ADR-0033 : plusieurs tickets par PR, un seul push)
-Branche `feat/lot3-paiements`, PR ouverte prête d'emblée ; #97 fermée à son profit. Contenu :
-- CI : push sur `main` = gitleaks seul ; « Images » manuel jusqu'au VPS (ADR-0033).
-- Classeur réel : lecture robuste et aperçu feuille par feuille (`workbook.py`, `workbook_preview.py`).
-- **Import du classeur avec paramètres** (ADR-0035) : `workbook_plan.py` (calcul pur), `workbook_routes.py` (aperçu et enregistrement tout ou rien), tables `capital_imports` / `capital_import_lines` (migration 0020), composant `WorkbookPreview`.
-- **Paiement des dépenses** par la finance (migration 0018) et **moyen de remboursement** RIB ou mobile money saisi par l'employé (migration 0019, `expenses/payout.py`, composant `PayoutMethod`), ADR-0034.
-- Correctif d'affichage : `.form > * { min-width: 0 }` (un tableau large élargissait la page sur téléphone).
+### Livré par #98 (fusionnée le 17/11)
+CI après fusion (ADR-0033), import du classeur avec paramètres (ADR-0035), paiement des dépenses et moyen de remboursement RIB / mobile money (ADR-0034).
+
+### PR groupée en cours : `feat/lot-capital-depenses` (un seul push, prête d'emblée)
+- Dépenses à venir : échéance, statut « en retard » (migration 0021).
+- Engagements récurrents : `jini/commitments`, dépenses générées par le worker, « Toujours utile ? » (0022).
+- Budgets mensuels par pôle : `jini/budgets`, alertes à 80 % et au dépassement (0023).
+- Prêts à l'entreprise, associés et tiers : `jini/loans` (0024).
+- Programmes, phases et levées, prix RG-08 vérifié à la souscription : `capital/program_*` (0025).
+- Fiche par actionnaire : `capital/sheet_routes.py`, page `/fiche`.
+- Option `--founder` du compte de démonstration (local et CI seulement).
+- SPEC et ADR-0036 (décisions du 17/11).
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
-1. Fusionner la PR groupée quand « Passage complet » est vert, puis fermer #97.
-2. **Lot 3, dépenses, suite** (SPEC §6.C), à grouper dans la PR suivante : dépenses à venir (échéance, `overdue`), engagements récurrents, budgets par pôle, clôture calendaire, graphiques.
+1. Fusionner la PR groupée quand « Passage complet » est vert.
+2. **Reste du lot 2, à grouper dans la PR suivante** : paramètres statutaires en données et circuit 5.5 ; dividendes (distribution bloquée tant que la réserve légale n'est pas saisie) ; export Excel chiffré (dépendance à justifier) ; droits de vote (en attente : la SPEC dit « % capital = % droits de vote », le porteur a répondu « à revoir avec les statuts »). Lot 3 : clôture calendaire, graphiques, lien levée dans le formulaire de proposition du capital.
 3. Rattacher plus tard les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes d'investissement et au module des prêts.
 4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
 5. Puis patrimoine (lot 4), objectifs, signature.
