@@ -317,12 +317,13 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Valorisation de l'entreprise optionnelle.
 - Règle de décision pour l'augmentation de capital : paramètre statutaire (section 7).
 
-**Prêts d'associés** (comptes courants)
-- Uniquement dans le sens **associé → entreprise** (RG-38). Montant, date, conditions, échéancier, remboursements, pourquoi. **Distincts du capital.**
+**Prêts à l'entreprise** (comptes courants d'associés et prêts de tiers, porteur 17/11/2026, ADR-0036)
+- Uniquement dans le sens **prêteur → entreprise** (RG-38). Prêteur : un associé (compte courant) ou un tiers sans compte Jini (son nom). Montant, date, échéance, taux convenu, conditions, remboursements (capital, intérêts), pourquoi. **Distincts du capital.**
+- Le capital restant dû se calcule sur les remboursements de capital ; un remboursement au-delà est refusé. Le taux convenu est gardé ; **aucun intérêt n'est calculé** tant que la règle n'est pas fixée **[À DÉFINIR]**.
 
 **Dividendes**
 - Saisis en **choisissant la décision** d'assemblée (procès-verbal joint).
-- Dotation à la **réserve légale** d'abord (taux et plafond : paramètres statutaires), puis répartition selon la règle des statuts (par défaut au prorata du capital **à la date de la décision**). L'utilisateur vérifie et confirme.
+- Dotation à la **réserve légale** d'abord (taux et plafond : paramètres statutaires ; **tant qu'ils ne sont pas saisis, aucune distribution n'est possible**, porteur 17/11/2026), puis répartition selon la règle des statuts (par défaut au prorata du capital **à la date de la décision**). L'utilisateur vérifie et confirme.
 
 **Graphiques** : répartition, évolution dans le temps, souscrit et libéré.
 
@@ -356,7 +357,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 **Pilotage**
 - **Trésorerie prévisionnelle à 3 mois** : solde + recettes attendues − engagements − dépenses à venir ; alerte si le solde estimé devient négatif.
-- **Budget par pôle**, comparaison budget / réel.
+- **Budget mensuel par pôle** (porteur 17/11/2026), comparaison budget / réel (dépenses approuvées du mois) ; alerte au responsable du pôle et à la finance à **80 %** puis au **dépassement**.
 - **Postes budgétés** avec pourquoi ; visibilité section 3.3.
 - Graphiques par jour, mois, année.
 - **Export comptable** (dépenses et recettes par période, avec justificatifs).
@@ -581,7 +582,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | RG-35 | Il n'existe qu'une seule initialisation non contestée : tant qu'une initialisation est en attente de confirmation ou confirmée, toute nouvelle exécution est refusée. | D34, ADR-0022 |
 | RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'une décision du registre ayant pris effet ne lui attribue pas une qualité (§5.4). | D52, ADR-0017 |
 | RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
-| RG-38 | Un prêt d'associé va uniquement de l'associé vers l'entreprise. | D31 |
+| RG-38 | Un prêt va uniquement du prêteur (associé ou tiers) vers l'entreprise. | D31, ADR-0036 |
 
 ---
 
