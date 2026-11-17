@@ -29,6 +29,8 @@ class MovementStatus(StrEnum):
     # Validé, dans le délai d'opposition.
     VALIDATED = "validated"
     SUSPENDED = "suspended"
+    # Annulé par une décision du registre après une opposition (définitif).
+    CANCELLED = "cancelled"
     EFFECTIVE = "effective"
 
 
@@ -36,6 +38,9 @@ class EventKind(StrEnum):
     VALIDATED = "validated"
     REJECTED = "rejected"
     OPPOSED = "opposed"
+    # Décision du registre sur un mouvement suspendu : levée (le délai reprend) ou annulation.
+    LIFTED = "lifted"
+    CANCELLED = "cancelled"
     EFFECTIVE = "effective"
 
 
@@ -88,7 +93,12 @@ def status(movement: Movement, now: datetime, objection_period: timedelta) -> Mo
     kinds = [event.kind for event in movement.events]
     if EventKind.REJECTED in kinds:
         return MovementStatus.REJECTED
-    if EventKind.OPPOSED in kinds:
+    if EventKind.CANCELLED in kinds:
+        return MovementStatus.CANCELLED
+    # Suspendu tant que la dernière opposition n'a pas été levée par une décision.
+    last_opposed = max((i for i, k in enumerate(kinds) if k is EventKind.OPPOSED), default=-1)
+    last_lifted = max((i for i, k in enumerate(kinds) if k is EventKind.LIFTED), default=-1)
+    if last_opposed > last_lifted:
         return MovementStatus.SUSPENDED
     if EventKind.EFFECTIVE in kinds:
         return MovementStatus.EFFECTIVE
@@ -136,3 +146,10 @@ def becomes_effective(movement: Movement, now: datetime, period: timedelta) -> b
         and start is not None
         and now >= start + period
     )
+
+
+def may_resolve(movement: Movement, now: datetime, period: timedelta) -> PolicyDecision:
+    """Une décision du registre lève ou annule un mouvement suspendu, et lui seul (§5.2)."""
+    if status(movement, now, period) is not MovementStatus.SUSPENDED:
+        return block("Seul un mouvement suspendu par une opposition se lève ou s'annule")
+    return allow()

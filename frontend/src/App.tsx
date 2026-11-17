@@ -6,6 +6,7 @@ import TodoList from './pages/Todo'
 import Account from './pages/Account'
 import BootstrapReview from './pages/BootstrapReview'
 import Capital from './pages/Capital'
+import Decisions from './pages/Decisions'
 import Departments from './pages/Departments'
 import Directory from './pages/Directory'
 import Files from './pages/Files'
@@ -45,6 +46,8 @@ export default function App() {
       return <Departments />
     case '/capital':
       return <Capital />
+    case '/decisions':
+      return <Decisions />
     case '/files':
       return <Files />
     case '/initialisation':

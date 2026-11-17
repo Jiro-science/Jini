@@ -19,6 +19,12 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-capital',
   },
   {
+    path: '/decisions',
+    label: 'Décisions',
+    permission: 'decisions.read',
+    testId: 'menu-decisions',
+  },
+  {
     path: '/files',
     label: 'Mes justificatifs',
     permission: 'files.read_own',
