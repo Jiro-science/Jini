@@ -80,6 +80,9 @@ class Permission(StrEnum):
     SHAREHOLDERS_REGISTER = "shareholders.register"
     # Dépenses (§6.C) : saisir les siennes ; valider selon `policies.expenses` ; tout lire ;
     # gérer les catégories.
+    # Recettes (§6.C) : la finance saisit ; Président, finance et fondateurs lisent.
+    REVENUES_READ = "revenues.read"
+    REVENUES_RECORD = "revenues.record"
     EXPENSES_READ = "expenses.read"
     EXPENSES_SUBMIT = "expenses.submit"
     EXPENSES_VALIDATE = "expenses.validate"
@@ -121,6 +124,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.REVENUES_READ,
         }
     ),
     Function.FINANCE: frozenset(
@@ -137,6 +141,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.REVENUES_READ,
+            Permission.REVENUES_RECORD,
         }
     ),
     # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
@@ -159,6 +165,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             # Tout voir (§3.2), sans place dans le circuit des dépenses (§5.3).
             Permission.EXPENSES_READ,
             Permission.EXPENSES_READ_ALL,
+            Permission.REVENUES_READ,
         }
     ),
     # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital
