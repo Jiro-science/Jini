@@ -273,3 +273,28 @@ def _compare(db: Session, key: str, body: bytes) -> list[str]:
         elif current != digest:
             problems.append(f"chaîne {chain} : entrée n°{sequence} différente de l'ancrage")
     return problems
+
+
+def main() -> int:
+    """`python -m jini.integrity.anchoring` : ancrer maintenant (exploitation, essais)."""
+    from sqlalchemy import create_engine
+
+    from jini.config import get_settings
+    from jini.integrity.storage import S3AnchorStore
+    from jini.log_config import configure_logging
+    from jini.mail import make_sender
+
+    configure_logging()
+    settings = get_settings()
+    engine = create_engine(settings.app_database_url())
+    try:
+        outcome = anchor(
+            engine, S3AnchorStore(settings), make_sender(settings), datetime.now(UTC), "immediate"
+        )
+    finally:
+        engine.dispose()
+    return 0 if outcome is not None else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

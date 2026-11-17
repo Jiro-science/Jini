@@ -14,6 +14,8 @@ services:
     image: jini-demo-account
   storage-config:
     image: jini-storage-config
+  backup:
+    image: jini-backup
   proxy:
     image: jini-proxy
   db:

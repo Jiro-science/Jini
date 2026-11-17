@@ -199,9 +199,12 @@ jobs:
             zitadel.cache-to=type=gha,scope=zitadel,mode=max
             zitadel-login.cache-from=type=gha,scope=zitadel-login
             zitadel-login.cache-to=type=gha,scope=zitadel-login,mode=max
+            backup.cache-from=type=gha,scope=backup
+            backup.cache-to=type=gha,scope=backup,mode=max
       - name: Trivy, vulnérabilités et secrets de toutes les images
         run: |
-          for image in $(docker compose --env-file .env.example --profile demo config --images); do
+          # Profils « demo » et « backup » compris : leurs images sont analysées comme les autres.
+          for image in $(docker compose --env-file .env.example --profile demo --profile backup config --images); do
             echo "::group::$image"
             # Exception datée propre à l'image Zitadel construite (ADR-0013), jamais aux autres.
             exception=""
@@ -234,6 +237,10 @@ jobs:
       - name: Tests Playwright
         working-directory: frontend
         run: npm run test:e2e
+      - name: Sauvegarde et restauration (#25, ADR-0027)
+        # Clé jetable, sauvegarde chiffrée, restauration dans des bases d'essai, contrôle des
+        # lignes, des chaînes et des ancrages.
+        run: sh deploy/restore-test.sh
       - name: ZAP baseline (passif, sur la même pile)
         if: success() || failure()
         run: |
@@ -252,10 +259,12 @@ jobs:
         run: |
           uv export --frozen --no-emit-project --format requirements-txt > "$RUNNER_TEMP/requirements.txt"
           uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes --strict
-      - name: npm audit
+      - name: npm audit (exceptions nominatives et datées seulement)
         if: success() || failure()
         working-directory: frontend
-        run: npm audit --audit-level=high
+        run: |
+          npm audit --json > "$RUNNER_TEMP/audit.json" || true
+          python3 ../.github/npm-audit.py "$RUNNER_TEMP/audit.json"
       - name: État des images officielles remplacées (ADR-0006, informatif, lundi seulement)
         if: always() && github.event_name == 'schedule'
         run: |

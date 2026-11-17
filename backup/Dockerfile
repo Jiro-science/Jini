@@ -1,0 +1,16 @@
+# Sauvegarde et restauration (#25, ADR-0027) : même image PostgreSQL 18 que la base (pg_dump et
+# pg_restore de la même version majeure), plus deux paquets Alpine maintenus : « age »
+# (chiffrement par clé publique, aucune cryptographie maison) et « py3-boto3 » (envoi S3). Le
+# script est un seul fichier, lisible en entier. gosu, inutile, est retiré (comme pour la base).
+FROM postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+RUN apk upgrade --no-cache \
+ && apk add --no-cache age py3-boto3 \
+ && rm -f /usr/local/bin/gosu
+# Dossier créé explicitement : avec BuildKit, « COPY --chmod » appliquerait 0444 au dossier
+# créé à la volée, qui deviendrait infranchissable.
+RUN mkdir -m 0755 /app
+COPY --chown=root:root --chmod=0444 jini_backup.py /app/jini_backup.py
+USER postgres
+WORKDIR /tmp
+ENTRYPOINT ["python3", "/app/jini_backup.py"]
+CMD ["serve"]

@@ -4,7 +4,9 @@
 #   - jini_migrator : possède le schéma « jini », exécute les migrations ;
 #   - jini_app      : rôle de l'API, lecture/insertion/mise à jour, AUCUN droit DELETE ni DDL ;
 #   - jini_purge    : purge des tables techniques arrivées en fin de conservation ; ses droits
-#                     (SELECT et DELETE, table par table) sont donnés par les migrations.
+#                     (SELECT et DELETE, table par table) sont donnés par les migrations ;
+#   - jini_backup   : sauvegarde (#25), lecture seule de toutes les données (pg_read_all_data),
+#                     sur les bases de Jini et de Zitadel ; aucun droit d'écriture.
 # Et la base de Zitadel, avec son propre rôle, distinct de ceux de Jini (SPEC §12.1).
 # Les mots de passe viennent de l'environnement du conteneur, jamais du dépôt.
 set -eu
@@ -13,6 +15,7 @@ set -eu
 : "${JINI_DB_APP_PASSWORD:?JINI_DB_APP_PASSWORD manquant}"
 : "${JINI_DB_PURGE_PASSWORD:?JINI_DB_PURGE_PASSWORD manquant}"
 : "${ZITADEL_DB_PASSWORD:?ZITADEL_DB_PASSWORD manquant}"
+: "${JINI_DB_BACKUP_PASSWORD:?JINI_DB_BACKUP_PASSWORD manquant}"
 
 psql -v ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
@@ -49,6 +52,13 @@ CREATE ROLE zitadel LOGIN PASSWORD :'zitadel_pw';
 CREATE DATABASE zitadel OWNER zitadel;
 REVOKE ALL ON DATABASE zitadel FROM PUBLIC;
 GRANT CONNECT ON DATABASE zitadel TO zitadel;
+SQL
+
+# Sauvegarde (#25) : lecture seule, sur les deux bases.
+psql -v ON_ERROR_STOP=1   --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"   -v dbname="$POSTGRES_DB"   -v backup_pw="$JINI_DB_BACKUP_PASSWORD" <<'SQL'
+CREATE ROLE jini_backup LOGIN PASSWORD :'backup_pw' IN ROLE pg_read_all_data;
+GRANT CONNECT ON DATABASE :"dbname" TO jini_backup;
+GRANT CONNECT ON DATABASE zitadel TO jini_backup;
 SQL
 
 # Base de test jetable (service db-test de compose.test.yaml, #57) : marqueur exigé par le
