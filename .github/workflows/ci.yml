@@ -259,10 +259,12 @@ jobs:
         run: |
           uv export --frozen --no-emit-project --format requirements-txt > "$RUNNER_TEMP/requirements.txt"
           uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --disable-pip --require-hashes --strict
-      - name: npm audit
+      - name: npm audit (exceptions nominatives et datées seulement)
         if: success() || failure()
         working-directory: frontend
-        run: npm audit --audit-level=high
+        run: |
+          npm audit --json > "$RUNNER_TEMP/audit.json" || true
+          python3 ../.github/npm-audit.py "$RUNNER_TEMP/audit.json"
       - name: État des images officielles remplacées (ADR-0006, informatif, lundi seulement)
         if: always() && github.event_name == 'schedule'
         run: |
