@@ -26,6 +26,7 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
             for table in (
                 "decision_confirmations",
                 "decisions",
+                "report_reminders",
                 "report_messages",
                 "report_changes",
                 "reports",

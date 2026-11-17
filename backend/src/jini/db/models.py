@@ -29,7 +29,7 @@ from jini.identity.models import (
 )
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
 from jini.organisation.models import Department, PersonProfile
-from jini.reports.models import Report, ReportChange, ReportMessage
+from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
 
 __all__ = [
@@ -61,6 +61,7 @@ __all__ = [
     "Report",
     "ReportChange",
     "ReportMessage",
+    "ReportReminder",
     "Revenue",
     "Shareholder",
     "StoredFile",

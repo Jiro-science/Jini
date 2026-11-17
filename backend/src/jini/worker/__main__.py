@@ -16,6 +16,7 @@ from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
 from jini.log_config import configure_logging
 from jini.mail import make_sender
+from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
 from jini.worker import Job, daily, next_hour, next_minute, run_schedule
 
@@ -85,6 +86,18 @@ def main() -> None:
                     author_days=settings.expense_receipt_author_days,
                     validator_days=settings.expense_receipt_validator_days,
                     limit=settings.expense_double_validation_xaf,
+                ),
+                daily(7),
+            ),
+            # Signalements sans réponse (ADR-0032) : rappel, puis remontée, à 7 h UTC.
+            Job(
+                "report_followup",
+                lambda _slot: follow_up_reports(
+                    app_engine,
+                    sender,
+                    datetime.now(UTC),
+                    reminder_days=settings.report_reminder_days,
+                    escalation_days=settings.report_escalation_days,
                 ),
                 daily(7),
             ),

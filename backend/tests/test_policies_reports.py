@@ -1,10 +1,18 @@
 """Signalements sur le capital (SPEC §4.4, §5.6) : tableaux de cas (D24)."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from jini.policies.reports import ReportStatus, choose_handler, may_change, may_report
+from jini.policies.reports import (
+    ReportStatus,
+    choose_handler,
+    followup_stage,
+    may_change,
+    may_report,
+    may_report_now,
+)
 
 OWNER, FOUND_A, FOUND_B, OTHER = sorted((uuid.uuid4() for _ in range(4)), key=str)
 S = ReportStatus
@@ -50,3 +58,33 @@ def test_may_change(
     allowed: bool,
 ) -> None:
     assert may_change(actor, handler, current, target).allowed is allowed
+
+
+T0 = datetime(2026, 11, 1, 9, tzinfo=UTC)
+DAY = timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("effective_at", "now", "allowed"),
+    [
+        (None, T0, True),  # pas encore effective : on peut signaler
+        (T0, T0 + 30 * DAY, True),  # dernier jour
+        (T0, T0 + 30 * DAY + timedelta(seconds=1), False),  # délai écoulé
+    ],
+)
+def test_report_window(effective_at: datetime | None, now: datetime, allowed: bool) -> None:
+    assert may_report_now(effective_at, now, 30 * DAY).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("answered", "days", "expected"),
+    [
+        (False, 6, None),
+        (False, 7, "reminder"),
+        (False, 13, "reminder"),
+        (False, 14, "escalation"),
+        (True, 20, None),  # une réponse arrête tout
+    ],
+)
+def test_followup_stage(answered: bool, days: int, expected: str | None) -> None:
+    assert followup_stage(T0, answered, T0 + days * DAY, 7 * DAY, 14 * DAY) == expected

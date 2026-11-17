@@ -18,28 +18,33 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 - **Lot 1, socle** : identité Zitadel (passkeys, `amr`, seconde passkey, réauthentification), permissions centralisées, audit chaîné, ancrage hors du serveur (ADR-0025), fichiers (ADR-0026), sauvegardes chiffrées (ADR-0027), initialisation confirmée (ADR-0022), annuaire et pôles.
 - **CI allégée** (ADR-0028) et **protection de `main`** (ADR-0005).
 - **Lot 2a, capital** : registre et circuit §5.2 (#85), vérification des lignes et signalements (#87), import Excel (#89), « À faire pour moi » et notifications (#90), registre des décisions minimal (#91), graphiques du capital (#92). Document de reprise (#94).
-- **Lot 3, dépenses** (#93) : circuit §5.3, saisie sur téléphone, seuil de double validation 1 000 000 XAF, rappels de justificatif J+3 / J+7 (ADR-0031), tâches « À faire pour moi ». RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
+- **Lot 3, dépenses** (#93) : circuit §5.3, saisie sur téléphone, seuil de double validation 1 000 000 XAF, rappels de justificatif J+3 / J+7 (ADR-0031), tâches « À faire pour moi ».
+- **Recettes mensuelles** (#95) : saisie par la finance, corrections liées. RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
 
 ### Pile de PR en cours (à fusionner dans l'ordre)
 | PR | Branche | Base | Contenu |
 |---|---|---|---|
-| #95 | `feat/recettes` | `main` | Recettes mensuelles saisies par la finance, corrections liées (migration 0016). Brouillon. |
+| #96 | `feat/delais-et-visibilite` | `main` | Délais des signalements (7 et 14 jours), fenêtre de 30 jours, vue des dépenses pour l'associé extérieur (ADR-0032). |
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
-1. Finir la pile : #95, puis la PR des délais et de la visibilité (ADR-0032) empilée dessus (procédure §4).
-2. **Lot 3, dépenses, suite** (SPEC §6.C) : paiement et rapprochement par la finance, RIB de l'employé (finance seule, registre des traitements), dépenses à venir, engagements récurrents, budgets par pôle, clôture calendaire, graphiques, totaux pour l'associé extérieur (RG-17 : totaux seulement tant que le seuil de visibilité n'est pas fixé).
-3. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
-4. Puis patrimoine (lot 4), objectifs, signature.
-5. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
+1. Finir la pile : #96 (procédure §4).
+2. **Import robuste du classeur Excel réel** (demande du porteur) : lecture de toutes les feuilles, tableaux décalés, en-têtes sur deux lignes, montants « 2,386,000 FCFA », lignes TOTAL pour contrôler, aperçu obligatoire ; le rangement de chaque feuille attend les réponses du porteur (§ questions). Tester avec un faux classeur aux noms inventés, **jamais avec les captures ni les noms réels**.
+3. **Lot 3, dépenses, suite** (SPEC §6.C) : paiement et rapprochement par la finance, RIB de l'employé (finance seule, registre des traitements), dépenses à venir, engagements récurrents, budgets par pôle, clôture calendaire, graphiques.
+4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
+5. Puis patrimoine (lot 4), objectifs, signature.
+6. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
 
 ### Questions en attente du porteur (ne rien supposer)
-**Propositions envoyées le 17/11, en attente de son « ok »** (ne rien coder avant) :
-- Délai de réponse aux signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours (le porteur suggérait 2 semaines).
-- Délai de signalement sur les investissements : 30 jours après que la ligne est effective et l'associé prévenu (le porteur suggérait 2 semaines) ; ensuite, correction par le circuit 5.2.
-- Seuil de visibilité des dépenses pour les associés extérieurs : 1 000 000 XAF, comme la double validation ; au-dessus, détail sans auteur, justificatifs ni RIB ; en dessous, totaux.
-- Colonnes de l'Excel du registre : demandé au porteur la ligne de titres seule ; sinon l'import garde ses synonymes.
+**Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
+
+**Excel du registre** : le fichier réel a **plusieurs feuilles** :
+- capital social, avec une colonne « cofondateur ou investisseur » et les noms ;
+- investissement dans les applications, lié au capital social ;
+- charges fixes (le loyer mensuel d'alors).
+
+L'import actuel ne lit que la première feuille et attend une ligne par mouvement avec une colonne « type » : il faut l'adapter. Pour cela, il faut les titres exacts des colonnes de chaque feuille, et savoir ce qu'est l'« investissement dans les applications » (prêt d'associé, apport, programme d'investissement ?).
 
 **Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 

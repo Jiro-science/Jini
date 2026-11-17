@@ -162,3 +162,90 @@ def test_reminders_only_on_mondays(app_engine: Engine, migrated_db: None, settin
         remind_unverified(app_engine, sender, datetime(2026, 11, 17, 7, tzinfo=UTC)) == 0
     )  # mardi
     assert sender.sent == []
+
+
+def test_report_window_is_30_days_after_the_effect(team: Team, effective_line: str) -> None:
+    # La ligne est effective à « maintenant + délai d'opposition » (7 jours).
+    url = f"/api/capital/movements/{effective_line}/reports"
+    body = {"kind": "error", "reason": "Le montant versé est faux"}
+    # Les sessions expirent quand l'horloge avance : on se reconnecte.
+    team.clock.advance(days=7 + 30)
+    team.clients.clear()
+    assert _post(team, team.associate, url, body).status_code == 201
+    team.clock.advance(days=1)
+    team.clients.clear()
+    late = _post(team, team.associate, url, body)
+    assert late.status_code == 409 and _code(late) == "report_window_closed"
+
+
+def test_unanswered_report_is_reminded_then_escalated(
+    team: Team, effective_line: str, app_engine: Engine, migrator_engine: Engine, settings: Any
+) -> None:
+    from datetime import timedelta
+
+    from jini.mail import MemorySender
+    from jini.reports.followup import follow_up_reports
+
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "SELECT id, 'Pia', 'Présidente', 'presidente@example.org' FROM jini.users "
+                "WHERE idp_subject = :s"
+            ),
+            {"s": team.president},
+        )
+    url = f"/api/capital/movements/{effective_line}/reports"
+    report = _post(team, team.associate, url, {"kind": "error", "reason": "Montant faux"}).json()
+    sender = MemorySender(settings)
+
+    def run(days: int) -> list[tuple[str, ...]]:
+        sender.sent.clear()
+        follow_up_reports(
+            app_engine,
+            sender,
+            datetime.now(UTC) + timedelta(days=days),
+            reminder_days=7,
+            escalation_days=14,
+        )
+        return sorted(m.recipients for m in sender.sent)
+
+    assert run(6) == []
+    assert ("associe@example.org",) in run(7)  # rappel à l'auteur (et à la personne chargée)
+    assert run(8) == []
+    assert ("presidente@example.org",) in run(14)  # remontée : Président et fondateurs
+    assert run(15) == []
+    assert all("Montant" not in m.text for m in sender.sent)
+    client, _ = team.as_(team.president)
+    tasks = client.get("/api/todo").json()["tasks"]
+    escalated = [t["resource_id"] for t in tasks if t["kind"] == "report_escalated"]
+    assert escalated == [report["id"]]
+
+
+def test_an_answer_stops_the_follow_up(
+    team: Team, effective_line: str, app_engine: Engine, settings: Any
+) -> None:
+    from datetime import timedelta
+
+    from jini.mail import MemorySender
+    from jini.reports.followup import follow_up_reports
+
+    url = f"/api/capital/movements/{effective_line}/reports"
+    report = _post(team, team.associate, url, {"kind": "error", "reason": "Montant faux"}).json()
+    # Le seul fondateur, non concerné par la ligne, en est chargé.
+    status = _post(
+        team,
+        team.founder,
+        f"/api/capital/reports/{report['id']}/status",
+        {"status": "under_review"},
+    )
+    assert status.status_code == 200, status.text
+    sender = MemorySender(settings)
+    follow_up_reports(
+        app_engine,
+        sender,
+        datetime.now(UTC) + timedelta(days=20),
+        reminder_days=7,
+        escalation_days=14,
+    )
+    assert sender.sent == []

@@ -99,6 +99,13 @@ class Settings(BaseSettings):
     # l'auteur d'abord, puis l'auteur et le valideur.
     expense_receipt_author_days: int = Field(default=3, ge=1, le=60)
     expense_receipt_validator_days: int = Field(default=7, ge=1, le=90)
+    # Associé extérieur (RG-17, ADR-0032) : détail des dépenses approuvées au-dessus de ce montant.
+    expense_shareholder_detail_xaf: Decimal = Field(default=Decimal(5_000_000), ge=0)
+    # Signalements (§4.4, ADR-0032) : rappel, puis remontée au registre des décisions.
+    report_reminder_days: int = Field(default=7, ge=1, le=60)
+    report_escalation_days: int = Field(default=14, ge=2, le=90)
+    # Délai pour signaler une erreur sur une ligne effective du capital (ADR-0032).
+    capital_report_window_days: int = Field(default=30, ge=1, le=365)
 
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)

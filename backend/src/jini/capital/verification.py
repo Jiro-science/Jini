@@ -13,7 +13,7 @@ Chaque action passe dans la chaîne « capital ».
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -29,7 +29,13 @@ from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationTitle
 from jini.organisation.models import PersonProfile
-from jini.policies.reports import ReportStatus, choose_handler, may_change, may_report
+from jini.policies.reports import (
+    ReportStatus,
+    choose_handler,
+    may_change,
+    may_report,
+    may_report_now,
+)
 from jini.reports.models import Report, ReportChange, ReportMessage
 from jini.reports.status import report_status
 
@@ -198,6 +204,16 @@ def report(
     decision = may_report(session.user_id, owners, role_holders.founders)
     if not decision.allowed:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
+    effective_at = db.scalar(
+        select(CapitalMovementEvent.occurred_at).where(
+            CapitalMovementEvent.movement_id == row.id,
+            CapitalMovementEvent.kind == "effective",
+        )
+    )
+    window = timedelta(days=request.app.state.settings.capital_report_window_days)
+    in_time = may_report_now(effective_at, instant, window)
+    if not in_time.allowed:
+        raise _refused(409, "report_window_closed", in_time.reason or "Délai écoulé.")
     # Concernés : auteur et valideur du mouvement, parties (§5.6).
     validators = set(
         db.scalars(
