@@ -9,6 +9,7 @@ const LABELS: Record<string, string> = {
   bootstrap_review: "L'initialisation de Jini attend votre réponse",
   second_passkey: 'Enregistrez une seconde passkey pour ouvrir vos accès',
   expense_validate: 'Une dépense attend votre validation',
+  expense_pay: 'Une dépense approuvée attend son paiement',
   report_escalated: 'Un signalement sans réponse est à trancher au registre des décisions',
   expense_receipt_missing: "Le justificatif d'une de vos dépenses manque",
 }

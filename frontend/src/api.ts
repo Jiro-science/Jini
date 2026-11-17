@@ -601,6 +601,10 @@ export type ExpenseItem = {
   files: number
   rejection_reason: string | null
   can_decide: boolean
+  payment_status: 'to_pay' | 'paid' | 'cancelled' | 'blocked' | null
+  paid_on: string | null
+  cancel_reason: string | null
+  can_settle: boolean
 }
 
 export type ExpenseView = {
@@ -623,6 +627,17 @@ export async function submitExpense(expense: Record<string, unknown>): Promise<v
 export async function decideExpense(id: string, action: 'approve' | 'reject', reason?: string) {
   const body = reason === undefined ? {} : { reason }
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/${action}`, body)
+}
+
+export async function payExpense(id: string, paidOn: string, reference?: string): Promise<void> {
+  await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/pay`, {
+    paid_on: paidOn,
+    reference: reference || null,
+  })
+}
+
+export async function cancelExpense(id: string, reason: string): Promise<void> {
+  await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/cancel`, { reason })
 }
 
 export async function addExpenseFiles(id: string, fileIds: string[]): Promise<void> {
