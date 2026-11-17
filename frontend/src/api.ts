@@ -488,3 +488,22 @@ export async function changeReport(id: string, status: string, reason?: string):
 export async function postReportMessage(id: string, body: string): Promise<void> {
   await sendJson('POST', `/api/capital/reports/${encodeURIComponent(id)}/messages`, { body })
 }
+
+// --- Import de l'Excel du registre (#88) ---
+
+export type ImportRow = { line: number; values: Record<string, unknown>; problems: string[] }
+
+export async function previewImport(
+  fileId: string,
+): Promise<{ rows: ImportRow[]; problems: string[] }> {
+  const body = await sendJson('POST', '/api/capital/import/preview', { file_id: fileId })
+  if (!isObject(body) || !Array.isArray(body.rows) || !Array.isArray(body.problems))
+    throw new Error('Réponse inattendue')
+  return { rows: body.rows as ImportRow[], problems: body.problems as string[] }
+}
+
+export async function commitImport(fileId: string, lines: number[]): Promise<{ created: number }> {
+  const body = await sendJson('POST', '/api/capital/import', { file_id: fileId, lines })
+  if (!isObject(body) || typeof body.created !== 'number') throw new Error('Réponse inattendue')
+  return { created: body.created }
+}

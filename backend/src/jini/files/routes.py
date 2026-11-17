@@ -282,3 +282,17 @@ def download(
             "content-disposition": f"{disposition}; filename*=UTF-8''{quote(row.original_name)}",
         },
     )
+
+
+def read_own_file(
+    request: Request, db: Session, user_id: uuid.UUID, file_id: uuid.UUID
+) -> tuple[StoredFile, bytes]:
+    """Contenu d'un fichier de la personne (périmètre, #21), empreinte revérifiée.
+    404 pour le fichier d'autrui ; sert aux imports (registre du capital)."""
+    row = db.get(StoredFile, file_id)
+    if row is None or row.uploaded_by != user_id:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    data = _store(request).get(row.storage_key)
+    if hashlib.sha256(data).digest() != row.sha256:
+        raise _refused(409, "file_integrity_error", "Fichier indisponible.")
+    return row, data
