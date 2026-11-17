@@ -6,6 +6,9 @@ FROM postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3
 RUN apk upgrade --no-cache \
  && apk add --no-cache age py3-boto3 \
  && rm -f /usr/local/bin/gosu
+# Dossier créé explicitement : avec BuildKit, « COPY --chmod » appliquerait 0444 au dossier
+# créé à la volée, qui deviendrait infranchissable.
+RUN mkdir -m 0755 /app
 COPY --chown=root:root --chmod=0444 jini_backup.py /app/jini_backup.py
 USER postgres
 WORKDIR /tmp
