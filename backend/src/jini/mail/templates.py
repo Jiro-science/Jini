@@ -36,6 +36,8 @@ class NotificationTitle(StrEnum):
     BOOTSTRAP_CONTESTED = "L'initialisation de Jini a été contestée"
     # Écart entre les chaînes et leurs ancrages (ADR-0025) : examen par deux fondateurs (§10.4).
     INTEGRITY_ALERT = "Alerte d'intégrité : un écart a été détecté dans Jini"
+    # Personne d'éligible pour valider un mouvement de capital (§5.1) : blocage et alerte.
+    CAPITAL_BLOCKED = "Un mouvement de capital est bloqué : personne ne peut le valider"
 
 
 @dataclass(frozen=True)

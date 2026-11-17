@@ -33,6 +33,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from jini.bootstrap.status import confirmed_runs
+from jini.capital.holdings import effective_shares
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment
@@ -68,6 +69,15 @@ class Permission(StrEnum):
     # fichiers) est vérifié par la route.
     FILES_UPLOAD = "files.upload"
     FILES_READ_OWN = "files.read_own"
+    # Capital (SPEC §3.2, §5.2, #84) : la répartition et ses propres lignes pour tout actionnaire ;
+    # le registre en détail pour les fondateurs, le Président et la finance. Qui propose, valide
+    # ou s'oppose à un mouvement donné est décidé par `policies.capital`.
+    CAPITAL_READ_OWN = "capital.read_own"
+    CAPITAL_READ = "capital.read"
+    CAPITAL_PROPOSE = "capital.propose"
+    CAPITAL_VALIDATE = "capital.validate"
+    CAPITAL_OPPOSE = "capital.oppose"
+    SHAREHOLDERS_REGISTER = "shareholders.register"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -90,15 +100,43 @@ BASE_PERMISSIONS: frozenset[Permission] = frozenset(
 ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Le Président crée, renomme et désactive les pôles (#20).
     Function.PRESIDENT: frozenset(
-        {Permission.DECISIONS_READ, Permission.DECISIONS_RECORD, Permission.DEPARTMENTS_MANAGE}
+        {
+            Permission.DECISIONS_READ,
+            Permission.DECISIONS_RECORD,
+            Permission.DEPARTMENTS_MANAGE,
+            Permission.CAPITAL_READ_OWN,
+            Permission.CAPITAL_READ,
+            Permission.CAPITAL_PROPOSE,
+            Permission.CAPITAL_VALIDATE,
+            Permission.SHAREHOLDERS_REGISTER,
+        }
     ),
-    Function.FINANCE: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
+    Function.FINANCE: frozenset(
+        {
+            Permission.DECISIONS_READ,
+            Permission.DECISIONS_RECORD,
+            Permission.CAPITAL_READ_OWN,
+            Permission.CAPITAL_READ,
+            Permission.CAPITAL_PROPOSE,
+            Permission.CAPITAL_VALIDATE,
+            Permission.SHAREHOLDERS_REGISTER,
+        }
+    ),
     # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
     Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
-    Capacity.FOUNDER: frozenset({Permission.DECISIONS_READ, Permission.DECISIONS_RECORD}),
-    # Ne voit pas le registre des décisions (ADR-0017, complément) ; ses droits arrivent au lot 2.
-    Capacity.EXTERNAL_SHAREHOLDER: frozenset(),
+    Capacity.FOUNDER: frozenset(
+        {
+            Permission.DECISIONS_READ,
+            Permission.DECISIONS_RECORD,
+            Permission.CAPITAL_READ_OWN,
+            Permission.CAPITAL_READ,
+            Permission.CAPITAL_OPPOSE,
+        }
+    ),
+    # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital
+    # et ses propres investissements seulement (SPEC §3.2).
+    Capacity.EXTERNAL_SHAREHOLDER: frozenset({Permission.CAPITAL_READ_OWN}),
 }
 
 
@@ -129,11 +167,14 @@ def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
     ).all()
     runs = {run for _, run in [*functions, *capacities] if run is not None}
     confirmed = confirmed_runs(db, runs) if runs else frozenset()
+    held = {Capacity(v) for v, run in capacities if run is None or run in confirmed}
+    # RG-02 (ADR-0030) : un associé extérieur n'ouvre de droits qu'avec au moins une action
+    # effective. Un fondateur a ses droits dès le départ (décision du porteur, 17/11/2026).
+    if Capacity.EXTERNAL_SHAREHOLDER in held and effective_shares(db, user_id) <= 0:
+        held.discard(Capacity.EXTERNAL_SHAREHOLDER)
     return Roles(
         functions=frozenset(Function(v) for v, run in functions if run is None or run in confirmed),
-        capacities=frozenset(
-            Capacity(v) for v, run in capacities if run is None or run in confirmed
-        ),
+        capacities=frozenset(held),
     )
 
 

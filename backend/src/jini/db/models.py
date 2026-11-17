@@ -2,6 +2,12 @@
 
 from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
+from jini.capital.models import (
+    CapitalMovement,
+    CapitalMovementEvent,
+    CapitalMovementFile,
+    Shareholder,
+)
 from jini.db.base import Base
 from jini.demo.models import DemoNote
 from jini.files.models import FileLink, StoredFile
@@ -23,6 +29,9 @@ __all__ = [
     "BootstrapReview",
     "BootstrapRun",
     "CapacityAssignment",
+    "CapitalMovement",
+    "CapitalMovementEvent",
+    "CapitalMovementFile",
     "DemoNote",
     "Department",
     "FileLink",
@@ -30,6 +39,7 @@ __all__ = [
     "IntegrityAnchor",
     "LoginRequest",
     "PersonProfile",
+    "Shareholder",
     "StoredFile",
     "User",
     "UserSession",

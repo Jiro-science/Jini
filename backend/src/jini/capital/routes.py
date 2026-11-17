@@ -1,0 +1,564 @@
+"""Registre du capital : routes (SPEC §3.2, §5.2, §6.B, #84).
+
+- `GET /api/capital` : répartition (actions effectives) pour tout actionnaire ; le registre des
+  mouvements en détail pour fondateurs, Président et finance, et seulement ses propres mouvements
+  pour un associé extérieur (§3.2, réponse filtrée).
+- `POST /api/capital/shareholders` : enregistrer un actionnaire (finance, Président).
+- `POST /api/capital/movements` : proposer un mouvement (circuit 5.2, `policies.capital`).
+- `POST /api/capital/movements/{id}/validate|reject|oppose` : actions sensibles (RG-22 :
+  authentification récente) ; refus et opposition motivés (RG-11).
+Chaque action passe aussi dans la chaîne d'audit « capital » ; validation et effet sont ancrés
+immédiatement (RG-32). L'effet est constaté par le worker à la fin du délai d'opposition.
+"""
+
+import logging
+import uuid
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from jini.audit.journal import Category, Context, record_event
+from jini.capital.amounts import Currency, to_xaf
+from jini.capital.holdings import effective_shares
+from jini.capital.models import CapitalMovement, CapitalMovementFile, Shareholder
+from jini.capital.service import (
+    CHAIN,
+    as_policy,
+    current_status,
+    events_of,
+    holders,
+    objection_period,
+    positions,
+    record,
+    shareholder_users,
+)
+from jini.config import Settings
+from jini.db.session import db_session
+from jini.files.models import StoredFile
+from jini.identity.models import User
+from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
+from jini.identity.sessions import CurrentSession, now
+from jini.integrity.anchoring import founder_emails
+from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationTitle
+from jini.organisation.models import PersonProfile
+from jini.policies.capital import (
+    EventKind,
+    eligible_validators,
+    may_oppose,
+    may_propose,
+    may_validate,
+)
+
+logger = logging.getLogger("jini.capital")
+
+router = APIRouter(tags=["capital"])
+DB = Annotated[Session, Depends(db_session)]
+NOT_FOUND = {"code": "movement_not_found", "message": "Mouvement introuvable."}
+MovementType = Literal[
+    "subscription",
+    "capital_payment",
+    "share_transfer",
+    "cash_contribution",
+    "in_kind_contribution",
+    "correction",
+]
+
+
+def _refused(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+def _context(request: Request) -> Context:
+    return Context(
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+
+def _period(request: Request) -> timedelta:
+    settings: Settings = request.app.state.settings
+    return objection_period(settings.capital_objection_days)
+
+
+def _reason(value: str) -> str:
+    value = " ".join(value.split())
+    if len(value) < 3:
+        raise ValueError("motif trop court")
+    return value
+
+
+# --- Lecture -----------------------------------------------------------------------------------
+
+
+class PositionOut(BaseModel):
+    shareholder_id: uuid.UUID
+    name: str
+    shares: int
+    percent: Decimal
+    # Souscrit, libéré, reste à libérer, prochaine échéance (D41) : seulement dans le détail
+    # ou pour sa propre ligne.
+    subscribed_xaf: Decimal | None
+    paid_xaf: Decimal | None
+    remaining_xaf: Decimal | None
+    next_due: date | None
+
+
+class MovementOut(BaseModel):
+    id: uuid.UUID
+    type: str
+    status: str
+    shareholder_id: uuid.UUID
+    from_shareholder_id: uuid.UUID | None
+    subscription_id: uuid.UUID | None
+    corrects_id: uuid.UUID | None
+    shares: int
+    share_class: str | None
+    unit_price: Decimal | None
+    currency: str
+    amount_original: Decimal
+    amount_xaf: Decimal
+    due_date: date | None
+    occurred_on: date
+    rationale: str
+    proposed_at: datetime
+    file_ids: list[uuid.UUID]
+    # Ce que la personne connectée peut faire maintenant (la règle reste vérifiée au serveur).
+    can_validate: bool
+    can_oppose: bool
+    # Personne d'éligible pour valider : bloqué (§5.1, alerte envoyée à la proposition).
+    blocked: bool
+
+
+class CapitalView(BaseModel):
+    total_shares: int
+    positions: list[PositionOut]
+    movements: list[MovementOut]
+    detail: bool
+    my_shareholder_id: uuid.UUID | None
+    objection_days: int
+
+
+def _names(db: Session, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    rows = db.execute(
+        select(PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name).where(
+            PersonProfile.user_id.in_(user_ids)
+        )
+    ).all()
+    return {user_id: f"{given} {family}" for user_id, given, family in rows}
+
+
+@router.get("/capital", response_model=CapitalView)
+def capital(
+    request: Request,
+    session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ_OWN)],
+    db: DB,
+) -> CapitalView:
+    instant, period = now(request), _period(request)
+    roles = roles_of(db, session.user_id, instant)
+    detail = Permission.CAPITAL_READ in effective_permissions(
+        roles, session.amr, session.passkey_count
+    )
+    users = shareholder_users(db)
+    mine = next((sid for sid, uid in users.items() if uid == session.user_id), None)
+    rows = list(db.scalars(select(CapitalMovement).order_by(CapitalMovement.proposed_at.desc())))
+    events = events_of(db, [row.id for row in rows])
+    statuses = {row.id: current_status(row, events[row.id], instant, period) for row in rows}
+    lines = positions(rows, statuses)
+    total = sum(max(p.shares, 0) for p in lines.values())
+    names = _names(db, set(users.values()))
+    role_holders = holders(db, instant)
+    files: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for movement_id, file_id in db.execute(
+        select(CapitalMovementFile.movement_id, CapitalMovementFile.file_id)
+    ):
+        files.setdefault(movement_id, []).append(file_id)
+
+    positions_out = []
+    for shareholder_id, line in sorted(lines.items(), key=lambda item: -item[1].shares):
+        if line.shares <= 0 and line.subscribed_xaf == 0:
+            continue
+        own = shareholder_id == mine
+        positions_out.append(
+            PositionOut(
+                shareholder_id=shareholder_id,
+                name=names.get(users[shareholder_id], ""),
+                shares=line.shares,
+                percent=(
+                    (Decimal(line.shares) * 100 / total).quantize(Decimal("0.01"))
+                    if total
+                    else Decimal(0)
+                ),
+                subscribed_xaf=line.subscribed_xaf if detail or own else None,
+                paid_xaf=line.paid_xaf if detail or own else None,
+                remaining_xaf=line.remaining_xaf if detail or own else None,
+                next_due=line.next_due if detail or own else None,
+            )
+        )
+
+    movements_out = []
+    for row in rows:
+        if not detail and mine not in (row.shareholder_id, row.from_shareholder_id):
+            continue
+        policy = as_policy(row, users, events[row.id])
+        movements_out.append(
+            MovementOut(
+                id=row.id,
+                type=row.type,
+                status=statuses[row.id].value,
+                shareholder_id=row.shareholder_id,
+                from_shareholder_id=row.from_shareholder_id,
+                subscription_id=row.subscription_id,
+                corrects_id=row.corrects_id,
+                shares=row.shares,
+                share_class=row.share_class,
+                unit_price=row.unit_price,
+                currency=row.currency,
+                amount_original=row.amount_original,
+                amount_xaf=row.amount_xaf,
+                due_date=row.due_date,
+                occurred_on=row.occurred_on,
+                rationale=row.rationale,
+                proposed_at=row.proposed_at,
+                file_ids=files.get(row.id, []) if detail or mine == row.shareholder_id else [],
+                can_validate=detail
+                and may_validate(session.user_id, policy, role_holders, instant, period).allowed,
+                can_oppose=may_oppose(
+                    session.user_id, policy, role_holders, instant, period
+                ).allowed,
+                blocked=statuses[row.id].value == "proposed"
+                and not eligible_validators(policy, role_holders),
+            )
+        )
+    return CapitalView(
+        total_shares=total,
+        positions=positions_out,
+        movements=movements_out,
+        detail=detail,
+        my_shareholder_id=mine,
+        objection_days=request.app.state.settings.capital_objection_days,
+    )
+
+
+# --- Actionnaires ------------------------------------------------------------------------------
+
+
+class ShareholderIn(BaseModel):
+    user_id: uuid.UUID
+    kind: Literal["founder", "external_shareholder"]
+
+
+class ShareholderOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    kind: str
+
+
+class Candidate(BaseModel):
+    user_id: uuid.UUID
+    name: str
+    shareholder_id: uuid.UUID | None
+
+
+class CandidateList(BaseModel):
+    people: list[Candidate]
+
+
+@router.get("/capital/people", response_model=CandidateList)
+def people(
+    _session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ)], db: DB
+) -> CandidateList:
+    """Comptes actifs, avec leur fiche d'actionnaire s'ils en ont une (pré-remplissage, §4.6)."""
+    users = {uid: sid for sid, uid in shareholder_users(db).items()}
+    active = set(db.scalars(select(User.id).where(User.status == "active")))
+    names = _names(db, active)
+    return CandidateList(
+        people=sorted(
+            (Candidate(user_id=u, name=n, shareholder_id=users.get(u)) for u, n in names.items()),
+            key=lambda c: c.name.lower(),
+        )
+    )
+
+
+@router.post("/capital/shareholders", response_model=ShareholderOut, status_code=201)
+def register_shareholder(
+    request: Request,
+    body: ShareholderIn,
+    session: Annotated[CurrentSession, requires(Permission.SHAREHOLDERS_REGISTER, csrf=True)],
+    db: DB,
+) -> ShareholderOut:
+    user = db.get(User, body.user_id)
+    if user is None or user.status != "active":
+        raise _refused(404, "user_not_found", "Compte introuvable.")
+    if db.scalar(select(Shareholder.id).where(Shareholder.user_id == body.user_id)):
+        raise _refused(409, "shareholder_exists", "Cette personne est déjà actionnaire.")
+    instant = now(request)
+    row = Shareholder(
+        user_id=body.user_id,
+        kind=body.kind,
+        registered_by=session.user_id,
+        registered_at=instant,
+    )
+    db.add(row)
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="shareholder.registered",
+        actor_id=session.user_id,
+        resource_type="shareholder",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"user_id": body.user_id, "kind": body.kind},
+        context=_context(request),
+        chain=CHAIN,
+    )
+    return ShareholderOut(id=row.id, user_id=row.user_id, kind=row.kind)
+
+
+# --- Mouvements --------------------------------------------------------------------------------
+
+
+class MovementIn(BaseModel):
+    type: MovementType
+    shareholder_id: uuid.UUID
+    from_shareholder_id: uuid.UUID | None = None
+    subscription_id: uuid.UUID | None = None
+    corrects_id: uuid.UUID | None = None
+    shares: int = Field(ge=-(10**12), le=10**12)
+    share_class: str | None = Field(default=None, max_length=32)
+    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=2)
+    currency: Currency
+    amount_original: Decimal = Field(ge=0, max_digits=20, decimal_places=2)
+    due_date: date | None = None
+    occurred_on: date
+    rationale: str = Field(max_length=500)
+    file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+
+    @field_validator("rationale")
+    @classmethod
+    def _rationale(cls, value: str) -> str:
+        return _reason(value)
+
+    @model_validator(mode="after")
+    def _shape(self) -> "MovementIn":
+        """Mêmes règles que les contraintes de la base, avec un message clair."""
+        kind = self.type
+        if (kind == "capital_payment") != (self.subscription_id is not None):
+            raise ValueError("une libération est rattachée à une souscription (RG-34)")
+        if (kind == "share_transfer") != (self.from_shareholder_id is not None):
+            raise ValueError("une cession désigne le cédant")
+        if (kind == "correction") != (self.corrects_id is not None):
+            raise ValueError("une correction désigne le mouvement corrigé")
+        if kind == "capital_payment" and self.shares != 0:
+            raise ValueError("une libération ne porte pas d'actions")
+        if kind not in ("capital_payment", "correction") and self.shares <= 0:
+            raise ValueError("nombre d'actions positif attendu")
+        if kind == "share_transfer" and self.from_shareholder_id == self.shareholder_id:
+            raise ValueError("cédant et acquéreur doivent être différents")
+        if self.due_date is not None and kind != "subscription":
+            raise ValueError("seule une souscription a une échéance de libération")
+        return self
+
+
+class MovementCreated(BaseModel):
+    id: uuid.UUID
+    blocked: bool
+
+
+@router.post("/capital/movements", response_model=MovementCreated, status_code=201)
+def propose(
+    request: Request,
+    body: MovementIn,
+    session: Annotated[CurrentSession, requires(Permission.CAPITAL_PROPOSE, csrf=True)],
+    db: DB,
+) -> MovementCreated:
+    instant = now(request)
+    users = shareholder_users(db)
+    for shareholder in (body.shareholder_id, body.from_shareholder_id):
+        if shareholder is not None and shareholder not in users:
+            raise _refused(422, "shareholder_unknown", "Actionnaire inconnu.")
+    for linked, expected in ((body.subscription_id, "subscription"), (body.corrects_id, None)):
+        if linked is None:
+            continue
+        target = db.get(CapitalMovement, linked)
+        if target is None or (expected and target.type != expected):
+            raise _refused(422, "movement_link_invalid", "Mouvement lié introuvable.")
+        if expected and target.shareholder_id != body.shareholder_id:
+            raise _refused(422, "movement_link_invalid", "Souscription d'un autre actionnaire.")
+    # Une cession ne porte que sur des actions effectives du cédant (pas de ligne négative).
+    if body.type == "share_transfer" and body.from_shareholder_id is not None:
+        held = effective_shares(db, users[body.from_shareholder_id])
+        if body.shares > held:
+            raise _refused(
+                422, "insufficient_shares", "Le cédant ne détient pas assez d'actions effectives."
+            )
+    # Justificatifs : seulement ses propres fichiers (périmètre, #21).
+    owned = set(
+        db.scalars(
+            select(StoredFile.id).where(
+                StoredFile.id.in_(body.file_ids), StoredFile.uploaded_by == session.user_id
+            )
+        )
+    )
+    if owned != set(body.file_ids):
+        raise _refused(422, "file_not_found", "Justificatif introuvable.")
+
+    involved = frozenset(
+        users[s] for s in (body.shareholder_id, body.from_shareholder_id) if s is not None
+    )
+    role_holders = holders(db, instant)
+    decision = may_propose(session.user_id, involved, role_holders)
+    if not decision.allowed:
+        raise _refused(403, "capital_propose_refused", decision.reason or "Refusé.")
+
+    row = CapitalMovement(
+        type=body.type,
+        shareholder_id=body.shareholder_id,
+        from_shareholder_id=body.from_shareholder_id,
+        subscription_id=body.subscription_id,
+        corrects_id=body.corrects_id,
+        shares=body.shares,
+        share_class=body.share_class,
+        unit_price=body.unit_price,
+        currency=body.currency.value,
+        amount_original=body.amount_original,
+        amount_xaf=to_xaf(body.amount_original, body.currency),
+        due_date=body.due_date,
+        occurred_on=body.occurred_on,
+        rationale=body.rationale,
+        proposed_by=session.user_id,
+        proposed_at=instant,
+    )
+    db.add(row)
+    db.flush()
+    for file_id in body.file_ids:
+        db.add(CapitalMovementFile(movement_id=row.id, file_id=file_id))
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="capital_movement.proposed",
+        actor_id=session.user_id,
+        resource_type="capital_movement",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"type": row.type, "shares": row.shares, "amount_xaf": row.amount_xaf},
+        rationale=row.rationale,
+        context=_context(request),
+        chain=CHAIN,
+    )
+    blocked = not eligible_validators(as_policy(row, users, []), role_holders)
+    if blocked:
+        # §5.1 : personne d'éligible → blocage et alerte, jamais de validation automatique.
+        db.commit()
+        _alert_blocked(request, db, instant)
+    return MovementCreated(id=row.id, blocked=blocked)
+
+
+def _alert_blocked(request: Request, db: Session, at: datetime) -> None:
+    recipients = founder_emails(db, at)
+    if not recipients:
+        logger.error("Mouvement de capital bloqué, aucun fondateur à alerter")
+        return
+    try:
+        request.app.state.mail_sender.send(
+            tuple(recipients),
+            NotificationAction(NotificationTitle.CAPITAL_BLOCKED, JiniPath("/capital")),
+        )
+    except MailSendError:
+        logger.exception("Alerte de blocage non envoyée")
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _check(cls, value: str) -> str:
+        return _reason(value)
+
+
+class ActionOut(BaseModel):
+    id: uuid.UUID
+    status: str
+
+
+def _movement(db: Session, movement_id: uuid.UUID) -> CapitalMovement:
+    # Verrou consultatif : deux actions simultanées sur le même mouvement se suivent (la table
+    # est en ajout seul : pas de SELECT FOR UPDATE sans droit UPDATE).
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"jini.capital.{movement_id}"},
+    )
+    row = db.get(CapitalMovement, movement_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return row
+
+
+def _act(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    movement_id: uuid.UUID,
+    kind: EventKind,
+    reason: str | None,
+) -> ActionOut:
+    instant, period = now(request), _period(request)
+    row = _movement(db, movement_id)
+    users = shareholder_users(db)
+    events = events_of(db, [row.id])[row.id]
+    policy = as_policy(row, users, events)
+    role_holders = holders(db, instant)
+    check = may_oppose if kind is EventKind.OPPOSED else may_validate
+    decision = check(session.user_id, policy, role_holders, instant, period)
+    if not decision.allowed:
+        raise _refused(403, f"capital_{kind.value}_refused", decision.reason or "Refusé.")
+    record(
+        db, row, kind, actor=session.user_id, at=instant, reason=reason, context=_context(request)
+    )
+    db.flush()
+    events = events_of(db, [row.id])[row.id]
+    return ActionOut(id=row.id, status=current_status(row, events, instant, period).value)
+
+
+@router.post("/capital/movements/{movement_id}/validate", response_model=ActionOut)
+def validate(
+    request: Request,
+    movement_id: uuid.UUID,
+    session: Annotated[
+        CurrentSession, requires(Permission.CAPITAL_VALIDATE, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ActionOut:
+    return _act(request, db, session, movement_id, EventKind.VALIDATED, None)
+
+
+@router.post("/capital/movements/{movement_id}/reject", response_model=ActionOut)
+def reject(
+    request: Request,
+    movement_id: uuid.UUID,
+    body: ReasonIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.CAPITAL_VALIDATE, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ActionOut:
+    return _act(request, db, session, movement_id, EventKind.REJECTED, body.reason)
+
+
+@router.post("/capital/movements/{movement_id}/oppose", response_model=ActionOut)
+def oppose(
+    request: Request,
+    movement_id: uuid.UUID,
+    body: ReasonIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.CAPITAL_OPPOSE, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ActionOut:
+    return _act(request, db, session, movement_id, EventKind.OPPOSED, body.reason)

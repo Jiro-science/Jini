@@ -1,0 +1,464 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+
+import {
+  actOnMovement,
+  ApiError,
+  fetchAccount,
+  fetchCapital,
+  fetchCapitalPeople,
+  NotSignedInError,
+  proposeMovement,
+  registerShareholder,
+  type CapitalPerson,
+  type CapitalView,
+} from '../api'
+
+// Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
+// des mouvements et leur circuit (proposition par la finance, validation par le Président,
+// opposition des fondateurs pendant le délai). Le serveur décide de tout ; l'interface ne fait
+// qu'afficher ce qu'il autorise.
+
+const TYPES: Record<string, string> = {
+  subscription: 'Souscription',
+  capital_payment: 'Libération',
+  share_transfer: 'Cession',
+  cash_contribution: 'Apport en numéraire',
+  in_kind_contribution: 'Apport en nature',
+  correction: 'Correction',
+}
+
+const STATUSES: Record<string, string> = {
+  proposed: 'Proposé',
+  validated: "Validé, délai d'opposition en cours",
+  suspended: 'Suspendu (opposition)',
+  rejected: 'Refusé',
+  effective: 'Effectif',
+}
+
+const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
+const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'UTC' })
+
+function xaf(value: string | null): string {
+  return value === null ? '—' : `${XAF.format(Number(value))} XAF`
+}
+
+function day(value: string | null): string {
+  return value ? DAY.format(new Date(`${value}T00:00:00Z`)) : '—'
+}
+
+function message(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'reauthentication_required')
+      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+    if (error.code === 'shareholder_exists') return 'Cette personne est déjà actionnaire.'
+    if (error.status === 422) return 'Vérifiez les champs : une valeur est refusée.'
+    if (error.status === 403) return 'Cette action ne vous est pas ouverte pour ce mouvement.'
+  }
+  return 'Une erreur est survenue. Réessayez dans un instant.'
+}
+
+type State =
+  | { type: 'loading' }
+  | { type: 'ready'; view: CapitalView; permissions: string[] }
+  | { type: 'signed-out' }
+  | { type: 'error' }
+
+export default function Capital() {
+  const [state, setState] = useState<State>({ type: 'loading' })
+  const [failure, setFailure] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const [view, account] = await Promise.all([fetchCapital(), fetchAccount()])
+      setState({ type: 'ready', view, permissions: account.permissions })
+    } catch (error) {
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all([fetchCapital(controller.signal), fetchAccount(controller.signal)])
+      .then(([view, account]) =>
+        setState({ type: 'ready', view, permissions: account.permissions }),
+      )
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+      })
+    return () => controller.abort()
+  }, [])
+
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
+    setFailure(null)
+    try {
+      await action()
+      await load()
+      return true
+    } catch (error) {
+      setFailure(message(error))
+      return false
+    }
+  }
+
+  if (state.type !== 'ready')
+    return (
+      <main className="page">
+        <h1>Capital</h1>
+        {state.type === 'loading' && <p role="status">Chargement…</p>}
+        {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+        {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
+      </main>
+    )
+
+  const { view, permissions } = state
+  const names = new Map(view.positions.map((p) => [p.shareholder_id, p.name]))
+  return (
+    <main className="page">
+      <p>
+        <a href="/account">← Mon compte</a>
+      </p>
+      <h1>Capital</h1>
+      {failure && (
+        <p role="alert" data-testid="capital-error">
+          {failure}
+        </p>
+      )}
+      <h2>Répartition</h2>
+      <p>
+        {XAF.format(view.total_shares)} actions effectives. Seuls les mouvements effectifs comptent
+        (après la validation et un délai d'opposition de {view.objection_days} jours).
+      </p>
+      <table className="table" data-testid="capital-positions">
+        <thead>
+          <tr>
+            <th>Actionnaire</th>
+            <th>Actions</th>
+            <th>Part</th>
+            <th>Souscrit</th>
+            <th>Libéré</th>
+            <th>Reste à libérer</th>
+            <th>Échéance</th>
+          </tr>
+        </thead>
+        <tbody>
+          {view.positions.map((p) => (
+            <tr
+              key={p.shareholder_id}
+              data-testid="capital-position"
+              data-mine={p.shareholder_id === view.my_shareholder_id}
+            >
+              <td>{p.name}</td>
+              <td>{XAF.format(p.shares)}</td>
+              <td>{p.percent.replace('.', ',')} %</td>
+              <td>{xaf(p.subscribed_xaf)}</td>
+              <td>{xaf(p.paid_xaf)}</td>
+              <td>{xaf(p.remaining_xaf)}</td>
+              <td>{day(p.next_due)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>{view.detail ? 'Registre des mouvements' : 'Mes mouvements'}</h2>
+      {view.movements.length === 0 && <p>Aucun mouvement.</p>}
+      <ul className="list movements" data-testid="capital-movements">
+        {view.movements.map((m) => (
+          <li key={m.id} data-testid="capital-movement" data-status={m.status}>
+            <div>
+              <strong>{TYPES[m.type] ?? m.type}</strong> · {names.get(m.shareholder_id) ?? ''} ·{' '}
+              {XAF.format(m.shares)} actions · {xaf(m.amount_xaf)}
+              {m.currency === 'EUR' && ` (${m.amount_original} EUR)`} · {day(m.occurred_on)}
+              <br />
+              <small>
+                {STATUSES[m.status] ?? m.status}
+                {m.blocked &&
+                  ' — bloqué : personne ne peut le valider, les fondateurs sont alertés'}
+                {' · '}
+                {m.rationale}
+              </small>
+            </div>
+            {m.can_validate && (
+              <>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => void run(() => actOnMovement(m.id, 'validate'))}
+                  data-testid="movement-validate"
+                >
+                  Valider
+                </button>
+                <ReasonAction
+                  label="Refuser"
+                  onSubmit={(reason) => run(() => actOnMovement(m.id, 'reject', reason))}
+                />
+              </>
+            )}
+            {m.can_oppose && (
+              <ReasonAction
+                label="S'opposer"
+                onSubmit={(reason) => run(() => actOnMovement(m.id, 'oppose', reason))}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {permissions.includes('capital.propose') && (
+        <ProposeForm
+          positions={view.positions}
+          onSubmit={(movement) => run(() => proposeMovement(movement))}
+        />
+      )}
+      {permissions.includes('shareholders.register') && (
+        <RegisterForm onSubmit={(id, kind) => run(() => registerShareholder(id, kind))} />
+      )}
+    </main>
+  )
+}
+
+function ReasonAction({
+  label,
+  onSubmit,
+}: {
+  label: string
+  onSubmit: (reason: string) => Promise<boolean>
+}) {
+  const [reason, setReason] = useState('')
+  return (
+    <span className="reason-action">
+      <input
+        aria-label={`Motif : ${label}`}
+        placeholder="Motif (obligatoire)"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        maxLength={500}
+      />
+      <button
+        type="button"
+        className="button"
+        disabled={reason.trim().length < 3}
+        onClick={() => void onSubmit(reason).then((ok) => ok && setReason(''))}
+      >
+        {label}
+      </button>
+    </span>
+  )
+}
+
+function ProposeForm({
+  positions,
+  onSubmit,
+}: {
+  positions: CapitalView['positions']
+  onSubmit: (movement: Record<string, unknown>) => Promise<boolean>
+}) {
+  const [people, setPeople] = useState<CapitalPerson[]>([])
+  const [form, setForm] = useState(() => ({
+    type: 'subscription',
+    shareholder_id: '',
+    from_shareholder_id: '',
+    shares: '',
+    unit_price: '',
+    currency: 'XAF',
+    amount_original: '',
+    due_date: '',
+    occurred_on: new Date().toISOString().slice(0, 10),
+    rationale: '',
+  }))
+
+  useEffect(() => {
+    fetchCapitalPeople()
+      .then(setPeople)
+      .catch(() => setPeople([]))
+  }, [])
+
+  const shareholders = people.filter((p) => p.shareholder_id)
+  const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value })
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    const body: Record<string, unknown> = {
+      type: form.type,
+      shareholder_id: form.shareholder_id,
+      shares: form.type === 'capital_payment' ? 0 : Number(form.shares),
+      currency: form.currency,
+      amount_original: form.amount_original || '0',
+      occurred_on: form.occurred_on,
+      rationale: form.rationale,
+    }
+    if (form.unit_price) body.unit_price = form.unit_price
+    if (form.type === 'subscription' && form.due_date) body.due_date = form.due_date
+    if (form.type === 'share_transfer') body.from_shareholder_id = form.from_shareholder_id
+    if (await onSubmit(body)) setForm({ ...form, shares: '', amount_original: '', rationale: '' })
+  }
+
+  return (
+    <form className="form" onSubmit={submit} data-testid="movement-propose">
+      <h2>Proposer un mouvement</h2>
+      <label>
+        Type
+        <select value={form.type} onChange={(e) => set('type')(e.target.value)} name="type">
+          {['subscription', 'share_transfer', 'cash_contribution', 'in_kind_contribution'].map(
+            (t) => (
+              <option key={t} value={t}>
+                {TYPES[t]}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
+      <label>
+        {form.type === 'share_transfer' ? 'Acquéreur' : 'Actionnaire'}
+        <select
+          required
+          value={form.shareholder_id}
+          onChange={(e) => set('shareholder_id')(e.target.value)}
+          name="shareholder_id"
+        >
+          <option value="">—</option>
+          {shareholders.map((p) => (
+            <option key={p.shareholder_id} value={p.shareholder_id ?? ''}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {form.type === 'share_transfer' && (
+        <label>
+          Cédant
+          <select
+            required
+            value={form.from_shareholder_id}
+            onChange={(e) => set('from_shareholder_id')(e.target.value)}
+          >
+            <option value="">—</option>
+            {positions.map((p) => (
+              <option key={p.shareholder_id} value={p.shareholder_id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Nombre d'actions
+        <input
+          required
+          type="number"
+          min={1}
+          value={form.shares}
+          onChange={(e) => set('shares')(e.target.value)}
+          name="shares"
+        />
+      </label>
+      <label>
+        Prix unitaire
+        <input
+          inputMode="decimal"
+          value={form.unit_price}
+          onChange={(e) => set('unit_price')(e.target.value)}
+          name="unit_price"
+        />
+      </label>
+      <label>
+        Montant
+        <input
+          required
+          inputMode="decimal"
+          value={form.amount_original}
+          onChange={(e) => set('amount_original')(e.target.value)}
+          name="amount_original"
+        />
+      </label>
+      <label>
+        Devise
+        <select value={form.currency} onChange={(e) => set('currency')(e.target.value)}>
+          <option value="XAF">XAF</option>
+          <option value="EUR">EUR (655,957 XAF)</option>
+        </select>
+      </label>
+      {form.type === 'subscription' && (
+        <label>
+          Échéance de libération
+          <input
+            type="date"
+            value={form.due_date}
+            onChange={(e) => set('due_date')(e.target.value)}
+          />
+        </label>
+      )}
+      <label>
+        Date
+        <input
+          required
+          type="date"
+          value={form.occurred_on}
+          onChange={(e) => set('occurred_on')(e.target.value)}
+        />
+      </label>
+      <label>
+        Pourquoi
+        <input
+          required
+          minLength={3}
+          maxLength={500}
+          value={form.rationale}
+          onChange={(e) => set('rationale')(e.target.value)}
+          name="rationale"
+        />
+      </label>
+      <button type="submit" className="button">
+        Proposer
+      </button>
+    </form>
+  )
+}
+
+function RegisterForm({ onSubmit }: { onSubmit: (id: string, kind: string) => Promise<boolean> }) {
+  const [people, setPeople] = useState<CapitalPerson[]>([])
+  const [userId, setUserId] = useState('')
+  const [kind, setKind] = useState('external_shareholder')
+
+  useEffect(() => {
+    fetchCapitalPeople()
+      .then(setPeople)
+      .catch(() => setPeople([]))
+  }, [])
+
+  return (
+    <form
+      className="form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void onSubmit(userId, kind).then((ok) => ok && setUserId(''))
+      }}
+      data-testid="shareholder-register"
+    >
+      <h2>Enregistrer un actionnaire</h2>
+      <label>
+        Personne
+        <select required value={userId} onChange={(e) => setUserId(e.target.value)}>
+          <option value="">—</option>
+          {people
+            .filter((p) => !p.shareholder_id)
+            .map((p) => (
+              <option key={p.user_id} value={p.user_id}>
+                {p.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      <label>
+        Type
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="founder">Fondateur</option>
+          <option value="external_shareholder">Associé extérieur</option>
+        </select>
+      </label>
+      <button type="submit" className="button">
+        Enregistrer
+      </button>
+    </form>
+  )
+}

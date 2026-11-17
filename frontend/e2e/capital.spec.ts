@@ -1,0 +1,107 @@
+// Parcours critique : validation d'un mouvement de capital (#84, SPEC §5.2), ordinateur et
+// téléphone, API simulée. Le circuit réel (qui valide, délai, effet, répartition) est vérifié par
+// les tests du backend (test_policies_capital.py, test_capital.py).
+import { expect, test, type Page, type Route } from '@playwright/test'
+
+const MOVEMENT = {
+  id: 'm-1',
+  type: 'subscription',
+  status: 'proposed',
+  shareholder_id: 's-1',
+  from_shareholder_id: null,
+  shares: 100,
+  currency: 'XAF',
+  amount_original: '1000000.00',
+  amount_xaf: '1000000',
+  unit_price: '10000.00',
+  due_date: '2027-03-31',
+  occurred_on: '2026-11-01',
+  rationale: 'Souscription initiale',
+  proposed_at: '2026-11-17T09:00:00Z',
+  file_ids: [],
+  can_validate: true,
+  can_oppose: false,
+  blocked: false,
+}
+
+function view(status: string, shares: number) {
+  return {
+    total_shares: shares,
+    positions: shares
+      ? [
+          {
+            shareholder_id: 's-1',
+            name: 'Awa Exemple',
+            shares,
+            percent: '100.00',
+            subscribed_xaf: '1000000',
+            paid_xaf: '0',
+            remaining_xaf: '1000000',
+            next_due: '2027-03-31',
+          },
+        ]
+      : [],
+    movements: [{ ...MOVEMENT, status, can_validate: status === 'proposed' }],
+    detail: true,
+    my_shareholder_id: null,
+    objection_days: 7,
+  }
+}
+
+function json(route: Route, status: number, body: unknown) {
+  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+}
+
+async function mock(page: Page) {
+  let validated = false
+  await page.route('**/api/me', (route) =>
+    json(route, 200, {
+      connected_at: '2026-11-17T09:00:00Z',
+      session_expires_at: '2026-11-17T17:00:00Z',
+      previous_login_at: null,
+      functions: ['president'],
+      capacities: [],
+      permissions: ['capital.read', 'capital.read_own', 'capital.validate'],
+      passkey_required: false,
+      passkey_count: 2,
+      second_passkey_required: false,
+      bootstrap_review_pending: false,
+    }),
+  )
+  await page.route('**/api/auth/session', (route) =>
+    json(route, 200, { csrf_token: 'csrf', expires_at: '2026-11-17T17:00:00Z' }),
+  )
+  await page.route('**/api/capital', (route) =>
+    json(route, 200, validated ? view('validated', 0) : view('proposed', 0)),
+  )
+  await page.route('**/api/capital/movements/m-1/validate', (route) => {
+    expect(route.request().headers()['x-csrf-token']).toBe('csrf')
+    validated = true
+    return json(route, 200, { id: 'm-1', status: 'validated' })
+  })
+}
+
+test('the President validates a proposed capital movement', async ({ page }) => {
+  await mock(page)
+  await page.goto('/capital')
+  const movement = page.getByTestId('capital-movement')
+  await expect(movement).toHaveAttribute('data-status', 'proposed')
+
+  await movement.getByTestId('movement-validate').click()
+
+  await expect(movement).toHaveAttribute('data-status', 'validated')
+  await expect(movement.getByTestId('movement-validate')).toHaveCount(0)
+  // Pas encore effectif : la répartition reste vide (RG-06).
+  await expect(page.getByTestId('capital-position')).toHaveCount(0)
+})
+
+test('an old authentication asks to sign in again before validating', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/capital/movements/m-1/validate', (route) =>
+    json(route, 403, { detail: { code: 'reauthentication_required', message: '…' } }),
+  )
+  await page.goto('/capital')
+  await page.getByTestId('movement-validate').click()
+  await expect(page.getByTestId('capital-error')).toBeVisible()
+  await expect(page.getByTestId('capital-movement')).toHaveAttribute('data-status', 'proposed')
+})
