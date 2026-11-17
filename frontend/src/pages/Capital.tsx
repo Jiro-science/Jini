@@ -3,6 +3,12 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   actOnMovement,
   ApiError,
+  changeReport,
+  fetchCapitalReports,
+  postReportMessage,
+  reportLine,
+  verifyLine,
+  type CapitalReport,
   fetchAccount,
   fetchCapital,
   fetchCapitalPeople,
@@ -59,7 +65,7 @@ function message(error: unknown): string {
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; view: CapitalView; permissions: string[] }
+  | { type: 'ready'; view: CapitalView; permissions: string[]; reports: CapitalReport[] }
   | { type: 'signed-out' }
   | { type: 'error' }
 
@@ -69,8 +75,12 @@ export default function Capital() {
 
   const load = useCallback(async () => {
     try {
-      const [view, account] = await Promise.all([fetchCapital(), fetchAccount()])
-      setState({ type: 'ready', view, permissions: account.permissions })
+      const [view, account, reports] = await Promise.all([
+        fetchCapital(),
+        fetchAccount(),
+        fetchCapitalReports(),
+      ])
+      setState({ type: 'ready', view, permissions: account.permissions, reports })
     } catch (error) {
       setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
     }
@@ -78,9 +88,13 @@ export default function Capital() {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([fetchCapital(controller.signal), fetchAccount(controller.signal)])
-      .then(([view, account]) =>
-        setState({ type: 'ready', view, permissions: account.permissions }),
+    Promise.all([
+      fetchCapital(controller.signal),
+      fetchAccount(controller.signal),
+      fetchCapitalReports(),
+    ])
+      .then(([view, account, reports]) =>
+        setState({ type: 'ready', view, permissions: account.permissions, reports }),
       )
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -111,7 +125,8 @@ export default function Capital() {
       </main>
     )
 
-  const { view, permissions } = state
+  const { view, permissions, reports } = state
+  const founder = permissions.includes('capital.oppose')
   const names = new Map(view.positions.map((p) => [p.shareholder_id, p.name]))
   return (
     <main className="page">
@@ -200,9 +215,85 @@ export default function Capital() {
                 onSubmit={(reason) => run(() => actOnMovement(m.id, 'oppose', reason))}
               />
             )}
+            {m.contested && (
+              <span className="badge" data-testid="movement-contested">
+                Contestée
+              </span>
+            )}
+            {m.mine && m.status === 'effective' && !m.verified_by_me && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => void run(() => verifyLine(m.id))}
+                data-testid="movement-verify"
+              >
+                Je confirme cette ligne
+              </button>
+            )}
+            {m.mine && m.verified_by_me && <small data-testid="movement-verified">Vérifiée</small>}
+            {(m.mine || founder) && m.status === 'effective' && (
+              <ReportAction
+                onSubmit={(kind, reason) => run(() => reportLine(m.id, kind, reason))}
+              />
+            )}
           </li>
         ))}
       </ul>
+
+      {reports.length > 0 && (
+        <section data-testid="capital-reports">
+          <h2>Signalements</h2>
+          <ul className="list movements">
+            {reports.map((r) => (
+              <li key={r.id} data-testid="capital-report" data-status={r.status}>
+                <div>
+                  <strong>{REPORT_KINDS[r.kind] ?? r.kind}</strong> ·{' '}
+                  {REPORT_STATUSES[r.status] ?? r.status} · par {r.author} ·{' '}
+                  {r.to_decision_register
+                    ? 'personne pour le traiter : à porter au registre des décisions'
+                    : `traité par ${r.handler ?? ''}`}
+                  <br />
+                  <small>{r.reason}</small>
+                  {r.messages.map((m, i) => (
+                    <p key={i}>
+                      <small>
+                        {m.author} : {m.body}
+                      </small>
+                    </p>
+                  ))}
+                </div>
+                {r.can_handle && r.status === 'open' && (
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => void run(() => changeReport(r.id, 'under_review'))}
+                  >
+                    Prendre en examen
+                  </button>
+                )}
+                {r.can_handle && (
+                  <>
+                    <ReasonAction
+                      label="Résoudre"
+                      onSubmit={(reason) => run(() => changeReport(r.id, 'resolved', reason))}
+                    />
+                    <ReasonAction
+                      label="Rejeter"
+                      onSubmit={(reason) => run(() => changeReport(r.id, 'rejected', reason))}
+                    />
+                  </>
+                )}
+                {(r.status === 'open' || r.status === 'under_review') && (
+                  <ReasonAction
+                    label="Répondre"
+                    onSubmit={(body) => run(() => postReportMessage(r.id, body))}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {permissions.includes('capital.propose') && (
         <ProposeForm
@@ -214,6 +305,43 @@ export default function Capital() {
         <RegisterForm onSubmit={(id, kind) => run(() => registerShareholder(id, kind))} />
       )}
     </main>
+  )
+}
+
+const REPORT_KINDS: Record<string, string> = {
+  dispute: 'Contestation',
+  error: 'Erreur',
+  omission: 'Oubli',
+}
+
+const REPORT_STATUSES: Record<string, string> = {
+  open: 'Ouvert',
+  under_review: 'En examen',
+  resolved: 'Résolu',
+  rejected: 'Rejeté',
+}
+
+function ReportAction({
+  onSubmit,
+}: {
+  onSubmit: (kind: string, reason: string) => Promise<boolean>
+}) {
+  const [kind, setKind] = useState('dispute')
+  return (
+    <span className="reason-action">
+      <select
+        aria-label="Type de signalement"
+        value={kind}
+        onChange={(e) => setKind(e.target.value)}
+      >
+        {Object.entries(REPORT_KINDS).map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <ReasonAction label="Signaler" onSubmit={(reason) => onSubmit(kind, reason)} />
+    </span>
   )
 }
 
