@@ -122,9 +122,25 @@ export default function Account() {
 }
 
 // Ajout d'une passkey (ADR-0014, ADR-0023). Un rôle sensible en exige deux, sur deux appareils :
-// ses accès restent en attente d'ici là. Aux autres comptes sans passkey, Jini la recommande.
-// L'enregistrement se fait chez Zitadel, dans un nouvel onglet ; la personne revient ensuite
-// ici et demande à Jini de relever ses passkeys.
+// ses accès restent en attente d'ici là. Aux autres comptes, Jini recommande une passkey, puis
+// une seconde en secours : sans elle, perdre son appareil impose un déblocage confirmé par deux
+// personnes (codes de secours reportés, #75). L'enregistrement se fait chez Zitadel, dans un
+// nouvel onglet ; la personne revient ensuite ici et demande à Jini de relever ses passkeys.
+type Advice = 'required' | 'first' | 'backup'
+
+function adviceFor(account: AccountData): Advice | null {
+  if (account.second_passkey_required) return 'required'
+  if (account.passkey_count === 0) return 'first'
+  if (account.passkey_count === 1) return 'backup'
+  return null
+}
+
+const ADVICE_TEST_IDS: Record<Advice, string> = {
+  required: 'second-passkey-required',
+  first: 'passkey-recommended',
+  backup: 'backup-passkey-recommended',
+}
+
 function PasskeySetup({
   account,
   onRefreshed,
@@ -134,8 +150,8 @@ function PasskeySetup({
 }) {
   const [checking, setChecking] = useState(false)
   const [failed, setFailed] = useState(false)
-  const required = account.second_passkey_required
-  if (!required && account.passkey_count !== 0) return null
+  const advice = adviceFor(account)
+  if (advice === null) return null
 
   async function check() {
     setChecking(true)
@@ -152,24 +168,33 @@ function PasskeySetup({
   return (
     <div
       className="notice"
-      role={required ? 'alert' : 'status'}
-      data-testid={required ? 'second-passkey-required' : 'passkey-recommended'}
+      role={advice === 'required' ? 'alert' : 'status'}
+      data-testid={ADVICE_TEST_IDS[advice]}
     >
-      {required ? (
+      {advice === 'required' && (
         <p>
           Votre fonction exige deux passkeys, sur deux appareils différents (
           {account.passkey_count ?? '?'} enregistrée pour l'instant). Vos accès s'ouvriront dès la
           seconde. Si vous perdez un appareil, l'autre vous permettra encore de vous connecter.
         </p>
-      ) : (
+      )}
+      {advice === 'first' && (
         <p>
           Ajoutez une passkey : vous vous connecterez d'un seul geste (empreinte, visage ou code de
           l'appareil), sans mot de passe ni code à recopier.
         </p>
       )}
+      {advice === 'backup' && (
+        <p>
+          Ajoutez une seconde passkey sur un autre appareil (ordinateur personnel, clé de sécurité).
+          Si vous perdez le premier, elle vous permettra encore de vous connecter ; sans elle, il
+          faudra un déblocage confirmé par deux personnes.
+        </p>
+      )}
       <p>
-        Préférez la passkey de votre téléphone : si l'ordinateur affiche un QR code, scannez-le avec
-        votre téléphone. N'enregistrez pas de passkey sur un ordinateur partagé.
+        {advice === 'first' &&
+          "Préférez la passkey de votre téléphone : si l'ordinateur affiche un QR code, scannez-le avec votre téléphone. "}
+        N'enregistrez pas de passkey sur un ordinateur partagé.
       </p>
       <a
         className="button"
