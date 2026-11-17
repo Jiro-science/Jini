@@ -41,6 +41,16 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 - Seuil de visibilité des dépenses pour les associés extérieurs : 1 000 000 XAF, comme la double validation ; au-dessus, détail sans auteur, justificatifs ni RIB ; en dessous, totaux.
 - Colonnes de l'Excel du registre : demandé au porteur la ligne de titres seule ; sinon l'import garde ses synonymes.
 
+**Classeur Excel réel « COMPTA » (réponses du porteur du 17/11, à appliquer à l'import)** :
+- Feuil1 « Capital social » : COFONDATEUR, MONTANT A APPORTER, MONTANT APPORTE, DETTE. Souscrit et libéré par cofondateur. **Encore inconnu : la valeur d'une action** (pas de nombre d'actions dans la feuille) ; à redemander.
+- Feuil2 « Charges fixes » : versements mensuels des cofondateurs (par mois : MA à apporter, MS versé, DETTE). Selon le porteur, **« je crois un don »** : réponse incertaine, à faire confirmer avant d'importer.
+- Feuil3 « Investissement application » : cofondateurs puis investisseurs ; PHASE 1, 2, 3, SOMME TOTALE, ACTIONS. **Ce sont des promesses, pas des actions émises** ; la colonne ACTIONS est un **pourcentage**. Règle voulue : **un prix de l'action est fixé pour chaque phase, au moment de la phase, et le nombre d'actions promises se calcule à partir de l'apport de chacun (apport ÷ prix)**. À modéliser comme promesses (programme ou levée par phase avec son prix de référence, SPEC §6.B), jamais au registre tant qu'une augmentation de capital ne les émet pas.
+- Feuil4 « Dette de l'entreprise » : BAILLEURS, DETTE, INTERET MENSUEL, DETTE A REMBOURSER, STATUT → prêts à l'entreprise (module des prêts, capital 2d).
+- Feuil5 : **sans importance**, à ignorer.
+- Les captures du porteur contenaient des noms lisibles malgré le flou : **ne jamais recopier un nom réel** ; tester avec des noms inventés.
+
+**Lecture robuste déjà écrite** (branche `feat/import-classeur`) : `backend/src/jini/capital/workbook.py` (`read_tables`, `parse_amount`, `Table.check_totals`), testée par `tests/test_workbook.py` sur un faux classeur de même structure (24 tests). Reste à faire : brancher cette lecture sur un aperçu (feuille par feuille, problèmes visibles), puis ranger chaque feuille selon les réponses ci-dessus. Piège : l'outil Write convertit ` ` en vrai caractère ; écrire `chr(0xA0)`.
+
 **Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 
 **Autres points ouverts** (SPEC §7 et §15) :
