@@ -503,6 +503,34 @@ export async function previewImport(
   return { rows: body.rows as ImportRow[], problems: body.problems as string[] }
 }
 
+// Classeur réel « COMPTA » : aperçu feuille par feuille, rien n'est écrit.
+export type WorkbookLine = {
+  line: number
+  label: string
+  known: boolean
+  amounts: Record<string, string | null>
+  texts: Record<string, string>
+  problems: string[]
+}
+export type WorkbookTable = {
+  sheet: string
+  header_row: number
+  kind: string
+  status: string
+  columns: string[]
+  lines: WorkbookLine[]
+  problems: string[]
+}
+
+export async function previewWorkbook(
+  fileId: string,
+): Promise<{ tables: WorkbookTable[]; problems: string[] }> {
+  const body = await sendJson('POST', '/api/capital/import/workbook/preview', { file_id: fileId })
+  if (!isObject(body) || !Array.isArray(body.tables) || !Array.isArray(body.problems))
+    throw new Error('Réponse inattendue')
+  return { tables: body.tables as WorkbookTable[], problems: body.problems as string[] }
+}
+
 export async function commitImport(fileId: string, lines: number[]): Promise<{ created: number }> {
   const body = await sendJson('POST', '/api/capital/import', { file_id: fileId, lines })
   if (!isObject(body) || typeof body.created !== 'number') throw new Error('Réponse inattendue')

@@ -20,17 +20,18 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 - **Lot 2a, capital** : registre et circuit §5.2 (#85), vérification des lignes et signalements (#87), import Excel (#89), « À faire pour moi » et notifications (#90), registre des décisions minimal (#91), graphiques du capital (#92). Document de reprise (#94).
 - **Lot 3, dépenses** (#93) : circuit §5.3, saisie sur téléphone, seuil de double validation 1 000 000 XAF, rappels de justificatif J+3 / J+7 (ADR-0031), tâches « À faire pour moi ».
 - **Recettes mensuelles** (#95) : saisie par la finance, corrections liées. RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
+- **Délais et visibilité** (#96, ADR-0032) : signalements rappelés à 7 jours, remontés au registre des décisions à 14 jours ; 30 jours pour signaler un investissement ; l'associé extérieur voit les totaux des dépenses approuvées et le détail au-dessus de 5 000 000 XAF (sans auteur, justificatif ni RIB).
 
 ### Pile de PR en cours (à fusionner dans l'ordre)
 | PR | Branche | Base | Contenu |
 |---|---|---|---|
-| #96 | `feat/delais-et-visibilite` | `main` | Délais des signalements (7 et 14 jours), fenêtre de 30 jours, vue des dépenses pour l'associé extérieur (ADR-0032). |
+| #97 | `feat/import-classeur` | `main` | Classeur réel « COMPTA » : lecture robuste (`workbook.py`) et aperçu feuille par feuille (`workbook_preview.py`, route `POST /api/capital/import/workbook/preview`, composant `WorkbookPreview`). **Aucune écriture** : chaque nature affiche ce qu'elle attend. |
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
-1. Finir la pile : #96 (procédure §4).
-2. **Import robuste du classeur Excel réel** (demande du porteur) : lecture de toutes les feuilles, tableaux décalés, en-têtes sur deux lignes, montants « 2,386,000 FCFA », lignes TOTAL pour contrôler, aperçu obligatoire ; le rangement de chaque feuille attend les réponses du porteur (§ questions). Tester avec un faux classeur aux noms inventés, **jamais avec les captures ni les noms réels**.
+1. Finir #97 (procédure §4).
+2. **Ranger les feuilles du classeur** une fois les réponses obtenues (§ questions) : Feuil1 au registre quand la valeur d'une action est connue ; Feuil3 en promesses par phase (avec les programmes et levées, capital 2b à 2d) ; Feuil4 avec le module des prêts ; Feuil2 selon la nature confirmée. Tester avec un faux classeur aux noms inventés, **jamais avec les captures ni les noms réels**.
 3. **Lot 3, dépenses, suite** (SPEC §6.C) : paiement et rapprochement par la finance, RIB de l'employé (finance seule, registre des traitements), dépenses à venir, engagements récurrents, budgets par pôle, clôture calendaire, graphiques.
 4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
 5. Puis patrimoine (lot 4), objectifs, signature.
@@ -38,13 +39,6 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
-
-**Excel du registre** : le fichier réel a **plusieurs feuilles** :
-- capital social, avec une colonne « cofondateur ou investisseur » et les noms ;
-- investissement dans les applications, lié au capital social ;
-- charges fixes (le loyer mensuel d'alors).
-
-L'import actuel ne lit que la première feuille et attend une ligne par mouvement avec une colonne « type » : il faut l'adapter. Pour cela, il faut les titres exacts des colonnes de chaque feuille, et savoir ce qu'est l'« investissement dans les applications » (prêt d'associé, apport, programme d'investissement ?).
 
 **Classeur Excel réel « COMPTA » (réponses du porteur du 17/11, à appliquer à l'import)** :
 - Feuil1 « Capital social » : COFONDATEUR, MONTANT A APPORTER, MONTANT APPORTE, DETTE. Souscrit et libéré par cofondateur. **Encore inconnu : la valeur d'une action** (pas de nombre d'actions dans la feuille) ; à redemander.
@@ -54,7 +48,7 @@ L'import actuel ne lit que la première feuille et attend une ligne par mouvemen
 - Feuil5 : **sans importance**, à ignorer.
 - Les captures du porteur contenaient des noms lisibles malgré le flou : **ne jamais recopier un nom réel** ; tester avec des noms inventés.
 
-**Lecture robuste déjà écrite** (branche `feat/import-classeur`) : `backend/src/jini/capital/workbook.py` (`read_tables`, `parse_amount`, `Table.check_totals`), testée par `tests/test_workbook.py` sur un faux classeur de même structure (24 tests). Reste à faire : brancher cette lecture sur un aperçu (feuille par feuille, problèmes visibles), puis ranger chaque feuille selon les réponses ci-dessus. Piège : l'outil Write convertit ` ` en vrai caractère ; écrire `chr(0xA0)`.
+**Lecture et aperçu écrits** (#97) : `workbook.py` lit les tableaux ; `workbook_preview.py` donne à chacun sa nature (d'après ses colonnes), ses montants et ses contrôles (dette = dû − versé, somme des phases, lignes TOTAL) ; tests `test_workbook.py`, `test_workbook_preview.py`, `tests/db/test_capital_import.py`, e2e `capital.spec.ts`. Reste : le rangement, qui attend les réponses ci-dessus. Piège : l'outil Write convertit ` ` en vrai caractère ; écrire `chr(0xA0)`.
 
 **Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 

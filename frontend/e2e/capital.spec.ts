@@ -210,3 +210,107 @@ test('finance imports the existing register and proposes the good lines', async 
   await expect(page.getByTestId('import-result')).toBeVisible()
   expect(committed).toEqual({ file_id: 'f-1', lines: [2] })
 })
+
+test('finance sees the real workbook sheet by sheet, nothing imported', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/me', (route) =>
+    json(route, 200, {
+      connected_at: '2026-11-17T09:00:00Z',
+      session_expires_at: '2026-11-17T17:00:00Z',
+      previous_login_at: null,
+      functions: ['finance'],
+      capacities: [],
+      permissions: ['capital.read', 'capital.read_own', 'capital.propose'],
+      passkey_required: false,
+      passkey_count: 2,
+      second_passkey_required: false,
+      bootstrap_review_pending: false,
+    }),
+  )
+  await page.route('**/api/capital/people', (route) => json(route, 200, { people: [] }))
+  await page.route('**/api/files', (route) =>
+    json(route, 201, {
+      id: 'f-2',
+      name: 'compta.xlsx',
+      kind: 'xlsx',
+      size_bytes: 10,
+      uploaded_at: '2026-11-17T09:00:00Z',
+    }),
+  )
+  // Le classeur réel n'est pas un registre : l'ancienne lecture ne trouve aucune ligne.
+  await page.route('**/api/capital/import/preview', (route) =>
+    json(route, 200, { problems: ['Colonne « type » absente'], rows: [] }),
+  )
+  await page.route('**/api/capital/import/workbook/preview', (route) =>
+    json(route, 200, {
+      problems: [],
+      tables: [
+        {
+          sheet: 'Feuil1',
+          header_row: 7,
+          kind: 'capital_contributions',
+          status: 'awaiting_share_value',
+          columns: ['cofondateur', 'montant a apporter', 'montant apporte', 'dette'],
+          lines: [
+            {
+              line: 8,
+              label: 'Awa Exemple',
+              known: true,
+              amounts: { 'montant a apporter': '438000', 'montant apporte': '632000', dette: '0' },
+              texts: {},
+              problems: [],
+            },
+            {
+              line: 9,
+              label: 'Gil Inventé',
+              known: false,
+              amounts: { 'montant a apporter': '500000', 'montant apporte': '100000', dette: '1' },
+              texts: {},
+              problems: ['dette différente de « à apporter » moins « apporté »'],
+            },
+          ],
+          problems: [],
+        },
+        {
+          sheet: 'Feuil3',
+          header_row: 20,
+          kind: 'investment_promises',
+          status: 'promises_awaiting_prices',
+          columns: ['investisseurs', 'application phase 1', 'somme totale'],
+          lines: [],
+          problems: ['Feuil3 : la somme de « somme totale » ne correspond pas'],
+        },
+        {
+          sheet: 'Feuil5',
+          header_row: 1,
+          kind: 'other',
+          status: 'ignored',
+          columns: [],
+          lines: [],
+          problems: [],
+        },
+      ],
+    }),
+  )
+  await page.goto('/capital')
+  await page.getByTestId('import-input').setInputFiles({
+    name: 'compta.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from('PK'),
+  })
+  await expect(page.getByTestId('workbook-table')).toHaveCount(2)
+  await expect(page.getByTestId('workbook-table').first()).toHaveAttribute(
+    'data-status',
+    'awaiting_share_value',
+  )
+  await expect(page.getByTestId('workbook-line').nth(1)).toHaveAttribute('data-ok', 'false')
+  await expect(page.getByTestId('workbook-unknown')).toHaveCount(1)
+  await expect(page.getByTestId('workbook-table-problems')).toHaveCount(1)
+  // Rien à proposer, et aucune erreur de format affichée pour un classeur reconnu.
+  await expect(page.getByTestId('import-submit')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  if (process.env.JINI_SCREENSHOTS)
+    await page.getByTestId('workbook-preview').screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/workbook-${test.info().project.name}.png`,
+    })
+})

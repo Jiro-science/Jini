@@ -6,6 +6,8 @@ import {
   changeReport,
   commitImport,
   previewImport,
+  previewWorkbook,
+  type WorkbookTable,
   uploadFile,
   type ImportRow,
   fetchCapitalReports,
@@ -23,6 +25,7 @@ import {
   type CapitalView,
 } from '../api'
 import CapitalCharts from '../components/CapitalCharts'
+import WorkbookPreview from '../components/WorkbookPreview'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -563,14 +566,30 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
   const [rows, setRows] = useState<ImportRow[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [result, setResult] = useState<string | null>(null)
+  const [workbook, setWorkbook] = useState<WorkbookTable[]>([])
 
   async function choose(file: File | undefined) {
     if (!file) return
     setResult(null)
     try {
       const stored = await uploadFile(file)
-      const preview = await previewImport(stored.id)
-      if (preview.problems.length) onError(preview.problems.join(' ; '))
+      // Deux lectures : le registre (une ligne par mouvement) et le classeur réel (aperçu seul).
+      const [registry, real] = await Promise.allSettled([
+        previewImport(stored.id),
+        previewWorkbook(stored.id),
+      ])
+      const tables = real.status === 'fulfilled' ? real.value.tables : []
+      setWorkbook(tables)
+      if (registry.status === 'rejected') {
+        if (real.status === 'rejected') throw registry.reason
+        setRows([])
+        return
+      }
+      const preview = registry.value
+      // Un classeur réel reconnu n'est pas un registre : ses problèmes de format sont attendus.
+      const realFound = tables.some((t) => t.kind !== 'other')
+      if (preview.problems.length && (preview.rows.length || !realFound))
+        onError(preview.problems.join(' ; '))
       setFileId(stored.id)
       setRows(preview.rows)
       setSelected(new Set(preview.rows.filter((r) => r.problems.length === 0).map((r) => r.line)))
@@ -646,6 +665,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
           </button>
         </>
       )}
+      <WorkbookPreview tables={workbook} />
       {result && <p data-testid="import-result">{result}</p>}
     </section>
   )
