@@ -402,6 +402,7 @@ export type CapitalView = {
   detail: boolean
   my_shareholder_id: string | null
   objection_days: number
+  history: { at: string; total_shares: number }[]
 }
 
 export type CapitalPerson = { user_id: string; name: string; shareholder_id: string | null }

@@ -48,6 +48,7 @@ function view(status: string, shares: number) {
     detail: true,
     my_shareholder_id: null,
     objection_days: 7,
+    history: shares ? [{ at: '2026-11-08T09:00:00Z', total_shares: shares }] : [],
   }
 }
 
@@ -84,6 +85,20 @@ async function mock(page: Page) {
     return json(route, 200, { id: 'm-1', status: 'validated' })
   })
 }
+
+test('charts show the distribution and the paid-up capital', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/capital', (route) => json(route, 200, view('effective', 100)))
+  await page.goto('/capital')
+  await expect(page.getByTestId('chart-distribution').locator('rect')).toHaveCount(1)
+  await expect(page.getByTestId('chart-paid').locator('rect')).toHaveCount(2)
+  await expect(page.getByTestId('chart-evolution').locator('circle')).toHaveCount(1)
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/capital-${test.info().project.name}.png`,
+      fullPage: true,
+    })
+})
 
 test('the President validates a proposed capital movement', async ({ page }) => {
   await mock(page)

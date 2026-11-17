@@ -146,6 +146,13 @@ class MovementOut(BaseModel):
     contested: bool
 
 
+class HistoryPoint(BaseModel):
+    """Total des actions effectives après chaque effet (graphique d'évolution, §6.B)."""
+
+    at: datetime
+    total_shares: int
+
+
 class CapitalView(BaseModel):
     total_shares: int
     positions: list[PositionOut]
@@ -153,6 +160,7 @@ class CapitalView(BaseModel):
     detail: bool
     my_shareholder_id: uuid.UUID | None
     objection_days: int
+    history: list[HistoryPoint]
 
 
 def _names(db: Session, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -261,7 +269,23 @@ def capital(
                 contested=row.id in contested,
             )
         )
+    # Évolution : chaque effet ajoute ses actions (une cession ne change pas le total).
+    effects = sorted(
+        (
+            (event.at, row)
+            for row in rows
+            for event in events[row.id]
+            if event.kind is EventKind.EFFECTIVE
+        ),
+        key=lambda item: item[0],
+    )
+    running, history = 0, []
+    for at, row in effects:
+        if row.type != "share_transfer":
+            running += row.shares
+        history.append(HistoryPoint(at=at, total_shares=running))
     return CapitalView(
+        history=history,
         total_shares=total,
         positions=positions_out,
         movements=movements_out,
