@@ -202,3 +202,28 @@ test('the author sees the payment status without any payment action', async ({ p
   await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'paid')
   await expect(page.getByTestId('expense-pay')).toHaveCount(0)
 })
+
+test('finance shows the payout method of an employee advance before paying', async ({ page }) => {
+  await mock(page, [
+    {
+      ...EXPENSE,
+      status: 'approved',
+      can_decide: false,
+      payment_status: 'to_pay',
+      can_settle: true,
+    },
+  ])
+  await page.route('**/api/expenses/e-1/payout-method', (route) =>
+    json(route, 200, {
+      kind: 'bank',
+      holder: 'Eli Fictif',
+      rib: 'GA0214000101234567890AB',
+      operator: null,
+      phone: null,
+      recorded_at: '2026-11-17T10:00:00Z',
+    }),
+  )
+  await page.goto('/expenses')
+  await page.getByTestId('expense-payout-show').click()
+  await expect(page.getByTestId('expense-payout')).toContainText('GA0214000101234567890AB')
+})

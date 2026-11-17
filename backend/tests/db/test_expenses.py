@@ -87,6 +87,7 @@ def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -
         with migrator_engine.begin() as c:
             for table in (
                 "expense_payments",
+                "payout_methods",
                 "expense_reminders",
                 "expense_events",
                 "expense_files",
@@ -497,3 +498,142 @@ def test_payment_routes_require_a_session(client: TestClient) -> None:
     some = uuid.uuid4()
     assert client.post(f"/api/expenses/{some}/pay", json={}).status_code in (401, 403)
     assert client.post(f"/api/expenses/{some}/cancel", json={}).status_code in (401, 403)
+
+
+# --- Moyen de remboursement : RIB ou mobile money, saisi par l'employé (ADR-0034) ---
+
+RIB = "GA021 40001 01234567890 12"  # fictif, 23 caractères une fois les espaces retirés
+
+
+def _payout(office: Office, sub: str, body: dict[str, Any]) -> Any:
+    client, csrf = office.team.as_(sub)
+    return client.post("/api/me/payout-method", json=body, headers=csrf)
+
+
+def _emails(migrator_engine: Engine, office: Office) -> None:
+    with migrator_engine.begin() as c:
+        for sub, email in (
+            (office.team.employee, "employe@example.org"),
+            (office.team.finance, "finance@example.org"),
+        ):
+            c.execute(
+                text(
+                    "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                    "SELECT id, 'Eli', 'Fictif', :m FROM jini.users WHERE idp_subject = :s "
+                    "ON CONFLICT (user_id) DO UPDATE SET email = :m"
+                ),
+                {"m": email, "s": sub},
+            )
+
+
+def test_employee_records_a_bank_account_and_sees_only_its_end(
+    office: Office, application: Any, settings: Any, migrator_engine: Engine
+) -> None:
+    team = office.team
+    sender = MemorySender(settings)
+    application.state.mail_sender = sender
+    _emails(migrator_engine, office)
+    created = _payout(office, team.employee, {"kind": "bank", "holder": "Eli Fictif", "rib": RIB})
+    assert created.status_code == 201, created.text
+    own = created.json()["payout"]
+    assert own["kind"] == "bank" and own["ending"] == RIB.replace(" ", "")[-4:]
+    assert len(own["ending"]) == 4 and "rib" not in own
+    # L'employé et la finance sont prévenus, sans aucun numéro dans le mail.
+    recipients = {r for m in sender.sent for r in m.recipients}
+    assert {"employe@example.org", "finance@example.org"} <= recipients
+    assert all("40001" not in m.text for m in sender.sent)
+    # Le journal garde le fait, jamais le RIB.
+    with migrator_engine.begin() as c:
+        logged = c.execute(
+            text("SELECT count(*) FROM jini.audit_events WHERE after::text LIKE '%40001%'")
+        ).scalar()
+    assert logged == 0
+
+
+def test_mobile_money_is_normalized_and_checked(office: Office) -> None:
+    team = office.team
+    ok = _payout(
+        office,
+        team.employee,
+        {
+            "kind": "mobile_money",
+            "holder": "Eli Fictif",
+            "operator": "airtel",
+            "phone": "074 12 34 56",
+        },
+    )
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["payout"]["ending"] == "3456"
+    for wrong in (
+        {
+            "kind": "mobile_money",
+            "holder": "Eli Fictif",
+            "operator": "orange",
+            "phone": "074123456",
+        },
+        {"kind": "mobile_money", "holder": "Eli Fictif", "operator": "moov", "phone": "12"},
+        {"kind": "bank", "holder": "Eli Fictif", "rib": "123"},
+        {"kind": "bank", "holder": "Eli Fictif", "rib": RIB, "phone": "074123456"},
+    ):
+        assert _payout(office, team.employee, wrong).status_code == 422
+
+
+def test_changing_the_payout_method_needs_a_recent_authentication(office: Office) -> None:
+    team = office.team
+    client, csrf = team.as_(team.employee)
+    team.clock.advance(minutes=6)
+    body = {"kind": "bank", "holder": "Eli Fictif", "rib": RIB}
+    refused = client.post("/api/me/payout-method", json=body, headers=csrf)
+    assert refused.status_code == 403 and _code(refused) == "reauthentication_required"
+
+
+def test_only_finance_reads_the_full_payout_method(office: Office, migrator_engine: Engine) -> None:
+    team = office.team
+    _payout(office, team.employee, {"kind": "bank", "holder": "Eli Fictif", "rib": RIB})
+    expense = office.submit(team.employee).json()["id"]
+    path = f"/api/expenses/{expense}/payout-method"
+    for sub in (team.employee, office.head, team.president):
+        client, _ = team.as_(sub)
+        assert client.get(path).status_code == 403
+    client, _ = team.as_(team.finance)
+    full = client.get(path)
+    assert full.status_code == 200, full.text
+    assert full.json()["rib"] == RIB.replace(" ", "")
+    with migrator_engine.begin() as c:
+        reads = c.execute(
+            text(
+                "SELECT count(*) FROM jini.audit_events "
+                "WHERE action = 'payout_method.read' AND resource_id = :e"
+            ),
+            {"e": expense},
+        ).scalar()
+    assert reads == 1
+    # Une dépense payée par l'entreprise n'a pas de remboursement ; inconnue : 404.
+    company = office.submit(team.employee, paid_by="company").json()["id"]
+    assert client.get(f"/api/expenses/{company}/payout-method").status_code == 404
+    assert client.get(f"/api/expenses/{uuid.uuid4()}/payout-method").status_code == 404
+
+
+def test_finance_never_reads_its_own_payout_for_its_expense(office: Office) -> None:
+    team = office.team
+    _payout(office, team.finance, {"kind": "bank", "holder": "Fia Fictive", "rib": RIB})
+    expense = office.submit(team.finance).json()["id"]
+    client, _ = team.as_(team.finance)
+    response = client.get(f"/api/expenses/{expense}/payout-method")
+    assert response.status_code == 403 and _code(response) == "payout_own_expense"
+
+
+def test_payout_methods_are_append_only_and_need_a_session(
+    office: Office, app_engine: Engine, client: TestClient
+) -> None:
+    _payout(office, office.team.employee, {"kind": "bank", "holder": "Eli Fictif", "rib": RIB})
+    with app_engine.connect() as c:
+        for statement in (
+            "UPDATE jini.payout_methods SET rib = NULL",
+            "DELETE FROM jini.payout_methods",
+        ):
+            with pytest.raises(Exception, match="permission denied"):
+                c.execute(text(statement))
+            c.rollback()
+    assert client.get("/api/me/payout-method").status_code == 401
+    assert client.post("/api/me/payout-method", json={}).status_code in (401, 403)

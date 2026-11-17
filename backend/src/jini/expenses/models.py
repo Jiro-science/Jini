@@ -138,3 +138,39 @@ class ExpensePayment(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PayoutMethod(Base):
+    """Moyen de remboursement des notes de frais, saisi par l'employé (décision du porteur,
+    17 novembre 2026) : virement sur RIB, ou mobile money (Airtel Money, Moov Money).
+
+    Ajout seul : chaque changement ajoute une ligne, la dernière fait foi. Visible en entier par
+    la finance seule ; l'employé n'en revoit que la fin. Conservation : durée d'emploi
+    (registre des traitements), purge par un rôle dédié, jamais par le rôle applicatif.
+    """
+
+    __tablename__ = "payout_methods"
+    __table_args__ = (
+        CheckConstraint("kind IN ('bank', 'mobile_money')", name="kind_known"),
+        CheckConstraint(
+            "kind <> 'bank' OR (rib ~ '^[A-Z0-9]{23}$' AND operator IS NULL AND phone IS NULL)",
+            name="bank_complete",
+        ),
+        CheckConstraint(
+            "kind <> 'mobile_money' OR (operator IN ('airtel', 'moov') "
+            "AND phone ~ '^[+]241[0-9]{8,9}$' AND rib IS NULL)",
+            name="mobile_complete",
+        ),
+        CheckConstraint("char_length(holder) BETWEEN 3 AND 140", name="holder_length"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    holder: Mapped[str] = mapped_column(String(140))
+    rib: Mapped[str | None] = mapped_column(String(23))
+    operator: Mapped[str | None] = mapped_column(String(16))
+    phone: Mapped[str | None] = mapped_column(String(16))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

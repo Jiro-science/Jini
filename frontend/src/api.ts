@@ -640,6 +640,41 @@ export async function cancelExpense(id: string, reason: string): Promise<void> {
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/cancel`, { reason })
 }
 
+// Moyen de remboursement (ADR-0034) : saisi par l'employé, en entier pour la finance seule.
+export type OwnPayout = {
+  kind: 'bank' | 'mobile_money'
+  holder: string
+  operator: 'airtel' | 'moov' | null
+  ending: string
+  recorded_at: string
+}
+export type Payout = {
+  kind: 'bank' | 'mobile_money'
+  holder: string
+  rib: string | null
+  operator: 'airtel' | 'moov' | null
+  phone: string | null
+  recorded_at: string
+}
+
+export async function fetchOwnPayout(signal?: AbortSignal): Promise<OwnPayout | null> {
+  const body = await getJson('/api/me/payout-method', signal)
+  if (!isObject(body) || !('payout' in body)) throw new Error('Réponse inattendue')
+  return body.payout as OwnPayout | null
+}
+
+export async function recordOwnPayout(payout: Record<string, unknown>): Promise<OwnPayout> {
+  const body = await sendJson('POST', '/api/me/payout-method', payout)
+  if (!isObject(body) || !isObject(body.payout)) throw new Error('Réponse inattendue')
+  return body.payout as unknown as OwnPayout
+}
+
+export async function fetchExpensePayout(id: string): Promise<Payout> {
+  const body = await getJson(`/api/expenses/${encodeURIComponent(id)}/payout-method`)
+  if (!isObject(body) || typeof body.kind !== 'string') throw new Error('Réponse inattendue')
+  return body as unknown as Payout
+}
+
 export async function addExpenseFiles(id: string, fileIds: string[]): Promise<void> {
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/files`, { file_ids: fileIds })
 }

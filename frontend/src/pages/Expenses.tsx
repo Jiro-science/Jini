@@ -6,7 +6,9 @@ import {
   createExpenseCategory,
   cancelExpense,
   decideExpense,
+  fetchExpensePayout,
   payExpense,
+  type Payout,
   fetchExpenses,
   fetchExpenseSummary,
   NotSignedInError,
@@ -268,8 +270,48 @@ function Expense({
           </button>
         </form>
       )}
+      {e.can_settle && e.paid_by === 'employee' && <Reimbursement id={e.id} />}
       {e.can_settle && <Settle onPay={onPay} onCancel={onCancel} />}
     </li>
+  )
+}
+
+// Finance seule : le moyen de remboursement de l'auteur, affiché à la demande (consultation
+// inscrite au journal d'audit).
+function Reimbursement({ id }: { id: string }) {
+  const [payout, setPayout] = useState<Payout | null>(null)
+  const [missing, setMissing] = useState(false)
+  async function show() {
+    try {
+      setPayout(await fetchExpensePayout(id))
+    } catch {
+      setMissing(true)
+    }
+  }
+  if (missing)
+    return (
+      <p data-testid="expense-payout-missing">
+        <small>Aucun moyen de remboursement saisi par l'employé.</small>
+      </p>
+    )
+  if (!payout)
+    return (
+      <button
+        type="button"
+        className="button secondary"
+        onClick={() => void show()}
+        data-testid="expense-payout-show"
+      >
+        Voir le moyen de remboursement
+      </button>
+    )
+  return (
+    <p data-testid="expense-payout">
+      {payout.kind === 'bank'
+        ? `Virement · RIB ${payout.rib ?? ''}`
+        : `${payout.operator === 'moov' ? 'Moov Money' : 'Airtel Money'} · ${payout.phone ?? ''}`}{' '}
+      · {payout.holder}
+    </p>
   )
 }
 

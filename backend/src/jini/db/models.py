@@ -19,6 +19,7 @@ from jini.expenses.models import (
     ExpenseFile,
     ExpensePayment,
     ExpenseReminder,
+    PayoutMethod,
 )
 from jini.files.models import FileLink, StoredFile
 from jini.identity.models import (
@@ -59,6 +60,7 @@ __all__ = [
     "FunctionAssignment",
     "IntegrityAnchor",
     "LoginRequest",
+    "PayoutMethod",
     "PersonProfile",
     "Report",
     "ReportChange",

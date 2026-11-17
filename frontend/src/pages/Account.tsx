@@ -9,6 +9,7 @@ import {
   type Account as AccountData,
 } from '../api'
 import { Menu } from '../components/Menu'
+import PayoutMethod from '../components/PayoutMethod'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
@@ -106,6 +107,7 @@ export default function Account() {
                 : 'Aucune'}
             </dd>
           </dl>
+          {state.account.permissions.includes('payout.own') && <PayoutMethod />}
           <button
             type="button"
             className="button"
