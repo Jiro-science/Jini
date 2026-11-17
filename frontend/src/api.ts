@@ -522,13 +522,60 @@ export type WorkbookTable = {
   problems: string[]
 }
 
+// Paramètres saisis à l'import (ADR-0035) ; le serveur refait tous les calculs.
+export type WorkbookSettings = {
+  share_value?: string
+  phase_prices: Record<string, string>
+  charges_nature?: string
+  charges_rationale?: string
+  occurred_on?: string
+  excess: { sheet: string; line: number; choice: string; rationale: string }[]
+}
+export type WorkbookPlanLine = {
+  sheet: string
+  line: number
+  kind: string
+  amount: string
+  excess: string
+  excess_choice: string | null
+  subscribe: { shares: number; unit_price: string; subscribed: string; paid: string }[]
+  promised: Record<string, number>
+  ready: boolean
+  blocking: string[]
+}
+export type WorkbookPreviewData = {
+  tables: WorkbookTable[]
+  problems: string[]
+  phases: string[]
+  plan: WorkbookPlanLine[]
+  already_imported: boolean
+}
+
 export async function previewWorkbook(
   fileId: string,
-): Promise<{ tables: WorkbookTable[]; problems: string[] }> {
-  const body = await sendJson('POST', '/api/capital/import/workbook/preview', { file_id: fileId })
-  if (!isObject(body) || !Array.isArray(body.tables) || !Array.isArray(body.problems))
+  settings?: WorkbookSettings,
+): Promise<WorkbookPreviewData> {
+  const body = await sendJson('POST', '/api/capital/import/workbook/preview', {
+    file_id: fileId,
+    ...(settings ? { settings } : {}),
+  })
+  if (!isObject(body) || !Array.isArray(body.tables) || !Array.isArray(body.plan))
     throw new Error('Réponse inattendue')
-  return { tables: body.tables as WorkbookTable[], problems: body.problems as string[] }
+  return body as unknown as WorkbookPreviewData
+}
+
+export async function commitWorkbook(
+  fileId: string,
+  settings: WorkbookSettings,
+  rationale: string,
+): Promise<{ movements: number; kept: number }> {
+  const body = await sendJson('POST', '/api/capital/import/workbook', {
+    file_id: fileId,
+    settings,
+    rationale,
+  })
+  if (!isObject(body) || typeof body.movements !== 'number') throw new Error('Réponse inattendue')
+  return { movements: body.movements, kept: Number(body.kept) }
 }
 
 export async function commitImport(fileId: string, lines: number[]): Promise<{ created: number }> {

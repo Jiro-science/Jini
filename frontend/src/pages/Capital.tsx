@@ -7,7 +7,7 @@ import {
   commitImport,
   previewImport,
   previewWorkbook,
-  type WorkbookTable,
+  type WorkbookPreviewData,
   uploadFile,
   type ImportRow,
   fetchCapitalReports,
@@ -566,7 +566,9 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
   const [rows, setRows] = useState<ImportRow[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [result, setResult] = useState<string | null>(null)
-  const [workbook, setWorkbook] = useState<WorkbookTable[]>([])
+  const [workbook, setWorkbook] = useState<{ fileId: string; data: WorkbookPreviewData } | null>(
+    null,
+  )
 
   async function choose(file: File | undefined) {
     if (!file) return
@@ -579,7 +581,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
         previewWorkbook(stored.id),
       ])
       const tables = real.status === 'fulfilled' ? real.value.tables : []
-      setWorkbook(tables)
+      setWorkbook(real.status === 'fulfilled' ? { fileId: stored.id, data: real.value } : null)
       if (registry.status === 'rejected') {
         if (real.status === 'rejected') throw registry.reason
         setRows([])
@@ -665,7 +667,19 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
           </button>
         </>
       )}
-      <WorkbookPreview tables={workbook} />
+      {workbook && (
+        <WorkbookPreview
+          key={workbook.fileId}
+          fileId={workbook.fileId}
+          initial={workbook.data}
+          onDone={(text) => {
+            setWorkbook(null)
+            setResult(text)
+            onDone()
+          }}
+          onError={onError}
+        />
+      )}
       {result && <p data-testid="import-result">{result}</p>}
     </section>
   )

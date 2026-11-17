@@ -143,3 +143,16 @@ def test_a_wrong_total_is_reported_not_trusted() -> None:
 def test_a_sheet_title_above_a_table_is_not_a_column_group() -> None:
     investments = read_tables(_workbook(), KEYWORDS)[0][2]
     assert investments.columns[1] == "application phase 1"
+
+
+def test_a_single_month_above_a_monthly_table_is_a_group() -> None:
+    book = Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.append([None, "NOVEMBRE", None, None])
+    sheet.append(["CONFONDATEURS", "MA", "MS", "DETTE"])
+    sheet.append(["Awa Exemple", 100, 100, 0])
+    out = io.BytesIO()
+    book.save(out)
+    (table,), _ = read_tables(out.getvalue(), KEYWORDS)
+    assert table.columns[1:3] == ["novembre / ma", "novembre / ms"]

@@ -133,8 +133,12 @@ def _is_header(cells: list[object], keywords: set[str]) -> bool:
 
 def _labels(above: list[object], header: list[object]) -> list[str]:
     """Libellés des colonnes. Une ligne de groupe au-dessus (au moins deux libellés, cellules
-    fusionnées lues sur leur première case) préfixe ses colonnes : « novembre / ma »."""
-    use_groups = sum(1 for c in above if normalize(c)) >= 2
+    fusionnées lues sur leur première case) préfixe ses colonnes : « novembre / ma ». Un tableau
+    mensuel (colonnes MA et MS) accepte un seul mois au-dessus ; ailleurs, un libellé seul au-dessus
+    reste un titre de feuille, jamais un groupe."""
+    groups = sum(1 for c in above if normalize(c))
+    monthly = {"ma", "ms"} <= {normalize(c) for c in header}
+    use_groups = groups >= 2 or (monthly and groups == 1)
     labels: list[str] = []
     group = ""
     for index, cell in enumerate(header):

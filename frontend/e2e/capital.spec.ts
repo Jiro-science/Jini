@@ -211,7 +211,9 @@ test('finance imports the existing register and proposes the good lines', async 
   expect(committed).toEqual({ file_id: 'f-1', lines: [2] })
 })
 
-test('finance sees the real workbook sheet by sheet, nothing imported', async ({ page }) => {
+test('finance sets the missing figures, recomputes, then imports the workbook', async ({
+  page,
+}) => {
   await mock(page)
   await page.route('**/api/me', (route) =>
     json(route, 200, {
@@ -241,57 +243,99 @@ test('finance sees the real workbook sheet by sheet, nothing imported', async ({
   await page.route('**/api/capital/import/preview', (route) =>
     json(route, 200, { problems: ['Colonne « type » absente'], rows: [] }),
   )
-  await page.route('**/api/capital/import/workbook/preview', (route) =>
-    json(route, 200, {
-      problems: [],
-      tables: [
-        {
-          sheet: 'Feuil1',
-          header_row: 7,
-          kind: 'capital_contributions',
-          status: 'awaiting_share_value',
-          columns: ['cofondateur', 'montant a apporter', 'montant apporte', 'dette'],
-          lines: [
-            {
-              line: 8,
-              label: 'Awa Exemple',
-              known: true,
-              amounts: { 'montant a apporter': '438000', 'montant apporte': '632000', dette: '0' },
-              texts: {},
-              problems: [],
-            },
-            {
-              line: 9,
-              label: 'Gil Inventé',
-              known: false,
-              amounts: { 'montant a apporter': '500000', 'montant apporte': '100000', dette: '1' },
-              texts: {},
-              problems: ['dette différente de « à apporter » moins « apporté »'],
-            },
-          ],
-          problems: [],
-        },
-        {
-          sheet: 'Feuil3',
-          header_row: 20,
-          kind: 'investment_promises',
-          status: 'promises_awaiting_prices',
-          columns: ['investisseurs', 'application phase 1', 'somme totale'],
-          lines: [],
-          problems: ['Feuil3 : la somme de « somme totale » ne correspond pas'],
-        },
-        {
-          sheet: 'Feuil5',
-          header_row: 1,
-          kind: 'other',
-          status: 'ignored',
-          columns: [],
-          lines: [],
-          problems: [],
-        },
+  const table = {
+    sheet: 'Feuil1',
+    header_row: 7,
+    kind: 'capital_contributions',
+    status: 'awaiting_share_value',
+    columns: ['cofondateur', 'montant a apporter', 'montant apporte', 'dette'],
+    lines: [
+      {
+        line: 8,
+        label: 'Awa Exemple',
+        known: true,
+        amounts: { 'montant a apporter': '438000', 'montant apporte': '632000', dette: '0' },
+        texts: {},
+        problems: [],
+      },
+    ],
+    problems: [],
+  }
+  const promises = {
+    sheet: 'Feuil3',
+    header_row: 20,
+    kind: 'investment_promises',
+    status: 'promises_awaiting_prices',
+    columns: ['investisseurs', 'application phase 1'],
+    lines: [
+      {
+        line: 21,
+        label: 'Carla Inventée',
+        known: false,
+        amounts: { 'application phase 1': '500000' },
+        texts: {},
+        problems: [],
+      },
+    ],
+    problems: [],
+  }
+  const blockedPlan = [
+    {
+      sheet: 'Feuil1',
+      line: 8,
+      kind: 'capital_contributions',
+      amount: '632000',
+      excess: '194000',
+      excess_choice: null,
+      subscribe: [],
+      promised: {},
+      ready: false,
+      blocking: ["valeur d'une action à saisir"],
+    },
+    {
+      sheet: 'Feuil3',
+      line: 21,
+      kind: 'investment_promises',
+      amount: '500000',
+      excess: '0',
+      excess_choice: null,
+      subscribe: [],
+      promised: {},
+      ready: false,
+      blocking: ["prix de l'action à saisir pour « application phase 1 »"],
+    },
+  ]
+  const readyPlan = [
+    {
+      ...blockedPlan[0],
+      excess_choice: 'additional_subscription',
+      subscribe: [
+        { shares: 219, unit_price: '2000', subscribed: '438000', paid: '438000' },
+        { shares: 97, unit_price: '2000', subscribed: '194000', paid: '194000' },
       ],
-    }),
-  )
+      ready: true,
+      blocking: [],
+    },
+    { ...blockedPlan[1], promised: { 'application phase 1': 500 }, ready: true, blocking: [] },
+  ]
+  const sent: unknown[] = []
+  await page.route('**/api/capital/import/workbook/preview', (route) => {
+    const body = route.request().postDataJSON() as { settings?: unknown }
+    if (body.settings) sent.push(body.settings)
+    return json(route, 200, {
+      tables: [table, promises],
+      problems: [],
+      phases: ['application phase 1'],
+      plan: body.settings ? readyPlan : blockedPlan,
+      already_imported: false,
+    })
+  })
+  let committed: unknown = null
+  await page.route('**/api/capital/import/workbook', (route) => {
+    committed = route.request().postDataJSON()
+    return json(route, 201, { import_id: 'i-1', movements: 4, blocked: 0, kept: 2 })
+  })
+
   await page.goto('/capital')
   await page.getByTestId('import-input').setInputFiles({
     name: 'compta.xlsx',
@@ -299,18 +343,46 @@ test('finance sees the real workbook sheet by sheet, nothing imported', async ({
     buffer: Buffer.from('PK'),
   })
   await expect(page.getByTestId('workbook-table')).toHaveCount(2)
-  await expect(page.getByTestId('workbook-table').first()).toHaveAttribute(
-    'data-status',
-    'awaiting_share_value',
-  )
-  await expect(page.getByTestId('workbook-line').nth(1)).toHaveAttribute('data-ok', 'false')
+  await expect(page.getByTestId('workbook-commit')).toBeDisabled()
   await expect(page.getByTestId('workbook-unknown')).toHaveCount(1)
-  await expect(page.getByTestId('workbook-table-problems')).toHaveCount(1)
-  // Rien à proposer, et aucune erreur de format affichée pour un classeur reconnu.
-  await expect(page.getByTestId('import-submit')).toHaveCount(0)
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  // Aucune erreur de format de l'ancien import pour un classeur reconnu.
+  await expect(page.getByTestId('capital-error')).toHaveCount(0)
+
+  await page.locator('input[name=share_value]').fill('2 000')
+  await page.getByTestId('workbook-phase-price').fill('1000')
+  await page.locator('input[name=occurred_on]').fill('2025-11-01')
+  await page
+    .getByTestId('workbook-excess')
+    .locator('select')
+    .selectOption('additional_subscription')
+  await page.getByTestId('workbook-excess').locator('input').fill('Décidé en assemblée')
+  await page.getByTestId('workbook-recompute').click()
+  await expect(page.getByTestId('workbook-commit')).toBeEnabled()
+  expect(sent.at(-1)).toEqual({
+    share_value: '2000',
+    phase_prices: { 'application phase 1': '1000' },
+    occurred_on: '2025-11-01',
+    excess: [
+      {
+        sheet: 'Feuil1',
+        line: 8,
+        choice: 'additional_subscription',
+        rationale: 'Décidé en assemblée',
+      },
+    ],
+  })
+  await expect(page.getByTestId('workbook-line').first()).toContainText('219 actions')
+  // Sur téléphone, la page ne défile pas en largeur (seuls les tableaux défilent).
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
   if (process.env.JINI_SCREENSHOTS)
     await page.getByTestId('workbook-preview').screenshot({
       path: `${process.env.JINI_SCREENSHOTS}/workbook-${test.info().project.name}.png`,
     })
+  await page.locator('input[name=import_rationale]').fill('Reprise du classeur COMPTA')
+  await page.getByTestId('workbook-commit').click()
+  await expect(page.getByTestId('import-result')).toContainText('4 mouvement(s)')
+  expect(committed).toMatchObject({ file_id: 'f-2', rationale: 'Reprise du classeur COMPTA' })
 })

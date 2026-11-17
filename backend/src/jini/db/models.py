@@ -2,6 +2,7 @@
 
 from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
+from jini.capital.import_models import CapitalImport, CapitalImportLine
 from jini.capital.models import (
     CapitalLineVerification,
     CapitalMovement,
@@ -42,6 +43,8 @@ __all__ = [
     "BootstrapReview",
     "BootstrapRun",
     "CapacityAssignment",
+    "CapitalImport",
+    "CapitalImportLine",
     "CapitalLineVerification",
     "CapitalMovement",
     "CapitalMovementEvent",
