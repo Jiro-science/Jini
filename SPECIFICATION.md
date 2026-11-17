@@ -179,7 +179,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
 ### 4.7 Fichiers et justificatifs [VALIDÉ]
 - Téléversables depuis ordinateur et téléphone (photo).
 - Formats : **PDF, JPG, PNG, HEIC, DOCX, XLSX** ; tout le reste est refusé.
-- Vérification du **type réel** (magic bytes), taille maximale **[À DÉFINIR, proposer 20 Mo]**, nom régénéré, jamais exécutés, stockage privé, aperçu direct pour PDF et images.
+- Vérification du **type réel** (magic bytes), taille maximale **20 Mo** (validée par le porteur le 15 novembre 2026, réglage modifiable par le Président, ADR-0026), nom régénéré, jamais exécutés, stockage privé, aperçu direct pour PDF et images.
 - Servis par **liens temporaires** après vérification des droits ; chaque téléchargement de document confidentiel est audité (RG-19).
 
 ### 4.8 Interface par rôle [VALIDÉ]
@@ -505,7 +505,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | Délai de réponse aux signalements | **[À DÉFINIR]** |
 | Délai de signalement sur les investissements | **[À DÉFINIR]** |
 | Délai de clôture | Fin du mois M+1 |
-| Taille maximale des fichiers | **[À DÉFINIR, proposer 20 Mo]** |
+| Taille maximale des fichiers | **20 Mo** (porteur, 15 novembre 2026) |
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
 | Fin de session après inactivité | 30 minutes (validé le 9 novembre 2026) |
 | Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |

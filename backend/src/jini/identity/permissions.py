@@ -64,17 +64,24 @@ class Permission(StrEnum):
     DEPARTMENTS_MANAGE = "departments.manage"
     # Confirmer ou contester l'initialisation : la règle (`policies`) décide qui (ADR-0022).
     BOOTSTRAP_REVIEW = "bootstrap.review"
+    # Téléverser un justificatif et lire les siens (SPEC §4.7, #21) ; le périmètre (ses propres
+    # fichiers) est vérifié par la route.
+    FILES_UPLOAD = "files.upload"
+    FILES_READ_OWN = "files.read_own"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
 # (SPEC §6.A, #20 : chacun les consulte), et la page de l'initialisation, dont le périmètre est
-# contrôlé par `policies` (seuls le Président et les fondateurs du fichier la voient, ADR-0022).
+# contrôlé par `policies` (seuls le Président et les fondateurs du fichier la voient, ADR-0022),
+# et ses propres justificatifs (#21 : chacun en téléverse ; il ne lit que les siens).
 BASE_PERMISSIONS: frozenset[Permission] = frozenset(
     {
         Permission.OWN_ACCOUNT_READ,
         Permission.OWN_SESSION_MANAGE,
         Permission.DIRECTORY_READ,
         Permission.BOOTSTRAP_REVIEW,
+        Permission.FILES_UPLOAD,
+        Permission.FILES_READ_OWN,
     }
 )
 

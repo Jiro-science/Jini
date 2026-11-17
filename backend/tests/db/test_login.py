@@ -120,6 +120,8 @@ def test_full_flow_opens_session_without_exposing_tokens(
     assert user.json()["permissions"] == [
         "bootstrap.review",
         "directory.read",
+        "files.read_own",
+        "files.upload",
         "own_account.read",
         "own_session.manage",
     ]

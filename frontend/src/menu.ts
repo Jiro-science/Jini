@@ -13,6 +13,12 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-directory',
   },
   {
+    path: '/files',
+    label: 'Mes justificatifs',
+    permission: 'files.read_own',
+    testId: 'menu-files',
+  },
+  {
     path: '/departments',
     label: 'Pôles',
     permission: 'departments.manage',

@@ -1,0 +1,12 @@
+"""Réponse binaire d'un fichier vérifié (#21).
+
+Seule exception, avec les redirections, au schéma de réponse Pydantic exigé par
+`jini.http.route_check` : le contenu est un justificatif dont le type réel et l'empreinte ont été
+vérifiés, servi après contrôle des droits et du périmètre.
+"""
+
+from fastapi import Response
+
+
+class VerifiedFileResponse(Response):
+    """Contenu d'un fichier de la liste blanche, servi par un lien temporaire (RG-19)."""

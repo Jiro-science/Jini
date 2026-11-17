@@ -57,6 +57,11 @@ http://{$JINI_AUTH_HOST:auth.localhost}:8080 {
 
 	@api path /api /api/*
 	handle @api {
+		# Défense en profondeur : aucun corps de requête au-delà de 25 Mo n'atteint l'API, qui
+		# applique elle-même la taille maximale des fichiers (20 Mo, réglage file_max_mb, #21).
+		request_body {
+			max_size 25MB
+		}
 		reverse_proxy api:8000 {
 			# Une seule adresse, déterminée par Caddy : une valeur X-Forwarded-For forgée par le
 			# client n'atteint jamais l'API (qui lit cet en-tête pour la limitation de débit).

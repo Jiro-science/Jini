@@ -4,6 +4,7 @@ from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
 from jini.db.base import Base
 from jini.demo.models import DemoNote
+from jini.files.models import FileLink, StoredFile
 from jini.identity.models import (
     CapacityAssignment,
     FunctionAssignment,
@@ -24,10 +25,12 @@ __all__ = [
     "CapacityAssignment",
     "DemoNote",
     "Department",
+    "FileLink",
     "FunctionAssignment",
     "IntegrityAnchor",
     "LoginRequest",
     "PersonProfile",
+    "StoredFile",
     "User",
     "UserSession",
 ]
