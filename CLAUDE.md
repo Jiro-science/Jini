@@ -4,6 +4,7 @@ Jini est l'outil interne de gestion de TaxiPay (SAS gabonaise, devise XAF) : cap
 
 ## Démarrage de session (avant de proposer quoi que ce soit)
 1. Lire ce fichier `CLAUDE.md`.
+   **Reprise sans contexte** (nouvelle session, nouvel agent, mandat d'autonomie en cours) : lire aussitôt **`docs/agents/REPRISE.md`**, puis le journal de l'issue #83.
 2. Lire **`SPECIFICATION.md`**, le seul document de référence, qui fait foi : au moins les sections du lot en cours (voir « Lot en cours » et SPEC §13). L'issue #3 n'en est que le résumé ; les tickets de lot en découlent.
 3. Lire les ADR de `docs/adr/`.
 4. Faire le point : état Git (`git status`, `git log`), PR ouvertes et leur CI (`gh pr list`, `gh pr checks`), tickets ouverts (`gh issue list`).
