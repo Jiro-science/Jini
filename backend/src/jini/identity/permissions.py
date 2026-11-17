@@ -78,6 +78,13 @@ class Permission(StrEnum):
     CAPITAL_VALIDATE = "capital.validate"
     CAPITAL_OPPOSE = "capital.oppose"
     SHAREHOLDERS_REGISTER = "shareholders.register"
+    # Dépenses (§6.C) : saisir les siennes ; valider selon `policies.expenses` ; tout lire ;
+    # gérer les catégories.
+    EXPENSES_READ = "expenses.read"
+    EXPENSES_SUBMIT = "expenses.submit"
+    EXPENSES_VALIDATE = "expenses.validate"
+    EXPENSES_READ_ALL = "expenses.read_all"
+    EXPENSES_CATEGORIES_MANAGE = "expenses.categories_manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -109,6 +116,11 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.CAPITAL_PROPOSE,
             Permission.CAPITAL_VALIDATE,
             Permission.SHAREHOLDERS_REGISTER,
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.EXPENSES_VALIDATE,
+            Permission.EXPENSES_READ_ALL,
+            Permission.EXPENSES_CATEGORIES_MANAGE,
         }
     ),
     Function.FINANCE: frozenset(
@@ -120,8 +132,20 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.CAPITAL_PROPOSE,
             Permission.CAPITAL_VALIDATE,
             Permission.SHAREHOLDERS_REGISTER,
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.EXPENSES_VALIDATE,
+            Permission.EXPENSES_READ_ALL,
+            Permission.EXPENSES_CATEGORIES_MANAGE,
         }
     ),
+    # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
+    Function.DEPARTMENT_HEAD: frozenset(
+        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.EXPENSES_VALIDATE}
+    ),
+    Function.EMPLOYEE: frozenset({Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT}),
+    Function.GENERAL_MANAGER: frozenset({Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT}),
+    Function.HR: frozenset({Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT}),
     # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
     Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
@@ -132,6 +156,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.CAPITAL_READ_OWN,
             Permission.CAPITAL_READ,
             Permission.CAPITAL_OPPOSE,
+            # Tout voir (§3.2), sans place dans le circuit des dépenses (§5.3).
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_READ_ALL,
         }
     ),
     # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital

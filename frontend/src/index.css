@@ -253,3 +253,16 @@ h1 {
   overflow-x: auto;
   max-width: 100%;
 }
+
+/* Dépenses (lot 3) : actions côte à côte, bouton secondaire discret. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.button.secondary {
+  background: transparent;
+  color: var(--texte);
+  border: 1px solid var(--discret);
+}

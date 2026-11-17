@@ -12,7 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from jini.bootstrap.status import review_pending_for
@@ -27,6 +27,11 @@ from jini.capital.service import (
     shareholder_users,
 )
 from jini.db.session import db_session
+from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile
+from jini.expenses.service import as_policy as expense_as_policy
+from jini.expenses.service import circuit_for
+from jini.expenses.service import events_of as expense_events_of
+from jini.expenses.service import threshold as expense_threshold
 from jini.identity.permissions import (
     Permission,
     requires,
@@ -35,6 +40,8 @@ from jini.identity.permissions import (
 )
 from jini.identity.sessions import CurrentSession, now
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, validated_at
+from jini.policies.expenses import Circuit as ExpenseCircuit
+from jini.policies.expenses import may_decide as may_decide_expense
 from jini.reports.models import Report
 from jini.reports.status import report_status
 
@@ -117,10 +124,44 @@ def todo(
                 Task(kind="report_handle", path="/capital", resource_id=report_id, due_at=None)
             )
 
+    tasks += _expense_tasks(db, me, instant, request.app.state.settings)
+
     return TodoOut(
         tasks=tasks,
         dashboard=Dashboard(my_shares=effective_shares(db, me), total_shares=_total_shares(db)),
     )
+
+
+def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -> list[Task]:
+    """Dépenses (§4.10, ADR-0031) : celles que j'ai à valider, et mes justificatifs manquants."""
+    approvals = (
+        select(func.count())
+        .where(ExpenseEvent.expense_id == Expense.id, ExpenseEvent.kind == "approved")
+        .scalar_subquery()
+    )
+    rejected = exists().where(
+        ExpenseEvent.expense_id == Expense.id, ExpenseEvent.kind == "rejected"
+    )
+    has_file = exists().where(ExpenseFile.expense_id == Expense.id)
+    rows = list(db.scalars(select(Expense).where(~rejected, approvals < 2)))
+    events = expense_events_of(db, [row.id for row in rows])
+    limit = expense_threshold(settings)
+    circuits: dict[uuid.UUID, ExpenseCircuit] = {}
+    tasks = []
+    for row in rows:
+        if row.department_id not in circuits:
+            circuits[row.department_id] = circuit_for(db, row.department_id, at)
+        current = expense_as_policy(row, events[row.id])
+        if may_decide_expense(me, current, circuits[row.department_id], limit).allowed:
+            tasks.append(
+                Task(kind="expense_validate", path="/expenses", resource_id=row.id, due_at=None)
+            )
+    missing = db.scalars(select(Expense.id).where(Expense.author_id == me, ~rejected, ~has_file))
+    tasks += [
+        Task(kind="expense_receipt_missing", path="/expenses", resource_id=expense_id, due_at=None)
+        for expense_id in missing
+    ]
+    return tasks
 
 
 def _total_shares(db: Session) -> int:

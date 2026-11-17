@@ -1,0 +1,491 @@
+"""Dépenses (SPEC §6.C, circuit §5.3, RG-10) : saisie, liste, validation, refus.
+
+Périmètre (§3.2, §10.3) :
+- l'employé voit ses propres dépenses ;
+- le responsable de pôle voit celles de son pôle ;
+- le Président, la finance et les fondateurs voient tout (`EXPENSES_READ_ALL`) ;
+- un associé extérieur n'en voit aucune ici (totaux au lot suivant, RG-17).
+Saisie : dans un pôle où l'auteur exerce une fonction ; le Président et la finance, dans tout pôle.
+Validation et refus : uniquement par le valideur attendu (`jini.policies.expenses`), refus motivé.
+Chaque validation et chaque refus sont inscrits dans la chaîne « validations ».
+"""
+
+import logging
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import ColumnElement, or_, select, text
+from sqlalchemy.orm import Session
+
+from jini.audit.journal import Category, Context, record_event
+from jini.capital.amounts import Currency, to_xaf
+from jini.capital.notify import notify
+from jini.capital.service import holders
+from jini.db.session import db_session
+from jini.expenses.models import Expense, ExpenseCategory, ExpenseEvent, ExpenseFile
+from jini.expenses.service import (
+    CHAIN,
+    as_policy,
+    circuit_for,
+    departments_of,
+    events_of,
+    heads_of,
+    threshold,
+)
+from jini.files.models import StoredFile
+from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
+from jini.identity.sessions import CurrentSession, now
+from jini.mail import NotificationTitle
+from jini.organisation.models import Department, PersonProfile
+from jini.policies import expenses as policy
+
+router = APIRouter(tags=["expenses"])
+DB = Annotated[Session, Depends(db_session)]
+logger = logging.getLogger("jini.expenses")
+NOT_FOUND = {"code": "expense_not_found", "message": "Dépense introuvable."}
+
+
+def _refused(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+def _context(request: Request) -> Context:
+    return Context(
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+
+def _clean(value: str) -> str:
+    value = " ".join(value.split())
+    if len(value) < 3:
+        raise ValueError("texte trop court")
+    return value
+
+
+class CategoryIn(BaseModel):
+    name: str = Field(max_length=80)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("nom trop court")
+        return value
+
+
+class CategoryOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class DepartmentChoice(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class ExpenseIn(BaseModel):
+    department_id: uuid.UUID
+    category_id: uuid.UUID
+    amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+    currency: Literal["XAF", "EUR"] = "XAF"
+    spent_on: date
+    description: str = Field(max_length=500)
+    rationale: str = Field(max_length=500)
+    paid_by: Literal["company", "employee"]
+    file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
+
+    @field_validator("description", "rationale")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _clean(value)
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _clean(value)
+
+
+class ExpenseOut(BaseModel):
+    id: uuid.UUID
+    department: str
+    category: str
+    amount_original: Decimal
+    currency: str
+    amount_xaf: Decimal
+    spent_on: date
+    description: str
+    rationale: str
+    paid_by: str
+    author: str
+    mine: bool
+    submitted_at: datetime
+    status: str
+    files: int
+    rejection_reason: str | None
+    can_decide: bool
+
+
+class ExpenseView(BaseModel):
+    expenses: list[ExpenseOut]
+    categories: list[CategoryOut]
+    departments: list[DepartmentChoice]
+    can_manage_categories: bool
+
+
+def _names(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    if not ids:
+        return {}
+    return {
+        uid: f"{given} {family}"
+        for uid, given, family in db.execute(
+            select(
+                PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name
+            ).where(PersonProfile.user_id.in_(ids))
+        )
+    }
+
+
+def _permissions(db: Session, session: CurrentSession, at: datetime) -> frozenset[Permission]:
+    return effective_permissions(
+        roles_of(db, session.user_id, at), session.amr, session.passkey_count
+    )
+
+
+def _read_all(db: Session, session: CurrentSession, at: datetime) -> bool:
+    return Permission.EXPENSES_READ_ALL in _permissions(db, session, at)
+
+
+def _visible(db: Session, session: CurrentSession, at: datetime) -> ColumnElement[bool] | None:
+    """Filtre de périmètre : ses dépenses, celles des pôles dont il est responsable, ou tout."""
+    if _read_all(db, session, at):
+        return None
+    headed = [
+        d for d in departments_of(db, session.user_id, at) if session.user_id in heads_of(db, d, at)
+    ]
+    return or_(Expense.author_id == session.user_id, Expense.department_id.in_(headed))
+
+
+def _submit_departments(db: Session, session: CurrentSession, at: datetime) -> list[Department]:
+    role_holders = holders(db, at)
+    query = select(Department).where(Department.active.is_(True)).order_by(Department.name)
+    if session.user_id not in role_holders.presidents | role_holders.finance:
+        query = query.where(Department.id.in_(departments_of(db, session.user_id, at)))
+    return list(db.scalars(query))
+
+
+def _out(
+    db: Session,
+    rows: list[Expense],
+    viewer: uuid.UUID,
+    at: datetime,
+    limit: Decimal | None,
+) -> list[ExpenseOut]:
+    events = events_of(db, [r.id for r in rows])
+    names = _names(db, {r.author_id for r in rows})
+    departments = {d.id: d.name for d in db.scalars(select(Department))}
+    categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
+    files: dict[uuid.UUID, int] = {}
+    for expense_id in db.scalars(
+        select(ExpenseFile.expense_id).where(ExpenseFile.expense_id.in_([r.id for r in rows]))
+    ):
+        files[expense_id] = files.get(expense_id, 0) + 1
+    circuits: dict[uuid.UUID, policy.Circuit] = {}
+    result = []
+    for row in rows:
+        circuit = circuits.get(row.department_id) or circuit_for(db, row.department_id, at)
+        circuits[row.department_id] = circuit
+        current = as_policy(row, events[row.id])
+        rejection = next((e.reason for e in events[row.id] if e.kind == "rejected"), None)
+        result.append(
+            ExpenseOut(
+                id=row.id,
+                department=departments.get(row.department_id, ""),
+                category=categories.get(row.category_id, ""),
+                amount_original=row.amount_original,
+                currency=row.currency,
+                amount_xaf=row.amount_xaf,
+                spent_on=row.spent_on,
+                description=row.description,
+                rationale=row.rationale,
+                paid_by=row.paid_by,
+                author=names.get(row.author_id, ""),
+                mine=row.author_id == viewer,
+                submitted_at=row.submitted_at,
+                status=policy.status(current, circuit, limit).value,
+                files=files.get(row.id, 0),
+                rejection_reason=rejection,
+                can_decide=policy.may_decide(viewer, current, circuit, limit).allowed,
+            )
+        )
+    return result
+
+
+@router.get("/expenses", response_model=ExpenseView)
+def expenses(
+    request: Request,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_READ)],
+    db: DB,
+) -> ExpenseView:
+    instant = now(request)
+    query = select(Expense).order_by(Expense.submitted_at.desc()).limit(500)
+    scope = _visible(db, session, instant)
+    if scope is not None:
+        query = query.where(scope)
+    rows = list(db.scalars(query))
+    return ExpenseView(
+        expenses=_out(db, rows, session.user_id, instant, threshold(request.app.state.settings)),
+        categories=[
+            CategoryOut(id=c.id, name=c.name)
+            for c in db.scalars(select(ExpenseCategory).order_by(ExpenseCategory.name))
+        ],
+        departments=[
+            DepartmentChoice(id=d.id, name=d.name)
+            for d in _submit_departments(db, session, instant)
+        ],
+        can_manage_categories=Permission.EXPENSES_CATEGORIES_MANAGE
+        in _permissions(db, session, instant),
+    )
+
+
+@router.post("/expenses/categories", response_model=CategoryOut, status_code=201)
+def create_category(
+    request: Request,
+    body: CategoryIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_CATEGORIES_MANAGE, csrf=True)],
+    db: DB,
+) -> CategoryOut:
+    if db.scalar(select(ExpenseCategory.id).where(ExpenseCategory.name == body.name)):
+        raise _refused(409, "category_exists", "Cette catégorie existe déjà.")
+    row = ExpenseCategory(name=body.name, created_by=session.user_id, created_at=now(request))
+    db.add(row)
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="expense_category.created",
+        actor_id=session.user_id,
+        resource_type="expense_category",
+        resource_id=row.id,
+        occurred_at=now(request),
+        context=_context(request),
+    )
+    return CategoryOut(id=row.id, name=row.name)
+
+
+def _notify_expected(
+    request: Request, db: Session, row: Expense, at: datetime, limit: Decimal | None
+) -> str:
+    """Prévient les valideurs attendus, ou alerte en cas de blocage ; renvoie le statut."""
+    circuit = circuit_for(db, row.department_id, at)
+    current = as_policy(row, events_of(db, [row.id])[row.id])
+    state = policy.status(current, circuit, limit)
+    sender = request.app.state.mail_sender
+    if state is policy.ExpenseStatus.BLOCKED:
+        logger.warning("Dépense bloquée : aucun valideur éligible")
+        notify(
+            db,
+            sender,
+            circuit.presidents | circuit.finance,
+            NotificationTitle.EXPENSE_BLOCKED,
+        )
+    else:
+        waiting = policy.expected(current, circuit, limit)
+        if waiting:
+            notify(db, sender, waiting, NotificationTitle.EXPENSE_TO_VALIDATE)
+    return state.value
+
+
+@router.post("/expenses", response_model=ExpenseOut, status_code=201)
+def submit(
+    request: Request,
+    body: ExpenseIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_SUBMIT, csrf=True)],
+    db: DB,
+) -> ExpenseOut:
+    instant = now(request)
+    allowed = {d.id for d in _submit_departments(db, session, instant)}
+    if body.department_id not in allowed:
+        raise _refused(403, "department_refused", "Vous ne saisissez que pour votre pôle.")
+    if db.get(ExpenseCategory, body.category_id) is None:
+        raise _refused(422, "category_not_found", "Catégorie introuvable.")
+    if body.spent_on > instant.date():
+        raise _refused(422, "expense_in_future", "Une dépense ne peut pas être datée du futur.")
+    file_ids = list(dict.fromkeys(body.file_ids))
+    if file_ids:
+        owned = set(
+            db.scalars(
+                select(StoredFile.id).where(
+                    StoredFile.id.in_(file_ids), StoredFile.uploaded_by == session.user_id
+                )
+            )
+        )
+        if owned != set(file_ids):
+            raise _refused(422, "file_not_found", "Justificatif introuvable.")
+    row = Expense(
+        department_id=body.department_id,
+        category_id=body.category_id,
+        amount_original=body.amount,
+        currency=body.currency,
+        amount_xaf=to_xaf(body.amount, Currency(body.currency)),
+        spent_on=body.spent_on,
+        description=body.description,
+        rationale=body.rationale,
+        paid_by=body.paid_by,
+        author_id=session.user_id,
+        submitted_at=instant,
+    )
+    db.add(row)
+    db.flush()
+    for file_id in file_ids:
+        db.add(ExpenseFile(expense_id=row.id, file_id=file_id))
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="expense.submitted",
+        actor_id=session.user_id,
+        resource_type="expense",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"department_id": row.department_id, "files": len(file_ids)},
+        context=_context(request),
+    )
+    db.flush()
+    limit = threshold(request.app.state.settings)
+    db.commit()
+    _notify_expected(request, db, row, instant, limit)
+    return _out(db, [row], session.user_id, instant, limit)[0]
+
+
+def _decide(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    expense_id: uuid.UUID,
+    kind: Literal["approved", "rejected"],
+    reason: str | None,
+) -> ExpenseOut:
+    instant = now(request)
+    limit = threshold(request.app.state.settings)
+    # Verrou consultatif : deux décisions simultanées sur la même dépense se suivent (ajout seul).
+    # Seul le valideur attendu agit (la règle du circuit décide) ; pour tout autre, la dépense
+    # hors de son périmètre reste introuvable.
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"jini.expense.{expense_id}"},
+    )
+    query = select(Expense).where(Expense.id == expense_id)
+    row = db.scalar(query)
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    circuit = circuit_for(db, row.department_id, instant)
+    current = as_policy(row, events_of(db, [row.id])[row.id])
+    decision = policy.may_decide(session.user_id, current, circuit, limit)
+    if not decision.allowed:
+        scope = _visible(db, session, instant)
+        if scope is not None and db.scalar(query.where(scope)) is None:
+            raise HTTPException(status_code=404, detail=NOT_FOUND)
+        raise _refused(403, f"expense_{kind}_refused", decision.reason or "Refusé.")
+    event = ExpenseEvent(
+        expense_id=row.id, kind=kind, actor_id=session.user_id, reason=reason, occurred_at=instant
+    )
+    db.add(event)
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action=f"expense.{kind}",
+        actor_id=session.user_id,
+        resource_type="expense",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"event_id": event.id},
+        rationale=reason,
+        context=_context(request),
+        chain=CHAIN,
+    )
+    db.flush()
+    db.commit()
+    if kind == "approved":
+        _notify_expected(request, db, row, instant, limit)
+    return _out(db, [row], session.user_id, instant, limit)[0]
+
+
+class FilesIn(BaseModel):
+    file_ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+
+
+@router.post("/expenses/{expense_id}/files", response_model=ExpenseOut)
+def add_files(
+    request: Request,
+    expense_id: uuid.UUID,
+    body: FilesIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_SUBMIT, csrf=True)],
+    db: DB,
+) -> ExpenseOut:
+    """Justificatif ajouté après la saisie : par l'auteur, avec ses propres fichiers."""
+    instant = now(request)
+    row = db.scalar(
+        select(Expense).where(Expense.id == expense_id, Expense.author_id == session.user_id)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if as_policy(row, events_of(db, [row.id])[row.id]).rejected:
+        raise _refused(409, "expense_rejected", "Dépense refusée : rien à ajouter.")
+    wanted = set(body.file_ids) - set(
+        db.scalars(select(ExpenseFile.file_id).where(ExpenseFile.expense_id == row.id))
+    )
+    owned = set(
+        db.scalars(
+            select(StoredFile.id).where(
+                StoredFile.id.in_(wanted), StoredFile.uploaded_by == session.user_id
+            )
+        )
+    )
+    if owned != wanted:
+        raise _refused(422, "file_not_found", "Justificatif introuvable.")
+    for file_id in wanted:
+        db.add(ExpenseFile(expense_id=row.id, file_id=file_id))
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="expense.files_added",
+        actor_id=session.user_id,
+        resource_type="expense",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"files": len(wanted)},
+        context=_context(request),
+    )
+    db.flush()
+    return _out(db, [row], session.user_id, instant, threshold(request.app.state.settings))[0]
+
+
+@router.post("/expenses/{expense_id}/approve", response_model=ExpenseOut)
+def approve(
+    request: Request,
+    expense_id: uuid.UUID,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_VALIDATE, csrf=True)],
+    db: DB,
+) -> ExpenseOut:
+    return _decide(request, db, session, expense_id, "approved", None)
+
+
+@router.post("/expenses/{expense_id}/reject", response_model=ExpenseOut)
+def reject(
+    request: Request,
+    expense_id: uuid.UUID,
+    body: ReasonIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_VALIDATE, csrf=True)],
+    db: DB,
+) -> ExpenseOut:
+    return _decide(request, db, session, expense_id, "rejected", body.reason)

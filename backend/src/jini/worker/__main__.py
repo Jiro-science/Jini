@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, text
 
 from jini.capital.service import make_effective, objection_period, remind_unverified
 from jini.config import get_settings
+from jini.expenses.service import remind_missing_receipts
 from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
 from jini.log_config import configure_logging
@@ -72,6 +73,19 @@ def main() -> None:
             Job(
                 "capital_reminders",
                 lambda _slot: remind_unverified(app_engine, sender, datetime.now(UTC)),
+                daily(7),
+            ),
+            # Justificatifs manquants (ADR-0031) : chaque jour à 7 h UTC (8 h à Libreville).
+            Job(
+                "expense_receipts",
+                lambda _slot: remind_missing_receipts(
+                    app_engine,
+                    sender,
+                    datetime.now(UTC),
+                    author_days=settings.expense_receipt_author_days,
+                    validator_days=settings.expense_receipt_validator_days,
+                    limit=settings.expense_double_validation_xaf,
+                ),
                 daily(7),
             ),
             Job(

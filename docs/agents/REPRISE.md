@@ -17,30 +17,34 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 ### Livré (fusionné dans `main`)
 - **Lot 1, socle** : identité Zitadel (passkeys, `amr`, seconde passkey, réauthentification), permissions centralisées, audit chaîné, ancrage hors du serveur (ADR-0025), fichiers (ADR-0026), sauvegardes chiffrées (ADR-0027), initialisation confirmée (ADR-0022), annuaire et pôles.
 - **CI allégée** (ADR-0028) et **protection de `main`** (ADR-0005).
-- **Lot 2a, capital** : registre et circuit §5.2 (#85), vérification des lignes et signalements (#87), import Excel (#89), « À faire pour moi » et notifications (#90), registre des décisions minimal (#91). RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
+- **Lot 2a, capital** : registre et circuit §5.2 (#85), vérification des lignes et signalements (#87), import Excel (#89), « À faire pour moi » et notifications (#90), registre des décisions minimal (#91), graphiques du capital (#92). Document de reprise (#94). RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
 
 ### Pile de PR en cours (à fusionner dans l'ordre)
 | PR | Branche | Base | Contenu |
 |---|---|---|---|
-| #92 | `feat/capital-graphiques` | `main` | Graphiques du capital (répartition, souscrit et libéré, évolution). Brouillon. |
-| #93 | `feat/depenses` | `feat/capital-graphiques` | Dépenses (lot 3) : circuit §5.3, saisie sur téléphone, seuil 1 000 000 XAF et rappels J+3 / J+7 (ADR-0031), tâches « À faire pour moi ». Brouillon. |
+| #93 | `feat/depenses` | `main` | Dépenses (lot 3) : circuit §5.3, saisie sur téléphone, seuil 1 000 000 XAF et rappels J+3 / J+7 (ADR-0031), tâches « À faire pour moi ». Brouillon. |
 | #95 | `feat/recettes` | `feat/depenses` | Recettes mensuelles saisies par la finance, corrections liées (migration 0016). Brouillon. |
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
-1. Finir la pile : #92, puis #93, puis #95 (procédure §4).
+1. Finir la pile : #93, puis #95 (procédure §4).
 2. **Lot 3, dépenses, suite** (SPEC §6.C) : paiement et rapprochement par la finance, RIB de l'employé (finance seule, registre des traitements), dépenses à venir, engagements récurrents, budgets par pôle, clôture calendaire, graphiques, totaux pour l'associé extérieur (RG-17 : totaux seulement tant que le seuil de visibilité n'est pas fixé).
 3. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
 4. Puis patrimoine (lot 4), objectifs, signature.
 5. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
 
 ### Questions en attente du porteur (ne rien supposer)
-- Délai avant qu'un signalement sans réponse remonte au registre des décisions (§4.4, §7.2).
+**Propositions envoyées le 17/11, en attente de son « ok »** (ne rien coder avant) :
+- Délai de réponse aux signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours (le porteur suggérait 2 semaines).
+- Délai de signalement sur les investissements : 30 jours après que la ligne est effective et l'associé prévenu (le porteur suggérait 2 semaines) ; ensuite, correction par le circuit 5.2.
+- Seuil de visibilité des dépenses pour les associés extérieurs : 1 000 000 XAF, comme la double validation ; au-dessus, détail sans auteur, justificatifs ni RIB ; en dessous, totaux.
+- Colonnes de l'Excel du registre : demandé au porteur la ligne de titres seule ; sinon l'import garde ses synonymes.
+
+**Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
+
+**Autres points ouverts** (SPEC §7 et §15) :
 - Durée de conservation des sauvegardes (registre des traitements, [À DÉFINIR]).
-- Vrais intitulés des colonnes de l'Excel du registre (l'import accepte des synonymes).
-- Valorisation des apports en nature [À DÉFINIR].
-- Seuil de visibilité des dépenses pour les associés extérieurs (§7.2).
 - Paramètres statutaires [À DÉFINIR] du §7.1 (cession, agrément, préemption, sortie conjointe, réserve légale).
 
 ### Échéance
