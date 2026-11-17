@@ -865,3 +865,42 @@ export async function fetchBudgets(month?: string, signal?: AbortSignal): Promis
 export async function recordBudget(body: Record<string, unknown>): Promise<void> {
   await sendJson('POST', '/api/budgets', body)
 }
+
+// --- Prêts à l'entreprise (§6.B) ---
+
+export type LoanItem = {
+  id: string
+  lender_kind: 'shareholder' | 'third_party'
+  lender: string
+  mine: boolean
+  amount_xaf: string
+  currency: string
+  amount_original: string
+  granted_on: string
+  maturity_on: string | null
+  monthly_interest_rate: string | null
+  conditions: string | null
+  rationale: string
+  outstanding_xaf: string
+  interest_paid_xaf: string
+  repayments: { kind: 'principal' | 'interest'; amount_xaf: string; paid_on: string }[]
+}
+export type LoanView = {
+  loans: LoanItem[]
+  can_manage: boolean
+  shareholders: { shareholder_id: string; name: string }[]
+}
+
+export async function fetchLoans(signal?: AbortSignal): Promise<LoanView> {
+  const body = await getJson('/api/loans', signal)
+  if (!isObject(body) || !Array.isArray(body.loans)) throw new Error('Réponse inattendue')
+  return body as unknown as LoanView
+}
+
+export async function recordLoan(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/loans', body)
+}
+
+export async function recordRepayment(id: string, body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', `/api/loans/${encodeURIComponent(id)}/repayments`, body)
+}

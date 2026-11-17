@@ -39,6 +39,7 @@ from jini.identity.models import (
     UserSession,
 )
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
+from jini.loans.models import CompanyLoan, LoanRepayment
 from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
@@ -63,6 +64,7 @@ __all__ = [
     "CommitmentEvent",
     "CommitmentOccurrence",
     "CommitmentReminder",
+    "CompanyLoan",
     "Decision",
     "DecisionConfirmation",
     "DemoNote",
@@ -77,6 +79,7 @@ __all__ = [
     "FileLink",
     "FunctionAssignment",
     "IntegrityAnchor",
+    "LoanRepayment",
     "LoginRequest",
     "PayoutMethod",
     "PersonProfile",

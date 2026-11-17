@@ -13,6 +13,7 @@ import Departments from './pages/Departments'
 import Directory from './pages/Directory'
 import Expenses from './pages/Expenses'
 import Files from './pages/Files'
+import Loans from './pages/Loans'
 import Revenues from './pages/Revenues'
 import SignIn from './pages/SignIn'
 
@@ -52,6 +53,8 @@ export default function App() {
       return <Capital />
     case '/expenses':
       return <Expenses />
+    case '/prets':
+      return <Loans />
     case '/budgets':
       return <Budgets />
     case '/engagements':

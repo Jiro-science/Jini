@@ -104,6 +104,9 @@ class Permission(StrEnum):
     BUDGETS_READ = "budgets.read"
     BUDGETS_READ_ALL = "budgets.read_all"
     BUDGETS_MANAGE = "budgets.manage"
+    # Prêts à l'entreprise (§6.B) : tous les voir ; les enregistrer (finance).
+    LOANS_READ = "loans.read"
+    LOANS_MANAGE = "loans.manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -147,6 +150,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.BUDGETS_READ,
             Permission.BUDGETS_READ_ALL,
             Permission.BUDGETS_MANAGE,
+            Permission.LOANS_READ,
             Permission.REVENUES_READ,
         }
     ),
@@ -171,6 +175,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.BUDGETS_READ,
             Permission.BUDGETS_READ_ALL,
             Permission.BUDGETS_MANAGE,
+            Permission.LOANS_READ,
+            Permission.LOANS_MANAGE,
             Permission.EXPENSES_PAY,
             Permission.PAYOUT_READ,
             Permission.REVENUES_READ,
@@ -229,6 +235,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.COMMITMENTS_READ_ALL,
             Permission.BUDGETS_READ,
             Permission.BUDGETS_READ_ALL,
+            Permission.LOANS_READ,
             Permission.REVENUES_READ,
         }
     ),
