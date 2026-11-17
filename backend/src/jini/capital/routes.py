@@ -25,7 +25,12 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
 from jini.capital.holdings import effective_shares
-from jini.capital.models import CapitalMovement, CapitalMovementFile, Shareholder
+from jini.capital.models import (
+    CapitalLineVerification,
+    CapitalMovement,
+    CapitalMovementFile,
+    Shareholder,
+)
 from jini.capital.service import (
     CHAIN,
     as_policy,
@@ -53,6 +58,8 @@ from jini.policies.capital import (
     may_propose,
     may_validate,
 )
+from jini.reports.models import Report
+from jini.reports.status import report_status
 
 logger = logging.getLogger("jini.capital")
 
@@ -132,6 +139,10 @@ class MovementOut(BaseModel):
     can_oppose: bool
     # Personne d'éligible pour valider : bloqué (§5.1, alerte envoyée à la proposition).
     blocked: bool
+    # Sa propre ligne effective : à vérifier (D20) ; et badge « contestée » (§4.4).
+    mine: bool
+    verified_by_me: bool
+    contested: bool
 
 
 class CapitalView(BaseModel):
@@ -172,6 +183,18 @@ def capital(
     total = sum(max(p.shares, 0) for p in lines.values())
     names = _names(db, set(users.values()))
     role_holders = holders(db, instant)
+    verified = set(
+        db.scalars(
+            select(CapitalLineVerification.movement_id).where(
+                CapitalLineVerification.user_id == session.user_id
+            )
+        )
+    )
+    contested = {
+        object_id
+        for report_id, object_id in db.execute(select(Report.id, Report.object_id))
+        if report_status(db, report_id).value in ("open", "under_review")
+    }
     files: dict[uuid.UUID, list[uuid.UUID]] = {}
     for movement_id, file_id in db.execute(
         select(CapitalMovementFile.movement_id, CapitalMovementFile.file_id)
@@ -232,6 +255,9 @@ def capital(
                 ).allowed,
                 blocked=statuses[row.id].value == "proposed"
                 and not eligible_validators(policy, role_holders),
+                mine=mine is not None and mine in (row.shareholder_id, row.from_shareholder_id),
+                verified_by_me=row.id in verified,
+                contested=row.id in contested,
             )
         )
     return CapitalView(

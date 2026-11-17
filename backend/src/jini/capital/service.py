@@ -20,6 +20,7 @@ from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.permissions import roles_of
 from jini.identity.roles import Capacity, Function
 from jini.integrity.anchoring import request_anchor
+from jini.mail import MailSender
 from jini.policies.capital import (
     EventKind,
     Holders,
@@ -197,3 +198,60 @@ def current_status(
     row: CapitalMovement, events: list[MovementEvent], at: datetime, period: timedelta
 ) -> MovementStatus:
     return status(Movement(row.proposed_by, frozenset(), tuple(events)), at, period)
+
+
+def unverified_owner_emails(db: Session) -> list[str]:
+    """Adresses des actionnaires actifs qui ont au moins une ligne effective non vérifiée (D20)."""
+    from jini.capital.models import CapitalLineVerification
+    from jini.organisation.models import PersonProfile
+
+    effective = select(CapitalMovementEvent.movement_id).where(
+        CapitalMovementEvent.kind == EventKind.EFFECTIVE.value
+    )
+    users = shareholder_users(db)
+    owners: set[uuid.UUID] = set()
+    for row in db.scalars(select(CapitalMovement).where(CapitalMovement.id.in_(effective))):
+        for shareholder in (row.shareholder_id, row.from_shareholder_id):
+            if shareholder is None or shareholder not in users:
+                continue
+            user_id = users[shareholder]
+            done = db.scalar(
+                select(CapitalLineVerification.id).where(
+                    CapitalLineVerification.movement_id == row.id,
+                    CapitalLineVerification.user_id == user_id,
+                )
+            )
+            if done is None:
+                owners.add(user_id)
+    if not owners:
+        return []
+    return sorted(
+        email
+        for email in db.scalars(
+            select(PersonProfile.email)
+            .join(User, User.id == PersonProfile.user_id)
+            .where(PersonProfile.user_id.in_(owners), User.status == "active")
+        )
+        if email
+    )
+
+
+def remind_unverified(engine: Engine, sender: MailSender, at: datetime) -> int:
+    """Relance du lundi : une ligne non vérifiée le reste, jamais de confirmation automatique."""
+    from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationTitle
+
+    if at.weekday() != 0:
+        return 0
+    with Session(engine) as db:
+        emails = unverified_owner_emails(db)
+    sent = 0
+    for email in emails:
+        try:
+            sender.send(
+                (email,),
+                NotificationAction(NotificationTitle.CAPITAL_LINES_TO_VERIFY, JiniPath("/capital")),
+            )
+            sent += 1
+        except MailSendError:
+            continue
+    return sent

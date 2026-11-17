@@ -169,3 +169,11 @@ h1 {
 .file-name {
   overflow-wrap: anywhere;
 }
+
+/* Badge « contestée » d'une ligne du capital (§4.4). */
+.badge {
+  border: 1px solid var(--ko);
+  border-radius: 0.25rem;
+  padding: 0 0.4rem;
+  font-size: 0.85em;
+}

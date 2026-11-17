@@ -143,3 +143,18 @@ class CapitalMovementEvent(Base):
     actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     reason: Mapped[str | None] = mapped_column(Text)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CapitalLineVerification(Base):
+    """« Je confirme cette ligne » : l'actionnaire concerné, une fois par mouvement (D20).
+    Jamais de confirmation automatique : sans elle, la ligne reste « non vérifiée »."""
+
+    __tablename__ = "capital_line_verifications"
+    __table_args__ = (UniqueConstraint("movement_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    movement_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(CapitalMovement.id))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

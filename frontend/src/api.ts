@@ -390,6 +390,9 @@ export type CapitalMovement = {
   can_validate: boolean
   can_oppose: boolean
   blocked: boolean
+  mine: boolean
+  verified_by_me: boolean
+  contested: boolean
 }
 
 export type CapitalView = {
@@ -440,4 +443,48 @@ export async function actOnMovement(
     `/api/capital/movements/${encodeURIComponent(id)}/${action}`,
     reason === undefined ? {} : { reason },
   )
+}
+
+// --- Vérification des lignes et signalements (#86) ---
+
+export type CapitalReport = {
+  id: string
+  movement_id: string
+  kind: string
+  reason: string
+  status: string
+  author: string
+  handler: string | null
+  to_decision_register: boolean
+  created_at: string
+  can_handle: boolean
+  messages: { author: string; body: string; sent_at: string }[]
+}
+
+export async function verifyLine(id: string): Promise<void> {
+  await sendJson('POST', `/api/capital/movements/${encodeURIComponent(id)}/verify`, {})
+}
+
+export async function reportLine(id: string, kind: string, reason: string): Promise<void> {
+  await sendJson('POST', `/api/capital/movements/${encodeURIComponent(id)}/reports`, {
+    kind,
+    reason,
+  })
+}
+
+export async function fetchCapitalReports(): Promise<CapitalReport[]> {
+  const body = await getJson('/api/capital/reports')
+  if (!isObject(body) || !Array.isArray(body.reports)) throw new Error('Réponse inattendue')
+  return body.reports as CapitalReport[]
+}
+
+export async function changeReport(id: string, status: string, reason?: string): Promise<void> {
+  await sendJson('POST', `/api/capital/reports/${encodeURIComponent(id)}/status`, {
+    status,
+    reason,
+  })
+}
+
+export async function postReportMessage(id: string, body: string): Promise<void> {
+  await sendJson('POST', `/api/capital/reports/${encodeURIComponent(id)}/messages`, { body })
 }

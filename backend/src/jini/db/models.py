@@ -3,6 +3,7 @@
 from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
 from jini.capital.models import (
+    CapitalLineVerification,
     CapitalMovement,
     CapitalMovementEvent,
     CapitalMovementFile,
@@ -20,6 +21,7 @@ from jini.identity.models import (
 )
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
 from jini.organisation.models import Department, PersonProfile
+from jini.reports.models import Report, ReportChange, ReportMessage
 
 __all__ = [
     "AnchorRequest",
@@ -29,6 +31,7 @@ __all__ = [
     "BootstrapReview",
     "BootstrapRun",
     "CapacityAssignment",
+    "CapitalLineVerification",
     "CapitalMovement",
     "CapitalMovementEvent",
     "CapitalMovementFile",
@@ -39,6 +42,9 @@ __all__ = [
     "IntegrityAnchor",
     "LoginRequest",
     "PersonProfile",
+    "Report",
+    "ReportChange",
+    "ReportMessage",
     "Shareholder",
     "StoredFile",
     "User",

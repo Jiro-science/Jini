@@ -22,6 +22,9 @@ const MOVEMENT = {
   can_validate: true,
   can_oppose: false,
   blocked: false,
+  mine: false,
+  verified_by_me: false,
+  contested: false,
 }
 
 function view(status: string, shares: number) {
@@ -71,6 +74,7 @@ async function mock(page: Page) {
   await page.route('**/api/auth/session', (route) =>
     json(route, 200, { csrf_token: 'csrf', expires_at: '2026-11-17T17:00:00Z' }),
   )
+  await page.route('**/api/capital/reports', (route) => json(route, 200, { reports: [] }))
   await page.route('**/api/capital', (route) =>
     json(route, 200, validated ? view('validated', 0) : view('proposed', 0)),
   )
@@ -104,4 +108,32 @@ test('an old authentication asks to sign in again before validating', async ({ p
   await page.getByTestId('movement-validate').click()
   await expect(page.getByTestId('capital-error')).toBeVisible()
   await expect(page.getByTestId('capital-movement')).toHaveAttribute('data-status', 'proposed')
+})
+
+test('a shareholder confirms an effective line of their own', async ({ page }) => {
+  await mock(page)
+  let verified = false
+  await page.route('**/api/capital', (route) => {
+    const base = view('effective', 100)
+    base.detail = false
+    base.my_shareholder_id = 's-1' as never
+    base.movements = [
+      {
+        ...MOVEMENT,
+        status: 'effective',
+        can_validate: false,
+        mine: true,
+        verified_by_me: verified,
+      },
+    ]
+    return json(route, 200, base)
+  })
+  await page.route('**/api/capital/movements/m-1/verify', (route) => {
+    verified = true
+    return json(route, 200, { movement_id: 'm-1', verified_at: '2026-11-17T10:00:00Z' })
+  })
+  await page.goto('/capital')
+  await page.getByTestId('movement-verify').click()
+  await expect(page.getByTestId('movement-verified')).toBeVisible()
+  await expect(page.getByTestId('movement-verify')).toHaveCount(0)
 })
