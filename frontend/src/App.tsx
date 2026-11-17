@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 
+import { fetchTodo, type Todo } from './api'
+import TodoList from './pages/Todo'
+
 import Account from './pages/Account'
 import BootstrapReview from './pages/BootstrapReview'
 import Capital from './pages/Capital'
@@ -53,6 +56,16 @@ export default function App() {
 
 function Home() {
   const [status, setStatus] = useState<ApiStatus>('checking')
+  const [todo, setTodo] = useState<Todo | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    // Connecté : « À faire pour moi » ; sinon (401), l'accueil simple.
+    fetchTodo(controller.signal)
+      .then(setTodo)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -72,6 +85,7 @@ function Home() {
           {LABELS[status]}
         </strong>
       </p>
+      {todo && <TodoList todo={todo} />}
       <a className="button" href="/account">
         Mon compte
       </a>

@@ -507,3 +507,20 @@ export async function commitImport(fileId: string, lines: number[]): Promise<{ c
   if (!isObject(body) || typeof body.created !== 'number') throw new Error('Réponse inattendue')
   return { created: body.created }
 }
+
+// --- À faire pour moi (#22) ---
+
+export type TodoTask = {
+  kind: string
+  path: string
+  resource_id: string | null
+  due_at: string | null
+}
+export type Todo = { tasks: TodoTask[]; dashboard: { my_shares: number; total_shares: number } }
+
+export async function fetchTodo(signal?: AbortSignal): Promise<Todo> {
+  const body = await getJson('/api/todo', signal)
+  if (!isObject(body) || !Array.isArray(body.tasks) || !isObject(body.dashboard))
+    throw new Error('Réponse inattendue')
+  return body as unknown as Todo
+}

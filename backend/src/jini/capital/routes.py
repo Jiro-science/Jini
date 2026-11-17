@@ -31,6 +31,7 @@ from jini.capital.models import (
     CapitalMovementFile,
     Shareholder,
 )
+from jini.capital.notify import notify
 from jini.capital.service import (
     CHAIN,
     as_policy,
@@ -492,10 +493,18 @@ def propose(
     db: DB,
 ) -> MovementCreated:
     row, blocked = create_movement(request, db, session, body)
+    db.commit()
     if blocked:
         # §5.1 : personne d'éligible → blocage et alerte, jamais de validation automatique.
-        db.commit()
         alert_blocked(request, db, now(request))
+    else:
+        policy = as_policy(row, shareholder_users(db), [])
+        notify(
+            db,
+            request.app.state.mail_sender,
+            eligible_validators(policy, holders(db, now(request))),
+            NotificationTitle.CAPITAL_TO_VALIDATE,
+        )
     return MovementCreated(id=row.id, blocked=blocked)
 
 
@@ -562,6 +571,14 @@ def _act(
         db, row, kind, actor=session.user_id, at=instant, reason=reason, context=_context(request)
     )
     db.flush()
+    if kind is EventKind.VALIDATED:
+        db.commit()
+        notify(
+            db,
+            request.app.state.mail_sender,
+            role_holders.founders,
+            NotificationTitle.CAPITAL_OBJECTION_OPEN,
+        )
     events = events_of(db, [row.id])[row.id]
     return ActionOut(id=row.id, status=current_status(row, events, instant, period).value)
 
