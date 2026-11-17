@@ -36,7 +36,7 @@ MOVEMENT_TYPES = (
     "in_kind_contribution",
     "correction",
 )
-EVENT_KINDS = ("validated", "rejected", "opposed", "effective")
+EVENT_KINDS = ("validated", "rejected", "opposed", "lifted", "cancelled", "effective")
 MAX_REASON = 500
 
 

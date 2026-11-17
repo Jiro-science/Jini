@@ -14,6 +14,7 @@ from jini.policies.capital import (
     becomes_effective,
     may_oppose,
     may_propose,
+    may_resolve,
     may_validate,
     status,
 )
@@ -157,3 +158,47 @@ def test_status(events: tuple[MovementEvent, ...], expected: MovementStatus) -> 
 )
 def test_becomes_effective(movement: Movement, now: datetime, expected: bool) -> None:
     assert becomes_effective(movement, now, WEEK) is expected
+
+
+OPPOSED = (
+    MovementEvent(EventKind.VALIDATED, PRES, T0),
+    MovementEvent(EventKind.OPPOSED, FOUND, T0 + timedelta(days=1)),
+)
+
+
+@pytest.mark.parametrize(
+    ("events", "expected", "effective_after_delay"),
+    [
+        (OPPOSED, MovementStatus.SUSPENDED, False),
+        (
+            (*OPPOSED, MovementEvent(EventKind.LIFTED, PRES, T0 + timedelta(days=2))),
+            MovementStatus.VALIDATED,
+            True,
+        ),
+        (
+            (*OPPOSED, MovementEvent(EventKind.CANCELLED, PRES, T0 + timedelta(days=2))),
+            MovementStatus.CANCELLED,
+            False,
+        ),
+        (
+            (
+                *OPPOSED,
+                MovementEvent(EventKind.LIFTED, PRES, T0 + timedelta(days=2)),
+                MovementEvent(EventKind.OPPOSED, FOUND, T0 + timedelta(days=3)),
+            ),
+            MovementStatus.SUSPENDED,
+            False,
+        ),  # nouvelle opposition après la levée
+    ],
+)
+def test_decision_lifts_or_cancels_a_suspension(
+    events: tuple[MovementEvent, ...], expected: MovementStatus, effective_after_delay: bool
+) -> None:
+    movement = _movement(FIN, {ASSOC}, *events)
+    assert status(movement, T0, WEEK) is expected
+    assert becomes_effective(movement, T0 + 2 * WEEK, WEEK) is effective_after_delay
+
+
+def test_only_a_suspended_movement_is_resolved() -> None:
+    assert may_resolve(_movement(FIN, {ASSOC}, *OPPOSED), T0, WEEK).allowed
+    assert not may_resolve(VALIDATED, T0, WEEK).allowed

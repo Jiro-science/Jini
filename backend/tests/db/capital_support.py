@@ -24,6 +24,8 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
     def wipe() -> None:
         with migrator_engine.begin() as c:
             for table in (
+                "decision_confirmations",
+                "decisions",
                 "report_messages",
                 "report_changes",
                 "reports",
