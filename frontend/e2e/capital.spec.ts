@@ -137,3 +137,61 @@ test('a shareholder confirms an effective line of their own', async ({ page }) =
   await expect(page.getByTestId('movement-verified')).toBeVisible()
   await expect(page.getByTestId('movement-verify')).toHaveCount(0)
 })
+
+test('finance imports the existing register and proposes the good lines', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/me', (route) =>
+    json(route, 200, {
+      connected_at: '2026-11-17T09:00:00Z',
+      session_expires_at: '2026-11-17T17:00:00Z',
+      previous_login_at: null,
+      functions: ['finance'],
+      capacities: [],
+      permissions: ['capital.read', 'capital.read_own', 'capital.propose'],
+      passkey_required: false,
+      passkey_count: 2,
+      second_passkey_required: false,
+      bootstrap_review_pending: false,
+    }),
+  )
+  await page.route('**/api/capital/people', (route) => json(route, 200, { people: [] }))
+  await page.route('**/api/files', (route) =>
+    json(route, 201, {
+      id: 'f-1',
+      name: 'registre.xlsx',
+      kind: 'xlsx',
+      size_bytes: 10,
+      uploaded_at: '2026-11-17T09:00:00Z',
+    }),
+  )
+  await page.route('**/api/capital/import/preview', (route) =>
+    json(route, 200, {
+      problems: [],
+      rows: [
+        {
+          line: 2,
+          values: { type: 'subscription', amount_original: '1000', currency: 'XAF' },
+          problems: [],
+        },
+        { line: 3, values: { type: null }, problems: ['Actionnaire inconnu'] },
+      ],
+    }),
+  )
+  let committed: unknown = null
+  await page.route('**/api/capital/import', (route) => {
+    committed = route.request().postDataJSON()
+    return json(route, 201, { created: 1, blocked: 0 })
+  })
+
+  await page.goto('/capital')
+  await page.getByTestId('import-input').setInputFiles({
+    name: 'registre.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from('PK'),
+  })
+  await expect(page.getByTestId('import-row')).toHaveCount(2)
+  await expect(page.getByTestId('import-row').nth(1)).toHaveAttribute('data-ok', 'false')
+  await page.getByTestId('import-submit').click()
+  await expect(page.getByTestId('import-result')).toBeVisible()
+  expect(committed).toEqual({ file_id: 'f-1', lines: [2] })
+})

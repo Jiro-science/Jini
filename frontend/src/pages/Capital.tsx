@@ -4,6 +4,10 @@ import {
   actOnMovement,
   ApiError,
   changeReport,
+  commitImport,
+  previewImport,
+  uploadFile,
+  type ImportRow,
   fetchCapitalReports,
   postReportMessage,
   reportLine,
@@ -296,6 +300,9 @@ export default function Capital() {
       )}
 
       {permissions.includes('capital.propose') && (
+        <ImportForm onDone={() => void load()} onError={setFailure} />
+      )}
+      {permissions.includes('capital.propose') && (
         <ProposeForm
           positions={view.positions}
           onSubmit={(movement) => run(() => proposeMovement(movement))}
@@ -540,6 +547,101 @@ function ProposeForm({
         Proposer
       </button>
     </form>
+  )
+}
+
+const TYPE_FROM_IMPORT: Record<string, string> = TYPES
+
+function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: string) => void }) {
+  const [fileId, setFileId] = useState<string | null>(null)
+  const [rows, setRows] = useState<ImportRow[]>([])
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [result, setResult] = useState<string | null>(null)
+
+  async function choose(file: File | undefined) {
+    if (!file) return
+    setResult(null)
+    try {
+      const stored = await uploadFile(file)
+      const preview = await previewImport(stored.id)
+      if (preview.problems.length) onError(preview.problems.join(' ; '))
+      setFileId(stored.id)
+      setRows(preview.rows)
+      setSelected(new Set(preview.rows.filter((r) => r.problems.length === 0).map((r) => r.line)))
+    } catch (error) {
+      onError(message(error))
+    }
+  }
+
+  async function submit() {
+    if (!fileId) return
+    try {
+      const { created } = await commitImport(
+        fileId,
+        [...selected].sort((a, b) => a - b),
+      )
+      setResult(`${created} mouvement(s) proposé(s) : ils suivent le circuit de validation.`)
+      setRows([])
+      setFileId(null)
+      onDone()
+    } catch (error) {
+      onError(message(error))
+    }
+  }
+
+  return (
+    <section className="form" data-testid="capital-import">
+      <h2>Importer le registre existant (Excel)</h2>
+      <p>
+        <small>
+          Colonnes reconnues : Actionnaire, Type (souscription, libération, cession, apport en
+          numéraire, apport en nature), Date, Nombre d'actions, Prix unitaire, Montant, Devise,
+          Échéance, Cédant, Pourquoi. Les lignes retenues deviennent des propositions.
+        </small>
+      </p>
+      <input
+        type="file"
+        accept=".xlsx"
+        onChange={(e) => void choose(e.currentTarget.files?.[0])}
+        data-testid="import-input"
+      />
+      {rows.length > 0 && (
+        <>
+          <ul className="list movements" data-testid="import-rows">
+            {rows.map((r) => (
+              <li key={r.line} data-testid="import-row" data-ok={r.problems.length === 0}>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={r.problems.length > 0}
+                    checked={selected.has(r.line)}
+                    onChange={(e) => {
+                      const next = new Set(selected)
+                      if (e.target.checked) next.add(r.line)
+                      else next.delete(r.line)
+                      setSelected(next)
+                    }}
+                  />{' '}
+                  Ligne {r.line} · {TYPE_FROM_IMPORT[String(r.values.type)] ?? '?'} ·{' '}
+                  {String(r.values.amount_original ?? '?')} {String(r.values.currency ?? '')}
+                </label>
+                {r.problems.length > 0 && <small> — {r.problems.join(', ')}</small>}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="button"
+            disabled={selected.size === 0}
+            onClick={() => void submit()}
+            data-testid="import-submit"
+          >
+            Proposer {selected.size} ligne(s)
+          </button>
+        </>
+      )}
+      {result && <p data-testid="import-result">{result}</p>}
+    </section>
   )
 }
 
