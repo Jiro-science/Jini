@@ -57,7 +57,7 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 
 ## Git et GitHub (non négociable)
 - **Tout passe par une Pull Request avec CI verte** ; `main` ne reçoit jamais de commit ni de push direct. `main` est protégée par GitHub (Pro, ADR-0005 complété, ADR-0028) : PR obligatoire, contrôle « Passage complet » exigé, branche à jour avant fusion, ni push direct ni push forcé, règle appliquée aux administrateurs. En plus, un hook pre-push refuse tout push vers `main`, et les paramètres Claude Code du projet interdisent le push vers `main`, le push forcé et `gh pr merge`.
-- **Seul le porteur fusionne les PR**, après avoir vérifié la CI : ouvrir la PR, attendre la CI, puis lui laisser la fusion.
+- **Seul le porteur fusionne les PR**, après avoir vérifié la CI : ouvrir la PR, attendre la CI, puis lui laisser la fusion. **Exception en cours (ADR-0005, 17 novembre 2026)** : pendant le développement en autonomie, jusqu'à ce que le porteur écrive « plus de PR », Claude fusionne lui-même, après sa revue et avec « Passage complet » vert, et note chaque étape dans l'issue #83.
 - Une branche par tâche : `feat/`, `fix/`, `chore/`, `docs/`, `security/` ; commits petits, Conventional Commits (`feat(capital): ajoute le registre des mouvements`).
 - Historique respecté : jamais de `git push --force` sur une branche partagée, jamais de réécriture de `main`.
 - Hooks pre-commit (détection de secrets incluse) toujours exécutés : jamais de `--no-verify`.
