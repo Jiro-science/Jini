@@ -17,18 +17,18 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 ### Livré (fusionné dans `main`)
 - **Lot 1, socle** : identité Zitadel (passkeys, `amr`, seconde passkey, réauthentification), permissions centralisées, audit chaîné, ancrage hors du serveur (ADR-0025), fichiers (ADR-0026), sauvegardes chiffrées (ADR-0027), initialisation confirmée (ADR-0022), annuaire et pôles.
 - **CI allégée** (ADR-0028) et **protection de `main`** (ADR-0005).
-- **Lot 2a, capital** : registre et circuit §5.2 (#85), vérification des lignes et signalements (#87), import Excel (#89), « À faire pour moi » et notifications (#90), registre des décisions minimal (#91), graphiques du capital (#92). Document de reprise (#94). RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
+- **Lot 2a, capital** : registre et circuit §5.2 (#85), vérification des lignes et signalements (#87), import Excel (#89), « À faire pour moi » et notifications (#90), registre des décisions minimal (#91), graphiques du capital (#92). Document de reprise (#94).
+- **Lot 3, dépenses** (#93) : circuit §5.3, saisie sur téléphone, seuil de double validation 1 000 000 XAF, rappels de justificatif J+3 / J+7 (ADR-0031), tâches « À faire pour moi ». RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
 
 ### Pile de PR en cours (à fusionner dans l'ordre)
 | PR | Branche | Base | Contenu |
 |---|---|---|---|
-| #93 | `feat/depenses` | `main` | Dépenses (lot 3) : circuit §5.3, saisie sur téléphone, seuil 1 000 000 XAF et rappels J+3 / J+7 (ADR-0031), tâches « À faire pour moi ». Brouillon. |
-| #95 | `feat/recettes` | `feat/depenses` | Recettes mensuelles saisies par la finance, corrections liées (migration 0016). Brouillon. |
+| #95 | `feat/recettes` | `main` | Recettes mensuelles saisies par la finance, corrections liées (migration 0016). Brouillon. |
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
-1. Finir la pile : #93, puis #95 (procédure §4).
+1. Finir la pile : #95, puis la PR des délais et de la visibilité (ADR-0032) empilée dessus (procédure §4).
 2. **Lot 3, dépenses, suite** (SPEC §6.C) : paiement et rapprochement par la finance, RIB de l'employé (finance seule, registre des traitements), dépenses à venir, engagements récurrents, budgets par pôle, clôture calendaire, graphiques, totaux pour l'associé extérieur (RG-17 : totaux seulement tant que le seuil de visibilité n'est pas fixé).
 3. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
 4. Puis patrimoine (lot 4), objectifs, signature.
