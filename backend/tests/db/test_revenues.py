@@ -1,0 +1,96 @@
+"""Recettes (SPEC §6.C) : saisie par la finance, lecture réservée, corrections liées, ajout seul."""
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+
+from .capital_support import Team, _code
+
+
+@pytest.fixture
+def clean_revenues(team: Team, migrator_engine: Engine) -> Iterator[Team]:
+    def wipe() -> None:
+        with migrator_engine.begin() as c:
+            c.execute(text("DELETE FROM jini.revenues WHERE corrects_id IS NOT NULL"))
+            c.execute(text("DELETE FROM jini.revenues"))
+
+    wipe()
+    yield team
+    wipe()
+
+
+def _record(team: Team, sub: str, **extra: Any) -> Any:
+    client, csrf = team.as_(sub)
+    body = {
+        "period": "2026-10",
+        "category": "sales",
+        "amount": "4500000",
+        "currency": "XAF",
+        "description": "Chiffre d'affaires d'octobre",
+    }
+    return client.post("/api/revenues", json={**body, **extra}, headers=csrf)
+
+
+def test_revenues_require_a_session(client: TestClient) -> None:
+    assert client.get("/api/revenues").status_code == 401
+
+
+def test_finance_records_and_others_read(clean_revenues: Team) -> None:
+    team = clean_revenues
+    assert _record(team, team.finance).status_code == 201
+    assert (
+        _record(
+            team, team.finance, category="funding_round", amount="1000", currency="EUR"
+        ).status_code
+        == 201
+    )
+    for sub in (team.president, team.founder):
+        assert _record(team, sub).status_code == 403
+    for sub in (team.associate, team.employee):
+        client, _ = team.as_(sub)
+        assert client.get("/api/revenues").status_code == 403
+    client, _ = team.as_(team.founder)
+    view = client.get("/api/revenues").json()
+    assert len(view["revenues"]) == 2
+    october = view["months"][0]
+    assert october["period"] == "2026-10-01"
+    assert october["sales_xaf"] == "4500000"
+    assert october["funding_round_xaf"] == "655957"  # 1 000 EUR au taux fixe
+
+
+def test_rules(clean_revenues: Team) -> None:
+    team = clean_revenues
+    assert _code(_record(team, team.finance, period="2099-01")) == "revenue_in_future"
+    assert _code(_record(team, team.finance, amount="-10")) == "amount_invalid"
+    assert _record(team, team.finance, period="2026-13").status_code == 422
+    assert _record(team, team.finance, description=" ").status_code == 422
+
+
+def test_correction_is_a_linked_entry(clean_revenues: Team) -> None:
+    team = clean_revenues
+    original = _record(team, team.finance).json()["id"]
+    fix = _record(
+        team,
+        team.finance,
+        period="2026-01",
+        amount="-500000",
+        description="Doublon d'une facture déjà comptée",
+        corrects_id=original,
+    )
+    assert fix.status_code == 201
+    # La correction porte sur le mois de la recette corrigée.
+    assert fix.json()["period"] == "2026-10-01"
+    client, _ = team.as_(team.finance)
+    assert client.get("/api/revenues").json()["months"][0]["sales_xaf"] == "4000000"
+
+
+def test_append_only(clean_revenues: Team, app_engine: Engine) -> None:
+    _record(clean_revenues, clean_revenues.finance)  # une ligne à protéger
+    with app_engine.connect() as c:
+        for statement in ("UPDATE jini.revenues SET amount_xaf = 1", "DELETE FROM jini.revenues"):
+            with pytest.raises(Exception, match="permission denied"):
+                c.execute(text(statement))
+            c.rollback()

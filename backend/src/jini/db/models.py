@@ -30,6 +30,7 @@ from jini.identity.models import (
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
 from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage
+from jini.revenues.models import Revenue
 
 __all__ = [
     "AnchorRequest",
@@ -60,6 +61,7 @@ __all__ = [
     "Report",
     "ReportChange",
     "ReportMessage",
+    "Revenue",
     "Shareholder",
     "StoredFile",
     "User",

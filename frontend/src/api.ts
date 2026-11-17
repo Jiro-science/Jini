@@ -604,3 +604,31 @@ export async function addExpenseFiles(id: string, fileIds: string[]): Promise<vo
 export async function createExpenseCategory(name: string): Promise<void> {
   await sendJson('POST', '/api/expenses/categories', { name })
 }
+
+// Recettes (SPEC §6.C).
+export type RevenueItem = {
+  id: string
+  period: string
+  category: 'sales' | 'funding_round' | 'other'
+  amount_original: string
+  currency: string
+  amount_xaf: string
+  description: string
+  has_file: boolean
+  corrects_id: string | null
+}
+
+export type RevenueView = {
+  revenues: RevenueItem[]
+  months: { period: string; sales_xaf: string; funding_round_xaf: string; other_xaf: string }[]
+}
+
+export async function fetchRevenues(signal?: AbortSignal): Promise<RevenueView> {
+  const body = await getJson('/api/revenues', signal)
+  if (!isObject(body) || !Array.isArray(body.revenues)) throw new Error('Réponse inattendue')
+  return body as RevenueView
+}
+
+export async function recordRevenue(revenue: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/revenues', revenue)
+}
