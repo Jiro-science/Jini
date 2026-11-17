@@ -10,6 +10,7 @@ from jini.capital.models import (
     Shareholder,
 )
 from jini.db.base import Base
+from jini.decisions.models import Decision, DecisionConfirmation
 from jini.demo.models import DemoNote
 from jini.files.models import FileLink, StoredFile
 from jini.identity.models import (
@@ -35,6 +36,8 @@ __all__ = [
     "CapitalMovement",
     "CapitalMovementEvent",
     "CapitalMovementFile",
+    "Decision",
+    "DecisionConfirmation",
     "DemoNote",
     "Department",
     "FileLink",
