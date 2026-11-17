@@ -9,6 +9,7 @@ import Capital from './pages/Capital'
 import Decisions from './pages/Decisions'
 import Departments from './pages/Departments'
 import Directory from './pages/Directory'
+import Expenses from './pages/Expenses'
 import Files from './pages/Files'
 import SignIn from './pages/SignIn'
 
@@ -46,6 +47,8 @@ export default function App() {
       return <Departments />
     case '/capital':
       return <Capital />
+    case '/expenses':
+      return <Expenses />
     case '/decisions':
       return <Decisions />
     case '/files':

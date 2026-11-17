@@ -1,0 +1,372 @@
+import { useEffect, useState, type FormEvent } from 'react'
+
+import {
+  ApiError,
+  createExpenseCategory,
+  decideExpense,
+  fetchExpenses,
+  NotSignedInError,
+  submitExpense,
+  uploadFile,
+  type ExpenseItem,
+  type ExpenseView,
+} from '../api'
+
+// Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
+// pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
+// (motif obligatoire) n'apparaît que pour le valideur attendu ; le serveur reste seul juge.
+
+const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
+
+const STATUS: Record<ExpenseItem['status'], string> = {
+  submitted: 'En attente de validation',
+  partially_approved: 'Première validation faite, seconde attendue',
+  approved: 'Approuvée',
+  rejected: 'Refusée',
+  blocked: 'Bloquée : personne ne peut la valider (alerte envoyée)',
+}
+
+function message(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'department_refused') return 'Vous ne saisissez que pour votre pôle.'
+    if (error.code === 'expense_in_future') return 'Une dépense ne peut pas être datée du futur.'
+    if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
+    if (error.code === 'category_exists') return 'Cette catégorie existe déjà.'
+    if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
+    if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
+    if (error.status === 403) return "Cette action n'est pas ouverte pour vous."
+    if (error.status === 422) return 'Vérifiez les champs : un texte est trop court ou vide.'
+  }
+  return 'Une erreur est survenue. Réessayez dans un instant.'
+}
+
+type State =
+  | { type: 'loading' }
+  | { type: 'ready'; view: ExpenseView }
+  | { type: 'signed-out' }
+  | { type: 'forbidden' }
+  | { type: 'error' }
+
+export default function Expenses() {
+  const [state, setState] = useState<State>({ type: 'loading' })
+  const [failure, setFailure] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchExpenses(controller.signal)
+      .then((view) => setState({ type: 'ready', view }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+        else setState({ type: 'error' })
+      })
+    return () => controller.abort()
+  }, [])
+
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
+    setFailure(null)
+    try {
+      await action()
+      setState({ type: 'ready', view: await fetchExpenses() })
+      return true
+    } catch (error) {
+      setFailure(message(error))
+      return false
+    }
+  }
+
+  return (
+    <main className="page">
+      <p>
+        <a href="/account">← Mon compte</a>
+      </p>
+      <h1>Dépenses</h1>
+      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'forbidden' && <p role="alert">Les dépenses ne vous sont pas ouvertes.</p>}
+      {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
+      {failure && (
+        <p role="alert" data-testid="expense-error">
+          {failure}
+        </p>
+      )}
+      {state.type === 'ready' && (
+        <>
+          {state.view.departments.length > 0 && state.view.categories.length > 0 && (
+            <SubmitForm view={state.view} onSubmit={(body) => run(() => submitExpense(body))} />
+          )}
+          {state.view.departments.length > 0 && state.view.categories.length === 0 && (
+            <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
+          )}
+          <h2>Dépenses</h2>
+          {state.view.expenses.length === 0 && <p>Aucune dépense pour l'instant.</p>}
+          <ul className="list movements" data-testid="expenses">
+            {state.view.expenses.map((e) => (
+              <Expense
+                key={e.id}
+                expense={e}
+                onApprove={() => run(() => decideExpense(e.id, 'approve'))}
+                onReject={(reason) => run(() => decideExpense(e.id, 'reject', reason))}
+              />
+            ))}
+          </ul>
+          {state.view.can_manage_categories && (
+            <CategoryForm onSubmit={(name) => run(() => createExpenseCategory(name))} />
+          )}
+        </>
+      )}
+    </main>
+  )
+}
+
+function Expense({
+  expense: e,
+  onApprove,
+  onReject,
+}: {
+  expense: ExpenseItem
+  onApprove: () => Promise<boolean>
+  onReject: (reason: string) => Promise<boolean>
+}) {
+  const [refusing, setRefusing] = useState(false)
+  const [reason, setReason] = useState('')
+  const amount =
+    e.currency === 'XAF'
+      ? `${XAF.format(Number(e.amount_xaf))} XAF`
+      : `${e.amount_original} ${e.currency} (${XAF.format(Number(e.amount_xaf))} XAF)`
+  return (
+    <li data-testid="expense" data-status={e.status}>
+      <div>
+        <strong>{amount}</strong> · {e.category} · {e.department} · {e.spent_on}
+        <br />
+        {e.description}
+        <br />
+        <small>
+          Pourquoi : {e.rationale} · {e.mine ? 'ma dépense' : e.author}
+          {e.paid_by === 'employee' && ' · avancée (note de frais)'}
+          {e.files > 0 ? ` · ${e.files} justificatif(s)` : ' · sans justificatif'}
+        </small>
+        <br />
+        <small data-testid="expense-status">
+          {STATUS[e.status]}
+          {e.rejection_reason && ` · motif : ${e.rejection_reason}`}
+        </small>
+      </div>
+      {e.can_decide && !refusing && (
+        <div className="actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => void onApprove()}
+            data-testid="expense-approve"
+          >
+            Valider
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setRefusing(true)}
+            data-testid="expense-reject"
+          >
+            Refuser
+          </button>
+        </div>
+      )}
+      {e.can_decide && refusing && (
+        <form
+          className="form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void onReject(reason).then((ok) => ok && setRefusing(false))
+          }}
+        >
+          <label>
+            Motif du refus
+            <input
+              required
+              minLength={3}
+              maxLength={500}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              name="reason"
+            />
+          </label>
+          <button type="submit" className="button" data-testid="expense-reject-confirm">
+            Confirmer le refus
+          </button>
+        </form>
+      )}
+    </li>
+  )
+}
+
+function SubmitForm({
+  view,
+  onSubmit,
+}: {
+  view: ExpenseView
+  onSubmit: (body: Record<string, unknown>) => Promise<boolean>
+}) {
+  const initial = () => ({
+    department_id: view.departments[0]?.id ?? '',
+    category_id: view.categories[0]?.id ?? '',
+    amount: '',
+    currency: 'XAF',
+    spent_on: new Date().toISOString().slice(0, 10),
+    description: '',
+    rationale: '',
+    paid_by: 'company',
+  })
+  const [form, setForm] = useState(initial)
+  const [files, setFiles] = useState<File[]>([])
+  const [sending, setSending] = useState(false)
+  const set = (key: keyof ReturnType<typeof initial>) => (value: string) =>
+    setForm({ ...form, [key]: value })
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setSending(true)
+    try {
+      const ok = await onSubmit({
+        ...form,
+        amount: form.amount.replace(/\s/g, '').replace(',', '.'),
+        file_ids: await Promise.all(files.map(async (f) => (await uploadFile(f)).id)),
+      })
+      if (ok) {
+        setForm(initial())
+        setFiles([])
+      }
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <form className="form" onSubmit={submit} data-testid="expense-submit">
+      <h2>Nouvelle dépense</h2>
+      <label>
+        Montant
+        <input
+          required
+          inputMode="decimal"
+          pattern="[0-9 ]+([.,][0-9]{1,2})?"
+          value={form.amount}
+          onChange={(e) => set('amount')(e.target.value)}
+          name="amount"
+        />
+      </label>
+      <label>
+        Devise
+        <select value={form.currency} onChange={(e) => set('currency')(e.target.value)}>
+          <option value="XAF">XAF</option>
+          <option value="EUR">EUR</option>
+        </select>
+      </label>
+      <label>
+        Description
+        <input
+          required
+          minLength={3}
+          maxLength={500}
+          value={form.description}
+          onChange={(e) => set('description')(e.target.value)}
+          name="description"
+        />
+      </label>
+      <label>
+        Pourquoi
+        <input
+          required
+          minLength={3}
+          maxLength={500}
+          value={form.rationale}
+          onChange={(e) => set('rationale')(e.target.value)}
+          name="rationale"
+        />
+      </label>
+      <label>
+        Catégorie
+        <select value={form.category_id} onChange={(e) => set('category_id')(e.target.value)}>
+          {view.categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {view.departments.length > 1 && (
+        <label>
+          Pôle
+          <select value={form.department_id} onChange={(e) => set('department_id')(e.target.value)}>
+            {view.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Date
+        <input
+          type="date"
+          required
+          value={form.spent_on}
+          onChange={(e) => set('spent_on')(e.target.value)}
+        />
+      </label>
+      <label>
+        Payée par
+        <select value={form.paid_by} onChange={(e) => set('paid_by')(e.target.value)}>
+          <option value="company">L'entreprise</option>
+          <option value="employee">Moi (note de frais, à rembourser)</option>
+        </select>
+      </label>
+      <label>
+        Justificatif (photo ou fichier)
+        <input
+          type="file"
+          multiple
+          accept="image/*,.pdf,.heic,.docx,.xlsx"
+          capture="environment"
+          onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+          data-testid="expense-files"
+        />
+      </label>
+      <button type="submit" className="button" disabled={sending}>
+        {sending ? 'Envoi…' : 'Envoyer'}
+      </button>
+    </form>
+  )
+}
+
+function CategoryForm({ onSubmit }: { onSubmit: (name: string) => Promise<boolean> }) {
+  const [name, setName] = useState('')
+  return (
+    <form
+      className="form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void onSubmit(name).then((ok) => ok && setName(''))
+      }}
+      data-testid="category-create"
+    >
+      <h2>Catégories</h2>
+      <label>
+        Nouvelle catégorie
+        <input
+          required
+          minLength={2}
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          name="category"
+        />
+      </label>
+      <button type="submit" className="button">
+        Ajouter
+      </button>
+    </form>
+  )
+}

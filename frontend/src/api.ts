@@ -553,3 +553,50 @@ export async function recordDecision(decision: Record<string, unknown>): Promise
 export async function confirmDecision(id: string): Promise<void> {
   await sendJson('POST', `/api/decisions/${encodeURIComponent(id)}/confirm`, {})
 }
+
+// Dépenses (SPEC §6.C, circuit §5.3).
+export type ExpenseItem = {
+  id: string
+  department: string
+  category: string
+  amount_original: string
+  currency: string
+  amount_xaf: string
+  spent_on: string
+  description: string
+  rationale: string
+  paid_by: 'company' | 'employee'
+  author: string
+  mine: boolean
+  submitted_at: string
+  status: 'submitted' | 'partially_approved' | 'approved' | 'rejected' | 'blocked'
+  files: number
+  rejection_reason: string | null
+  can_decide: boolean
+}
+
+export type ExpenseView = {
+  expenses: ExpenseItem[]
+  categories: { id: string; name: string }[]
+  departments: { id: string; name: string }[]
+  can_manage_categories: boolean
+}
+
+export async function fetchExpenses(signal?: AbortSignal): Promise<ExpenseView> {
+  const body = await getJson('/api/expenses', signal)
+  if (!isObject(body) || !Array.isArray(body.expenses)) throw new Error('Réponse inattendue')
+  return body as ExpenseView
+}
+
+export async function submitExpense(expense: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/expenses', expense)
+}
+
+export async function decideExpense(id: string, action: 'approve' | 'reject', reason?: string) {
+  const body = reason === undefined ? {} : { reason }
+  await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/${action}`, body)
+}
+
+export async function createExpenseCategory(name: string): Promise<void> {
+  await sendJson('POST', '/api/expenses/categories', { name })
+}

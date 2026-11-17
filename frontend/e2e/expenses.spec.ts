@@ -1,0 +1,111 @@
+// Dépenses (§6.C, §5.3), API simulée : saisie sur téléphone avec photo du justificatif, puis
+// validation et refus motivé par le valideur attendu. Le circuit réel (qui valide, périmètre,
+// chaîne) est vérifié par test_expenses.py et test_policies_expenses.py.
+import { expect, test, type Page, type Route } from '@playwright/test'
+
+function json(route: Route, status: number, body: unknown) {
+  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+}
+
+const EXPENSE = {
+  id: 'e-1',
+  department: 'Opérations',
+  category: 'Transport',
+  amount_original: '25000.00',
+  currency: 'XAF',
+  amount_xaf: '25000',
+  spent_on: '2026-11-10',
+  description: 'Taxi pour le rendez-vous client',
+  rationale: 'Rendez-vous chez le partenaire',
+  paid_by: 'employee',
+  author: 'Eli Employé',
+  mine: false,
+  submitted_at: '2026-11-10T09:00:00Z',
+  status: 'submitted',
+  files: 1,
+  rejection_reason: null,
+  can_decide: true,
+}
+
+function view(expenses: unknown[]) {
+  return {
+    expenses,
+    categories: [{ id: 'c-1', name: 'Transport' }],
+    departments: [{ id: 'd-1', name: 'Opérations' }],
+    can_manage_categories: false,
+  }
+}
+
+async function mock(page: Page, expenses: unknown[] = []) {
+  const calls: { url: string; body: unknown }[] = []
+  await page.route('**/api/auth/session', (route) =>
+    json(route, 200, { csrf_token: 'csrf', expires_at: '2026-11-17T17:00:00Z' }),
+  )
+  await page.route('**/api/files', (route) =>
+    json(route, 201, {
+      id: 'f-1',
+      name: 'recu.jpg',
+      kind: 'jpg',
+      size_bytes: 3,
+      uploaded_at: '2026-11-10T09:00:00Z',
+    }),
+  )
+  await page.route('**/api/expenses**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push({ url: route.request().url(), body: route.request().postDataJSON() })
+      return json(route, 201, {})
+    }
+    return json(route, 200, view(expenses))
+  })
+  return calls
+}
+
+test('an employee submits an expense with a photo of the receipt', async ({ page }) => {
+  const calls = await mock(page)
+  await page.goto('/expenses')
+  const form = page.getByTestId('expense-submit')
+  await form.locator('input[name=amount]').fill('25 000')
+  await form.locator('input[name=description]').fill('Taxi pour le rendez-vous client')
+  await form.locator('input[name=rationale]').fill('Rendez-vous chez le partenaire')
+  await form.getByRole('combobox', { name: 'Payée par' }).selectOption('employee')
+  await page.getByTestId('expense-files').setInputFiles({
+    name: 'recu.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from([0xff, 0xd8, 0xff]),
+  })
+  await form.getByRole('button', { name: 'Envoyer' }).click()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]?.body).toMatchObject({
+    amount: '25000',
+    currency: 'XAF',
+    department_id: 'd-1',
+    category_id: 'c-1',
+    paid_by: 'employee',
+    file_ids: ['f-1'],
+  })
+})
+
+test('the expected validator approves or rejects with a reason', async ({ page }) => {
+  const calls = await mock(page, [EXPENSE])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense')).toHaveCount(1)
+  await page.getByTestId('expense-approve').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/approve')
+  await page.getByTestId('expense-reject').click()
+  await page.locator('input[name=reason]').fill('Justificatif illisible')
+  await page.getByTestId('expense-reject-confirm').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/reject')
+  expect(calls.at(-1)?.body).toEqual({ reason: 'Justificatif illisible' })
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/expenses-${test.info().project.name}.png`,
+      fullPage: true,
+    })
+})
+
+test('nothing to decide without the right: no buttons', async ({ page }) => {
+  await mock(page, [{ ...EXPENSE, can_decide: false, mine: true }])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense')).toHaveCount(1)
+  await expect(page.getByTestId('expense-approve')).toHaveCount(0)
+})
