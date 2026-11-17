@@ -310,3 +310,23 @@ def test_rg02_external_shareholder_needs_an_effective_share(
     period = objection_period(settings.capital_objection_days)
     make_effective(app_engine, team.clock.now + period, period)
     assert _view(team, team.associate).status_code == 200
+
+
+def test_transfer_cannot_exceed_the_sellers_effective_shares(
+    team: Team, app_engine: Engine, settings: Any
+) -> None:
+    seller = _register(team, app_engine, team.associate, "external_shareholder")
+    buyer = _register(team, app_engine, team.founder, "founder")
+    transfer = {
+        **_subscription(buyer, shares=10),
+        "type": "share_transfer",
+        "from_shareholder_id": seller,
+        "due_date": None,
+    }
+    refused = _propose(team, transfer)
+    assert refused.status_code == 422 and _code(refused) == "insufficient_shares"
+    movement = _propose(team, _subscription(seller)).json()["id"]
+    _act(team, team.president, movement, "validate")
+    period = objection_period(settings.capital_objection_days)
+    make_effective(app_engine, team.clock.now + period, period)
+    assert _propose(team, transfer).status_code == 201

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
+from jini.capital.holdings import effective_shares
 from jini.capital.models import CapitalMovement, CapitalMovementFile, Shareholder
 from jini.capital.service import (
     CHAIN,
@@ -389,6 +390,13 @@ def propose(
             raise _refused(422, "movement_link_invalid", "Mouvement lié introuvable.")
         if expected and target.shareholder_id != body.shareholder_id:
             raise _refused(422, "movement_link_invalid", "Souscription d'un autre actionnaire.")
+    # Une cession ne porte que sur des actions effectives du cédant (pas de ligne négative).
+    if body.type == "share_transfer" and body.from_shareholder_id is not None:
+        held = effective_shares(db, users[body.from_shareholder_id])
+        if body.shares > held:
+            raise _refused(
+                422, "insufficient_shares", "Le cédant ne détient pas assez d'actions effectives."
+            )
     # Justificatifs : seulement ses propres fichiers (périmètre, #21).
     owned = set(
         db.scalars(
