@@ -17,8 +17,6 @@ down_revision: str | None = "0012"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-TABLES = ("reports", "report_changes", "report_messages", "capital_line_verifications")
-
 
 def upgrade() -> None:
     op.create_table(
@@ -133,8 +131,13 @@ def upgrade() -> None:
         ),
         schema="jini",
     )
-    for table in TABLES:
-        op.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.{table} FROM jini_app")
+    # Écrits en entier (pas de SQL formaté, Semgrep).
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.reports FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.report_changes FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.report_messages FROM jini_app")
+    op.execute(
+        "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.capital_line_verifications FROM jini_app"
+    )
 
 
 def downgrade() -> None:
