@@ -64,7 +64,7 @@ def test_a_proposed_line_cannot_be_verified(team: Team, app_engine: Engine) -> N
 
 
 def test_report_is_handled_by_an_unconcerned_founder(
-    team: Team, effective_line: str, application: Any
+    team: Team, effective_line: str, application: Any, app_engine: Engine
 ) -> None:
     from jini.mail import MemorySender
 
@@ -83,14 +83,23 @@ def test_report_is_handled_by_an_unconcerned_founder(
     assert report["status"] == "open" and report["to_decision_register"] is False
     assert _view(team, team.associate).json()["movements"][0]["contested"] is True
 
-    # Seul le fondateur désigné traite ; clore exige un motif.
+    # Seul le fondateur désigné traite ; clore exige un motif. La rotation peut désigner un autre
+    # fondateur présent dans la base de test : on agit au nom de celui qu'elle a choisi.
+    with app_engine.connect() as c:
+        handler = c.execute(
+            text(
+                "SELECT u.idp_subject FROM jini.reports r JOIN jini.users u ON u.id = r.handler_id "
+                "WHERE r.id = :r"
+            ),
+            {"r": report["id"]},
+        ).scalar_one()
     base = f"/api/capital/reports/{report['id']}"
     assert (
         _post(team, team.associate, f"{base}/status", {"status": "under_review"}).status_code == 403
     )
-    assert _post(team, team.founder, f"{base}/status", {"status": "resolved"}).status_code == 422
+    assert _post(team, handler, f"{base}/status", {"status": "resolved"}).status_code == 422
     assert (
-        _post(team, team.founder, f"{base}/status", {"status": "under_review"}).json()["status"]
+        _post(team, handler, f"{base}/status", {"status": "under_review"}).json()["status"]
         == "under_review"
     )
     _post(team, team.associate, f"{base}/messages", {"body": "Voici le bon prix"})

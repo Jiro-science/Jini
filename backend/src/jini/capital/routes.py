@@ -396,13 +396,16 @@ class MovementCreated(BaseModel):
     blocked: bool
 
 
-@router.post("/capital/movements", response_model=MovementCreated, status_code=201)
-def propose(
+def create_movement(
     request: Request,
+    db: Session,
+    session: CurrentSession,
     body: MovementIn,
-    session: Annotated[CurrentSession, requires(Permission.CAPITAL_PROPOSE, csrf=True)],
-    db: DB,
-) -> MovementCreated:
+    *,
+    check_holdings: bool = True,
+) -> tuple[CapitalMovement, bool]:
+    """Proposer un mouvement (circuit 5.2) : mêmes contrôles pour une saisie et un import.
+    Renvoie le mouvement et s'il est bloqué (personne d'éligible pour valider)."""
     instant = now(request)
     users = shareholder_users(db)
     for shareholder in (body.shareholder_id, body.from_shareholder_id):
@@ -417,7 +420,8 @@ def propose(
         if expected and target.shareholder_id != body.shareholder_id:
             raise _refused(422, "movement_link_invalid", "Souscription d'un autre actionnaire.")
     # Une cession ne porte que sur des actions effectives du cédant (pas de ligne négative).
-    if body.type == "share_transfer" and body.from_shareholder_id is not None:
+    # L'import de l'historique en est dispensé : ses souscriptions ne sont pas encore effectives.
+    if check_holdings and body.type == "share_transfer" and body.from_shareholder_id is not None:
         held = effective_shares(db, users[body.from_shareholder_id])
         if body.shares > held:
             raise _refused(
@@ -477,15 +481,25 @@ def propose(
         context=_context(request),
         chain=CHAIN,
     )
-    blocked = not eligible_validators(as_policy(row, users, []), role_holders)
+    return row, not eligible_validators(as_policy(row, users, []), role_holders)
+
+
+@router.post("/capital/movements", response_model=MovementCreated, status_code=201)
+def propose(
+    request: Request,
+    body: MovementIn,
+    session: Annotated[CurrentSession, requires(Permission.CAPITAL_PROPOSE, csrf=True)],
+    db: DB,
+) -> MovementCreated:
+    row, blocked = create_movement(request, db, session, body)
     if blocked:
         # §5.1 : personne d'éligible → blocage et alerte, jamais de validation automatique.
         db.commit()
-        _alert_blocked(request, db, instant)
+        alert_blocked(request, db, now(request))
     return MovementCreated(id=row.id, blocked=blocked)
 
 
-def _alert_blocked(request: Request, db: Session, at: datetime) -> None:
+def alert_blocked(request: Request, db: Session, at: datetime) -> None:
     recipients = founder_emails(db, at)
     if not recipients:
         logger.error("Mouvement de capital bloqué, aucun fondateur à alerter")

@@ -35,6 +35,9 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
             ):
                 c.execute(text(f"DELETE FROM jini.{table}"))  # noqa: S608 (nom fixe)
             c.execute(text("DELETE FROM jini.anchor_requests"))
+            # Fichiers téléversés pendant les tests (justificatifs, imports).
+            c.execute(text("DELETE FROM jini.file_links"))
+            c.execute(text("DELETE FROM jini.files"))
 
     wipe()
     yield
