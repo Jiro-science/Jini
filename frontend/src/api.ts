@@ -953,3 +953,52 @@ export async function fetchDecisionChoices(
     effective: d.effective === true,
   }))
 }
+
+// --- Fiche par actionnaire (§6.B) ---
+
+export type ShareholderSheet = {
+  shareholder_id: string
+  name: string
+  kind: string
+  mine: boolean
+  shares: number
+  total_shares: number
+  percent: string
+  subscribed_xaf: string
+  paid_xaf: string
+  remaining_xaf: string
+  next_due: string | null
+  subscriptions: {
+    id: string
+    occurred_on: string
+    shares: number
+    unit_price: string | null
+    subscribed_xaf: string
+    paid_xaf: string
+    remaining_xaf: string
+    due_date: string | null
+    status: string
+    funding_round: string | null
+  }[]
+  movements: {
+    id: string
+    type: string
+    occurred_on: string
+    shares: number
+    amount_xaf: string
+    status: string
+    outgoing: boolean
+  }[]
+  programs: { program: string; paid_xaf: string }[]
+  loans: { id: string; granted_on: string; amount_xaf: string; outstanding_xaf: string }[]
+}
+
+export async function fetchSheet(
+  shareholderId?: string | null,
+  signal?: AbortSignal,
+): Promise<ShareholderSheet> {
+  const query = shareholderId ? `?shareholder_id=${encodeURIComponent(shareholderId)}` : ''
+  const body = await getJson(`/api/capital/sheet${query}`, signal)
+  if (!isObject(body) || typeof body.shares !== 'number') throw new Error('Réponse inattendue')
+  return body as unknown as ShareholderSheet
+}
