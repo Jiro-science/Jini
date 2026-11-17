@@ -121,3 +121,36 @@ test('the author adds the missing receipt afterwards', async ({ page }) => {
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/files')
   expect(calls.at(-1)?.body).toEqual({ file_ids: ['f-1'] })
 })
+
+test('an external shareholder sees totals and large expenses only', async ({ page }) => {
+  await page.route('**/api/expenses', (route) =>
+    json(route, 403, { detail: { code: 'forbidden', message: 'Accès refusé.' } }),
+  )
+  await page.route('**/api/expenses/summary', (route) =>
+    json(route, 200, {
+      threshold_xaf: '5000000',
+      totals: [
+        {
+          period: '2026-11-01',
+          department: 'Opérations',
+          category: 'Transport',
+          total_xaf: '6200000',
+        },
+      ],
+      large: [
+        {
+          spent_on: '2026-11-10',
+          department: 'Opérations',
+          category: 'Transport',
+          amount_xaf: '6000000',
+          description: 'Achat de deux scooters',
+          rationale: 'Livraisons',
+        },
+      ],
+    }),
+  )
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense-totals')).toContainText('6 200 000')
+  await expect(page.getByTestId('expense-large').locator('li')).toHaveCount(1)
+  await expect(page.getByTestId('expense-submit')).toHaveCount(0)
+})

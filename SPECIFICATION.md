@@ -158,7 +158,7 @@ Avant la fermeture du compte, l'outil liste ses **biens attribués**, ses **vali
 - **Qui traite** : section 5.6 (D39).
 - Résolution acceptée → **écriture de correction** par le circuit de l'objet corrigé.
 - Un **oubli** ne s'enregistre jamais tout seul : il suit le circuit normal d'un nouveau mouvement.
-- Sans réponse après un délai : rappel, puis remontée au registre des décisions. Délai **[À DÉFINIR]**.
+- Sans réponse : rappel à **7 jours**, puis remontée au registre des décisions à **14 jours** (ADR-0032).
 - **Hors périmètre** : contester l'**opportunité** d'une dépense. Ce désaccord se traite en direction ou en assemblée et peut finir au registre des décisions.
 
 ### 4.5 Clôture mensuelle [VALIDÉ] (D17)
@@ -166,7 +166,7 @@ Avant la fermeture du compte, l'outil liste ses **biens attribués**, ses **vali
 - Avant la clôture, une dépense ou une recette du mois M peut être signalée ; après, le mois est **figé** et seule une écriture de correction est possible (circuit 5.3).
 - Rapport mensuel **provisoire**, puis **définitif** à la clôture.
 - Une dépense validée après la clôture de son mois est rattachée au **mois ouvert**.
-- Délai de signalement sur les **investissements** : **[À DÉFINIR]**.
+- Délai de signalement sur les **investissements** : **30 jours** après que la ligne est effective ; ensuite, correction par le circuit 5.2 (ADR-0032).
 
 ### 4.6 Saisie minimale [VALIDÉ]
 Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut savoir.**
@@ -500,10 +500,10 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | Réglage | Valeur |
 |---|---|
 | Seuil de double validation des dépenses | **1 000 000 XAF** : au-dessus, seconde validation (ADR-0031) |
-| Seuil de visibilité des dépenses pour les associés extérieurs | **[À DÉFINIR]** ; tant qu'il n'est pas fixé : totaux seulement (D28) |
+| Seuil de visibilité des dépenses pour les associés extérieurs | **5 000 000 XAF** : au-dessus, détail sans auteur, justificatifs ni RIB ; en dessous, totaux (D28, ADR-0032) |
 | Rappels de justificatif manquant | **J+3** : l'auteur ; **J+7** : l'auteur et le valideur attendu (la finance si approuvée) ; un mail par étape (ADR-0031) |
-| Délai de réponse aux signalements | **[À DÉFINIR]** |
-| Délai de signalement sur les investissements | **[À DÉFINIR]** |
+| Délai de réponse aux signalements | Rappel à **7 jours**, remontée au registre des décisions à **14 jours** (ADR-0032) |
+| Délai de signalement sur les investissements | **30 jours** après l'effet de la ligne (ADR-0032) |
 | Délai de clôture | Fin du mois M+1 |
 | Taille maximale des fichiers | **20 Mo** (porteur, 15 novembre 2026) |
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
@@ -559,7 +559,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | RG-14 | Un achat de bien crée la dépense et la fiche du bien dans une seule transaction. | D5 |
 | RG-15 | Les montants d'un engagement récurrent sont datés ; une occurrence utilise le montant en vigueur à sa date. | D5 |
 | RG-16 | Le détail des salaires par poste n'est visible que par le Président et la fonction finance. | D5 |
-| RG-17 | Un associé extérieur ne voit que des totaux, et le détail des dépenses au-dessus du seuil fixé ; seuil non fixé → totaux seulement. | D28 |
+| RG-17 | Un associé extérieur ne voit que des totaux, et le détail des dépenses au-dessus du seuil fixé (5 000 000 XAF, ADR-0032) ; seuil non fixé → totaux seulement. | D28 |
 | RG-18 | Toute modification d'un réglage courant est tracée avec auteur et pourquoi ; toute modification d'un paramètre statutaire suit le circuit 5.5. | D37 |
 | RG-19 | Un document confidentiel n'est servi qu'après vérification des droits, par lien temporaire ; chaque téléchargement est audité. | D5 |
 | RG-20 | Une signature n'est enregistrée qu'après ré-authentification récente avec second facteur (interne) ou code à usage unique par mail (externe) ; le PDF est scellé et horodaté ; chaque signataire en reçoit une copie. | D15, D46 |

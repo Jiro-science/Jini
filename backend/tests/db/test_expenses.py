@@ -339,3 +339,48 @@ def test_todo_lists_expense_tasks(office: Office) -> None:
     office.act(team.president, expense, "reject", "Hors budget du pôle")
     assert "expense_receipt_missing" not in _todo(office, team.employee)
     assert "expense_validate" not in _todo(office, team.president)
+
+
+def test_external_shareholder_sees_totals_and_large_expenses_only(
+    office: Office, app_engine: Engine, settings: Any
+) -> None:
+    from jini.capital.service import make_effective, objection_period
+
+    from .capital_support import _act as capital_act
+    from .capital_support import _propose, _register, _subscription
+
+    team = office.team
+    # L'associé extérieur n'a de droits qu'avec une action effective (RG-02).
+    shareholder = _register(team, app_engine, team.associate, "external_shareholder")
+    movement = _propose(team, _subscription(shareholder)).json()["id"]
+    capital_act(team, team.president, movement, "validate")
+    period = objection_period(settings.capital_objection_days)
+    make_effective(app_engine, team.clock.now + period, period)
+    team.clock.advance(days=8)
+    team.clients.clear()  # sessions expirées : on se reconnecte
+    small = office.submit(team.employee, amount="200000").json()["id"]
+    large = office.submit(team.employee, amount="6000000").json()["id"]
+    pending = office.submit(team.employee, amount="9000000").json()["id"]
+    office.act(office.head, small, "approve")
+    office.act(office.head, large, "approve")
+    office.act(team.president, large, "approve")
+    assert pending  # non approuvée : ni dans les totaux, ni en détail
+    client, _ = team.as_(team.associate)
+    assert client.get("/api/expenses").status_code == 403
+    view = client.get("/api/expenses/summary")
+    assert view.status_code == 200, view.text
+    body = view.json()
+    assert body["threshold_xaf"] == "5000000"
+    assert sum(int(line["total_xaf"]) for line in body["totals"]) == 6_200_000
+    assert [e["amount_xaf"] for e in body["large"]] == ["6000000"]
+    assert set(body["large"][0]) == {
+        "spent_on",
+        "department",
+        "category",
+        "amount_xaf",
+        "description",
+        "rationale",
+    }  # ni auteur, ni justificatif
+    # Les autres rôles n'ont pas cette vue (ils ont la liste détaillée selon leur périmètre).
+    employee, _ = team.as_(team.employee)
+    assert employee.get("/api/expenses/summary").status_code == 403

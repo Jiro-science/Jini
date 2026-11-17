@@ -42,6 +42,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, validated_at
 from jini.policies.expenses import Circuit as ExpenseCircuit
 from jini.policies.expenses import may_decide as may_decide_expense
+from jini.reports.followup import escalated_ids
 from jini.reports.models import Report
 from jini.reports.status import report_status
 
@@ -124,6 +125,18 @@ def todo(
                 Task(kind="report_handle", path="/capital", resource_id=report_id, due_at=None)
             )
 
+    # Signalement porté au registre des décisions (ADR-0032) : le Président tranche.
+    if me in role_holders.presidents:
+        for report_id in escalated_ids(db):
+            if report_status(db, report_id).value in ("open", "under_review"):
+                tasks.append(
+                    Task(
+                        kind="report_escalated",
+                        path="/decisions",
+                        resource_id=report_id,
+                        due_at=None,
+                    )
+                )
     tasks += _expense_tasks(db, me, instant, request.app.state.settings)
 
     return TodoOut(

@@ -12,6 +12,7 @@ Interface pure ; tests/test_policies_reports.py en est la spécification (D24).
 
 import uuid
 from collections.abc import Iterable, Mapping
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 from jini.policies.common import PolicyDecision, allow, block
@@ -63,3 +64,31 @@ def may_change(
     if target not in TRANSITIONS[current]:
         return block("Changement de statut impossible")
     return allow({actor})
+
+
+def may_report_now(
+    effective_at: datetime | None, now: datetime, window: timedelta
+) -> PolicyDecision:
+    """Délai de signalement sur un investissement (ADR-0032) : tant que la ligne n'est pas
+    effective, et pendant `window` après son effet ; ensuite, correction par le circuit 5.2."""
+    if effective_at is None or now <= effective_at + window:
+        return allow(frozenset())
+    return block("Délai de signalement écoulé : demandez une correction par le circuit du capital")
+
+
+def followup_stage(
+    created_at: datetime,
+    answered: bool,
+    now: datetime,
+    reminder: timedelta,
+    escalation: timedelta,
+) -> str | None:
+    """Étape due pour un signalement sans réponse (ADR-0032) : rappel, puis remontée au registre
+    des décisions ; None si une réponse existe ou si rien n'est encore dû."""
+    if answered:
+        return None
+    if now >= created_at + escalation:
+        return "escalation"
+    if now >= created_at + reminder:
+        return "reminder"
+    return None

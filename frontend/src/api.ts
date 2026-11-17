@@ -632,3 +632,23 @@ export async function fetchRevenues(signal?: AbortSignal): Promise<RevenueView> 
 export async function recordRevenue(revenue: Record<string, unknown>): Promise<void> {
   await sendJson('POST', '/api/revenues', revenue)
 }
+
+// Vue de l'associé extérieur (RG-17, ADR-0032) : totaux et grosses dépenses approuvées.
+export type ExpenseSummary = {
+  threshold_xaf: string
+  totals: { period: string; department: string; category: string; total_xaf: string }[]
+  large: {
+    spent_on: string
+    department: string
+    category: string
+    amount_xaf: string
+    description: string
+    rationale: string
+  }[]
+}
+
+export async function fetchExpenseSummary(signal?: AbortSignal): Promise<ExpenseSummary> {
+  const body = await getJson('/api/expenses/summary', signal)
+  if (!isObject(body) || !Array.isArray(body.totals)) throw new Error('Réponse inattendue')
+  return body as ExpenseSummary
+}
