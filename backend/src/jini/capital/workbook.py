@@ -122,8 +122,12 @@ class Table:
 
 
 def _is_header(cells: list[object], keywords: set[str]) -> bool:
+    """Au moins deux libellés reconnus. Un mot court (« ma », « ms ») doit être le libellé
+    entier : sinon un prénom qui le contient ferait d'une ligne de données un en-tête."""
     labels = {normalize(c) for c in cells if c not in (None, "")}
-    hits = sum(1 for label in labels if any(k in label for k in keywords))
+    hits = sum(
+        1 for label in labels if any(k == label or (len(k) > 3 and k in label) for k in keywords)
+    )
     return hits >= 2
 
 
