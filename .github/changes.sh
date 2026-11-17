@@ -24,8 +24,9 @@ code=false
 ci='^\.github/'
 has "^(backend|db|backup)/|^compose[^/]*\.yaml$|^\.env\.example$|$ci" && backend=true
 has "^frontend/|$ci" && frontend=true
-# Code = tout sauf la documentation (dossier docs/, fichiers Markdown).
-if [ "$files" = ALL ] || printf '%s\n' "$files" | grep -qvE '^docs/|\.md$|^$'; then
+# Code = tout sauf la documentation (dossier docs/, fichiers Markdown) et les paramètres de
+# l'agent (.claude/), sans effet sur l'application.
+if [ "$files" = ALL ] || printf '%s\n' "$files" | grep -qvE '^docs/|\.md$|^\.claude/|^$'; then
   code=true
 fi
 heavy=false
