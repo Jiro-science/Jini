@@ -86,6 +86,13 @@ def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -
     def wipe() -> None:
         with migrator_engine.begin() as c:
             for table in (
+                "budget_alerts",
+                "department_budgets",
+                "commitment_reminders",
+                "commitment_occurrences",
+                "commitment_events",
+                "commitment_amounts",
+                "commitments",
                 "expense_payments",
                 "payout_methods",
                 "expense_reminders",
@@ -637,3 +644,17 @@ def test_payout_methods_are_append_only_and_need_a_session(
             c.rollback()
     assert client.get("/api/me/payout-method").status_code == 401
     assert client.post("/api/me/payout-method", json={}).status_code in (401, 403)
+
+
+def test_an_upcoming_expense_carries_its_due_date(office: Office) -> None:
+    team = office.team
+    wrong = office.submit(team.employee, spent_on="2026-11-10", due_on="2026-11-01")
+    assert wrong.status_code == 422 and _code(wrong) == "expense_due_before"
+    upcoming = office.submit(team.employee, spent_on="2026-11-10", due_on="2999-12-31")
+    assert upcoming.status_code == 201, upcoming.text
+    expense = upcoming.json()["id"]
+    approved = office.act(office.head, expense, "approve").json()
+    assert approved["due_on"] == "2999-12-31" and approved["payment_status"] == "to_pay"
+    late = office.submit(team.employee, spent_on="2026-11-10", due_on="2026-11-10").json()["id"]
+    body = office.act(office.head, late, "approve").json()
+    assert body["payment_status"] == "overdue"  # l'horloge des tests est après le 10/11/2026

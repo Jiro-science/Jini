@@ -10,6 +10,7 @@ const LABELS: Record<string, string> = {
   second_passkey: 'Enregistrez une seconde passkey pour ouvrir vos accès',
   expense_validate: 'Une dépense attend votre validation',
   expense_pay: 'Une dépense approuvée attend son paiement',
+  commitment_renewal: 'Un engagement arrive à renouvellement : toujours utile ?',
   report_escalated: 'Un signalement sans réponse est à trancher au registre des décisions',
   expense_receipt_missing: "Le justificatif d'une de vos dépenses manque",
 }

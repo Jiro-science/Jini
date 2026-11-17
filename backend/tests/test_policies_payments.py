@@ -1,6 +1,7 @@
 """Paiement des dépenses par la finance (SPEC §6.C) : tableaux de cas (D24)."""
 
 import uuid
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -73,3 +74,26 @@ def test_may_settle(
 def test_blocked_payment_names_nobody() -> None:
     decision = may_settle(FIN, OWN, ONE_FIN, T, None)
     assert decision.eligible == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("due_on", "settled", "expected"),
+    [
+        (None, None, PaymentStatus.TO_PAY),  # sans échéance : jamais en retard
+        (date(2026, 11, 17), None, PaymentStatus.TO_PAY),  # échéance aujourd'hui
+        (date(2026, 11, 16), None, PaymentStatus.OVERDUE),  # échéance passée
+        (date(2026, 11, 16), "paid", PaymentStatus.PAID),
+        (date(2026, 11, 16), "cancelled", PaymentStatus.CANCELLED),
+    ],
+)
+def test_upcoming_expenses_become_overdue(
+    due_on: date | None, settled: str | None, expected: PaymentStatus
+) -> None:
+    today = date(2026, 11, 17)
+    assert payment_status(APPROVED, FULL, T, settled, due_on, today) == expected
+
+
+def test_an_overdue_expense_can_still_be_paid() -> None:
+    late = date(2026, 11, 1)
+    assert payment_status(OWN, ONE_FIN, T, None, late, date(2026, 11, 17)) is PaymentStatus.BLOCKED
+    assert may_settle(FIN, APPROVED, FULL, T, None).allowed

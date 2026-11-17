@@ -8,10 +8,14 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from jini.bootstrap.routes import router as bootstrap_router
+from jini.budgets.routes import router as budgets_router
 from jini.capital.import_routes import router as import_router
+from jini.capital.program_routes import router as programs_router
 from jini.capital.routes import router as capital_router
+from jini.capital.sheet_routes import router as sheet_router
 from jini.capital.verification import router as verification_router
 from jini.capital.workbook_routes import router as workbook_router
+from jini.commitments.routes import router as commitments_router
 from jini.config import Settings, get_settings
 from jini.decisions.routes import router as decisions_router
 from jini.expenses.payout import router as payout_router
@@ -26,6 +30,7 @@ from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
 from jini.identity.routes import router as identity_router
 from jini.identity.zitadel_accounts import PasskeyRegistry
+from jini.loans.routes import router as loans_router
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
 from jini.organisation.routes import router as organisation_router
@@ -86,6 +91,11 @@ def create_app(
     app.include_router(decisions_router, prefix=API_PREFIX)
     app.include_router(expenses_router, prefix=API_PREFIX)
     app.include_router(payout_router, prefix=API_PREFIX)
+    app.include_router(commitments_router, prefix=API_PREFIX)
+    app.include_router(budgets_router, prefix=API_PREFIX)
+    app.include_router(loans_router, prefix=API_PREFIX)
+    app.include_router(programs_router, prefix=API_PREFIX)
+    app.include_router(sheet_router, prefix=API_PREFIX)
     app.include_router(revenues_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :

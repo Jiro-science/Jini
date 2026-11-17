@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     # l'auteur d'abord, puis l'auteur et le valideur.
     expense_receipt_author_days: int = Field(default=3, ge=1, le=60)
     expense_receipt_validator_days: int = Field(default=7, ge=1, le=90)
+    # Engagements récurrents (§6.D) : la dépense d'une échéance est créée tant de jours avant
+    # (choix prudent en attendant le porteur, journal #83).
+    commitment_lead_days: int = Field(default=15, ge=1, le=90)
     # Associé extérieur (RG-17, ADR-0032) : détail des dépenses approuvées au-dessus de ce montant.
     expense_shareholder_detail_xaf: Decimal = Field(default=Decimal(5_000_000), ge=0)
     # Signalements (§4.4, ADR-0032) : rappel, puis remontée au registre des décisions.

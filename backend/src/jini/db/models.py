@@ -2,6 +2,7 @@
 
 from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
+from jini.budgets.models import BudgetAlert, DepartmentBudget
 from jini.capital.import_models import CapitalImport, CapitalImportLine
 from jini.capital.models import (
     CapitalLineVerification,
@@ -9,6 +10,14 @@ from jini.capital.models import (
     CapitalMovementEvent,
     CapitalMovementFile,
     Shareholder,
+)
+from jini.capital.program_models import FundingRound, InvestmentProgram, ProgramPhase
+from jini.commitments.models import (
+    Commitment,
+    CommitmentAmount,
+    CommitmentEvent,
+    CommitmentOccurrence,
+    CommitmentReminder,
 )
 from jini.db.base import Base
 from jini.decisions.models import Decision, DecisionConfirmation
@@ -31,6 +40,7 @@ from jini.identity.models import (
     UserSession,
 )
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
+from jini.loans.models import CompanyLoan, LoanRepayment
 from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
@@ -42,6 +52,7 @@ __all__ = [
     "Base",
     "BootstrapReview",
     "BootstrapRun",
+    "BudgetAlert",
     "CapacityAssignment",
     "CapitalImport",
     "CapitalImportLine",
@@ -49,10 +60,17 @@ __all__ = [
     "CapitalMovement",
     "CapitalMovementEvent",
     "CapitalMovementFile",
+    "Commitment",
+    "CommitmentAmount",
+    "CommitmentEvent",
+    "CommitmentOccurrence",
+    "CommitmentReminder",
+    "CompanyLoan",
     "Decision",
     "DecisionConfirmation",
     "DemoNote",
     "Department",
+    "DepartmentBudget",
     "Expense",
     "ExpenseCategory",
     "ExpenseEvent",
@@ -61,10 +79,14 @@ __all__ = [
     "ExpenseReminder",
     "FileLink",
     "FunctionAssignment",
+    "FundingRound",
     "IntegrityAnchor",
+    "InvestmentProgram",
+    "LoanRepayment",
     "LoginRequest",
     "PayoutMethod",
     "PersonProfile",
+    "ProgramPhase",
     "Report",
     "ReportChange",
     "ReportMessage",

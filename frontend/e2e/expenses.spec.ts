@@ -15,6 +15,7 @@ const EXPENSE = {
   currency: 'XAF',
   amount_xaf: '25000',
   spent_on: '2026-11-10',
+  due_on: null,
   description: 'Taxi pour le rendez-vous client',
   rationale: 'Rendez-vous chez le partenaire',
   paid_by: 'employee',
@@ -226,4 +227,19 @@ test('finance shows the payout method of an employee advance before paying', asy
   await page.goto('/expenses')
   await page.getByTestId('expense-payout-show').click()
   await expect(page.getByTestId('expense-payout')).toContainText('GA0214000101234567890AB')
+})
+
+test('an upcoming expense shows its due date and turns overdue', async ({ page }) => {
+  await mock(page, [
+    {
+      ...EXPENSE,
+      status: 'approved',
+      can_decide: false,
+      due_on: '2026-11-15',
+      payment_status: 'overdue',
+    },
+  ])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense-due')).toContainText('2026-11-15')
+  await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'overdue')
 })

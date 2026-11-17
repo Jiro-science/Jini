@@ -23,13 +23,20 @@ PASSKEY = ["user", "mfa"]
 def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
     def wipe() -> None:
         with migrator_engine.begin() as c:
+            # Cycle mouvements → levées → décisions → mouvements : détacher d'abord.
+            c.execute(text("UPDATE jini.capital_movements SET funding_round_id = NULL"))
             for table in (
+                "funding_rounds",
+                "program_phases",
+                "investment_programs",
                 "decision_confirmations",
                 "decisions",
                 "report_reminders",
                 "report_messages",
                 "report_changes",
                 "reports",
+                "loan_repayments",
+                "company_loans",
                 "capital_import_lines",
                 "capital_imports",
                 "capital_line_verifications",

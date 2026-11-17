@@ -5,13 +5,18 @@ import TodoList from './pages/Todo'
 
 import Account from './pages/Account'
 import BootstrapReview from './pages/BootstrapReview'
+import Budgets from './pages/Budgets'
 import Capital from './pages/Capital'
+import Commitments from './pages/Commitments'
 import Decisions from './pages/Decisions'
 import Departments from './pages/Departments'
 import Directory from './pages/Directory'
 import Expenses from './pages/Expenses'
 import Files from './pages/Files'
+import Loans from './pages/Loans'
+import Programs from './pages/Programs'
 import Revenues from './pages/Revenues'
+import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
 
 type ApiStatus = 'checking' | 'up' | 'down'
@@ -50,6 +55,16 @@ export default function App() {
       return <Capital />
     case '/expenses':
       return <Expenses />
+    case '/fiche':
+      return <Sheet />
+    case '/programmes':
+      return <Programs />
+    case '/prets':
+      return <Loans />
+    case '/budgets':
+      return <Budgets />
+    case '/engagements':
+      return <Commitments />
     case '/revenues':
       return <Revenues />
     case '/decisions':

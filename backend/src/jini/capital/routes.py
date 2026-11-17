@@ -32,6 +32,7 @@ from jini.capital.models import (
     Shareholder,
 )
 from jini.capital.notify import notify
+from jini.capital.program_models import FundingRound
 from jini.capital.service import (
     CHAIN,
     as_policy,
@@ -52,6 +53,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import founder_emails
 from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationTitle
 from jini.organisation.models import PersonProfile
+from jini.policies import rounds as round_policy
 from jini.policies.capital import (
     EventKind,
     eligible_validators,
@@ -380,6 +382,8 @@ class MovementIn(BaseModel):
     from_shareholder_id: uuid.UUID | None = None
     subscription_id: uuid.UUID | None = None
     corrects_id: uuid.UUID | None = None
+    # Levée de rattachement d'une souscription : le prix doit être celui de la levée (RG-08).
+    funding_round_id: uuid.UUID | None = None
     shares: int = Field(ge=-(10**12), le=10**12)
     share_class: str | None = Field(default=None, max_length=32)
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=2)
@@ -452,6 +456,19 @@ def create_movement(
             raise _refused(
                 422, "insufficient_shares", "Le cédant ne détient pas assez d'actions effectives."
             )
+    if body.funding_round_id is not None:
+        funding = db.get(FundingRound, body.funding_round_id)
+        holder = db.get(Shareholder, body.shareholder_id)
+        if funding is None or holder is None:
+            raise _refused(422, "funding_round_not_found", "Levée introuvable.")
+        price_check = round_policy.may_link(
+            round_policy.Round(funding.reference_price, funding.founder_price),
+            holder.kind,
+            body.type,
+            body.unit_price,
+        )
+        if not price_check.allowed:
+            raise _refused(422, "funding_round_price", price_check.reason or "Refusé.")
     # Justificatifs : seulement ses propres fichiers (périmètre, #21).
     owned = set(
         db.scalars(
@@ -477,6 +494,7 @@ def create_movement(
         from_shareholder_id=body.from_shareholder_id,
         subscription_id=body.subscription_id,
         corrects_id=body.corrects_id,
+        funding_round_id=body.funding_round_id,
         shares=body.shares,
         share_class=body.share_class,
         unit_price=body.unit_price,

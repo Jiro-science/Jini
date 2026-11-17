@@ -19,6 +19,24 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-capital',
   },
   {
+    path: '/fiche',
+    label: "Ma fiche d'actionnaire",
+    permission: 'capital.read_own',
+    testId: 'menu-sheet',
+  },
+  {
+    path: '/programmes',
+    label: 'Programmes et levées',
+    permission: 'capital.read_own',
+    testId: 'menu-programs',
+  },
+  {
+    path: '/prets',
+    label: "Prêts à l'entreprise",
+    permission: 'capital.read_own',
+    testId: 'menu-loans',
+  },
+  {
     path: '/expenses',
     label: 'Dépenses',
     permission: 'expenses.read',
@@ -29,6 +47,18 @@ export const MENU: readonly MenuEntry[] = [
     label: 'Dépenses (totaux)',
     permission: 'expenses.summary',
     testId: 'menu-expenses-summary',
+  },
+  {
+    path: '/budgets',
+    label: 'Budgets des pôles',
+    permission: 'budgets.read',
+    testId: 'menu-budgets',
+  },
+  {
+    path: '/engagements',
+    label: 'Engagements récurrents',
+    permission: 'commitments.list',
+    testId: 'menu-commitments',
   },
   {
     path: '/revenues',

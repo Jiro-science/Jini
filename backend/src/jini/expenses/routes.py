@@ -105,6 +105,8 @@ class ExpenseIn(BaseModel):
     description: str = Field(max_length=500)
     rationale: str = Field(max_length=500)
     paid_by: Literal["company", "employee"]
+    # Dépense à venir : échéance de paiement (facultative), jamais avant la date de la dépense.
+    due_on: date | None = None
     file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
 
     @field_validator("description", "rationale")
@@ -130,6 +132,7 @@ class ExpenseOut(BaseModel):
     currency: str
     amount_xaf: Decimal
     spent_on: date
+    due_on: date | None
     description: str
     rationale: str
     paid_by: str
@@ -221,7 +224,7 @@ def _out(
         rejection = next((e.reason for e in events[row.id] if e.kind == "rejected"), None)
         payment = payments.get(row.id)
         settled = payment.kind if payment else None
-        paying = policy.payment_status(current, circuit, limit, settled)
+        paying = policy.payment_status(current, circuit, limit, settled, row.due_on, at.date())
         result.append(
             ExpenseOut(
                 id=row.id,
@@ -231,6 +234,7 @@ def _out(
                 currency=row.currency,
                 amount_xaf=row.amount_xaf,
                 spent_on=row.spent_on,
+                due_on=row.due_on,
                 description=row.description,
                 rationale=row.rationale,
                 paid_by=row.paid_by,
@@ -353,6 +357,8 @@ def submit(
         raise _refused(422, "category_not_found", "Catégorie introuvable.")
     if body.spent_on > instant.date():
         raise _refused(422, "expense_in_future", "Une dépense ne peut pas être datée du futur.")
+    if body.due_on is not None and body.due_on < body.spent_on:
+        raise _refused(422, "expense_due_before", "L'échéance précède la date de la dépense.")
     file_ids = list(dict.fromkeys(body.file_ids))
     if file_ids:
         owned = set(
@@ -371,6 +377,7 @@ def submit(
         currency=body.currency,
         amount_xaf=to_xaf(body.amount, Currency(body.currency)),
         spent_on=body.spent_on,
+        due_on=body.due_on,
         description=body.description,
         rationale=body.rationale,
         paid_by=body.paid_by,

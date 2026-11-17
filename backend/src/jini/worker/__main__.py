@@ -9,7 +9,9 @@ from types import FrameType
 
 from sqlalchemy import create_engine, text
 
+from jini.budgets.service import alert_budgets
 from jini.capital.service import make_effective, objection_period, remind_unverified
+from jini.commitments.service import ask_still_useful, generate_expenses
 from jini.config import get_settings
 from jini.expenses.service import remind_missing_receipts
 from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
@@ -88,6 +90,28 @@ def main() -> None:
                     limit=settings.expense_double_validation_xaf,
                 ),
                 daily(7),
+            ),
+            # Engagements récurrents (§6.D) : dépenses des échéances proches, puis « Toujours
+            # utile ? » avant la date limite de résiliation, à 6 h UTC.
+            Job(
+                "commitments",
+                lambda _slot: (
+                    generate_expenses(
+                        app_engine,
+                        sender,
+                        datetime.now(UTC),
+                        lead_days=settings.commitment_lead_days,
+                        settings=settings,
+                    ),
+                    ask_still_useful(app_engine, sender, datetime.now(UTC)),
+                ),
+                daily(6),
+            ),
+            # Budgets mensuels (§6.C) : alerte à 80 % puis au dépassement, chaque heure.
+            Job(
+                "budget_alerts",
+                lambda _slot: alert_budgets(app_engine, sender, datetime.now(UTC), settings),
+                next_hour,
             ),
             # Signalements sans réponse (ADR-0032) : rappel, puis remontée, à 7 h UTC.
             Job(

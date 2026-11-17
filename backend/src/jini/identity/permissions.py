@@ -96,6 +96,19 @@ class Permission(StrEnum):
     PAYOUT_OWN = "payout.own"
     # Le moyen de remboursement complet de l'auteur d'une note de frais (finance seule).
     PAYOUT_READ = "payout.read"
+    # Engagements récurrents (§6.D) : ses engagements (référent), tous, et leur gestion.
+    COMMITMENTS_LIST = "commitments.list"
+    COMMITMENTS_READ_ALL = "commitments.read_all"
+    COMMITMENTS_MANAGE = "commitments.manage"
+    # Budgets mensuels par pôle (§6.C) : ses pôles (responsable), tous, et leur saisie.
+    BUDGETS_READ = "budgets.read"
+    BUDGETS_READ_ALL = "budgets.read_all"
+    BUDGETS_MANAGE = "budgets.manage"
+    # Prêts à l'entreprise (§6.B) : tous les voir ; les enregistrer (finance).
+    LOANS_READ = "loans.read"
+    LOANS_MANAGE = "loans.manage"
+    # Programmes d'investissement et levées (§6.B) : les créer.
+    CAPITAL_PROGRAMS_MANAGE = "capital.programs_manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -133,6 +146,14 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.COMMITMENTS_LIST,
+            Permission.COMMITMENTS_READ_ALL,
+            Permission.COMMITMENTS_MANAGE,
+            Permission.BUDGETS_READ,
+            Permission.BUDGETS_READ_ALL,
+            Permission.BUDGETS_MANAGE,
+            Permission.LOANS_READ,
+            Permission.CAPITAL_PROGRAMS_MANAGE,
             Permission.REVENUES_READ,
         }
     ),
@@ -151,6 +172,15 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.COMMITMENTS_LIST,
+            Permission.COMMITMENTS_READ_ALL,
+            Permission.COMMITMENTS_MANAGE,
+            Permission.BUDGETS_READ,
+            Permission.BUDGETS_READ_ALL,
+            Permission.BUDGETS_MANAGE,
+            Permission.LOANS_READ,
+            Permission.LOANS_MANAGE,
+            Permission.CAPITAL_PROGRAMS_MANAGE,
             Permission.EXPENSES_PAY,
             Permission.PAYOUT_READ,
             Permission.REVENUES_READ,
@@ -164,16 +194,33 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_SUBMIT,
             Permission.EXPENSES_VALIDATE,
             Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
+            Permission.BUDGETS_READ,
         }
     ),
     Function.EMPLOYEE: frozenset(
-        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+        {
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
+        }
     ),
     Function.GENERAL_MANAGER: frozenset(
-        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+        {
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
+        }
     ),
     Function.HR: frozenset(
-        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+        {
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
+        }
     ),
     # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
     Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
@@ -188,6 +235,11 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             # Tout voir (§3.2), sans place dans le circuit des dépenses (§5.3).
             Permission.EXPENSES_READ,
             Permission.EXPENSES_READ_ALL,
+            Permission.COMMITMENTS_LIST,
+            Permission.COMMITMENTS_READ_ALL,
+            Permission.BUDGETS_READ,
+            Permission.BUDGETS_READ_ALL,
+            Permission.LOANS_READ,
             Permission.REVENUES_READ,
         }
     ),

@@ -638,6 +638,7 @@ export type ExpenseItem = {
   currency: string
   amount_xaf: string
   spent_on: string
+  due_on: string | null
   description: string
   rationale: string
   paid_by: 'company' | 'employee'
@@ -648,7 +649,7 @@ export type ExpenseItem = {
   files: number
   rejection_reason: string | null
   can_decide: boolean
-  payment_status: 'to_pay' | 'paid' | 'cancelled' | 'blocked' | null
+  payment_status: 'to_pay' | 'overdue' | 'paid' | 'cancelled' | 'blocked' | null
   paid_on: string | null
   cancel_reason: string | null
   can_settle: boolean
@@ -776,4 +777,228 @@ export async function fetchExpenseSummary(signal?: AbortSignal): Promise<Expense
   const body = await getJson('/api/expenses/summary', signal)
   if (!isObject(body) || !Array.isArray(body.totals)) throw new Error('Réponse inattendue')
   return body as ExpenseSummary
+}
+
+// --- Engagements récurrents (§6.D) ---
+
+export type CommitmentItem = {
+  id: string
+  name: string
+  kind: string
+  referent: string
+  mine: boolean
+  department: string
+  category: string
+  rationale: string
+  periodicity: 'monthly' | 'quarterly' | 'yearly'
+  first_due_on: string
+  auto_renew: boolean
+  termination_deadline: string | null
+  reminder_days: number
+  status: 'active' | 'suspended' | 'stopped'
+  current_amount_xaf: string | null
+  next_due_on: string | null
+  renewal_deadline: string | null
+  can_answer: boolean
+}
+
+export type Choice = { id: string; name: string }
+
+export type CommitmentView = {
+  commitments: CommitmentItem[]
+  can_manage: boolean
+  departments: Choice[]
+  categories: Choice[]
+  people: Choice[]
+}
+
+export async function fetchCommitments(signal?: AbortSignal): Promise<CommitmentView> {
+  const body = await getJson('/api/commitments', signal)
+  if (!isObject(body) || !Array.isArray(body.commitments)) throw new Error('Réponse inattendue')
+  return body as unknown as CommitmentView
+}
+
+export async function createCommitment(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/commitments', body)
+}
+
+export async function addCommitmentAmount(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/commitments/${encodeURIComponent(id)}/amounts`, body)
+}
+
+export async function changeCommitmentStatus(
+  id: string,
+  action: 'suspend' | 'resume' | 'stop',
+  reason: string,
+): Promise<void> {
+  await sendJson('POST', `/api/commitments/${encodeURIComponent(id)}/status`, { action, reason })
+}
+
+export async function answerRenewal(id: string, answer: 'yes' | 'no', reason?: string) {
+  await sendJson('POST', `/api/commitments/${encodeURIComponent(id)}/renewal`, {
+    answer,
+    reason: reason || null,
+  })
+}
+
+// --- Budgets mensuels par pôle (§6.C) ---
+
+export type BudgetLine = {
+  department_id: string
+  department: string
+  budget_xaf: string | null
+  spent_xaf: string
+  level: 'none' | 'ok' | 'warning' | 'over'
+}
+export type BudgetView = { month: string; lines: BudgetLine[]; can_manage: boolean }
+
+export async function fetchBudgets(month?: string, signal?: AbortSignal): Promise<BudgetView> {
+  const query = month ? `?month=${encodeURIComponent(month)}` : ''
+  const body = await getJson(`/api/budgets${query}`, signal)
+  if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
+  return body as unknown as BudgetView
+}
+
+export async function recordBudget(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/budgets', body)
+}
+
+// --- Prêts à l'entreprise (§6.B) ---
+
+export type LoanItem = {
+  id: string
+  lender_kind: 'shareholder' | 'third_party'
+  lender: string
+  mine: boolean
+  amount_xaf: string
+  currency: string
+  amount_original: string
+  granted_on: string
+  maturity_on: string | null
+  monthly_interest_rate: string | null
+  conditions: string | null
+  rationale: string
+  outstanding_xaf: string
+  interest_paid_xaf: string
+  repayments: { kind: 'principal' | 'interest'; amount_xaf: string; paid_on: string }[]
+}
+export type LoanView = {
+  loans: LoanItem[]
+  can_manage: boolean
+  shareholders: { shareholder_id: string; name: string }[]
+}
+
+export async function fetchLoans(signal?: AbortSignal): Promise<LoanView> {
+  const body = await getJson('/api/loans', signal)
+  if (!isObject(body) || !Array.isArray(body.loans)) throw new Error('Réponse inattendue')
+  return body as unknown as LoanView
+}
+
+export async function recordLoan(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/loans', body)
+}
+
+export async function recordRepayment(id: string, body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', `/api/loans/${encodeURIComponent(id)}/repayments`, body)
+}
+
+// --- Programmes d'investissement et levées (§6.B) ---
+
+export type ProgramItem = {
+  id: string
+  name: string
+  rationale: string
+  phases: { id: string; position: number; name: string; rationale: string }[]
+  raised_xaf: string
+}
+export type RoundItem = {
+  id: string
+  name: string
+  decision_title: string
+  program_id: string | null
+  phase_id: string | null
+  reference_price: string
+  founder_price: string | null
+  valuation_xaf: string | null
+  opened_on: string
+  rationale: string
+}
+export type ProgramView = { programs: ProgramItem[]; rounds: RoundItem[]; can_manage: boolean }
+
+export async function fetchPrograms(signal?: AbortSignal): Promise<ProgramView> {
+  const body = await getJson('/api/capital/programs', signal)
+  if (!isObject(body) || !Array.isArray(body.programs)) throw new Error('Réponse inattendue')
+  return body as unknown as ProgramView
+}
+
+export async function createProgram(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/capital/programs', body)
+}
+
+export async function createRound(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/capital/rounds', body)
+}
+
+export async function fetchDecisionChoices(
+  signal?: AbortSignal,
+): Promise<{ id: string; title: string; effective: boolean }[]> {
+  const body = await getJson('/api/decisions', signal)
+  if (!isObject(body) || !Array.isArray(body.decisions)) throw new Error('Réponse inattendue')
+  return (body.decisions as Record<string, unknown>[]).map((d) => ({
+    id: String(d.id),
+    title: String(d.title),
+    effective: d.effective === true,
+  }))
+}
+
+// --- Fiche par actionnaire (§6.B) ---
+
+export type ShareholderSheet = {
+  shareholder_id: string
+  name: string
+  kind: string
+  mine: boolean
+  shares: number
+  total_shares: number
+  percent: string
+  subscribed_xaf: string
+  paid_xaf: string
+  remaining_xaf: string
+  next_due: string | null
+  subscriptions: {
+    id: string
+    occurred_on: string
+    shares: number
+    unit_price: string | null
+    subscribed_xaf: string
+    paid_xaf: string
+    remaining_xaf: string
+    due_date: string | null
+    status: string
+    funding_round: string | null
+  }[]
+  movements: {
+    id: string
+    type: string
+    occurred_on: string
+    shares: number
+    amount_xaf: string
+    status: string
+    outgoing: boolean
+  }[]
+  programs: { program: string; paid_xaf: string }[]
+  loans: { id: string; granted_on: string; amount_xaf: string; outstanding_xaf: string }[]
+}
+
+export async function fetchSheet(
+  shareholderId?: string | null,
+  signal?: AbortSignal,
+): Promise<ShareholderSheet> {
+  const query = shareholderId ? `?shareholder_id=${encodeURIComponent(shareholderId)}` : ''
+  const body = await getJson(`/api/capital/sheet${query}`, signal)
+  if (!isObject(body) || typeof body.shares !== 'number') throw new Error('Réponse inattendue')
+  return body as unknown as ShareholderSheet
 }

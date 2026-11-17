@@ -26,6 +26,7 @@ from jini.capital.service import (
     objection_period,
     shareholder_users,
 )
+from jini.commitments.service import states as commitment_states
 from jini.db.session import db_session
 from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpensePayment
 from jini.expenses.service import as_policy as expense_as_policy
@@ -139,6 +140,17 @@ def todo(
                     )
                 )
     tasks += _expense_tasks(db, me, instant, request.app.state.settings)
+    # Engagements (§6.D) : « Toujours utile ? » en attente du référent.
+    for state in commitment_states(db):
+        if state.commitment.referent_id == me and state.pending_deadline(instant.date()):
+            tasks.append(
+                Task(
+                    kind="commitment_renewal",
+                    path="/engagements",
+                    resource_id=state.commitment.id,
+                    due_at=None,
+                )
+            )
 
     return TodoOut(
         tasks=tasks,

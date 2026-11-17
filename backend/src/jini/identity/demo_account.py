@@ -12,6 +12,8 @@ Les vrais comptes naîtront de l'initialisation (#16) et de l'inscription (#19).
 est enregistré par la personne à sa première connexion.
 
 Usage : `python -m jini.identity.demo_account` (service `demo-account`, profil Compose « demo »).
+Option `--founder` : donne aussi la qualité de fondateur au compte « demo », pour voir Jini comme
+un fondateur en local. Rôle sensible : Jini exige alors deux passkeys avant d'ouvrir ses droits.
 """
 
 import logging
@@ -64,8 +66,9 @@ def create_in_zitadel(zitadel: Zitadel, username: str, password: SecretStr) -> s
     return str(created_resource["userId"])
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     configure_logging()
+    founder = "--founder" in (sys.argv[1:] if argv is None else argv)
     app_settings = DemoSettings()
     if app_settings.environment not in ("local", "ci"):
         logger.error("Compte de démonstration refusé hors du local et de la CI")
@@ -104,6 +107,19 @@ def main() -> int:
                     ),
                     {"sub": sub, "family": username},
                 )
+            if founder:
+                # Qualité sans décision ni initialisation : comptée telle quelle (local seulement).
+                connection.execute(
+                    text(
+                        "INSERT INTO jini.capacity_assignments (user_id, capacity, started_at) "
+                        "SELECT u.id, 'founder', now() FROM jini.users u "
+                        "WHERE u.idp_subject = :sub AND NOT EXISTS ("
+                        "SELECT 1 FROM jini.capacity_assignments c WHERE c.user_id = u.id "
+                        "AND c.capacity = 'founder' AND c.ended_at IS NULL)"
+                    ),
+                    {"sub": subs[0]},
+                )
+                logger.info("Compte « demo » : qualité de fondateur (deux passkeys exigées)")
     finally:
         engine.dispose()
     logger.info("Comptes de démonstration prêts")
