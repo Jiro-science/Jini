@@ -48,6 +48,7 @@ class Expense(Base):
         CheckConstraint("amount_original > 0 AND amount_xaf > 0", name="amounts_positive"),
         CheckConstraint("char_length(description) BETWEEN 3 AND 500", name="description_length"),
         CheckConstraint("char_length(rationale) BETWEEN 3 AND 500", name="rationale_length"),
+        CheckConstraint("due_on IS NULL OR due_on >= spent_on", name="due_after_spent"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -59,6 +60,8 @@ class Expense(Base):
     currency: Mapped[str] = mapped_column(String(3))
     amount_xaf: Mapped[Decimal] = mapped_column(Numeric(20, 0))
     spent_on: Mapped[date] = mapped_column(Date)
+    # Dépense à venir (§6.C) : échéance de paiement ; passée sans paiement → en retard.
+    due_on: Mapped[date | None] = mapped_column(Date)
     description: Mapped[str] = mapped_column(Text)
     rationale: Mapped[str] = mapped_column(Text)
     paid_by: Mapped[str] = mapped_column(String(16))

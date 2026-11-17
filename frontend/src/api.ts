@@ -638,6 +638,7 @@ export type ExpenseItem = {
   currency: string
   amount_xaf: string
   spent_on: string
+  due_on: string | null
   description: string
   rationale: string
   paid_by: 'company' | 'employee'
@@ -648,7 +649,7 @@ export type ExpenseItem = {
   files: number
   rejection_reason: string | null
   can_decide: boolean
-  payment_status: 'to_pay' | 'paid' | 'cancelled' | 'blocked' | null
+  payment_status: 'to_pay' | 'overdue' | 'paid' | 'cancelled' | 'blocked' | null
   paid_on: string | null
   cancel_reason: string | null
   can_settle: boolean

@@ -35,6 +35,7 @@ const STATUS: Record<ExpenseItem['status'], string> = {
 
 const PAYMENT: Record<NonNullable<ExpenseItem['payment_status']>, string> = {
   to_pay: 'À payer',
+  overdue: 'En retard : échéance passée sans paiement',
   paid: 'Payée',
   cancelled: 'Paiement annulé',
   blocked: 'Paiement bloqué : personne ne peut la payer (alerte envoyée)',
@@ -185,6 +186,7 @@ function Expense({
     <li data-testid="expense" data-status={e.status}>
       <div>
         <strong>{amount}</strong> · {e.category} · {e.department} · {e.spent_on}
+        {e.due_on && <span data-testid="expense-due"> · échéance le {e.due_on}</span>}
         <br />
         {e.description}
         <br />
@@ -423,6 +425,7 @@ function SubmitForm({
     description: '',
     rationale: '',
     paid_by: 'company',
+    due_on: '',
   })
   const [form, setForm] = useState(initial)
   const [files, setFiles] = useState<File[]>([])
@@ -437,6 +440,7 @@ function SubmitForm({
       const ok = await onSubmit({
         ...form,
         amount: form.amount.replace(/\s/g, '').replace(',', '.'),
+        due_on: form.due_on || null,
         file_ids: await Promise.all(files.map(async (f) => (await uploadFile(f)).id)),
       })
       if (ok) {
@@ -520,6 +524,16 @@ function SubmitForm({
           required
           value={form.spent_on}
           onChange={(e) => set('spent_on')(e.target.value)}
+        />
+      </label>
+      <label>
+        Échéance de paiement (dépense à venir, facultatif)
+        <input
+          type="date"
+          min={form.spent_on}
+          value={form.due_on}
+          onChange={(e) => set('due_on')(e.target.value)}
+          name="due_on"
         />
       </label>
       <label>
