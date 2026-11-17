@@ -3,7 +3,9 @@
 #   l'arrêt), même image et mêmes scripts d'initialisation que la base, avec le marqueur exigé
 #   par le garde-fou des tests. La base de la pile n'est JAMAIS publiée ni visée par les tests.
 # - Mailpit publié sur la machine locale (interface : http://127.0.0.1:58025).
-# Usage : docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up -d --wait db-test mailpit
+# - storage-test : bucket S3 jetable (RustFS, données en mémoire) pour vérifier le verrouillage
+#   des ancrages (ADR-0025) ; jamais le stockage de la pile.
+# Usage : docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up -d --wait db-test mailpit storage-test
 services:
   db-test:
     build:
@@ -27,6 +29,27 @@ services:
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U jini_owner -d jini_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  storage-test:
+    image: rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74
+    environment:
+      RUSTFS_ACCESS_KEY: ${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_ANCHOR_S3_ACCESS_KEY_ID dans .env}
+      RUSTFS_SECRET_KEY: ${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_ANCHOR_S3_SECRET_ACCESS_KEY dans .env}
+      RUSTFS_CONSOLE_ENABLE: "false"
+    tmpfs:
+      - /data:uid=10001,gid=10001,mode=0700
+      - /logs:uid=10001,gid=10001,mode=0700
+    ports:
+      - "127.0.0.1:${JINI_TEST_STORAGE_PORT:-59000}:9000"
+    networks: [tests]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
       interval: 2s
       timeout: 3s
       retries: 30

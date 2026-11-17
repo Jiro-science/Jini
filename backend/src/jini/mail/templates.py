@@ -34,6 +34,8 @@ FOOTER = "Message automatique de Jini, merci de ne pas y répondre.\n"
 class NotificationTitle(StrEnum):
     TEST = "Message d'essai de Jini"
     BOOTSTRAP_CONTESTED = "L'initialisation de Jini a été contestée"
+    # Écart entre les chaînes et leurs ancrages (ADR-0025) : examen par deux fondateurs (§10.4).
+    INTEGRITY_ALERT = "Alerte d'intégrité : un écart a été détecté dans Jini"
 
 
 @dataclass(frozen=True)

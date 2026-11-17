@@ -30,6 +30,7 @@ from jini.bootstrap.status import blocking_run
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.zitadel_accounts import IdentityAccounts
 from jini.identity.zitadel_config import ZitadelConfigError
+from jini.integrity.anchoring import request_anchor
 from jini.mail import AccountInvitation, IdentityUserId, MailSender, MailSendError
 from jini.organisation.models import Department, PersonProfile
 from jini.organisation.routes import slug, unique_code
@@ -234,6 +235,9 @@ def execute(
             },
             rationale=RATIONALE,
         )
+        # Ancrage immédiat (SPEC §3.4, ADR-0025) : demandé dans la même transaction, fait par le
+        # worker à la minute suivante.
+        request_anchor(db, "bootstrap.executed", instant)
         run_id = run.id
 
     sent = failed = 0

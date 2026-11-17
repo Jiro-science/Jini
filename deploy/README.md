@@ -42,6 +42,13 @@ retirer ou renommer que dans une livraison ultérieure, une fois la précédente
   la clé autorisée peut être limitée à `command="/opt/jini/deploy.sh ..."`.
 - Accès au registre : `docker login ghcr.io` avec un jeton en lecture seule (`read:packages`).
 - Staging et production : ports `JINI_HTTP_PORT` distincts dans chaque `.env`.
+- **Bucket des ancrages (ADR-0025), avant la première mise en service** : un bucket R2 par
+  environnement, en **juridiction UE**, avec un **verrou de bucket** (règle sans préfixe, rétention
+  de 10 ans) posé chez Cloudflare (`wrangler r2 bucket lock` ou l'API). Jini ne pose ni ne vérifie
+  ce verrou. Un jeton R2 propre à ce bucket (lecture et écriture d'objets, rien d'autre) dans le
+  `.env` : `JINI_ANCHOR_S3_ENDPOINT` (https), `JINI_ANCHOR_S3_BUCKET`,
+  `JINI_ANCHOR_S3_ACCESS_KEY_ID`, `JINI_ANCHOR_S3_SECRET_ACCESS_KEY`. Sans eux, le worker refuse de
+  démarrer.
 
 ## Activation (ticket #26)
 

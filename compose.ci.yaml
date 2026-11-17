@@ -12,6 +12,8 @@ services:
     image: jini-zitadel-config
   demo-account:
     image: jini-demo-account
+  storage-config:
+    image: jini-storage-config
   proxy:
     image: jini-proxy
   db:

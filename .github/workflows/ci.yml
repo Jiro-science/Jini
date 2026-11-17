@@ -120,7 +120,7 @@ jobs:
       - run: uv run mypy
       - name: Lancer PostgreSQL (rôles créés par db/init) et Mailpit
         working-directory: .
-        run: docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up --detach --wait db-test mailpit
+        run: docker compose -f compose.yaml -f compose.test.yaml --env-file .env.example up --detach --wait db-test mailpit storage-test
       - name: Tests (base et Mailpit obligatoires, migrations appliquées puis annulées)
         run: |
           set -a; . ../.env.example; set +a
@@ -131,6 +131,7 @@ jobs:
           JINI_DB_NAME: jini_test
           JINI_REQUIRE_DB: "1"
           JINI_REQUIRE_MAILPIT: "1"
+          JINI_REQUIRE_STORAGE: "1"
 
   frontend:
     name: Frontend (format, lint, typage, build)
@@ -170,7 +171,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Variables de la pile (valeurs d'exemple, jamais réelles)
-        run: grep -E '^[A-Z_]+=' .env.example >> "$GITHUB_ENV"
+        run: grep -E '^[A-Z][A-Z0-9_]*=' .env.example >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Construire les images une seule fois (cache des couches de GitHub)
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
@@ -189,6 +190,7 @@ jobs:
             worker.cache-from=type=gha,scope=backend
             zitadel-config.cache-from=type=gha,scope=backend
             demo-account.cache-from=type=gha,scope=backend
+            storage-config.cache-from=type=gha,scope=backend
             proxy.cache-from=type=gha,scope=proxy
             proxy.cache-to=type=gha,scope=proxy,mode=max
             db.cache-from=type=gha,scope=db
