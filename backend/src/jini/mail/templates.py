@@ -48,6 +48,9 @@ class NotificationTitle(StrEnum):
     EXPENSE_TO_VALIDATE = "Une dépense attend votre validation"
     EXPENSE_BLOCKED = "Une dépense est bloquée : personne ne peut la valider"
     EXPENSE_RECEIPT_MISSING = "Un justificatif de dépense manque"
+    # Paiement par la finance (§6.C) : à payer, ou bloqué faute de payeur éligible.
+    EXPENSE_TO_PAY = "Une dépense approuvée attend son paiement"
+    EXPENSE_PAYMENT_BLOCKED = "Une dépense approuvée est bloquée : personne ne peut la payer"
     # Signalement sans réponse (ADR-0032) : rappel à 7 jours, remontée à 14 jours.
     REPORT_REMINDER = "Un signalement attend une réponse"
     REPORT_ESCALATED = "Un signalement sans réponse est porté au registre des décisions"

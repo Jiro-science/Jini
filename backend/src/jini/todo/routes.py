@@ -27,7 +27,7 @@ from jini.capital.service import (
     shareholder_users,
 )
 from jini.db.session import db_session
-from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile
+from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpensePayment
 from jini.expenses.service import as_policy as expense_as_policy
 from jini.expenses.service import circuit_for
 from jini.expenses.service import events_of as expense_events_of
@@ -42,6 +42,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, validated_at
 from jini.policies.expenses import Circuit as ExpenseCircuit
 from jini.policies.expenses import may_decide as may_decide_expense
+from jini.policies.expenses import may_settle as may_settle_expense
 from jini.reports.followup import escalated_ids
 from jini.reports.models import Report
 from jini.reports.status import report_status
@@ -146,7 +147,8 @@ def todo(
 
 
 def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -> list[Task]:
-    """Dépenses (§4.10, ADR-0031) : celles que j'ai à valider, et mes justificatifs manquants."""
+    """Dépenses (§4.10, ADR-0031) : celles que j'ai à valider ou à payer (finance, §6.C), et
+    mes justificatifs manquants."""
     approvals = (
         select(func.count())
         .where(ExpenseEvent.expense_id == Expense.id, ExpenseEvent.kind == "approved")
@@ -168,6 +170,17 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
         if may_decide_expense(me, current, circuits[row.department_id], limit).allowed:
             tasks.append(
                 Task(kind="expense_validate", path="/expenses", resource_id=row.id, due_at=None)
+            )
+    settled = exists().where(ExpensePayment.expense_id == Expense.id)
+    to_pay = list(db.scalars(select(Expense).where(~rejected, approvals >= 1, ~settled)))
+    events = expense_events_of(db, [row.id for row in to_pay])
+    for row in to_pay:
+        if row.department_id not in circuits:
+            circuits[row.department_id] = circuit_for(db, row.department_id, at)
+        current = expense_as_policy(row, events[row.id])
+        if may_settle_expense(me, current, circuits[row.department_id], limit, None).allowed:
+            tasks.append(
+                Task(kind="expense_pay", path="/expenses", resource_id=row.id, due_at=None)
             )
     missing = db.scalars(select(Expense.id).where(Expense.author_id == me, ~rejected, ~has_file))
     tasks += [

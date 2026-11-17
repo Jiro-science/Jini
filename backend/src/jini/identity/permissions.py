@@ -90,6 +90,8 @@ class Permission(StrEnum):
     EXPENSES_VALIDATE = "expenses.validate"
     EXPENSES_READ_ALL = "expenses.read_all"
     EXPENSES_CATEGORIES_MANAGE = "expenses.categories_manage"
+    # Marquer payée ou annuler une dépense approuvée (finance, SPEC §3.2, §6.C).
+    EXPENSES_PAY = "expenses.pay"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -143,6 +145,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.EXPENSES_PAY,
             Permission.REVENUES_READ,
             Permission.REVENUES_RECORD,
         }

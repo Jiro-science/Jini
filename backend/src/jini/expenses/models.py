@@ -111,3 +111,30 @@ class ExpenseEvent(Base):
     actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     reason: Mapped[str | None] = mapped_column(Text)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ExpensePayment(Base):
+    """Paiement ou annulation par la finance, définitif (SPEC §6.C) ; ajout seul.
+
+    Une seule ligne par dépense ; une erreur se corrige par une écriture liée, jamais en
+    modifiant celle-ci. La référence est celle du virement ou du reçu, jamais un RIB.
+    """
+
+    __tablename__ = "expense_payments"
+    __table_args__ = (
+        CheckConstraint("kind IN ('paid', 'cancelled')", name="kind_known"),
+        CheckConstraint("kind <> 'paid' OR paid_on IS NOT NULL", name="paid_on_required"),
+        CheckConstraint("kind <> 'cancelled' OR char_length(reason) >= 3", name="reason_required"),
+        CheckConstraint("char_length(reference) <= 100", name="reference_length"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    expense_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Expense.id), unique=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    paid_on: Mapped[date | None] = mapped_column(Date)
+    reference: Mapped[str | None] = mapped_column(String(100))
+    reason: Mapped[str | None] = mapped_column(Text)
+    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

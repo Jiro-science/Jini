@@ -17,6 +17,7 @@ from jini.expenses.models import (
     ExpenseCategory,
     ExpenseEvent,
     ExpenseFile,
+    ExpensePayment,
     ExpenseReminder,
 )
 from jini.files.models import FileLink, StoredFile
@@ -52,6 +53,7 @@ __all__ = [
     "ExpenseCategory",
     "ExpenseEvent",
     "ExpenseFile",
+    "ExpensePayment",
     "ExpenseReminder",
     "FileLink",
     "FunctionAssignment",

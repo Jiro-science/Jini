@@ -86,6 +86,7 @@ def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -
     def wipe() -> None:
         with migrator_engine.begin() as c:
             for table in (
+                "expense_payments",
                 "expense_reminders",
                 "expense_events",
                 "expense_files",
@@ -384,3 +385,115 @@ def test_external_shareholder_sees_totals_and_large_expenses_only(
     # Les autres rôles n'ont pas cette vue (ils ont la liste détaillée selon leur périmètre).
     employee, _ = team.as_(team.employee)
     assert employee.get("/api/expenses/summary").status_code == 403
+
+
+# --- Paiement par la finance (SPEC §6.C) ---
+
+
+def _pay(office: Office, sub: str, expense: str, **body: Any) -> Any:
+    client, csrf = office.team.as_(sub)
+    payload = {"paid_on": "2026-11-12", **body}
+    return client.post(f"/api/expenses/{expense}/pay", json=payload, headers=csrf)
+
+
+def test_finance_pays_an_approved_expense_once(
+    office: Office, application: Any, settings: Any, migrator_engine: Engine
+) -> None:
+    team = office.team
+    sender = MemorySender(settings)
+    application.state.mail_sender = sender
+    expense = office.submit(team.employee).json()["id"]
+    # Pas encore approuvée : rien à payer.
+    early = _pay(office, team.finance, expense)
+    assert early.status_code == 403 and _code(early) == "expense_paid_refused"
+    approved = office.act(office.head, expense, "approve").json()
+    assert approved["payment_status"] == "to_pay" and approved["can_settle"] is False
+    assert "expense_pay" in _todo(office, team.finance)
+    assert "expense_pay" not in _todo(office, team.employee)
+    # L'auteur et le responsable n'ont pas la permission ; la finance paie.
+    assert _pay(office, team.employee, expense).status_code == 403
+    assert _pay(office, office.head, expense).status_code == 403
+    future = _pay(office, team.finance, expense, paid_on="2999-01-01")
+    assert _code(future) == "expense_paid_on_future"
+    paid = _pay(office, team.finance, expense, reference="VIR-2026-0042")
+    assert paid.status_code == 200, paid.text
+    assert paid.json()["payment_status"] == "paid" and paid.json()["paid_on"] == "2026-11-12"
+    # Une seule fois ; l'annulation après paiement est refusée aussi.
+    assert _pay(office, team.finance, expense).status_code == 409
+    again = office.act(team.finance, expense, "cancel", "Erreur de saisie")
+    assert again.status_code == 409
+    assert "expense_pay" not in _todo(office, team.finance)
+    # L'auteur voit que sa dépense est payée, sans la référence du virement.
+    client, _ = team.as_(team.employee)
+    mine = client.get("/api/expenses").json()["expenses"][0]
+    assert mine["payment_status"] == "paid" and "reference" not in mine
+    with migrator_engine.begin() as c:
+        actions = [
+            r[0]
+            for r in c.execute(
+                text(
+                    "SELECT action FROM jini.audit_events "
+                    "WHERE action = 'expense.paid' AND resource_id = :e"
+                ),
+                {"e": expense},
+            )
+        ]
+    assert actions == ["expense.paid"]
+
+
+def test_cancel_requires_a_reason(office: Office) -> None:
+    team = office.team
+    expense = office.submit(team.employee).json()["id"]
+    office.act(office.head, expense, "approve")
+    assert office.act(team.finance, expense, "cancel", "x").status_code == 422
+    cancelled = office.act(team.finance, expense, "cancel", "Fournisseur remboursé autrement")
+    assert cancelled.status_code == 200, cancelled.text
+    body = cancelled.json()
+    assert body["payment_status"] == "cancelled"
+    assert body["cancel_reason"] == "Fournisseur remboursé autrement"
+
+
+def test_finance_never_pays_its_own_expense(
+    office: Office, application: Any, settings: Any, migrator_engine: Engine
+) -> None:
+    team = office.team
+    sender = MemorySender(settings)
+    application.state.mail_sender = sender
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "SELECT id, 'Pia', 'Présidente', 'presidente@example.org' FROM jini.users "
+                "WHERE idp_subject = :s"
+            ),
+            {"s": team.president},
+        )
+    # Le seul membre de la finance avance une dépense du pôle Ops ; le responsable approuve.
+    expense = office.submit(team.finance).json()["id"]
+    approved = office.act(office.head, expense, "approve").json()
+    assert approved["payment_status"] == "blocked"
+    assert ("presidente@example.org",) in [m.recipients for m in sender.sent]
+    refused = _pay(office, team.finance, expense)
+    assert refused.status_code == 403 and _code(refused) == "expense_paid_refused"
+    assert "expense_pay" not in _todo(office, team.finance)
+
+
+def test_payments_are_append_only(office: Office, app_engine: Engine) -> None:
+    team = office.team
+    expense = office.submit(team.employee).json()["id"]
+    office.act(office.head, expense, "approve")
+    assert _pay(office, team.finance, expense).status_code == 200
+    with app_engine.connect() as c:
+        for statement in (
+            "UPDATE jini.expense_payments SET kind = 'cancelled'",
+            "DELETE FROM jini.expense_payments",
+        ):
+            with pytest.raises(Exception, match="permission denied"):
+                c.execute(text(statement))
+            c.rollback()
+
+
+def test_payment_routes_require_a_session(client: TestClient) -> None:
+    some = uuid.uuid4()
+    assert client.post(f"/api/expenses/{some}/pay", json={}).status_code in (401, 403)
+    assert client.post(f"/api/expenses/{some}/cancel", json={}).status_code in (401, 403)
