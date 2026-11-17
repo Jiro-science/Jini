@@ -53,6 +53,7 @@ def test_full_circuit_until_effective(
     [line] = view["positions"]
     assert line["shareholder_id"] == associate and line["percent"] == "100.00"
     assert line["subscribed_xaf"] == "1000000" and line["remaining_xaf"] == "1000000"
+    assert [point["total_shares"] for point in view["history"]] == [100]
     with migrator_engine.connect() as c:
         reasons = c.execute(text("SELECT reason FROM jini.anchor_requests")).scalars().all()
         assert verify_chain(c, "capital").ok

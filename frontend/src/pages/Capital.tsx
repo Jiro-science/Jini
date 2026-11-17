@@ -22,6 +22,7 @@ import {
   type CapitalPerson,
   type CapitalView,
 } from '../api'
+import CapitalCharts from '../components/CapitalCharts'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -148,36 +149,39 @@ export default function Capital() {
         {XAF.format(view.total_shares)} actions effectives. Seuls les mouvements effectifs comptent
         (après la validation et un délai d'opposition de {view.objection_days} jours).
       </p>
-      <table className="table" data-testid="capital-positions">
-        <thead>
-          <tr>
-            <th>Actionnaire</th>
-            <th>Actions</th>
-            <th>Part</th>
-            <th>Souscrit</th>
-            <th>Libéré</th>
-            <th>Reste à libérer</th>
-            <th>Échéance</th>
-          </tr>
-        </thead>
-        <tbody>
-          {view.positions.map((p) => (
-            <tr
-              key={p.shareholder_id}
-              data-testid="capital-position"
-              data-mine={p.shareholder_id === view.my_shareholder_id}
-            >
-              <td>{p.name}</td>
-              <td>{XAF.format(p.shares)}</td>
-              <td>{p.percent.replace('.', ',')} %</td>
-              <td>{xaf(p.subscribed_xaf)}</td>
-              <td>{xaf(p.paid_xaf)}</td>
-              <td>{xaf(p.remaining_xaf)}</td>
-              <td>{day(p.next_due)}</td>
+      <CapitalCharts view={view} />
+      <div className="table-wrap">
+        <table className="table" data-testid="capital-positions">
+          <thead>
+            <tr>
+              <th>Actionnaire</th>
+              <th>Actions</th>
+              <th>Part</th>
+              <th>Souscrit</th>
+              <th>Libéré</th>
+              <th>Reste à libérer</th>
+              <th>Échéance</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {view.positions.map((p) => (
+              <tr
+                key={p.shareholder_id}
+                data-testid="capital-position"
+                data-mine={p.shareholder_id === view.my_shareholder_id}
+              >
+                <td>{p.name}</td>
+                <td>{XAF.format(p.shares)}</td>
+                <td>{p.percent.replace('.', ',')} %</td>
+                <td>{xaf(p.subscribed_xaf)}</td>
+                <td>{xaf(p.paid_xaf)}</td>
+                <td>{xaf(p.remaining_xaf)}</td>
+                <td>{day(p.next_due)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <h2>{view.detail ? 'Registre des mouvements' : 'Mes mouvements'}</h2>
       {view.movements.length === 0 && <p>Aucun mouvement.</p>}
