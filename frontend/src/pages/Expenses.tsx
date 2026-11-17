@@ -4,7 +4,11 @@ import {
   addExpenseFiles,
   ApiError,
   createExpenseCategory,
+  cancelExpense,
   decideExpense,
+  fetchExpensePayout,
+  payExpense,
+  type Payout,
   fetchExpenses,
   fetchExpenseSummary,
   NotSignedInError,
@@ -29,12 +33,29 @@ const STATUS: Record<ExpenseItem['status'], string> = {
   blocked: 'Bloquée : personne ne peut la valider (alerte envoyée)',
 }
 
+const PAYMENT: Record<NonNullable<ExpenseItem['payment_status']>, string> = {
+  to_pay: 'À payer',
+  paid: 'Payée',
+  cancelled: 'Paiement annulé',
+  blocked: 'Paiement bloqué : personne ne peut la payer (alerte envoyée)',
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'department_refused') return 'Vous ne saisissez que pour votre pôle.'
     if (error.code === 'expense_in_future') return 'Une dépense ne peut pas être datée du futur.'
     if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
     if (error.code === 'category_exists') return 'Cette catégorie existe déjà.'
+    if (error.code === 'reauthentication_required')
+      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+    if (error.code === 'expense_paid_on_future')
+      return 'La date de paiement ne peut pas être dans le futur.'
+    if (error.status === 409)
+      return 'Paiement déjà réglé : une erreur se corrige par une écriture liée.'
     if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
     if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
     if (error.status === 403) return "Cette action n'est pas ouverte pour vous."
@@ -117,6 +138,8 @@ export default function Expenses() {
                 expense={e}
                 onApprove={() => run(() => decideExpense(e.id, 'approve'))}
                 onReject={(reason) => run(() => decideExpense(e.id, 'reject', reason))}
+                onPay={(paidOn, reference) => run(() => payExpense(e.id, paidOn, reference))}
+                onCancel={(reason) => run(() => cancelExpense(e.id, reason))}
                 onAddFiles={(files) =>
                   run(async () =>
                     addExpenseFiles(
@@ -141,11 +164,15 @@ function Expense({
   expense: e,
   onApprove,
   onReject,
+  onPay,
+  onCancel,
   onAddFiles,
 }: {
   expense: ExpenseItem
   onApprove: () => Promise<boolean>
   onReject: (reason: string) => Promise<boolean>
+  onPay: (paidOn: string, reference: string) => Promise<boolean>
+  onCancel: (reason: string) => Promise<boolean>
   onAddFiles: (files: File[]) => Promise<boolean>
 }) {
   const [refusing, setRefusing] = useState(false)
@@ -171,6 +198,16 @@ function Expense({
           {STATUS[e.status]}
           {e.rejection_reason && ` · motif : ${e.rejection_reason}`}
         </small>
+        {e.payment_status && (
+          <>
+            <br />
+            <small data-testid="expense-payment" data-payment={e.payment_status}>
+              {PAYMENT[e.payment_status]}
+              {e.paid_on && ` le ${e.paid_on}`}
+              {e.cancel_reason && ` · motif : ${e.cancel_reason}`}
+            </small>
+          </>
+        )}
       </div>
       {e.mine && e.files === 0 && e.status !== 'rejected' && (
         <label className="button secondary">
@@ -233,7 +270,140 @@ function Expense({
           </button>
         </form>
       )}
+      {e.can_settle && e.paid_by === 'employee' && <Reimbursement id={e.id} />}
+      {e.can_settle && <Settle onPay={onPay} onCancel={onCancel} />}
     </li>
+  )
+}
+
+// Finance seule : le moyen de remboursement de l'auteur, affiché à la demande (consultation
+// inscrite au journal d'audit).
+function Reimbursement({ id }: { id: string }) {
+  const [payout, setPayout] = useState<Payout | null>(null)
+  const [missing, setMissing] = useState(false)
+  async function show() {
+    try {
+      setPayout(await fetchExpensePayout(id))
+    } catch {
+      setMissing(true)
+    }
+  }
+  if (missing)
+    return (
+      <p data-testid="expense-payout-missing">
+        <small>Aucun moyen de remboursement saisi par l'employé.</small>
+      </p>
+    )
+  if (!payout)
+    return (
+      <button
+        type="button"
+        className="button secondary"
+        onClick={() => void show()}
+        data-testid="expense-payout-show"
+      >
+        Voir le moyen de remboursement
+      </button>
+    )
+  return (
+    <p data-testid="expense-payout">
+      {payout.kind === 'bank'
+        ? `Virement · RIB ${payout.rib ?? ''}`
+        : `${payout.operator === 'moov' ? 'Moov Money' : 'Airtel Money'} · ${payout.phone ?? ''}`}{' '}
+      · {payout.holder}
+    </p>
+  )
+}
+
+function Settle({
+  onPay,
+  onCancel,
+}: {
+  onPay: (paidOn: string, reference: string) => Promise<boolean>
+  onCancel: (reason: string) => Promise<boolean>
+}) {
+  const [mode, setMode] = useState<'idle' | 'pay' | 'cancel'>('idle')
+  const [paidOn, setPaidOn] = useState(today())
+  const [reference, setReference] = useState('')
+  const [reason, setReason] = useState('')
+  if (mode === 'idle')
+    return (
+      <div className="actions">
+        <button
+          type="button"
+          className="button"
+          onClick={() => setMode('pay')}
+          data-testid="expense-pay"
+        >
+          Marquer payée
+        </button>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => setMode('cancel')}
+          data-testid="expense-cancel"
+        >
+          Annuler le paiement
+        </button>
+      </div>
+    )
+  if (mode === 'pay')
+    return (
+      <form
+        className="form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void onPay(paidOn, reference.trim()).then((ok) => ok && setMode('idle'))
+        }}
+      >
+        <label>
+          Payée le
+          <input
+            type="date"
+            required
+            max={today()}
+            value={paidOn}
+            onChange={(event) => setPaidOn(event.target.value)}
+            name="paid_on"
+          />
+        </label>
+        <label>
+          Référence du virement ou du reçu (facultatif, jamais un RIB)
+          <input
+            maxLength={100}
+            value={reference}
+            onChange={(event) => setReference(event.target.value)}
+            name="reference"
+          />
+        </label>
+        <button type="submit" className="button" data-testid="expense-pay-confirm">
+          Confirmer le paiement
+        </button>
+      </form>
+    )
+  return (
+    <form
+      className="form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void onCancel(reason).then((ok) => ok && setMode('idle'))
+      }}
+    >
+      <label>
+        Pourquoi annuler
+        <input
+          required
+          minLength={3}
+          maxLength={500}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          name="cancel_reason"
+        />
+      </label>
+      <button type="submit" className="button" data-testid="expense-cancel-confirm">
+        Confirmer l'annulation
+      </button>
+    </form>
   )
 }
 

@@ -25,6 +25,10 @@ const EXPENSE = {
   files: 1,
   rejection_reason: null,
   can_decide: true,
+  payment_status: null,
+  paid_on: null,
+  cancel_reason: null,
+  can_settle: false,
 }
 
 function view(expenses: unknown[]) {
@@ -153,4 +157,73 @@ test('an external shareholder sees totals and large expenses only', async ({ pag
   await expect(page.getByTestId('expense-totals')).toContainText('6 200 000')
   await expect(page.getByTestId('expense-large').locator('li')).toHaveCount(1)
   await expect(page.getByTestId('expense-submit')).toHaveCount(0)
+})
+
+test('finance marks an approved expense as paid, or cancels it with a reason', async ({ page }) => {
+  const approved = {
+    ...EXPENSE,
+    status: 'approved',
+    can_decide: false,
+    payment_status: 'to_pay',
+    can_settle: true,
+  }
+  const calls = await mock(page, [approved])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'to_pay')
+  await page.getByTestId('expense-pay').click()
+  await page.locator('input[name=paid_on]').fill('2026-11-12')
+  await page.locator('input[name=reference]').fill('VIR-0042')
+  await page.getByTestId('expense-pay-confirm').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/pay')
+  expect(calls.at(-1)?.body).toEqual({ paid_on: '2026-11-12', reference: 'VIR-0042' })
+  await page.getByTestId('expense-cancel').click()
+  await page.locator('input[name=cancel_reason]').fill('Fournisseur remboursé autrement')
+  await page.getByTestId('expense-cancel-confirm').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/cancel')
+  expect(calls.at(-1)?.body).toEqual({ reason: 'Fournisseur remboursé autrement' })
+  if (process.env.JINI_SCREENSHOTS)
+    await page.getByTestId('expense').screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/payment-${test.info().project.name}.png`,
+    })
+})
+
+test('the author sees the payment status without any payment action', async ({ page }) => {
+  await mock(page, [
+    {
+      ...EXPENSE,
+      status: 'approved',
+      can_decide: false,
+      mine: true,
+      payment_status: 'paid',
+      paid_on: '2026-11-12',
+    },
+  ])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'paid')
+  await expect(page.getByTestId('expense-pay')).toHaveCount(0)
+})
+
+test('finance shows the payout method of an employee advance before paying', async ({ page }) => {
+  await mock(page, [
+    {
+      ...EXPENSE,
+      status: 'approved',
+      can_decide: false,
+      payment_status: 'to_pay',
+      can_settle: true,
+    },
+  ])
+  await page.route('**/api/expenses/e-1/payout-method', (route) =>
+    json(route, 200, {
+      kind: 'bank',
+      holder: 'Eli Fictif',
+      rib: 'GA0214000101234567890AB',
+      operator: null,
+      phone: null,
+      recorded_at: '2026-11-17T10:00:00Z',
+    }),
+  )
+  await page.goto('/expenses')
+  await page.getByTestId('expense-payout-show').click()
+  await expect(page.getByTestId('expense-payout')).toContainText('GA0214000101234567890AB')
 })

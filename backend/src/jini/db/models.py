@@ -2,6 +2,7 @@
 
 from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
+from jini.capital.import_models import CapitalImport, CapitalImportLine
 from jini.capital.models import (
     CapitalLineVerification,
     CapitalMovement,
@@ -17,7 +18,9 @@ from jini.expenses.models import (
     ExpenseCategory,
     ExpenseEvent,
     ExpenseFile,
+    ExpensePayment,
     ExpenseReminder,
+    PayoutMethod,
 )
 from jini.files.models import FileLink, StoredFile
 from jini.identity.models import (
@@ -40,6 +43,8 @@ __all__ = [
     "BootstrapReview",
     "BootstrapRun",
     "CapacityAssignment",
+    "CapitalImport",
+    "CapitalImportLine",
     "CapitalLineVerification",
     "CapitalMovement",
     "CapitalMovementEvent",
@@ -52,11 +57,13 @@ __all__ = [
     "ExpenseCategory",
     "ExpenseEvent",
     "ExpenseFile",
+    "ExpensePayment",
     "ExpenseReminder",
     "FileLink",
     "FunctionAssignment",
     "IntegrityAnchor",
     "LoginRequest",
+    "PayoutMethod",
     "PersonProfile",
     "Report",
     "ReportChange",

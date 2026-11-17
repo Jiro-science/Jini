@@ -11,8 +11,10 @@ from jini.bootstrap.routes import router as bootstrap_router
 from jini.capital.import_routes import router as import_router
 from jini.capital.routes import router as capital_router
 from jini.capital.verification import router as verification_router
+from jini.capital.workbook_routes import router as workbook_router
 from jini.config import Settings, get_settings
 from jini.decisions.routes import router as decisions_router
+from jini.expenses.payout import router as payout_router
 from jini.expenses.routes import router as expenses_router
 from jini.files.routes import router as files_router
 from jini.files.storage import FileStore
@@ -79,9 +81,11 @@ def create_app(
     app.include_router(capital_router, prefix=API_PREFIX)
     app.include_router(verification_router, prefix=API_PREFIX)
     app.include_router(import_router, prefix=API_PREFIX)
+    app.include_router(workbook_router, prefix=API_PREFIX)
     app.include_router(todo_router, prefix=API_PREFIX)
     app.include_router(decisions_router, prefix=API_PREFIX)
     app.include_router(expenses_router, prefix=API_PREFIX)
+    app.include_router(payout_router, prefix=API_PREFIX)
     app.include_router(revenues_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :

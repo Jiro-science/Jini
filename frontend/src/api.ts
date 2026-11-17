@@ -503,6 +503,81 @@ export async function previewImport(
   return { rows: body.rows as ImportRow[], problems: body.problems as string[] }
 }
 
+// Classeur réel « COMPTA » : aperçu feuille par feuille, rien n'est écrit.
+export type WorkbookLine = {
+  line: number
+  label: string
+  known: boolean
+  amounts: Record<string, string | null>
+  texts: Record<string, string>
+  problems: string[]
+}
+export type WorkbookTable = {
+  sheet: string
+  header_row: number
+  kind: string
+  status: string
+  columns: string[]
+  lines: WorkbookLine[]
+  problems: string[]
+}
+
+// Paramètres saisis à l'import (ADR-0035) ; le serveur refait tous les calculs.
+export type WorkbookSettings = {
+  share_value?: string
+  phase_prices: Record<string, string>
+  charges_nature?: string
+  charges_rationale?: string
+  occurred_on?: string
+  excess: { sheet: string; line: number; choice: string; rationale: string }[]
+}
+export type WorkbookPlanLine = {
+  sheet: string
+  line: number
+  kind: string
+  amount: string
+  excess: string
+  excess_choice: string | null
+  subscribe: { shares: number; unit_price: string; subscribed: string; paid: string }[]
+  promised: Record<string, number>
+  ready: boolean
+  blocking: string[]
+}
+export type WorkbookPreviewData = {
+  tables: WorkbookTable[]
+  problems: string[]
+  phases: string[]
+  plan: WorkbookPlanLine[]
+  already_imported: boolean
+}
+
+export async function previewWorkbook(
+  fileId: string,
+  settings?: WorkbookSettings,
+): Promise<WorkbookPreviewData> {
+  const body = await sendJson('POST', '/api/capital/import/workbook/preview', {
+    file_id: fileId,
+    ...(settings ? { settings } : {}),
+  })
+  if (!isObject(body) || !Array.isArray(body.tables) || !Array.isArray(body.plan))
+    throw new Error('Réponse inattendue')
+  return body as unknown as WorkbookPreviewData
+}
+
+export async function commitWorkbook(
+  fileId: string,
+  settings: WorkbookSettings,
+  rationale: string,
+): Promise<{ movements: number; kept: number }> {
+  const body = await sendJson('POST', '/api/capital/import/workbook', {
+    file_id: fileId,
+    settings,
+    rationale,
+  })
+  if (!isObject(body) || typeof body.movements !== 'number') throw new Error('Réponse inattendue')
+  return { movements: body.movements, kept: Number(body.kept) }
+}
+
 export async function commitImport(fileId: string, lines: number[]): Promise<{ created: number }> {
   const body = await sendJson('POST', '/api/capital/import', { file_id: fileId, lines })
   if (!isObject(body) || typeof body.created !== 'number') throw new Error('Réponse inattendue')
@@ -573,6 +648,10 @@ export type ExpenseItem = {
   files: number
   rejection_reason: string | null
   can_decide: boolean
+  payment_status: 'to_pay' | 'paid' | 'cancelled' | 'blocked' | null
+  paid_on: string | null
+  cancel_reason: string | null
+  can_settle: boolean
 }
 
 export type ExpenseView = {
@@ -595,6 +674,52 @@ export async function submitExpense(expense: Record<string, unknown>): Promise<v
 export async function decideExpense(id: string, action: 'approve' | 'reject', reason?: string) {
   const body = reason === undefined ? {} : { reason }
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/${action}`, body)
+}
+
+export async function payExpense(id: string, paidOn: string, reference?: string): Promise<void> {
+  await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/pay`, {
+    paid_on: paidOn,
+    reference: reference || null,
+  })
+}
+
+export async function cancelExpense(id: string, reason: string): Promise<void> {
+  await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/cancel`, { reason })
+}
+
+// Moyen de remboursement (ADR-0034) : saisi par l'employé, en entier pour la finance seule.
+export type OwnPayout = {
+  kind: 'bank' | 'mobile_money'
+  holder: string
+  operator: 'airtel' | 'moov' | null
+  ending: string
+  recorded_at: string
+}
+export type Payout = {
+  kind: 'bank' | 'mobile_money'
+  holder: string
+  rib: string | null
+  operator: 'airtel' | 'moov' | null
+  phone: string | null
+  recorded_at: string
+}
+
+export async function fetchOwnPayout(signal?: AbortSignal): Promise<OwnPayout | null> {
+  const body = await getJson('/api/me/payout-method', signal)
+  if (!isObject(body) || !('payout' in body)) throw new Error('Réponse inattendue')
+  return body.payout as OwnPayout | null
+}
+
+export async function recordOwnPayout(payout: Record<string, unknown>): Promise<OwnPayout> {
+  const body = await sendJson('POST', '/api/me/payout-method', payout)
+  if (!isObject(body) || !isObject(body.payout)) throw new Error('Réponse inattendue')
+  return body.payout as unknown as OwnPayout
+}
+
+export async function fetchExpensePayout(id: string): Promise<Payout> {
+  const body = await getJson(`/api/expenses/${encodeURIComponent(id)}/payout-method`)
+  if (!isObject(body) || typeof body.kind !== 'string') throw new Error('Réponse inattendue')
+  return body as unknown as Payout
 }
 
 export async function addExpenseFiles(id: string, fileIds: string[]): Promise<void> {

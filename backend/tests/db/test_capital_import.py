@@ -108,3 +108,43 @@ def test_import_is_reserved_and_scoped(team: Team, store: MemoryFileStore, regis
         team, team.finance, "/api/capital/import", {"file_id": file_id, "lines": [99]}
     )
     assert _code(unknown_line) == "import_line_unknown"
+
+
+def test_workbook_preview_reads_sheets_without_writing(
+    team: Team, store: MemoryFileStore, migrator_engine: Engine
+) -> None:
+    from test_workbook_preview import _full_workbook
+
+    file_id = _upload(team, team.finance, _full_workbook(), "compta.xlsx")
+    path = "/api/capital/import/workbook/preview"
+    response = _post(team, team.finance, path, {"file_id": file_id})
+    assert response.status_code == 200, response.text
+    tables = response.json()["tables"]
+    assert [t["status"] for t in tables] == [
+        "awaiting_share_value",
+        "awaiting_nature",
+        "promises_awaiting_prices",
+        "promises_awaiting_prices",
+        "loans_module_pending",
+    ]
+    # Montants en texte décimal exact.
+    assert tables[0]["lines"][0]["amounts"]["montant a apporter"] == "438000"
+    with migrator_engine.begin() as c:
+        assert c.execute(text("SELECT count(*) FROM jini.capital_movements")).scalar() == 0
+
+
+def test_workbook_preview_is_reserved_and_scoped(
+    team: Team, store: MemoryFileStore, register: bytes
+) -> None:
+    path = "/api/capital/import/workbook/preview"
+    file_id = _upload(team, team.finance, register)
+    assert _post(team, team.founder, path, {"file_id": file_id}).status_code == 403
+    assert _post(team, team.president, path, {"file_id": file_id}).status_code == 404
+    pdf = _upload(team, team.finance, b"%PDF-1.7\n%%EOF\n", "registre.pdf")
+    wrong = _post(team, team.finance, path, {"file_id": pdf})
+    assert wrong.status_code == 415 and _code(wrong) == "import_type_refused"
+
+
+def test_workbook_preview_refuses_unauthenticated_access(client: Any) -> None:
+    response = client.post("/api/capital/import/workbook/preview", json={})
+    assert response.status_code == 401

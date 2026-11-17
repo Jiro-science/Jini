@@ -105,3 +105,55 @@ def may_decide(
     if actor not in waiting:
         return block("Validation réservée au valideur attendu, jamais à l'auteur")
     return allow(waiting)
+
+
+# --- Paiement par la finance (SPEC §6.C : « circuit 5.3, puis paiement par la finance ») ---
+#
+# Statuts de paiement : `to_pay`, `paid`, `cancelled` ; `overdue` viendra avec les dépenses à
+# venir, seules à porter une échéance. Choix prudents en attendant le porteur (journal #83) :
+# - personne ne marque payée ni n'annule sa propre dépense (même principe que la validation) ;
+# - aucun membre de la finance éligible → blocage et alerte, jamais de paiement automatique ;
+# - un paiement ou une annulation est définitif ; une erreur se corrige par écriture liée.
+
+
+class PaymentStatus(StrEnum):
+    TO_PAY = "to_pay"
+    PAID = "paid"
+    CANCELLED = "cancelled"
+    # Approuvée, mais seule l'autrice ou l'auteur est à la finance : personne pour payer.
+    BLOCKED = "blocked"
+
+
+def payers(expense: Expense, circuit: Circuit) -> frozenset[uuid.UUID]:
+    return circuit.finance - {expense.author}
+
+
+def payment_status(
+    expense: Expense, circuit: Circuit, threshold: Decimal | None, settled: str | None
+) -> PaymentStatus | None:
+    """None tant que la dépense n'est pas approuvée ; `settled` : « paid » ou « cancelled »."""
+    if status(expense, circuit, threshold) is not ExpenseStatus.APPROVED:
+        return None
+    if settled is not None:
+        return PaymentStatus(settled)
+    return PaymentStatus.TO_PAY if payers(expense, circuit) else PaymentStatus.BLOCKED
+
+
+def may_settle(
+    actor: uuid.UUID,
+    expense: Expense,
+    circuit: Circuit,
+    threshold: Decimal | None,
+    settled: str | None,
+) -> PolicyDecision:
+    """Marquer payée ou annuler : même éligibilité."""
+    current = payment_status(expense, circuit, threshold, settled)
+    if current is None:
+        return block("Dépense pas encore approuvée")
+    if current in (PaymentStatus.PAID, PaymentStatus.CANCELLED):
+        return block("Paiement déjà réglé : une erreur se corrige par une écriture liée")
+    if current is PaymentStatus.BLOCKED:
+        return block("Aucun membre de la finance éligible : paiement bloqué, alerte envoyée")
+    if actor not in payers(expense, circuit):
+        return block("Paiement réservé à la finance, jamais à l'auteur de la dépense")
+    return allow(payers(expense, circuit))

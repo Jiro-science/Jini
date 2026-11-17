@@ -26,7 +26,13 @@ from jini.capital.amounts import Currency, to_xaf
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.db.session import db_session
-from jini.expenses.models import Expense, ExpenseCategory, ExpenseEvent, ExpenseFile
+from jini.expenses.models import (
+    Expense,
+    ExpenseCategory,
+    ExpenseEvent,
+    ExpenseFile,
+    ExpensePayment,
+)
 from jini.expenses.service import (
     CHAIN,
     as_policy,
@@ -34,6 +40,7 @@ from jini.expenses.service import (
     departments_of,
     events_of,
     heads_of,
+    payments_of,
     threshold,
 )
 from jini.files.models import StoredFile
@@ -133,6 +140,11 @@ class ExpenseOut(BaseModel):
     files: int
     rejection_reason: str | None
     can_decide: bool
+    # Paiement (§6.C) : None tant que la dépense n'est pas approuvée.
+    payment_status: str | None
+    paid_on: date | None
+    cancel_reason: str | None
+    can_settle: bool
 
 
 class ExpenseView(BaseModel):
@@ -191,6 +203,7 @@ def _out(
     limit: Decimal | None,
 ) -> list[ExpenseOut]:
     events = events_of(db, [r.id for r in rows])
+    payments = payments_of(db, [r.id for r in rows])
     names = _names(db, {r.author_id for r in rows})
     departments = {d.id: d.name for d in db.scalars(select(Department))}
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
@@ -206,6 +219,9 @@ def _out(
         circuits[row.department_id] = circuit
         current = as_policy(row, events[row.id])
         rejection = next((e.reason for e in events[row.id] if e.kind == "rejected"), None)
+        payment = payments.get(row.id)
+        settled = payment.kind if payment else None
+        paying = policy.payment_status(current, circuit, limit, settled)
         result.append(
             ExpenseOut(
                 id=row.id,
@@ -225,6 +241,10 @@ def _out(
                 files=files.get(row.id, 0),
                 rejection_reason=rejection,
                 can_decide=policy.may_decide(viewer, current, circuit, limit).allowed,
+                payment_status=paying.value if paying else None,
+                paid_on=payment.paid_on if payment else None,
+                cancel_reason=payment.reason if payment else None,
+                can_settle=policy.may_settle(viewer, current, circuit, limit, settled).allowed,
             )
         )
     return result
@@ -298,6 +318,19 @@ def _notify_expected(
             circuit.presidents | circuit.finance,
             NotificationTitle.EXPENSE_BLOCKED,
         )
+    elif state is policy.ExpenseStatus.APPROVED:
+        # Approuvée : la finance la paie, jamais l'auteur ; personne d'autre → alerte.
+        payers = policy.payers(current, circuit)
+        if payers:
+            notify(db, sender, payers, NotificationTitle.EXPENSE_TO_PAY)
+        else:
+            logger.warning("Paiement bloqué : aucun membre de la finance éligible")
+            notify(
+                db,
+                sender,
+                circuit.presidents | circuit.finance,
+                NotificationTitle.EXPENSE_PAYMENT_BLOCKED,
+            )
     else:
         waiting = policy.expected(current, circuit, limit)
         if waiting:
@@ -489,6 +522,107 @@ def reject(
     db: DB,
 ) -> ExpenseOut:
     return _decide(request, db, session, expense_id, "rejected", body.reason)
+
+
+class PayIn(BaseModel):
+    paid_on: date
+    # Référence du virement ou du reçu (jamais un RIB), pour le rapprochement à venir.
+    reference: str | None = Field(default=None, max_length=100)
+
+    @field_validator("reference")
+    @classmethod
+    def _reference(cls, value: str | None) -> str | None:
+        return _clean(value) if value else None
+
+
+def _settle(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    expense_id: uuid.UUID,
+    kind: Literal["paid", "cancelled"],
+    paid_on: date | None,
+    reference: str | None,
+    reason: str | None,
+) -> ExpenseOut:
+    """Marquer payée ou annuler : la finance, jamais l'auteur, une seule fois (policies)."""
+    instant = now(request)
+    limit = threshold(request.app.state.settings)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"jini.expense.{expense_id}"},
+    )
+    query = select(Expense).where(Expense.id == expense_id)
+    row = db.scalar(query)
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    circuit = circuit_for(db, row.department_id, instant)
+    current = as_policy(row, events_of(db, [row.id])[row.id])
+    payment = payments_of(db, [row.id]).get(row.id)
+    settled = payment.kind if payment else None
+    decision = policy.may_settle(session.user_id, current, circuit, limit, settled)
+    if not decision.allowed:
+        scope = _visible(db, session, instant)
+        if scope is not None and db.scalar(query.where(scope)) is None:
+            raise HTTPException(status_code=404, detail=NOT_FOUND)
+        raise _refused(
+            403 if settled is None else 409, f"expense_{kind}_refused", decision.reason or "Refusé."
+        )
+    if kind == "paid" and paid_on is not None and paid_on > instant.date():
+        raise _refused(422, "expense_paid_on_future", "Date de paiement dans le futur.")
+    entry = ExpensePayment(
+        expense_id=row.id,
+        kind=kind,
+        paid_on=paid_on,
+        reference=reference,
+        reason=reason,
+        actor_id=session.user_id,
+        occurred_at=instant,
+    )
+    db.add(entry)
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action=f"expense.{kind}",
+        actor_id=session.user_id,
+        resource_type="expense",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"payment_id": entry.id},
+        rationale=reason,
+        context=_context(request),
+        chain=CHAIN,
+    )
+    db.flush()
+    db.commit()
+    return _out(db, [row], session.user_id, instant, limit)[0]
+
+
+@router.post("/expenses/{expense_id}/pay", response_model=ExpenseOut)
+def pay(
+    request: Request,
+    expense_id: uuid.UUID,
+    body: PayIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.EXPENSES_PAY, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ExpenseOut:
+    return _settle(request, db, session, expense_id, "paid", body.paid_on, body.reference, None)
+
+
+@router.post("/expenses/{expense_id}/cancel", response_model=ExpenseOut)
+def cancel(
+    request: Request,
+    expense_id: uuid.UUID,
+    body: ReasonIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.EXPENSES_PAY, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ExpenseOut:
+    return _settle(request, db, session, expense_id, "cancelled", None, None, body.reason)
 
 
 class SummaryLine(BaseModel):

@@ -90,6 +90,12 @@ class Permission(StrEnum):
     EXPENSES_VALIDATE = "expenses.validate"
     EXPENSES_READ_ALL = "expenses.read_all"
     EXPENSES_CATEGORIES_MANAGE = "expenses.categories_manage"
+    # Marquer payée ou annuler une dépense approuvée (finance, SPEC §3.2, §6.C).
+    EXPENSES_PAY = "expenses.pay"
+    # Son propre moyen de remboursement (RIB ou mobile money), saisi par l'employé.
+    PAYOUT_OWN = "payout.own"
+    # Le moyen de remboursement complet de l'auteur d'une note de frais (finance seule).
+    PAYOUT_READ = "payout.read"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -123,6 +129,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.SHAREHOLDERS_REGISTER,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
@@ -140,20 +147,34 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.SHAREHOLDERS_REGISTER,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.EXPENSES_PAY,
+            Permission.PAYOUT_READ,
             Permission.REVENUES_READ,
             Permission.REVENUES_RECORD,
         }
     ),
     # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
     Function.DEPARTMENT_HEAD: frozenset(
-        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.EXPENSES_VALIDATE}
+        {
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.EXPENSES_VALIDATE,
+            Permission.PAYOUT_OWN,
+        }
     ),
-    Function.EMPLOYEE: frozenset({Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT}),
-    Function.GENERAL_MANAGER: frozenset({Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT}),
-    Function.HR: frozenset({Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT}),
+    Function.EMPLOYEE: frozenset(
+        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+    ),
+    Function.GENERAL_MANAGER: frozenset(
+        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+    ),
+    Function.HR: frozenset(
+        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+    ),
     # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
     Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).

@@ -20,18 +20,22 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 - **Lot 2a, capital** : registre et circuit §5.2 (#85), vérification des lignes et signalements (#87), import Excel (#89), « À faire pour moi » et notifications (#90), registre des décisions minimal (#91), graphiques du capital (#92). Document de reprise (#94).
 - **Lot 3, dépenses** (#93) : circuit §5.3, saisie sur téléphone, seuil de double validation 1 000 000 XAF, rappels de justificatif J+3 / J+7 (ADR-0031), tâches « À faire pour moi ».
 - **Recettes mensuelles** (#95) : saisie par la finance, corrections liées. RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
+- **Délais et visibilité** (#96, ADR-0032) : signalements rappelés à 7 jours, remontés au registre des décisions à 14 jours ; 30 jours pour signaler un investissement ; l'associé extérieur voit les totaux des dépenses approuvées et le détail au-dessus de 5 000 000 XAF (sans auteur, justificatif ni RIB).
 
-### Pile de PR en cours (à fusionner dans l'ordre)
-| PR | Branche | Base | Contenu |
-|---|---|---|---|
-| #96 | `feat/delais-et-visibilite` | `main` | Délais des signalements (7 et 14 jours), fenêtre de 30 jours, vue des dépenses pour l'associé extérieur (ADR-0032). |
+### PR groupée en cours (ADR-0033 : plusieurs tickets par PR, un seul push)
+Branche `feat/lot3-paiements`, PR ouverte prête d'emblée ; #97 fermée à son profit. Contenu :
+- CI : push sur `main` = gitleaks seul ; « Images » manuel jusqu'au VPS (ADR-0033).
+- Classeur réel : lecture robuste et aperçu feuille par feuille (`workbook.py`, `workbook_preview.py`).
+- **Import du classeur avec paramètres** (ADR-0035) : `workbook_plan.py` (calcul pur), `workbook_routes.py` (aperçu et enregistrement tout ou rien), tables `capital_imports` / `capital_import_lines` (migration 0020), composant `WorkbookPreview`.
+- **Paiement des dépenses** par la finance (migration 0018) et **moyen de remboursement** RIB ou mobile money saisi par l'employé (migration 0019, `expenses/payout.py`, composant `PayoutMethod`), ADR-0034.
+- Correctif d'affichage : `.form > * { min-width: 0 }` (un tableau large élargissait la page sur téléphone).
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
-1. Finir la pile : #96 (procédure §4).
-2. **Import robuste du classeur Excel réel** (demande du porteur) : lecture de toutes les feuilles, tableaux décalés, en-têtes sur deux lignes, montants « 2,386,000 FCFA », lignes TOTAL pour contrôler, aperçu obligatoire ; le rangement de chaque feuille attend les réponses du porteur (§ questions). Tester avec un faux classeur aux noms inventés, **jamais avec les captures ni les noms réels**.
-3. **Lot 3, dépenses, suite** (SPEC §6.C) : paiement et rapprochement par la finance, RIB de l'employé (finance seule, registre des traitements), dépenses à venir, engagements récurrents, budgets par pôle, clôture calendaire, graphiques.
+1. Fusionner la PR groupée quand « Passage complet » est vert, puis fermer #97.
+2. **Lot 3, dépenses, suite** (SPEC §6.C), à grouper dans la PR suivante : dépenses à venir (échéance, `overdue`), engagements récurrents, budgets par pôle, clôture calendaire, graphiques.
+3. Rattacher plus tard les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes d'investissement et au module des prêts.
 4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
 5. Puis patrimoine (lot 4), objectifs, signature.
 6. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
@@ -39,12 +43,9 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
 
-**Excel du registre** : le fichier réel a **plusieurs feuilles** :
-- capital social, avec une colonne « cofondateur ou investisseur » et les noms ;
-- investissement dans les applications, lié au capital social ;
-- charges fixes (le loyer mensuel d'alors).
+**Classeur Excel réel « COMPTA » : décidé le 17/11 (ADR-0035), codé** : valeur d'une action, prix par phase, nature des charges fixes et date saisis à l'import ; division non exacte = ligne bloquée sans arrondi ; excédent versé = choix ligne par ligne avec pourquoi (souscription complémentaire, compte courant, prêt, don, erreur à rembourser, autre) ; promesses (Feuil3) et prêts (Feuil4) gardés hors du registre ; Feuil5 ignorée. **Ne jamais recopier un nom réel** des captures : tester avec des noms inventés. Piège : l'outil Write convertit ` ` en vrai caractère ; écrire `chr(0xA0)`.
 
-L'import actuel ne lit que la première feuille et attend une ligne par mouvement avec une colonne « type » : il faut l'adapter. Pour cela, il faut les titres exacts des colonnes de chaque feuille, et savoir ce qu'est l'« investissement dans les applications » (prêt d'associé, apport, programme d'investissement ?).
+**Moyen de remboursement : décidé le 17/11 (ADR-0034)** : saisi par l'employé, RIB ou Airtel Money / Moov Money.
 
 **Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 

@@ -12,7 +12,13 @@ from sqlalchemy.orm import Session
 from jini.bootstrap.status import confirmed_runs
 from jini.capital.notify import notify
 from jini.capital.service import holders
-from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpenseReminder
+from jini.expenses.models import (
+    Expense,
+    ExpenseEvent,
+    ExpenseFile,
+    ExpensePayment,
+    ExpenseReminder,
+)
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import roles_of
 from jini.identity.roles import Function
@@ -86,6 +92,17 @@ def events_of(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[Exp
     ):
         result[event.expense_id].append(event)
     return result
+
+
+def payments_of(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, ExpensePayment]:
+    """Paiement ou annulation de chaque dépense (une ligne au plus par dépense)."""
+    ids = list(ids)
+    if not ids:
+        return {}
+    return {
+        p.expense_id: p
+        for p in db.scalars(select(ExpensePayment).where(ExpensePayment.expense_id.in_(ids)))
+    }
 
 
 def as_policy(row: Expense, events: list[ExpenseEvent]) -> policy.Expense:

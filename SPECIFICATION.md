@@ -335,7 +335,8 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 ### C. Finances [VALIDÉ]
 **Dépenses**
 - Champs : pôle, catégorie, montant, devise (XAF ou EUR), date, description, **pourquoi**, justificatif(s), lien optionnel objectif / programme.
-- Deux cas : **payée par l'entreprise** ou **avancée par un employé** (note de frais, remboursement sur le **RIB de l'employé**, visible par la finance seule).
+- Deux cas : **payée par l'entreprise** ou **avancée par un employé** (note de frais, remboursement par **virement sur le RIB** ou par **mobile money** (Airtel Money, Moov Money), selon le moyen **saisi par l'employé lui-même** ; visible en entier par la finance seule ; modification avec authentification récente, l'employé et la finance prévenus, ADR-0034).
+- **Paiement** : la finance marque payée (date, référence du virement) ou annule (motif) une dépense approuvée ; jamais sa propre dépense ; personne d'éligible → blocage et alerte ; définitif, une erreur se corrige par écriture liée (ADR-0034).
 - Circuit : section 5.3, puis paiement et rapprochement par la finance.
 - Statuts de validation : `draft`, `submitted`, `approved`, `rejected`, `blocked`. Statuts de paiement : `to_pay`, `paid`, `overdue`, `cancelled`.
 - **Dépenses à venir** : échéance et pourquoi.
@@ -691,7 +692,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 
 ### 11.4 Minimisation
 - Aucune pièce d'identité hors des documents officiels du coffre-fort (accès restreint).
-- RIB d'un employé conservé uniquement pour les remboursements, visible par la finance seule.
+- Moyen de remboursement d'un employé (RIB ou mobile money) conservé uniquement pour les remboursements, visible en entier par la finance seule.
 - Droits d'accès et de rectification des personnes ; rectification par écriture de correction.
 
 ---
