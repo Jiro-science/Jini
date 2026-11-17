@@ -17,8 +17,6 @@ down_revision: str | None = "0011"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-TABLES = ("shareholders", "capital_movements", "capital_movement_files", "capital_movement_events")
-
 
 def _uuid_pk() -> sa.Column[object]:
     return sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False)
@@ -191,8 +189,13 @@ def upgrade() -> None:
         ["movement_id"],
         schema="jini",
     )
-    for table in TABLES:
-        op.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.{table} FROM jini_app")
+    # Écrits en entier (pas de SQL formaté, Semgrep).
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.shareholders FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.capital_movements FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.capital_movement_files FROM jini_app")
+    op.execute(
+        "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.capital_movement_events FROM jini_app"
+    )
 
 
 def downgrade() -> None:
