@@ -10,6 +10,13 @@ from jini.capital.models import (
     CapitalMovementFile,
     Shareholder,
 )
+from jini.commitments.models import (
+    Commitment,
+    CommitmentAmount,
+    CommitmentEvent,
+    CommitmentOccurrence,
+    CommitmentReminder,
+)
 from jini.db.base import Base
 from jini.decisions.models import Decision, DecisionConfirmation
 from jini.demo.models import DemoNote
@@ -49,6 +56,11 @@ __all__ = [
     "CapitalMovement",
     "CapitalMovementEvent",
     "CapitalMovementFile",
+    "Commitment",
+    "CommitmentAmount",
+    "CommitmentEvent",
+    "CommitmentOccurrence",
+    "CommitmentReminder",
     "Decision",
     "DecisionConfirmation",
     "DemoNote",

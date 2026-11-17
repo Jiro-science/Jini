@@ -96,6 +96,10 @@ class Permission(StrEnum):
     PAYOUT_OWN = "payout.own"
     # Le moyen de remboursement complet de l'auteur d'une note de frais (finance seule).
     PAYOUT_READ = "payout.read"
+    # Engagements récurrents (§6.D) : ses engagements (référent), tous, et leur gestion.
+    COMMITMENTS_LIST = "commitments.list"
+    COMMITMENTS_READ_ALL = "commitments.read_all"
+    COMMITMENTS_MANAGE = "commitments.manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -133,6 +137,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.COMMITMENTS_LIST,
+            Permission.COMMITMENTS_READ_ALL,
+            Permission.COMMITMENTS_MANAGE,
             Permission.REVENUES_READ,
         }
     ),
@@ -151,6 +158,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.EXPENSES_READ_ALL,
             Permission.EXPENSES_CATEGORIES_MANAGE,
+            Permission.COMMITMENTS_LIST,
+            Permission.COMMITMENTS_READ_ALL,
+            Permission.COMMITMENTS_MANAGE,
             Permission.EXPENSES_PAY,
             Permission.PAYOUT_READ,
             Permission.REVENUES_READ,
@@ -164,16 +174,32 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_SUBMIT,
             Permission.EXPENSES_VALIDATE,
             Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
         }
     ),
     Function.EMPLOYEE: frozenset(
-        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+        {
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
+        }
     ),
     Function.GENERAL_MANAGER: frozenset(
-        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+        {
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
+        }
     ),
     Function.HR: frozenset(
-        {Permission.EXPENSES_READ, Permission.EXPENSES_SUBMIT, Permission.PAYOUT_OWN}
+        {
+            Permission.EXPENSES_READ,
+            Permission.EXPENSES_SUBMIT,
+            Permission.PAYOUT_OWN,
+            Permission.COMMITMENTS_LIST,
+        }
     ),
     # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
     Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
@@ -188,6 +214,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             # Tout voir (§3.2), sans place dans le circuit des dépenses (§5.3).
             Permission.EXPENSES_READ,
             Permission.EXPENSES_READ_ALL,
+            Permission.COMMITMENTS_LIST,
+            Permission.COMMITMENTS_READ_ALL,
             Permission.REVENUES_READ,
         }
     ),

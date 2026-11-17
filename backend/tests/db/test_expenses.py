@@ -86,6 +86,11 @@ def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -
     def wipe() -> None:
         with migrator_engine.begin() as c:
             for table in (
+                "commitment_reminders",
+                "commitment_occurrences",
+                "commitment_events",
+                "commitment_amounts",
+                "commitments",
                 "expense_payments",
                 "payout_methods",
                 "expense_reminders",

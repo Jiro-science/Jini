@@ -778,3 +778,68 @@ export async function fetchExpenseSummary(signal?: AbortSignal): Promise<Expense
   if (!isObject(body) || !Array.isArray(body.totals)) throw new Error('Réponse inattendue')
   return body as ExpenseSummary
 }
+
+// --- Engagements récurrents (§6.D) ---
+
+export type CommitmentItem = {
+  id: string
+  name: string
+  kind: string
+  referent: string
+  mine: boolean
+  department: string
+  category: string
+  rationale: string
+  periodicity: 'monthly' | 'quarterly' | 'yearly'
+  first_due_on: string
+  auto_renew: boolean
+  termination_deadline: string | null
+  reminder_days: number
+  status: 'active' | 'suspended' | 'stopped'
+  current_amount_xaf: string | null
+  next_due_on: string | null
+  renewal_deadline: string | null
+  can_answer: boolean
+}
+
+export type Choice = { id: string; name: string }
+
+export type CommitmentView = {
+  commitments: CommitmentItem[]
+  can_manage: boolean
+  departments: Choice[]
+  categories: Choice[]
+  people: Choice[]
+}
+
+export async function fetchCommitments(signal?: AbortSignal): Promise<CommitmentView> {
+  const body = await getJson('/api/commitments', signal)
+  if (!isObject(body) || !Array.isArray(body.commitments)) throw new Error('Réponse inattendue')
+  return body as unknown as CommitmentView
+}
+
+export async function createCommitment(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/commitments', body)
+}
+
+export async function addCommitmentAmount(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/commitments/${encodeURIComponent(id)}/amounts`, body)
+}
+
+export async function changeCommitmentStatus(
+  id: string,
+  action: 'suspend' | 'resume' | 'stop',
+  reason: string,
+): Promise<void> {
+  await sendJson('POST', `/api/commitments/${encodeURIComponent(id)}/status`, { action, reason })
+}
+
+export async function answerRenewal(id: string, answer: 'yes' | 'no', reason?: string) {
+  await sendJson('POST', `/api/commitments/${encodeURIComponent(id)}/renewal`, {
+    answer,
+    reason: reason || null,
+  })
+}
