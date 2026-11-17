@@ -524,3 +524,31 @@ export async function fetchTodo(signal?: AbortSignal): Promise<Todo> {
     throw new Error('Réponse inattendue')
   return body as unknown as Todo
 }
+
+// --- Registre des décisions minimal (#17) ---
+
+export type DecisionItem = {
+  id: string
+  decided_on: string
+  title: string
+  summary: string
+  capital_movement_id: string | null
+  capital_outcome: string | null
+  recorded_by: string
+  effective: boolean
+  can_confirm: boolean
+}
+
+export async function fetchDecisions(signal?: AbortSignal): Promise<DecisionItem[]> {
+  const body = await getJson('/api/decisions', signal)
+  if (!isObject(body) || !Array.isArray(body.decisions)) throw new Error('Réponse inattendue')
+  return body.decisions as DecisionItem[]
+}
+
+export async function recordDecision(decision: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/decisions', decision)
+}
+
+export async function confirmDecision(id: string): Promise<void> {
+  await sendJson('POST', `/api/decisions/${encodeURIComponent(id)}/confirm`, {})
+}
