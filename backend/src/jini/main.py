@@ -25,6 +25,7 @@ from jini.identity.zitadel_accounts import PasskeyRegistry
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
 from jini.organisation.routes import router as organisation_router
+from jini.todo.routes import router as todo_router
 
 API_PREFIX = "/api"
 
@@ -75,6 +76,7 @@ def create_app(
     app.include_router(capital_router, prefix=API_PREFIX)
     app.include_router(verification_router, prefix=API_PREFIX)
     app.include_router(import_router, prefix=API_PREFIX)
+    app.include_router(todo_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

@@ -41,6 +41,9 @@ class NotificationTitle(StrEnum):
     # Signalement à traiter (§5.6) et lignes à vérifier (D20).
     REPORT_ASSIGNED = "Un signalement sur le capital vous est confié"
     CAPITAL_LINES_TO_VERIFY = "Des lignes du capital attendent votre vérification"
+    # « À faire pour moi » (#22) : une tâche du capital vous attend.
+    CAPITAL_TO_VALIDATE = "Un mouvement de capital attend votre validation"
+    CAPITAL_OBJECTION_OPEN = "Un mouvement de capital validé est ouvert à l'opposition"
 
 
 @dataclass(frozen=True)
