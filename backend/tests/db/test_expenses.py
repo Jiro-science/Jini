@@ -318,3 +318,24 @@ def test_missing_receipt_reminders(
             c.execute(text("SELECT expense_id::text FROM jini.expense_reminders")).scalars().all()
         )
     assert refused not in stages and expense in stages
+
+
+def _todo(office: Office, sub: str) -> list[str]:
+    client, _ = office.team.as_(sub)
+    return sorted(t["kind"] for t in client.get("/api/todo").json()["tasks"])
+
+
+def test_todo_lists_expense_tasks(office: Office) -> None:
+    team = office.team
+    expense = office.submit(team.employee, amount="2000000").json()["id"]
+    # L'auteur : son justificatif manque ; le responsable : une dépense à valider.
+    assert "expense_receipt_missing" in _todo(office, team.employee)
+    assert "expense_validate" not in _todo(office, team.employee)
+    assert "expense_validate" in _todo(office, office.head)
+    assert "expense_validate" not in _todo(office, team.president)
+    office.act(office.head, expense, "approve")
+    assert "expense_validate" not in _todo(office, office.head)
+    assert "expense_validate" in _todo(office, team.president)
+    office.act(team.president, expense, "reject", "Hors budget du pôle")
+    assert "expense_receipt_missing" not in _todo(office, team.employee)
+    assert "expense_validate" not in _todo(office, team.president)
