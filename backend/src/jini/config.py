@@ -1,5 +1,6 @@
 """Configuration lue depuis les variables d'environnement (jamais de secret dans le code)."""
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -91,6 +92,9 @@ class Settings(BaseSettings):
     # Délai d'opposition des fondateurs sur un mouvement de capital validé (SPEC §5.2, D29 :
     # 7 jours, réglable par le Président, §7.2).
     capital_objection_days: int = Field(default=7, ge=1, le=60)
+    # Seuil de double validation des dépenses en XAF (SPEC §5.3, [À DÉFINIR], journal #83) :
+    # non fixé = seconde validation pour toutes les dépenses (choix prudent).
+    expense_double_validation_xaf: Decimal | None = Field(default=None, ge=0)
 
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)

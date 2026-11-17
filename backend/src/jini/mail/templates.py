@@ -44,6 +44,9 @@ class NotificationTitle(StrEnum):
     # « À faire pour moi » (#22) : une tâche du capital vous attend.
     CAPITAL_TO_VALIDATE = "Un mouvement de capital attend votre validation"
     CAPITAL_OBJECTION_OPEN = "Un mouvement de capital validé est ouvert à l'opposition"
+    # Dépenses (§5.3) : à valider, ou bloquée faute de valideur éligible.
+    EXPENSE_TO_VALIDATE = "Une dépense attend votre validation"
+    EXPENSE_BLOCKED = "Une dépense est bloquée : personne ne peut la valider"
 
 
 @dataclass(frozen=True)

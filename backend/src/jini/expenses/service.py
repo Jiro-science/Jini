@@ -1,0 +1,100 @@
+"""Circuit des dépenses appliqué aux données : titulaires des rôles, pôles, statut calculé."""
+
+import uuid
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy.orm import Session
+
+from jini.bootstrap.status import confirmed_runs
+from jini.capital.service import holders
+from jini.expenses.models import Expense, ExpenseEvent
+from jini.identity.models import FunctionAssignment, User
+from jini.identity.permissions import roles_of
+from jini.identity.roles import Function
+from jini.policies import expenses as policy
+
+# Chaîne des événements de validation (SPEC §8.1 : « validations »).
+CHAIN = "validations"
+
+
+def _active(at: datetime) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+    return (
+        FunctionAssignment.started_at <= at,
+        or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
+    )
+
+
+def departments_of(db: Session, user_id: uuid.UUID, at: datetime) -> frozenset[uuid.UUID]:
+    """Pôles où la personne exerce une fonction en cours (initialisation confirmée, ADR-0022)."""
+    rows = db.execute(
+        select(FunctionAssignment.department_id, FunctionAssignment.bootstrap_run_id).where(
+            FunctionAssignment.user_id == user_id,
+            FunctionAssignment.department_id.is_not(None),
+            *_active(at),
+        )
+    ).all()
+    runs = {run for _, run in rows if run is not None}
+    confirmed = confirmed_runs(db, runs) if runs else frozenset()
+    return frozenset(
+        department
+        for department, run in rows
+        if department is not None and (run is None or run in confirmed)
+    )
+
+
+def heads_of(db: Session, department_id: uuid.UUID, at: datetime) -> frozenset[uuid.UUID]:
+    """Responsables actifs du pôle (initialisation non confirmée exclue par roles_of)."""
+    candidates = db.scalars(
+        select(FunctionAssignment.user_id)
+        .join(User, User.id == FunctionAssignment.user_id)
+        .where(
+            FunctionAssignment.function == Function.DEPARTMENT_HEAD,
+            FunctionAssignment.department_id == department_id,
+            User.status == "active",
+            *_active(at),
+        )
+    ).all()
+    return frozenset(
+        u for u in set(candidates) if Function.DEPARTMENT_HEAD in roles_of(db, u, at).functions
+    )
+
+
+def circuit_for(db: Session, department_id: uuid.UUID, at: datetime) -> policy.Circuit:
+    role_holders = holders(db, at)
+    return policy.Circuit(
+        department_heads=heads_of(db, department_id, at),
+        finance=role_holders.finance,
+        presidents=role_holders.presidents,
+    )
+
+
+def events_of(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[ExpenseEvent]]:
+    result: dict[uuid.UUID, list[ExpenseEvent]] = defaultdict(list)
+    ids = list(ids)
+    if not ids:
+        return result
+    for event in db.scalars(
+        select(ExpenseEvent)
+        .where(ExpenseEvent.expense_id.in_(ids))
+        .order_by(ExpenseEvent.occurred_at, ExpenseEvent.id)
+    ):
+        result[event.expense_id].append(event)
+    return result
+
+
+def as_policy(row: Expense, events: list[ExpenseEvent]) -> policy.Expense:
+    return policy.Expense(
+        author=row.author_id,
+        amount_xaf=row.amount_xaf,
+        approvals=tuple(e.actor_id for e in events if e.kind == "approved"),
+        rejected=any(e.kind == "rejected" for e in events),
+    )
+
+
+def threshold(settings: object) -> Decimal | None:
+    value = getattr(settings, "expense_double_validation_xaf", None)
+    return value if isinstance(value, Decimal) else None

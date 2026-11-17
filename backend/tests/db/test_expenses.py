@@ -1,0 +1,227 @@
+"""Dépenses (SPEC §6.C, §5.3) : saisie, périmètre, circuit, refus motivé, chaîne, notifications."""
+
+import uuid
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+
+from jini.identity.roles import Function
+from jini.mail import MemorySender
+
+from .capital_support import Team, _code
+
+
+class Office:
+    """Deux pôles : « Ops » (responsable + employé) et « Tech » (un autre employé)."""
+
+    def __init__(self, team: Team, engine: Engine, create_user: Any, assign: Any) -> None:
+        self.team = team
+        self.head = create_user()
+        self.other = create_user()
+        assign(self.head, function=Function.DEPARTMENT_HEAD)
+        assign(self.other, function=Function.EMPLOYEE)
+        with engine.begin() as c:
+            self.ops, self.tech = (
+                str(
+                    c.execute(
+                        text(
+                            "INSERT INTO jini.departments (code, name) VALUES (:c, :n) RETURNING id"
+                        ),
+                        {"c": f"{name[:3]}-{uuid.uuid4().hex[:8]}", "n": name},
+                    ).scalar_one()
+                )
+                for name in ("Ops", "Tech")
+            )
+            for sub, department in (
+                (self.head, self.ops),
+                (team.employee, self.ops),
+                (self.other, self.tech),
+            ):
+                c.execute(
+                    text(
+                        "UPDATE jini.function_assignments SET department_id = :d "
+                        "WHERE user_id = (SELECT id FROM jini.users WHERE idp_subject = :s)"
+                    ),
+                    {"d": department, "s": sub},
+                )
+        client, csrf = team.as_(team.finance)
+        response = client.post("/api/expenses/categories", json={"name": "Transport"}, headers=csrf)
+        assert response.status_code == 201, response.text
+        self.category = response.json()["id"]
+
+    def submit(self, sub: str, department: str | None = None, **extra: Any) -> Any:
+        client, csrf = self.team.as_(sub)
+        body = {
+            "department_id": department or self.ops,
+            "category_id": self.category,
+            "amount": "25000",
+            "currency": "XAF",
+            "spent_on": "2026-11-10",
+            "description": "Taxi pour le rendez-vous client",
+            "rationale": "Rendez-vous chez le partenaire",
+            "paid_by": "employee",
+        }
+        return client.post("/api/expenses", json={**body, **extra}, headers=csrf)
+
+    def act(self, sub: str, expense: str, action: str, reason: str | None = None) -> Any:
+        client, csrf = self.team.as_(sub)
+        body = {"reason": reason} if reason is not None else None
+        return client.post(f"/api/expenses/{expense}/{action}", json=body, headers=csrf)
+
+    def ids(self, sub: str) -> set[str]:
+        client, _ = self.team.as_(sub)
+        return {e["id"] for e in client.get("/api/expenses").json()["expenses"]}
+
+
+@pytest.fixture
+def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -> Iterator[Office]:
+    def wipe() -> None:
+        with migrator_engine.begin() as c:
+            for table in ("expense_events", "expense_files", "expenses", "expense_categories"):
+                c.execute(text(f"DELETE FROM jini.{table}"))  # noqa: S608 (nom fixe)
+
+    wipe()
+    built = Office(team, migrator_engine, create_user, assign)
+    yield built
+    wipe()
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "UPDATE jini.function_assignments SET department_id = NULL "
+                "WHERE department_id IN (:a, :b)"
+            ),
+            {"a": built.ops, "b": built.tech},
+        )
+        c.execute(
+            text("DELETE FROM jini.departments WHERE id IN (:a, :b)"),
+            {"a": built.ops, "b": built.tech},
+        )
+
+
+def test_expenses_require_a_session(client: TestClient) -> None:
+    assert client.get("/api/expenses").status_code == 401
+    assert client.post("/api/expenses", json={}).status_code in (401, 403)
+
+
+def test_external_shareholder_has_no_access(office: Office) -> None:
+    client, _ = office.team.as_(office.team.associate)
+    assert client.get("/api/expenses").status_code == 403
+
+
+def test_full_circuit_with_two_validations(office: Office, migrator_engine: Engine) -> None:
+    team = office.team
+    response = office.submit(team.employee)
+    assert response.status_code == 201, response.text
+    expense = response.json()
+    assert expense["status"] == "submitted" and expense["mine"] and not expense["can_decide"]
+    # Seuil non fixé : responsable du pôle, puis Président.
+    assert _code(office.act(team.president, expense["id"], "approve")) == "expense_approved_refused"
+    assert office.act(team.employee, expense["id"], "approve").status_code == 403
+    first = office.act(office.head, expense["id"], "approve")
+    assert first.status_code == 200 and first.json()["status"] == "partially_approved"
+    assert office.act(office.head, expense["id"], "approve").status_code == 403
+    second = office.act(team.president, expense["id"], "approve")
+    assert second.status_code == 200 and second.json()["status"] == "approved"
+    with migrator_engine.connect() as c:
+        chained = c.execute(
+            text(
+                "SELECT count(*) FROM jini.audit_events "
+                "WHERE chain = 'validations' AND resource_id = :e"
+            ),
+            {"e": expense["id"]},
+        ).scalar_one()
+    assert chained == 2
+
+
+def test_rejection_requires_a_reason(office: Office) -> None:
+    expense = office.submit(office.team.employee).json()["id"]
+    assert office.act(office.head, expense, "reject").status_code == 422
+    assert office.act(office.head, expense, "reject", "  ").status_code == 422
+    refused = office.act(office.head, expense, "reject", "Pas de justificatif")
+    assert refused.status_code == 200
+    assert refused.json()["status"] == "rejected"
+    assert refused.json()["rejection_reason"] == "Pas de justificatif"
+    assert office.act(office.team.president, expense, "approve").status_code == 403
+
+
+def test_head_author_goes_to_finance(office: Office) -> None:
+    expense = office.submit(office.head).json()["id"]
+    assert office.act(office.head, expense, "approve").status_code == 403
+    assert office.act(office.team.finance, expense, "approve").status_code == 200
+
+
+def test_perimeter(office: Office) -> None:
+    team = office.team
+    mine = office.submit(team.employee).json()["id"]
+    theirs = office.submit(office.other, department=office.tech).json()["id"]
+    assert office.ids(team.employee) == {mine}
+    assert office.ids(office.other) == {theirs}
+    assert office.ids(office.head) == {mine}  # son pôle seulement
+    assert office.ids(team.president) == office.ids(team.founder) == {mine, theirs}
+    # Hors périmètre : introuvable, pas « refusé ».
+    assert office.act(office.head, theirs, "approve").status_code == 404
+    assert office.act(office.other, mine, "approve").status_code == 403  # pas de permission
+
+
+def test_submission_scope_and_validation(office: Office, migrator_engine: Engine) -> None:
+    team = office.team
+    assert _code(office.submit(team.employee, department=office.tech)) == "department_refused"
+    assert office.submit(team.finance, department=office.tech).status_code == 201
+    assert _code(office.submit(team.employee, category_id=str(uuid.uuid4()))) == (
+        "category_not_found"
+    )
+    assert _code(office.submit(team.employee, spent_on="2099-01-01")) == "expense_in_future"
+    assert office.submit(team.employee, amount="0").status_code == 422
+    eur = office.submit(team.employee, amount="100", currency="EUR").json()
+    assert eur["amount_xaf"] == "65596"
+    with migrator_engine.connect() as c:
+        file_id = c.execute(text("SELECT gen_random_uuid()")).scalar_one()
+    assert _code(office.submit(team.employee, file_ids=[str(file_id)])) == "file_not_found"
+
+
+def test_categories_are_managed_by_finance(office: Office) -> None:
+    client, csrf = office.team.as_(office.team.employee)
+    assert (
+        client.post("/api/expenses/categories", json={"name": "Repas"}, headers=csrf).status_code
+        == 403
+    )
+    client, csrf = office.team.as_(office.team.finance)
+    again = client.post("/api/expenses/categories", json={"name": "Transport"}, headers=csrf)
+    assert _code(again) == "category_exists"
+
+
+def test_blocked_without_eligible_validator(
+    office: Office, application: Any, settings: Any, migrator_engine: Engine
+) -> None:
+    sender = MemorySender(settings)
+    application.state.mail_sender = sender
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "SELECT id, 'Pia', 'Présidente', 'presidente@example.org' FROM jini.users "
+                "WHERE idp_subject = :s"
+            ),
+            {"s": office.team.president},
+        )
+        # Seul membre de la finance, auteur d'une dépense d'un pôle sans responsable.
+    response = office.submit(office.team.finance, department=office.tech)
+    assert response.json()["status"] == "blocked"
+    assert ("presidente@example.org",) in [m.recipients for m in sender.sent]
+    assert all("25" not in m.text for m in sender.sent)  # aucun montant dans le mail
+
+
+def test_append_only(office: Office, app_engine: Engine) -> None:
+    office.submit(office.team.employee)
+    with app_engine.connect() as c:
+        for statement in (
+            "UPDATE jini.expenses SET amount_xaf = 1",
+            "DELETE FROM jini.expenses",
+            "DELETE FROM jini.expense_events",
+        ):
+            with pytest.raises(Exception, match="permission denied"):
+                c.execute(text(statement))
+            c.rollback()

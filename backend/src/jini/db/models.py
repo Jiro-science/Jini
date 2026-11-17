@@ -12,6 +12,7 @@ from jini.capital.models import (
 from jini.db.base import Base
 from jini.decisions.models import Decision, DecisionConfirmation
 from jini.demo.models import DemoNote
+from jini.expenses.models import Expense, ExpenseCategory, ExpenseEvent, ExpenseFile
 from jini.files.models import FileLink, StoredFile
 from jini.identity.models import (
     CapacityAssignment,
@@ -40,6 +41,10 @@ __all__ = [
     "DecisionConfirmation",
     "DemoNote",
     "Department",
+    "Expense",
+    "ExpenseCategory",
+    "ExpenseEvent",
+    "ExpenseFile",
     "FileLink",
     "FunctionAssignment",
     "IntegrityAnchor",
