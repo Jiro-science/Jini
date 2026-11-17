@@ -544,7 +544,7 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | ID | Règle | Décision |
 |---|---|---|
 | RG-01 | Les droits d'un utilisateur sont la somme de ses qualités actives et de ses fonctions en cours, vérifiés côté serveur à chaque requête. | D5 |
-| RG-02 | Une qualité d'associé ou de fondateur n'ouvre des droits que si l'actionnaire détient au moins une action effective (appliquée avec le registre du capital, au lot 2 : ADR-0018). | D5, ADR-0018 |
+| RG-02 | Une qualité d'associé extérieur n'ouvre des droits que si l'actionnaire détient au moins une action effective ; un fondateur a ses droits dès le départ (ADR-0030). | D5, ADR-0018, ADR-0030 |
 | RG-03 | Aucune donnée métier n'est supprimée ; toute correction est une nouvelle écriture liée, avec pourquoi ; la suppression est refusée par la base. | D42 |
 | RG-04 | Personne ne valide sa propre opération ; deux validations viennent de deux personnes différentes de l'auteur ; personne d'éligible → blocage et alerte. | D22, D23 |
 | RG-05 | Un mouvement de capital est proposé par la finance, validé par le Président, et effectif seulement après le délai d'opposition sans suspension. | D22, D29 |

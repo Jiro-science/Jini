@@ -294,3 +294,19 @@ def test_capital_tables_are_append_only(app_engine: Engine, migrated_db: None) -
             with pytest.raises(DBAPIError, match="permission"):
                 c.execute(text(statement))
             c.rollback()
+
+
+def test_rg02_external_shareholder_needs_an_effective_share(
+    team: Team, app_engine: Engine, settings: Any
+) -> None:
+    """RG-02 (ADR-0030) : l'associé extérieur sans action effective n'a aucun droit de capital ;
+    le fondateur a les siens dès le départ."""
+    assert _view(team, team.associate).status_code == 403
+    assert _view(team, team.founder).status_code == 200
+    associate = _register(team, app_engine, team.associate, "external_shareholder")
+    movement = _propose(team, _subscription(associate)).json()["id"]
+    _act(team, team.president, movement, "validate")
+    assert _view(team, team.associate).status_code == 403  # validé, pas encore effectif
+    period = objection_period(settings.capital_objection_days)
+    make_effective(app_engine, team.clock.now + period, period)
+    assert _view(team, team.associate).status_code == 200
