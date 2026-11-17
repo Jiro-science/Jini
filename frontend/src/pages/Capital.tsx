@@ -62,6 +62,8 @@ function message(error: unknown): string {
     if (error.code === 'reauthentication_required')
       return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
     if (error.code === 'shareholder_exists') return 'Cette personne est déjà actionnaire.'
+    if (error.code === 'report_window_closed')
+      return 'Délai de 30 jours écoulé : demandez une correction à la finance (circuit du capital).'
     if (error.status === 422) return 'Vérifiez les champs : une valeur est refusée.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte pour ce mouvement.'
   }

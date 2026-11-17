@@ -35,11 +35,14 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 5. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
 
 ### Questions en attente du porteur (ne rien supposer)
-**Propositions envoyées le 17/11, en attente de son « ok »** (ne rien coder avant) :
-- Délai de réponse aux signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours (le porteur suggérait 2 semaines).
-- Délai de signalement sur les investissements : 30 jours après que la ligne est effective et l'associé prévenu (le porteur suggérait 2 semaines) ; ensuite, correction par le circuit 5.2.
-- Seuil de visibilité des dépenses pour les associés extérieurs : 1 000 000 XAF, comme la double validation ; au-dessus, détail sans auteur, justificatifs ni RIB ; en dessous, totaux.
-- Colonnes de l'Excel du registre : demandé au porteur la ligne de titres seule ; sinon l'import garde ses synonymes.
+**Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
+
+**Excel du registre** : le fichier réel a **plusieurs feuilles** :
+- capital social, avec une colonne « cofondateur ou investisseur » et les noms ;
+- investissement dans les applications, lié au capital social ;
+- charges fixes (le loyer mensuel d'alors).
+
+L'import actuel ne lit que la première feuille et attend une ligne par mouvement avec une colonne « type » : il faut l'adapter. Pour cela, il faut les titres exacts des colonnes de chaque feuille, et savoir ce qu'est l'« investissement dans les applications » (prêt d'associé, apport, programme d'investissement ?).
 
 **Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 

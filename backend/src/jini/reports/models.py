@@ -7,7 +7,7 @@ changements ; la donnée signalée n'est jamais modifiée pendant l'examen.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.db.base import Base
@@ -68,4 +68,22 @@ class ReportMessage(Base):
     report_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Report.id), index=True)
     author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     body: Mapped[str] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReportReminder(Base):
+    """Suivi d'un signalement sans réponse (ADR-0032) : rappel, puis remontée au registre des
+    décisions. Une ligne par étape, jamais répétée, en ajout seul."""
+
+    __tablename__ = "report_reminders"
+    __table_args__ = (
+        CheckConstraint("stage IN ('reminder', 'escalation')", name="stage_known"),
+        UniqueConstraint("report_id", "stage"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    report_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Report.id))
+    stage: Mapped[str] = mapped_column(String(16))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

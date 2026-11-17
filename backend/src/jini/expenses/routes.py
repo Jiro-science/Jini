@@ -489,3 +489,79 @@ def reject(
     db: DB,
 ) -> ExpenseOut:
     return _decide(request, db, session, expense_id, "rejected", body.reason)
+
+
+class SummaryLine(BaseModel):
+    period: date
+    department: str
+    category: str
+    total_xaf: Decimal
+
+
+class LargeExpense(BaseModel):
+    """Grosse dépense approuvée, vue par un associé extérieur : sans auteur, justificatif ni RIB."""
+
+    spent_on: date
+    department: str
+    category: str
+    amount_xaf: Decimal
+    description: str
+    rationale: str
+
+
+class ExpenseSummary(BaseModel):
+    threshold_xaf: Decimal
+    totals: list[SummaryLine]
+    large: list[LargeExpense]
+
+
+@router.get("/expenses/summary", response_model=ExpenseSummary)
+def summary(
+    request: Request,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_SUMMARY)],
+    db: DB,
+) -> ExpenseSummary:
+    """RG-17 (ADR-0032) : dépenses **approuvées** seulement, totaux par mois, pôle et catégorie,
+    et détail au-dessus du seuil."""
+    instant = now(request)
+    settings = request.app.state.settings
+    limit = threshold(settings)
+    detail_from: Decimal = settings.expense_shareholder_detail_xaf
+    rows = list(db.scalars(select(Expense).order_by(Expense.spent_on.desc())))
+    events = events_of(db, [r.id for r in rows])
+    departments = {d.id: d.name for d in db.scalars(select(Department))}
+    categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
+    circuits: dict[uuid.UUID, policy.Circuit] = {}
+    totals: dict[tuple[date, str, str], Decimal] = {}
+    large: list[LargeExpense] = []
+    for row in rows:
+        if row.department_id not in circuits:
+            circuits[row.department_id] = circuit_for(db, row.department_id, instant)
+        current = as_policy(row, events[row.id])
+        if policy.status(current, circuits[row.department_id], limit) is not (
+            policy.ExpenseStatus.APPROVED
+        ):
+            continue
+        department = departments.get(row.department_id, "")
+        category = categories.get(row.category_id, "")
+        key = (row.spent_on.replace(day=1), department, category)
+        totals[key] = totals.get(key, Decimal(0)) + row.amount_xaf
+        if row.amount_xaf > detail_from:
+            large.append(
+                LargeExpense(
+                    spent_on=row.spent_on,
+                    department=department,
+                    category=category,
+                    amount_xaf=row.amount_xaf,
+                    description=row.description,
+                    rationale=row.rationale,
+                )
+            )
+    return ExpenseSummary(
+        threshold_xaf=detail_from,
+        totals=[
+            SummaryLine(period=k[0], department=k[1], category=k[2], total_xaf=v)
+            for k, v in sorted(totals.items(), key=lambda item: item[0], reverse=True)
+        ],
+        large=large,
+    )

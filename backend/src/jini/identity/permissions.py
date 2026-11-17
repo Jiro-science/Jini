@@ -83,6 +83,8 @@ class Permission(StrEnum):
     # Recettes (§6.C) : la finance saisit ; Président, finance et fondateurs lisent.
     REVENUES_READ = "revenues.read"
     REVENUES_RECORD = "revenues.record"
+    # Associé extérieur (RG-17, ADR-0032) : totaux et grosses dépenses approuvées seulement.
+    EXPENSES_SUMMARY = "expenses.summary"
     EXPENSES_READ = "expenses.read"
     EXPENSES_SUBMIT = "expenses.submit"
     EXPENSES_VALIDATE = "expenses.validate"
@@ -170,7 +172,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital
     # et ses propres investissements seulement (SPEC §3.2).
-    Capacity.EXTERNAL_SHAREHOLDER: frozenset({Permission.CAPITAL_READ_OWN}),
+    Capacity.EXTERNAL_SHAREHOLDER: frozenset(
+        {Permission.CAPITAL_READ_OWN, Permission.EXPENSES_SUMMARY}
+    ),
 }
 
 

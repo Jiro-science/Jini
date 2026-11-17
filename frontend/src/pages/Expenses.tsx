@@ -6,10 +6,12 @@ import {
   createExpenseCategory,
   decideExpense,
   fetchExpenses,
+  fetchExpenseSummary,
   NotSignedInError,
   submitExpense,
   uploadFile,
   type ExpenseItem,
+  type ExpenseSummary,
   type ExpenseView,
 } from '../api'
 
@@ -45,6 +47,7 @@ type State =
   | { type: 'loading' }
   | { type: 'ready'; view: ExpenseView }
   | { type: 'signed-out' }
+  | { type: 'summary'; summary: ExpenseSummary }
   | { type: 'forbidden' }
   | { type: 'error' }
 
@@ -59,7 +62,11 @@ export default function Expenses() {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+        else if (error instanceof ApiError && error.status === 403)
+          // Associé extérieur : totaux et grosses dépenses seulement (RG-17).
+          fetchExpenseSummary(controller.signal)
+            .then((summary) => setState({ type: 'summary', summary }))
+            .catch(() => setState({ type: 'forbidden' }))
         else setState({ type: 'error' })
       })
     return () => controller.abort()
@@ -86,6 +93,7 @@ export default function Expenses() {
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les dépenses ne vous sont pas ouvertes.</p>}
+      {state.type === 'summary' && <Summary summary={state.summary} />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" data-testid="expense-error">
@@ -396,5 +404,62 @@ function CategoryForm({ onSubmit }: { onSubmit: (name: string) => Promise<boolea
         Ajouter
       </button>
     </form>
+  )
+}
+
+const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+function Summary({ summary }: { summary: ExpenseSummary }) {
+  return (
+    <section data-testid="expense-summary">
+      <p>
+        Dépenses approuvées : totaux par mois, pôle et catégorie. Les dépenses de plus de{' '}
+        {XAF.format(Number(summary.threshold_xaf))} XAF sont détaillées.
+      </p>
+      {summary.totals.length === 0 && <p>Aucune dépense approuvée pour le moment.</p>}
+      {summary.totals.length > 0 && (
+        <div className="table-wrap">
+          <table className="table" data-testid="expense-totals">
+            <thead>
+              <tr>
+                <th>Mois</th>
+                <th>Pôle</th>
+                <th>Catégorie</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary.totals.map((line) => (
+                <tr key={`${line.period}-${line.department}-${line.category}`}>
+                  <td>{MONTH.format(new Date(`${line.period}T00:00:00Z`))}</td>
+                  <td>{line.department}</td>
+                  <td>{line.category}</td>
+                  <td>{XAF.format(Number(line.total_xaf))} XAF</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {summary.large.length > 0 && (
+        <>
+          <h2>Dépenses importantes</h2>
+          <ul className="list movements" data-testid="expense-large">
+            {summary.large.map((e, index) => (
+              <li key={`${e.spent_on}-${index}`}>
+                <div>
+                  <strong>{XAF.format(Number(e.amount_xaf))} XAF</strong> · {e.category} ·{' '}
+                  {e.department} · {e.spent_on}
+                  <br />
+                  {e.description}
+                  <br />
+                  <small>Pourquoi : {e.rationale}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   )
 }
