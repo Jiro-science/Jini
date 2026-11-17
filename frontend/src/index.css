@@ -122,6 +122,12 @@ h1 {
   gap: 0.25rem;
 }
 
+/* Un enfant de grille ne rétrécit pas sous son contenu : sans cela, un tableau large (dans son
+   cadre défilant) élargirait tout le formulaire et la page sur téléphone. */
+.form > * {
+  min-width: 0;
+}
+
 .list {
   list-style: none;
   padding: 0;

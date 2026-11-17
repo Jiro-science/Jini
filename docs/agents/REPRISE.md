@@ -22,17 +22,20 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 - **Recettes mensuelles** (#95) : saisie par la finance, corrections liées. RG-02 : le fondateur a ses droits dès le départ (ADR-0030). Tickets #84, #86, #88 et #22 fermés.
 - **Délais et visibilité** (#96, ADR-0032) : signalements rappelés à 7 jours, remontés au registre des décisions à 14 jours ; 30 jours pour signaler un investissement ; l'associé extérieur voit les totaux des dépenses approuvées et le détail au-dessus de 5 000 000 XAF (sans auteur, justificatif ni RIB).
 
-### Pile de PR en cours (à fusionner dans l'ordre)
-| PR | Branche | Base | Contenu |
-|---|---|---|---|
-| #97 | `feat/import-classeur` | `main` | Classeur réel « COMPTA » : lecture robuste (`workbook.py`) et aperçu feuille par feuille (`workbook_preview.py`, route `POST /api/capital/import/workbook/preview`, composant `WorkbookPreview`). **Aucune écriture** : chaque nature affiche ce qu'elle attend. |
+### PR groupée en cours (ADR-0033 : plusieurs tickets par PR, un seul push)
+Branche `feat/lot3-paiements`, PR ouverte prête d'emblée ; #97 fermée à son profit. Contenu :
+- CI : push sur `main` = gitleaks seul ; « Images » manuel jusqu'au VPS (ADR-0033).
+- Classeur réel : lecture robuste et aperçu feuille par feuille (`workbook.py`, `workbook_preview.py`).
+- **Import du classeur avec paramètres** (ADR-0035) : `workbook_plan.py` (calcul pur), `workbook_routes.py` (aperçu et enregistrement tout ou rien), tables `capital_imports` / `capital_import_lines` (migration 0020), composant `WorkbookPreview`.
+- **Paiement des dépenses** par la finance (migration 0018) et **moyen de remboursement** RIB ou mobile money saisi par l'employé (migration 0019, `expenses/payout.py`, composant `PayoutMethod`), ADR-0034.
+- Correctif d'affichage : `.form > * { min-width: 0 }` (un tableau large élargissait la page sur téléphone).
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
-1. Finir #97 (procédure §4).
-2. **Ranger les feuilles du classeur** une fois les réponses obtenues (§ questions) : Feuil1 au registre quand la valeur d'une action est connue ; Feuil3 en promesses par phase (avec les programmes et levées, capital 2b à 2d) ; Feuil4 avec le module des prêts ; Feuil2 selon la nature confirmée. Tester avec un faux classeur aux noms inventés, **jamais avec les captures ni les noms réels**.
-3. **Lot 3, dépenses, suite** (SPEC §6.C) : paiement et rapprochement par la finance, RIB de l'employé (finance seule, registre des traitements), dépenses à venir, engagements récurrents, budgets par pôle, clôture calendaire, graphiques.
+1. Fusionner la PR groupée quand « Passage complet » est vert, puis fermer #97.
+2. **Lot 3, dépenses, suite** (SPEC §6.C), à grouper dans la PR suivante : dépenses à venir (échéance, `overdue`), engagements récurrents, budgets par pôle, clôture calendaire, graphiques.
+3. Rattacher plus tard les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes d'investissement et au module des prêts.
 4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
 5. Puis patrimoine (lot 4), objectifs, signature.
 6. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
@@ -40,15 +43,9 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
 
-**Classeur Excel réel « COMPTA » (réponses du porteur du 17/11, à appliquer à l'import)** :
-- Feuil1 « Capital social » : COFONDATEUR, MONTANT A APPORTER, MONTANT APPORTE, DETTE. Souscrit et libéré par cofondateur. **Encore inconnu : la valeur d'une action** (pas de nombre d'actions dans la feuille) ; à redemander.
-- Feuil2 « Charges fixes » : versements mensuels des cofondateurs (par mois : MA à apporter, MS versé, DETTE). Selon le porteur, **« je crois un don »** : réponse incertaine, à faire confirmer avant d'importer.
-- Feuil3 « Investissement application » : cofondateurs puis investisseurs ; PHASE 1, 2, 3, SOMME TOTALE, ACTIONS. **Ce sont des promesses, pas des actions émises** ; la colonne ACTIONS est un **pourcentage**. Règle voulue : **un prix de l'action est fixé pour chaque phase, au moment de la phase, et le nombre d'actions promises se calcule à partir de l'apport de chacun (apport ÷ prix)**. À modéliser comme promesses (programme ou levée par phase avec son prix de référence, SPEC §6.B), jamais au registre tant qu'une augmentation de capital ne les émet pas.
-- Feuil4 « Dette de l'entreprise » : BAILLEURS, DETTE, INTERET MENSUEL, DETTE A REMBOURSER, STATUT → prêts à l'entreprise (module des prêts, capital 2d).
-- Feuil5 : **sans importance**, à ignorer.
-- Les captures du porteur contenaient des noms lisibles malgré le flou : **ne jamais recopier un nom réel** ; tester avec des noms inventés.
+**Classeur Excel réel « COMPTA » : décidé le 17/11 (ADR-0035), codé** : valeur d'une action, prix par phase, nature des charges fixes et date saisis à l'import ; division non exacte = ligne bloquée sans arrondi ; excédent versé = choix ligne par ligne avec pourquoi (souscription complémentaire, compte courant, prêt, don, erreur à rembourser, autre) ; promesses (Feuil3) et prêts (Feuil4) gardés hors du registre ; Feuil5 ignorée. **Ne jamais recopier un nom réel** des captures : tester avec des noms inventés. Piège : l'outil Write convertit ` ` en vrai caractère ; écrire `chr(0xA0)`.
 
-**Lecture et aperçu écrits** (#97) : `workbook.py` lit les tableaux ; `workbook_preview.py` donne à chacun sa nature (d'après ses colonnes), ses montants et ses contrôles (dette = dû − versé, somme des phases, lignes TOTAL) ; tests `test_workbook.py`, `test_workbook_preview.py`, `tests/db/test_capital_import.py`, e2e `capital.spec.ts`. Reste : le rangement, qui attend les réponses ci-dessus. Piège : l'outil Write convertit ` ` en vrai caractère ; écrire `chr(0xA0)`.
+**Moyen de remboursement : décidé le 17/11 (ADR-0034)** : saisi par l'employé, RIB ou Airtel Money / Moov Money.
 
 **Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 
