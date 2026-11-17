@@ -5,6 +5,7 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 ## 1. Le mandat en cours
 
 - **Développement en autonomie**, accordé par le porteur le 17 novembre 2026, **jusqu'à ce qu'il écrive « plus de PR »**. L'agent développe, se relit, ouvre les PR, attend la CI et **fusionne lui-même** quand « Passage complet » est vert (exception à « seul le porteur fusionne », ADR-0005).
+- **Ce document se tient à jour à chaque avancée** (demande du porteur, 17 novembre 2026) : à chaque fusion, nouvelle PR, décision ou question du porteur, mettre à jour le §2 (état, pile, prochaines étapes, questions) dans la PR qui fait avancer les choses, ou dans une petite PR `docs/` si rien d'autre n'est en cours. Il doit toujours permettre une reprise sans contexte.
 - **Journal : issue #83.** Un commentaire court par étape (PR ouverte, fusionnée, question en attente, décision du porteur). Quand le porteur écrit **« résumé »**, faire la synthèse de #83 depuis le dernier résumé.
 - **Priorité : le cœur de Jini** (ADR-0021) : transparence du capital pour les actionnaires, puis **dépenses**, patrimoine, objectifs, et la **signature en dernier**. Un ticket qui ne rapproche pas du cœur attend.
 - **Vitesse sans erreur** : avancer en parallèle de la CI (on code la suite pendant qu'une PR tourne), rester critique, économiser les jetons (sorties filtrées, `pytest -q --tb=short`, `tail`).
