@@ -357,3 +357,87 @@ export async function fileLink(id: string): Promise<string> {
     throw new Error('Réponse inattendue')
   return body.url
 }
+
+// --- Capital (#84, SPEC §5.2, §6.B) ---
+
+export type CapitalPosition = {
+  shareholder_id: string
+  name: string
+  shares: number
+  percent: string
+  subscribed_xaf: string | null
+  paid_xaf: string | null
+  remaining_xaf: string | null
+  next_due: string | null
+}
+
+export type CapitalMovement = {
+  id: string
+  type: string
+  status: string
+  shareholder_id: string
+  from_shareholder_id: string | null
+  shares: number
+  currency: string
+  amount_original: string
+  amount_xaf: string
+  unit_price: string | null
+  due_date: string | null
+  occurred_on: string
+  rationale: string
+  proposed_at: string
+  file_ids: string[]
+  can_validate: boolean
+  can_oppose: boolean
+  blocked: boolean
+}
+
+export type CapitalView = {
+  total_shares: number
+  positions: CapitalPosition[]
+  movements: CapitalMovement[]
+  detail: boolean
+  my_shareholder_id: string | null
+  objection_days: number
+}
+
+export type CapitalPerson = { user_id: string; name: string; shareholder_id: string | null }
+
+export async function fetchCapital(signal?: AbortSignal): Promise<CapitalView> {
+  const body = await getJson('/api/capital', signal)
+  if (
+    !isObject(body) ||
+    typeof body.total_shares !== 'number' ||
+    !Array.isArray(body.positions) ||
+    !Array.isArray(body.movements) ||
+    typeof body.detail !== 'boolean'
+  )
+    throw new Error('Réponse inattendue')
+  return body as unknown as CapitalView
+}
+
+export async function fetchCapitalPeople(): Promise<CapitalPerson[]> {
+  const body = await getJson('/api/capital/people')
+  if (!isObject(body) || !Array.isArray(body.people)) throw new Error('Réponse inattendue')
+  return body.people as CapitalPerson[]
+}
+
+export async function registerShareholder(userId: string, kind: string): Promise<void> {
+  await sendJson('POST', '/api/capital/shareholders', { user_id: userId, kind })
+}
+
+export async function proposeMovement(movement: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/capital/movements', movement)
+}
+
+export async function actOnMovement(
+  id: string,
+  action: 'validate' | 'reject' | 'oppose',
+  reason?: string,
+): Promise<void> {
+  await sendJson(
+    'POST',
+    `/api/capital/movements/${encodeURIComponent(id)}/${action}`,
+    reason === undefined ? {} : { reason },
+  )
+}

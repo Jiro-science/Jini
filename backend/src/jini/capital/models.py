@@ -113,7 +113,7 @@ class CapitalMovementFile(Base):
     """Justificatif d'un mouvement (#21)."""
 
     __tablename__ = "capital_movement_files"
-    __table_args__ = (UniqueConstraint("movement_id", "file_id", name="movement_file_once"),)
+    __table_args__ = (UniqueConstraint("movement_id", "file_id"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         primary_key=True, server_default=text("gen_random_uuid()")

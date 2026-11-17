@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     file_max_mb: int = Field(default=20, ge=1, le=100)
     file_link_seconds: int = Field(default=60, ge=10, le=600)
 
+    # Délai d'opposition des fondateurs sur un mouvement de capital validé (SPEC §5.2, D29 :
+    # 7 jours, réglable par le Président, §7.2).
+    capital_objection_days: int = Field(default=7, ge=1, le=60)
+
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)
     verification_hour_utc: int = Field(default=3, ge=0, le=23)

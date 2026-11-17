@@ -9,13 +9,14 @@ from types import FrameType
 
 from sqlalchemy import create_engine, text
 
+from jini.capital.service import make_effective, objection_period
 from jini.config import get_settings
 from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
 from jini.log_config import configure_logging
 from jini.mail import make_sender
 from jini.retention import run_retention
-from jini.worker import Job, daily, next_minute, run_schedule
+from jini.worker import Job, daily, next_hour, next_minute, run_schedule
 
 logger = logging.getLogger("jini.worker")
 
@@ -48,7 +49,16 @@ def main() -> None:
     def retention(_slot: datetime) -> None:
         run_retention(app_engine, purge_engine, settings, datetime.now(UTC))
 
-    jobs = [Job("retention", retention, daily(settings.retention_hour_utc))]
+    period = objection_period(settings.capital_objection_days)
+    jobs = [
+        Job("retention", retention, daily(settings.retention_hour_utc)),
+        # Mouvements de capital : effectifs à la fin du délai d'opposition (RG-05), ancrés.
+        Job(
+            "capital_effects",
+            lambda _slot: make_effective(app_engine, datetime.now(UTC), period),
+            next_hour,
+        ),
+    ]
     settings.require_anchor_storage()
     try:
         store: AnchorStore = S3AnchorStore(settings)

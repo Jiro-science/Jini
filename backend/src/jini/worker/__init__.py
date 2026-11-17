@@ -26,6 +26,11 @@ def next_minute(now: datetime) -> datetime:
     return now.replace(second=0, microsecond=0) + timedelta(minutes=1)
 
 
+def next_hour(now: datetime) -> datetime:
+    """Prochaine heure pleine strictement après `now`."""
+    return now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+
+
 def daily(hour: int) -> Callable[[datetime], datetime]:
     return lambda now: next_run(now, hour=hour)
 
