@@ -1,10 +1,10 @@
 name: Images
 
-# À chaque fusion sur main : construit les images, les vérifie (Trivy : vulnérabilités et
-# secrets), puis les pousse dans le registre privé GitHub, étiquetées par commit.
+# Construit les images, les vérifie (Trivy : vulnérabilités et secrets), puis les pousse dans le
+# registre privé GitHub, étiquetées par commit. Lancement manuel seulement tant qu'aucun serveur
+# n'est en service (ADR-0021, ADR-0033) : les images sont déjà construites et vérifiées par
+# Trivy dans le passage complet de chaque PR. Remettre `push: branches: [main]` avec le VPS.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
