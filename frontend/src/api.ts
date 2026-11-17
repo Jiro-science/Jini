@@ -904,3 +904,52 @@ export async function recordLoan(body: Record<string, unknown>): Promise<void> {
 export async function recordRepayment(id: string, body: Record<string, unknown>): Promise<void> {
   await sendJson('POST', `/api/loans/${encodeURIComponent(id)}/repayments`, body)
 }
+
+// --- Programmes d'investissement et levées (§6.B) ---
+
+export type ProgramItem = {
+  id: string
+  name: string
+  rationale: string
+  phases: { id: string; position: number; name: string; rationale: string }[]
+  raised_xaf: string
+}
+export type RoundItem = {
+  id: string
+  name: string
+  decision_title: string
+  program_id: string | null
+  phase_id: string | null
+  reference_price: string
+  founder_price: string | null
+  valuation_xaf: string | null
+  opened_on: string
+  rationale: string
+}
+export type ProgramView = { programs: ProgramItem[]; rounds: RoundItem[]; can_manage: boolean }
+
+export async function fetchPrograms(signal?: AbortSignal): Promise<ProgramView> {
+  const body = await getJson('/api/capital/programs', signal)
+  if (!isObject(body) || !Array.isArray(body.programs)) throw new Error('Réponse inattendue')
+  return body as unknown as ProgramView
+}
+
+export async function createProgram(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/capital/programs', body)
+}
+
+export async function createRound(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/capital/rounds', body)
+}
+
+export async function fetchDecisionChoices(
+  signal?: AbortSignal,
+): Promise<{ id: string; title: string; effective: boolean }[]> {
+  const body = await getJson('/api/decisions', signal)
+  if (!isObject(body) || !Array.isArray(body.decisions)) throw new Error('Réponse inattendue')
+  return (body.decisions as Record<string, unknown>[]).map((d) => ({
+    id: String(d.id),
+    title: String(d.title),
+    effective: d.effective === true,
+  }))
+}

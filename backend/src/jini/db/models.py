@@ -11,6 +11,7 @@ from jini.capital.models import (
     CapitalMovementFile,
     Shareholder,
 )
+from jini.capital.program_models import FundingRound, InvestmentProgram, ProgramPhase
 from jini.commitments.models import (
     Commitment,
     CommitmentAmount,
@@ -78,11 +79,14 @@ __all__ = [
     "ExpenseReminder",
     "FileLink",
     "FunctionAssignment",
+    "FundingRound",
     "IntegrityAnchor",
+    "InvestmentProgram",
     "LoanRepayment",
     "LoginRequest",
     "PayoutMethod",
     "PersonProfile",
+    "ProgramPhase",
     "Report",
     "ReportChange",
     "ReportMessage",

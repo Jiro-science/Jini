@@ -107,6 +107,8 @@ class Permission(StrEnum):
     # Prêts à l'entreprise (§6.B) : tous les voir ; les enregistrer (finance).
     LOANS_READ = "loans.read"
     LOANS_MANAGE = "loans.manage"
+    # Programmes d'investissement et levées (§6.B) : les créer.
+    CAPITAL_PROGRAMS_MANAGE = "capital.programs_manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -151,6 +153,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.BUDGETS_READ_ALL,
             Permission.BUDGETS_MANAGE,
             Permission.LOANS_READ,
+            Permission.CAPITAL_PROGRAMS_MANAGE,
             Permission.REVENUES_READ,
         }
     ),
@@ -177,6 +180,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.BUDGETS_MANAGE,
             Permission.LOANS_READ,
             Permission.LOANS_MANAGE,
+            Permission.CAPITAL_PROGRAMS_MANAGE,
             Permission.EXPENSES_PAY,
             Permission.PAYOUT_READ,
             Permission.REVENUES_READ,

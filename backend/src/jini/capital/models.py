@@ -96,6 +96,10 @@ class CapitalMovement(Base):
     corrects_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.capital_movements.id"))
     shares: Mapped[int] = mapped_column(BigInteger)
     share_class: Mapped[str | None] = mapped_column(String(32))
+    # Levée de rattachement d'une souscription (prix copié, RG-07, RG-08) ; facultative.
+    funding_round_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jini.funding_rounds.id", use_alter=True)
+    )
     # Prix unitaire figé (RG-07), dans la devise d'origine.
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(20, 2))
     currency: Mapped[str] = mapped_column(String(3))

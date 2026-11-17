@@ -19,6 +19,12 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-capital',
   },
   {
+    path: '/programmes',
+    label: 'Programmes et levées',
+    permission: 'capital.read_own',
+    testId: 'menu-programs',
+  },
+  {
     path: '/prets',
     label: "Prêts à l'entreprise",
     permission: 'capital.read_own',
