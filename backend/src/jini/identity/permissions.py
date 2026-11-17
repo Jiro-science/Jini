@@ -100,6 +100,10 @@ class Permission(StrEnum):
     COMMITMENTS_LIST = "commitments.list"
     COMMITMENTS_READ_ALL = "commitments.read_all"
     COMMITMENTS_MANAGE = "commitments.manage"
+    # Budgets mensuels par pôle (§6.C) : ses pôles (responsable), tous, et leur saisie.
+    BUDGETS_READ = "budgets.read"
+    BUDGETS_READ_ALL = "budgets.read_all"
+    BUDGETS_MANAGE = "budgets.manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -140,6 +144,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.COMMITMENTS_LIST,
             Permission.COMMITMENTS_READ_ALL,
             Permission.COMMITMENTS_MANAGE,
+            Permission.BUDGETS_READ,
+            Permission.BUDGETS_READ_ALL,
+            Permission.BUDGETS_MANAGE,
             Permission.REVENUES_READ,
         }
     ),
@@ -161,6 +168,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.COMMITMENTS_LIST,
             Permission.COMMITMENTS_READ_ALL,
             Permission.COMMITMENTS_MANAGE,
+            Permission.BUDGETS_READ,
+            Permission.BUDGETS_READ_ALL,
+            Permission.BUDGETS_MANAGE,
             Permission.EXPENSES_PAY,
             Permission.PAYOUT_READ,
             Permission.REVENUES_READ,
@@ -175,6 +185,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_VALIDATE,
             Permission.PAYOUT_OWN,
             Permission.COMMITMENTS_LIST,
+            Permission.BUDGETS_READ,
         }
     ),
     Function.EMPLOYEE: frozenset(
@@ -216,6 +227,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_READ_ALL,
             Permission.COMMITMENTS_LIST,
             Permission.COMMITMENTS_READ_ALL,
+            Permission.BUDGETS_READ,
+            Permission.BUDGETS_READ_ALL,
             Permission.REVENUES_READ,
         }
     ),

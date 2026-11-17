@@ -2,6 +2,7 @@
 
 from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
+from jini.budgets.models import BudgetAlert, DepartmentBudget
 from jini.capital.import_models import CapitalImport, CapitalImportLine
 from jini.capital.models import (
     CapitalLineVerification,
@@ -49,6 +50,7 @@ __all__ = [
     "Base",
     "BootstrapReview",
     "BootstrapRun",
+    "BudgetAlert",
     "CapacityAssignment",
     "CapitalImport",
     "CapitalImportLine",
@@ -65,6 +67,7 @@ __all__ = [
     "DecisionConfirmation",
     "DemoNote",
     "Department",
+    "DepartmentBudget",
     "Expense",
     "ExpenseCategory",
     "ExpenseEvent",

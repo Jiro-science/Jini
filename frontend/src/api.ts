@@ -843,3 +843,25 @@ export async function answerRenewal(id: string, answer: 'yes' | 'no', reason?: s
     reason: reason || null,
   })
 }
+
+// --- Budgets mensuels par pôle (§6.C) ---
+
+export type BudgetLine = {
+  department_id: string
+  department: string
+  budget_xaf: string | null
+  spent_xaf: string
+  level: 'none' | 'ok' | 'warning' | 'over'
+}
+export type BudgetView = { month: string; lines: BudgetLine[]; can_manage: boolean }
+
+export async function fetchBudgets(month?: string, signal?: AbortSignal): Promise<BudgetView> {
+  const query = month ? `?month=${encodeURIComponent(month)}` : ''
+  const body = await getJson(`/api/budgets${query}`, signal)
+  if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
+  return body as unknown as BudgetView
+}
+
+export async function recordBudget(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/budgets', body)
+}

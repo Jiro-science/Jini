@@ -55,6 +55,9 @@ class NotificationTitle(StrEnum):
     PAYOUT_CHANGED = "Un moyen de remboursement a été modifié dans Jini"
     # Engagement récurrent (§6.D) : le référent confirme avant la date limite de résiliation.
     COMMITMENT_STILL_USEFUL = "Un engagement arrive à renouvellement : toujours utile ?"
+    # Budget mensuel d'un pôle (§6.C) : 80 % atteints, puis dépassé.
+    BUDGET_WARNING = "Un pôle approche de son budget du mois"
+    BUDGET_OVER = "Un pôle a dépassé son budget du mois"
     # Signalement sans réponse (ADR-0032) : rappel à 7 jours, remontée à 14 jours.
     REPORT_REMINDER = "Un signalement attend une réponse"
     REPORT_ESCALATED = "Un signalement sans réponse est porté au registre des décisions"

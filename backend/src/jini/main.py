@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from jini.bootstrap.routes import router as bootstrap_router
+from jini.budgets.routes import router as budgets_router
 from jini.capital.import_routes import router as import_router
 from jini.capital.routes import router as capital_router
 from jini.capital.verification import router as verification_router
@@ -88,6 +89,7 @@ def create_app(
     app.include_router(expenses_router, prefix=API_PREFIX)
     app.include_router(payout_router, prefix=API_PREFIX)
     app.include_router(commitments_router, prefix=API_PREFIX)
+    app.include_router(budgets_router, prefix=API_PREFIX)
     app.include_router(revenues_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :

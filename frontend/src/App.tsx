@@ -5,6 +5,7 @@ import TodoList from './pages/Todo'
 
 import Account from './pages/Account'
 import BootstrapReview from './pages/BootstrapReview'
+import Budgets from './pages/Budgets'
 import Capital from './pages/Capital'
 import Commitments from './pages/Commitments'
 import Decisions from './pages/Decisions'
@@ -51,6 +52,8 @@ export default function App() {
       return <Capital />
     case '/expenses':
       return <Expenses />
+    case '/budgets':
+      return <Budgets />
     case '/engagements':
       return <Commitments />
     case '/revenues':

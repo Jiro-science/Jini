@@ -31,6 +31,12 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-expenses-summary',
   },
   {
+    path: '/budgets',
+    label: 'Budgets des pôles',
+    permission: 'budgets.read',
+    testId: 'menu-budgets',
+  },
+  {
     path: '/engagements',
     label: 'Engagements récurrents',
     permission: 'commitments.list',
