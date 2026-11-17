@@ -597,6 +597,10 @@ export async function decideExpense(id: string, action: 'approve' | 'reject', re
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/${action}`, body)
 }
 
+export async function addExpenseFiles(id: string, fileIds: string[]): Promise<void> {
+  await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/files`, { file_ids: fileIds })
+}
+
 export async function createExpenseCategory(name: string): Promise<void> {
   await sendJson('POST', '/api/expenses/categories', { name })
 }

@@ -9,7 +9,7 @@
   l'auteur ; personne d'éligible → blocage et alerte, jamais de validation automatique.
 - Aucun fondateur dans le circuit (en tant que fondateur).
 - Refus : motif obligatoire (RG-11).
-- Seuil de double validation : réglage [À DÉFINIR] ; tant qu'il n'est pas fixé (None), toute
+- Seuil de double validation : 1 000 000 XAF (ADR-0031) ; réglage vide (None) : toute
   dépense exige la seconde validation (choix prudent, journal #83).
 
 Interface pure ; tests/test_policies_expenses.py en est la spécification (D24).

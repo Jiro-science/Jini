@@ -109,3 +109,15 @@ test('nothing to decide without the right: no buttons', async ({ page }) => {
   await expect(page.getByTestId('expense')).toHaveCount(1)
   await expect(page.getByTestId('expense-approve')).toHaveCount(0)
 })
+
+test('the author adds the missing receipt afterwards', async ({ page }) => {
+  const calls = await mock(page, [{ ...EXPENSE, can_decide: false, mine: true, files: 0 }])
+  await page.goto('/expenses')
+  await page.getByTestId('expense-add-files').setInputFiles({
+    name: 'recu.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from([0xff, 0xd8, 0xff]),
+  })
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/files')
+  expect(calls.at(-1)?.body).toEqual({ file_ids: ['f-1'] })
+})

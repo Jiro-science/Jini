@@ -77,6 +77,23 @@ class ExpenseFile(Base):
     file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(StoredFile.id))
 
 
+class ExpenseReminder(Base):
+    """Rappel de justificatif manquant envoyé (un par étape, jamais répété, ADR-0031)."""
+
+    __tablename__ = "expense_reminders"
+    __table_args__ = (
+        CheckConstraint("stage IN ('author', 'validator')", name="stage_known"),
+        UniqueConstraint("expense_id", "stage"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    expense_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Expense.id))
+    stage: Mapped[str] = mapped_column(String(16))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ExpenseEvent(Base):
     """Validation ou refus (motif obligatoire), aussi inscrit dans la chaîne « validations »."""
 

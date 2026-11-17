@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
 import {
+  addExpenseFiles,
   ApiError,
   createExpenseCategory,
   decideExpense,
@@ -108,6 +109,14 @@ export default function Expenses() {
                 expense={e}
                 onApprove={() => run(() => decideExpense(e.id, 'approve'))}
                 onReject={(reason) => run(() => decideExpense(e.id, 'reject', reason))}
+                onAddFiles={(files) =>
+                  run(async () =>
+                    addExpenseFiles(
+                      e.id,
+                      await Promise.all(files.map(async (f) => (await uploadFile(f)).id)),
+                    ),
+                  )
+                }
               />
             ))}
           </ul>
@@ -124,10 +133,12 @@ function Expense({
   expense: e,
   onApprove,
   onReject,
+  onAddFiles,
 }: {
   expense: ExpenseItem
   onApprove: () => Promise<boolean>
   onReject: (reason: string) => Promise<boolean>
+  onAddFiles: (files: File[]) => Promise<boolean>
 }) {
   const [refusing, setRefusing] = useState(false)
   const [reason, setReason] = useState('')
@@ -145,7 +156,7 @@ function Expense({
         <small>
           Pourquoi : {e.rationale} · {e.mine ? 'ma dépense' : e.author}
           {e.paid_by === 'employee' && ' · avancée (note de frais)'}
-          {e.files > 0 ? ` · ${e.files} justificatif(s)` : ' · sans justificatif'}
+          {e.files > 0 ? ` · ${e.files} justificatif(s)` : ' · justificatif manquant'}
         </small>
         <br />
         <small data-testid="expense-status">
@@ -153,6 +164,23 @@ function Expense({
           {e.rejection_reason && ` · motif : ${e.rejection_reason}`}
         </small>
       </div>
+      {e.mine && e.files === 0 && e.status !== 'rejected' && (
+        <label className="button secondary">
+          Ajouter le justificatif
+          <input
+            type="file"
+            hidden
+            multiple
+            accept="image/*,.pdf,.heic,.docx,.xlsx"
+            capture="environment"
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? [])
+              if (files.length > 0) void onAddFiles(files)
+            }}
+            data-testid="expense-add-files"
+          />
+        </label>
+      )}
       {e.can_decide && !refusing && (
         <div className="actions">
           <button

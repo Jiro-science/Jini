@@ -247,7 +247,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 - Les deux valideurs sont toujours deux personnes différentes de l'auteur. Personne d'éligible → blocage et alerte.
 - **Pas de fondateur** dans le circuit des dépenses.
 - Refus : **motif obligatoire**.
-- Seuil de double validation : réglage courant **[À DÉFINIR]**.
+- Seuil de double validation : réglage courant, 1 000 000 XAF (ADR-0031).
 - **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2.
 
 ### 5.4 Pouvoirs et qualités (D33, D52, ADR-0017)
@@ -341,8 +341,8 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - **Dépenses à venir** : échéance et pourquoi.
 
 **Règles automatiques**
-- Seuil de double validation (réglage **[À DÉFINIR]**).
-- **Justificatif manquant** : alerte à l'auteur après quelques jours, puis au valideur. Délais **[À DÉFINIR]**.
+- Seuil de double validation : 1 000 000 XAF (ADR-0031).
+- **Justificatif manquant** : rappel à l'auteur à J+3, puis à l'auteur et au valideur à J+7 (ADR-0031).
 - **Dépassement de budget** : alerte quand un pôle approche ou dépasse son budget.
 - Réglages modifiables par le Président, **chaque modification tracée avec pourquoi** (RG-18).
 
@@ -499,9 +499,9 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 
 | Réglage | Valeur |
 |---|---|
-| Seuil de double validation des dépenses | **[À DÉFINIR]** |
+| Seuil de double validation des dépenses | **1 000 000 XAF** : au-dessus, seconde validation (ADR-0031) |
 | Seuil de visibilité des dépenses pour les associés extérieurs | **[À DÉFINIR]** ; tant qu'il n'est pas fixé : totaux seulement (D28) |
-| Rappels de justificatif manquant | **[À DÉFINIR]** |
+| Rappels de justificatif manquant | **J+3** : l'auteur ; **J+7** : l'auteur et le valideur attendu (la finance si approuvée) ; un mail par étape (ADR-0031) |
 | Délai de réponse aux signalements | **[À DÉFINIR]** |
 | Délai de signalement sur les investissements | **[À DÉFINIR]** |
 | Délai de clôture | Fin du mois M+1 |

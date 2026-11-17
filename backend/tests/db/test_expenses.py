@@ -2,12 +2,17 @@
 
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
+import file_samples as samples
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+from jini.expenses.service import remind_missing_receipts
+from jini.files.storage import MemoryFileStore
 from jini.identity.roles import Function
 from jini.mail import MemorySender
 
@@ -80,7 +85,13 @@ class Office:
 def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -> Iterator[Office]:
     def wipe() -> None:
         with migrator_engine.begin() as c:
-            for table in ("expense_events", "expense_files", "expenses", "expense_categories"):
+            for table in (
+                "expense_reminders",
+                "expense_events",
+                "expense_files",
+                "expenses",
+                "expense_categories",
+            ):
                 c.execute(text(f"DELETE FROM jini.{table}"))  # noqa: S608 (nom fixe)
 
     wipe()
@@ -111,13 +122,19 @@ def test_external_shareholder_has_no_access(office: Office) -> None:
     assert client.get("/api/expenses").status_code == 403
 
 
+def test_below_threshold_one_validation(office: Office) -> None:
+    # Seuil de 1 000 000 XAF (ADR-0031) : en dessous ou égal, le responsable suffit.
+    expense = office.submit(office.team.employee, amount="1000000").json()["id"]
+    assert office.act(office.head, expense, "approve").json()["status"] == "approved"
+
+
 def test_full_circuit_with_two_validations(office: Office, migrator_engine: Engine) -> None:
     team = office.team
-    response = office.submit(team.employee)
+    response = office.submit(team.employee, amount="1000001")
     assert response.status_code == 201, response.text
     expense = response.json()
     assert expense["status"] == "submitted" and expense["mine"] and not expense["can_decide"]
-    # Seuil non fixé : responsable du pôle, puis Président.
+    # Au-dessus du seuil : responsable du pôle, puis Président.
     assert _code(office.act(team.president, expense["id"], "approve")) == "expense_approved_refused"
     assert office.act(team.employee, expense["id"], "approve").status_code == 403
     first = office.act(office.head, expense["id"], "approve")
@@ -225,3 +242,79 @@ def test_append_only(office: Office, app_engine: Engine) -> None:
             with pytest.raises(Exception, match="permission denied"):
                 c.execute(text(statement))
             c.rollback()
+
+
+def _upload(office: Office, sub: str) -> str:
+    client, csrf = office.team.as_(sub)
+    response = client.post(
+        "/api/files",
+        content=samples.PDF,
+        headers={
+            **csrf,
+            "X-File-Name": "recu.pdf",
+            "Content-Type": "application/octet-stream",
+        },
+    )
+    assert response.status_code == 201, response.text
+    return str(response.json()["id"])
+
+
+def test_receipt_added_after_submission(office: Office, application: Any, settings: Any) -> None:
+    application.state.file_store = MemoryFileStore()
+    team = office.team
+    expense = office.submit(team.employee).json()["id"]
+    mine = _upload(office, team.employee)
+    other = _upload(office, office.head)
+    client, csrf = team.as_(team.employee)
+    path = f"/api/expenses/{expense}/files"
+    assert _code(client.post(path, json={"file_ids": [other]}, headers=csrf)) == "file_not_found"
+    added = client.post(path, json={"file_ids": [mine]}, headers=csrf)
+    assert added.status_code == 200 and added.json()["files"] == 1
+    # Seul l'auteur ajoute un justificatif ; pour un autre, la dépense est introuvable.
+    head, head_csrf = team.as_(office.head)
+    assert head.post(path, json={"file_ids": [other]}, headers=head_csrf).status_code == 404
+
+
+def test_missing_receipt_reminders(
+    office: Office, app_engine: Engine, migrator_engine: Engine, settings: Any
+) -> None:
+    team = office.team
+    with migrator_engine.begin() as c:
+        for sub, email in ((team.employee, "eli@example.org"), (office.head, "rui@example.org")):
+            c.execute(
+                text(
+                    "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                    "SELECT id, 'Pré', 'Nom', :e FROM jini.users WHERE idp_subject = :s "
+                    "ON CONFLICT (user_id) DO UPDATE SET email = :e"
+                ),
+                {"s": sub, "e": email},
+            )
+    expense = office.submit(team.employee).json()["id"]
+    refused = office.submit(team.employee).json()["id"]
+    office.act(office.head, refused, "reject", "Doublon de la précédente")
+    sender = MemorySender(settings)
+    start = datetime.now(UTC)
+
+    def run(days: int) -> list[tuple[str, ...]]:
+        sender.sent.clear()
+        remind_missing_receipts(
+            app_engine,
+            sender,
+            start + timedelta(days=days),
+            author_days=3,
+            validator_days=7,
+            limit=Decimal(1_000_000),
+        )
+        return sorted(m.recipients for m in sender.sent)
+
+    assert run(1) == []
+    assert run(3) == [("eli@example.org",)]  # l'auteur, une fois
+    assert run(4) == []
+    assert run(7) == [("eli@example.org",), ("rui@example.org",)]  # auteur et valideur attendu
+    assert run(8) == []
+    assert all("25" not in m.text for m in sender.sent)
+    with migrator_engine.connect() as c:
+        stages = (
+            c.execute(text("SELECT expense_id::text FROM jini.expense_reminders")).scalars().all()
+        )
+    assert refused not in stages and expense in stages

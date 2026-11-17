@@ -3,18 +3,20 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy import ColumnElement, Engine, exists, or_, select
 from sqlalchemy.orm import Session
 
 from jini.bootstrap.status import confirmed_runs
+from jini.capital.notify import notify
 from jini.capital.service import holders
-from jini.expenses.models import Expense, ExpenseEvent
+from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpenseReminder
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import roles_of
 from jini.identity.roles import Function
+from jini.mail import MailSender, NotificationTitle
 from jini.policies import expenses as policy
 
 # Chaîne des événements de validation (SPEC §8.1 : « validations »).
@@ -98,3 +100,63 @@ def as_policy(row: Expense, events: list[ExpenseEvent]) -> policy.Expense:
 def threshold(settings: object) -> Decimal | None:
     value = getattr(settings, "expense_double_validation_xaf", None)
     return value if isinstance(value, Decimal) else None
+
+
+def remind_missing_receipts(
+    engine: Engine,
+    sender: MailSender,
+    at: datetime,
+    *,
+    author_days: int,
+    validator_days: int,
+    limit: Decimal | None,
+) -> int:
+    """Worker, chaque jour : rappels de justificatif manquant (SPEC §6.C, ADR-0031).
+
+    - après `author_days` jours sans justificatif : rappel à l'auteur ;
+    - après `validator_days` jours : l'auteur à nouveau, et le valideur attendu (la finance si la
+      dépense est déjà approuvée ; le Président et la finance si elle est bloquée).
+    Un seul mail par étape (table `expense_reminders`) ; rien pour une dépense refusée. Le mail
+    ne contient aucune donnée (modèle typé, lien vers Jini)."""
+    sent = 0
+    stages = (("validator", validator_days), ("author", author_days))
+    with Session(engine) as db, db.begin():
+        rows = db.scalars(
+            select(Expense).where(
+                Expense.submitted_at <= at - timedelta(days=min(author_days, validator_days)),
+                ~exists().where(ExpenseFile.expense_id == Expense.id),
+            )
+        ).all()
+        events = events_of(db, [r.id for r in rows])
+        done = {
+            (expense_id, stage)
+            for expense_id, stage in db.execute(
+                select(ExpenseReminder.expense_id, ExpenseReminder.stage).where(
+                    ExpenseReminder.expense_id.in_([r.id for r in rows])
+                )
+            )
+        }
+        for row in rows:
+            current = as_policy(row, events[row.id])
+            if current.rejected:
+                continue
+            for stage, days in stages:
+                if row.submitted_at > at - timedelta(days=days) or (row.id, stage) in done:
+                    continue
+                recipients = {row.author_id}
+                if stage == "validator":
+                    circuit = circuit_for(db, row.department_id, at)
+                    waiting = policy.expected(current, circuit, limit)
+                    if waiting is None:
+                        recipients |= circuit.finance
+                    elif waiting:
+                        recipients |= waiting
+                    else:
+                        recipients |= circuit.presidents | circuit.finance
+                db.add(ExpenseReminder(expense_id=row.id, stage=stage, sent_at=at))
+                # L'étape « valideur » couvre aussi l'auteur : son étape est close avec elle.
+                if stage == "validator" and (row.id, "author") not in done:
+                    db.add(ExpenseReminder(expense_id=row.id, stage="author", sent_at=at))
+                sent += notify(db, sender, recipients, NotificationTitle.EXPENSE_RECEIPT_MISSING)
+                break
+    return sent

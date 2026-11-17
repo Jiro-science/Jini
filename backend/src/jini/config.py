@@ -92,9 +92,13 @@ class Settings(BaseSettings):
     # Délai d'opposition des fondateurs sur un mouvement de capital validé (SPEC §5.2, D29 :
     # 7 jours, réglable par le Président, §7.2).
     capital_objection_days: int = Field(default=7, ge=1, le=60)
-    # Seuil de double validation des dépenses en XAF (SPEC §5.3, [À DÉFINIR], journal #83) :
-    # non fixé = seconde validation pour toutes les dépenses (choix prudent).
-    expense_double_validation_xaf: Decimal | None = Field(default=None, ge=0)
+    # Seuil de double validation des dépenses en XAF (SPEC §7.2, ADR-0031) : au-dessus, seconde
+    # validation. Vide = seconde validation pour toutes les dépenses.
+    expense_double_validation_xaf: Decimal | None = Field(default=Decimal(1_000_000), ge=0)
+    # Rappels de justificatif manquant (SPEC §7.2, ADR-0031), en jours après la saisie :
+    # l'auteur d'abord, puis l'auteur et le valideur.
+    expense_receipt_author_days: int = Field(default=3, ge=1, le=60)
+    expense_receipt_validator_days: int = Field(default=7, ge=1, le=90)
 
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)

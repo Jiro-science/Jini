@@ -420,6 +420,56 @@ def _decide(
     return _out(db, [row], session.user_id, instant, limit)[0]
 
 
+class FilesIn(BaseModel):
+    file_ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+
+
+@router.post("/expenses/{expense_id}/files", response_model=ExpenseOut)
+def add_files(
+    request: Request,
+    expense_id: uuid.UUID,
+    body: FilesIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_SUBMIT, csrf=True)],
+    db: DB,
+) -> ExpenseOut:
+    """Justificatif ajouté après la saisie : par l'auteur, avec ses propres fichiers."""
+    instant = now(request)
+    row = db.scalar(
+        select(Expense).where(Expense.id == expense_id, Expense.author_id == session.user_id)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if as_policy(row, events_of(db, [row.id])[row.id]).rejected:
+        raise _refused(409, "expense_rejected", "Dépense refusée : rien à ajouter.")
+    wanted = set(body.file_ids) - set(
+        db.scalars(select(ExpenseFile.file_id).where(ExpenseFile.expense_id == row.id))
+    )
+    owned = set(
+        db.scalars(
+            select(StoredFile.id).where(
+                StoredFile.id.in_(wanted), StoredFile.uploaded_by == session.user_id
+            )
+        )
+    )
+    if owned != wanted:
+        raise _refused(422, "file_not_found", "Justificatif introuvable.")
+    for file_id in wanted:
+        db.add(ExpenseFile(expense_id=row.id, file_id=file_id))
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="expense.files_added",
+        actor_id=session.user_id,
+        resource_type="expense",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"files": len(wanted)},
+        context=_context(request),
+    )
+    db.flush()
+    return _out(db, [row], session.user_id, instant, threshold(request.app.state.settings))[0]
+
+
 @router.post("/expenses/{expense_id}/approve", response_model=ExpenseOut)
 def approve(
     request: Request,

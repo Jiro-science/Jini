@@ -135,13 +135,33 @@ def upgrade() -> None:
         sa.UniqueConstraint("expense_id", "file_id", name=op.f("uq_expense_files_expense_id")),
         schema="jini",
     )
+    op.create_table(
+        "expense_reminders",
+        sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
+        sa.Column("expense_id", sa.Uuid(), nullable=False),
+        sa.Column("stage", sa.String(length=16), nullable=False),
+        sa.Column("sent_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "stage IN ('author', 'validator')", name=op.f("ck_expense_reminders_stage_known")
+        ),
+        sa.ForeignKeyConstraint(
+            ["expense_id"],
+            ["jini.expenses.id"],
+            name=op.f("fk_expense_reminders_expense_id_expenses"),
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_expense_reminders")),
+        sa.UniqueConstraint("expense_id", "stage", name=op.f("uq_expense_reminders_expense_id")),
+        schema="jini",
+    )
     # Écrits en entier (pas de SQL formaté, Semgrep).
     op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.expenses FROM jini_app")
     op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.expense_files FROM jini_app")
     op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.expense_events FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.expense_reminders FROM jini_app")
 
 
 def downgrade() -> None:
+    op.drop_table("expense_reminders", schema="jini")
     op.drop_table("expense_files", schema="jini")
     op.drop_index(
         op.f("ix_jini_expense_events_expense_id"), table_name="expense_events", schema="jini"
