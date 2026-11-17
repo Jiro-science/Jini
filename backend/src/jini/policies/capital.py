@@ -1,0 +1,138 @@
+"""Circuit des mouvements de capital (SPEC §5.2, D20, D22, D29, D30, RG-04, RG-05, RG-11).
+
+Un seul circuit pour tous les mouvements (souscription, libération, cession, apport, correction) :
+1. **proposition** par une personne de la fonction finance qui n'est pas partie au mouvement ;
+   finance vacante (ou toute partie) : recours au Président non partie (D30) ; sinon blocage ;
+2. **validation** par un Président qui n'est ni l'auteur ni partie ; s'il n'y en a pas, par une
+   autre personne de la finance, ni auteur ni partie (« l'autre valide, avec un second membre du
+   pôle finance ») ; sinon blocage et alerte, jamais de validation automatique (§5.1) ;
+3. **opposition** motivée de tout fondateur pendant le délai : le mouvement est suspendu jusqu'à
+   une décision du registre ;
+4. **effectif** à l'issue du délai, sans suspension.
+
+Un refus de validation et une opposition exigent un motif (RG-11). Interface pure ; les tableaux de
+cas de tests/test_policies_capital.py en sont la spécification (D24).
+"""
+
+import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+
+from jini.policies.common import PolicyDecision, allow, block
+
+
+class MovementStatus(StrEnum):
+    PROPOSED = "proposed"
+    REJECTED = "rejected"
+    # Validé, dans le délai d'opposition.
+    VALIDATED = "validated"
+    SUSPENDED = "suspended"
+    EFFECTIVE = "effective"
+
+
+class EventKind(StrEnum):
+    VALIDATED = "validated"
+    REJECTED = "rejected"
+    OPPOSED = "opposed"
+    EFFECTIVE = "effective"
+
+
+@dataclass(frozen=True)
+class Holders:
+    """Personnes qui exercent, au moment de l'action, chaque rôle utile au circuit."""
+
+    presidents: frozenset[uuid.UUID]
+    finance: frozenset[uuid.UUID]
+    founders: frozenset[uuid.UUID]
+
+
+@dataclass(frozen=True)
+class MovementEvent:
+    kind: EventKind
+    actor: uuid.UUID | None
+    at: datetime
+
+
+@dataclass(frozen=True)
+class Movement:
+    proposer: uuid.UUID
+    # Comptes des actionnaires concernés (bénéficiaire, cédant) : ils ne valident jamais.
+    parties: frozenset[uuid.UUID]
+    events: tuple[MovementEvent, ...] = ()
+
+
+def eligible_proposers(parties: Iterable[uuid.UUID], holders: Holders) -> frozenset[uuid.UUID]:
+    parties = frozenset(parties)
+    finance = holders.finance - parties
+    return finance if finance else holders.presidents - parties
+
+
+def may_propose(actor: uuid.UUID, parties: Iterable[uuid.UUID], holders: Holders) -> PolicyDecision:
+    eligible = eligible_proposers(parties, holders)
+    if not eligible:
+        return block("Aucune personne éligible pour proposer ce mouvement (finance ou Président)")
+    if actor not in eligible:
+        return block("Seule la finance, non partie au mouvement, propose (recours : Président)")
+    return allow(eligible)
+
+
+def eligible_validators(movement: Movement, holders: Holders) -> frozenset[uuid.UUID]:
+    excluded = movement.parties | {movement.proposer}
+    presidents = holders.presidents - excluded
+    return presidents if presidents else holders.finance - excluded
+
+
+def status(movement: Movement, now: datetime, objection_period: timedelta) -> MovementStatus:
+    kinds = [event.kind for event in movement.events]
+    if EventKind.REJECTED in kinds:
+        return MovementStatus.REJECTED
+    if EventKind.OPPOSED in kinds:
+        return MovementStatus.SUSPENDED
+    if EventKind.EFFECTIVE in kinds:
+        return MovementStatus.EFFECTIVE
+    if EventKind.VALIDATED in kinds:
+        return MovementStatus.VALIDATED
+    return MovementStatus.PROPOSED
+
+
+def validated_at(movement: Movement) -> datetime | None:
+    return next((e.at for e in movement.events if e.kind is EventKind.VALIDATED), None)
+
+
+def may_validate(
+    actor: uuid.UUID, movement: Movement, holders: Holders, now: datetime, period: timedelta
+) -> PolicyDecision:
+    """Valider ou refuser : même éligibilité (§5.1)."""
+    if status(movement, now, period) is not MovementStatus.PROPOSED:
+        return block("Ce mouvement n'attend plus de validation")
+    eligible = eligible_validators(movement, holders)
+    if not eligible:
+        return block("Aucun valideur éligible : mouvement bloqué, alerte envoyée")
+    if actor not in eligible:
+        return block("Validation réservée au Président (ou à la finance), ni auteur ni partie")
+    return allow(eligible)
+
+
+def may_oppose(
+    actor: uuid.UUID, movement: Movement, holders: Holders, now: datetime, period: timedelta
+) -> PolicyDecision:
+    if actor not in holders.founders:
+        return block("Seul un fondateur peut s'opposer")
+    if status(movement, now, period) is not MovementStatus.VALIDATED:
+        return block("Opposition possible seulement pendant le délai, après la validation")
+    start = validated_at(movement)
+    if start is None or now >= start + period:
+        return block("Le délai d'opposition est écoulé")
+    return allow({actor})
+
+
+def becomes_effective(movement: Movement, now: datetime, period: timedelta) -> bool:
+    """Validé, délai écoulé, sans opposition : à rendre effectif (et à ancrer, RG-32)."""
+    start = validated_at(movement)
+    return (
+        status(movement, now, period) is MovementStatus.VALIDATED
+        and start is not None
+        and now >= start + period
+    )

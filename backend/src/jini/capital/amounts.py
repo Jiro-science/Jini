@@ -1,0 +1,17 @@
+"""Montants (CLAUDE.md règle 5, RG-33) : Decimal uniquement ; montant d'origine conservé, montant
+en XAF calculé ; l'EUR au taux fixe de 655,957 XAF ; le franc CFA n'a pas de subdivision."""
+
+from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
+
+EUR_TO_XAF = Decimal("655.957")
+
+
+class Currency(StrEnum):
+    XAF = "XAF"
+    EUR = "EUR"
+
+
+def to_xaf(amount: Decimal, currency: Currency) -> Decimal:
+    rate = EUR_TO_XAF if currency is Currency.EUR else Decimal(1)
+    return (amount * rate).quantize(Decimal(1), rounding=ROUND_HALF_UP)
