@@ -18,6 +18,8 @@ class SettingKind(StrEnum):
     YES_NO = "yes_no"  # 1 = oui, 0 = non
     MONTHS = "months"
     CHOICE = "choice"
+    # Adresse mail (contact de la notice d'information) ; `maximum` : longueur maximale.
+    EMAIL = "email"
 
 
 @dataclass(frozen=True)
@@ -51,11 +53,17 @@ CATALOG: tuple[Setting, ...] = (
         0,
         ("finance_president", "department_heads", "everyone_declares"),
     ),
+    # Notice d'information (§11.2) : adresse dédiée aux droits d'accès et de rectification
+    # (porteur, 18/11/2026).
+    Setting("privacy_contact_email", SettingKind.EMAIL, 6, 120),
     # Coffre-fort (§6.F) : délai d'alerte avant l'échéance d'un document.
     Setting("vault_expiry_alert_days", SettingKind.DAYS, 1, 180),
 )
 BY_KEY = {setting.key: setting for setting in CATALOG}
 _INTEGER = re.compile(r"^\d{1,16}$")
+_EMAIL = re.compile(
+    r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$"
+)
 
 
 def normalize(key: str, raw: str) -> str | None:
@@ -66,6 +74,10 @@ def normalize(key: str, raw: str) -> str | None:
     if setting.kind is SettingKind.CHOICE:
         value = raw.strip()
         return value if value in setting.choices else None
+    if setting.kind is SettingKind.EMAIL:
+        value = raw.strip().lower()
+        fits = setting.minimum <= len(value) <= setting.maximum
+        return value if fits and _EMAIL.match(value) else None
     value = "".join(raw.split())  # espaces, insécables compris
     if not _INTEGER.match(value):
         return None
@@ -80,7 +92,7 @@ def typed(key: str, value: str) -> int | bool | Decimal | str:
     kind = BY_KEY[key].kind
     if kind is SettingKind.XAF:
         return Decimal(value)
-    if kind is SettingKind.CHOICE:
+    if kind in (SettingKind.CHOICE, SettingKind.EMAIL):
         return value
     if kind is SettingKind.YES_NO:
         return value == "1"

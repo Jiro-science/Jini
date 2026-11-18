@@ -10,6 +10,7 @@ import {
   type SettingsView,
 } from '../api'
 import { settingLabel, settingValue } from '../labels'
+import Circuits from '../components/Circuits'
 import Help from '../components/Help'
 
 // Réglages courants (SPEC §7.2, RG-18) : ce qui n'est pas encore décidé reste réglable. Le
@@ -105,6 +106,7 @@ export default function SettingsPage() {
               />
             ))}
           </ul>
+          <Circuits canManage={state.canManage} />
           {state.view.history.length > 0 && (
             <details>
               <summary>Historique ({state.view.history.length})</summary>
@@ -184,6 +186,14 @@ function Setting({
                 <option value="1">Oui</option>
                 <option value="0">Non</option>
               </select>
+            ) : setting.kind === 'email' ? (
+              <input
+                name="value"
+                type="email"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                required
+              />
             ) : (
               <input
                 name="value"

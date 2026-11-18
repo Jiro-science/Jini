@@ -240,6 +240,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
             Permission.COMMITMENTS_LIST,
+            # Circuits réglables (porteur, 18/11/2026) : la route est ouverte, `policies` ne
+            # laisse valider que si le circuit en vigueur mobilise ce rôle.
+            Permission.EXPENSES_VALIDATE,
         }
     ),
     Function.HR: frozenset(
@@ -261,7 +264,12 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.CAPITAL_READ,
             Permission.CAPITAL_OPPOSE,
             Permission.CAPITAL_EXPORT,
-            # Tout voir (§3.2), sans place dans le circuit des dépenses (§5.3).
+            # Circuits réglables (porteur, 18/11/2026) : la route est ouverte, `policies` ne
+            # laisse valider que si le circuit en vigueur mobilise les fondateurs (par défaut,
+            # aucune place dans les circuits §5.2 et §5.3).
+            Permission.CAPITAL_VALIDATE,
+            Permission.EXPENSES_VALIDATE,
+            # Tout voir (§3.2).
             Permission.EXPENSES_READ,
             Permission.EXPENSES_READ_ALL,
             Permission.COMMITMENTS_LIST,

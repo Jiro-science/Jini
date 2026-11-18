@@ -117,6 +117,9 @@ class Settings(BaseSettings):
     asset_managers: Literal["finance_president", "department_heads", "everyone_declares"] = (
         "finance_president"
     )
+    # Notice d'information : adresse dédiée aux demandes d'accès et de rectification ; vide tant
+    # que le Président ne l'a pas saisie (la notice affiche alors « adresse à définir »).
+    privacy_contact_email: str | None = None
     # Coffre-fort (§6.F) : alerte avant l'échéance d'un document (choix prudent, journal #83).
     vault_expiry_alert_days: int = Field(default=30, ge=1, le=180)
 

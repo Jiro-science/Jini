@@ -103,7 +103,7 @@ def settings_view(
 
 class SettingIn(BaseModel):
     key: str = Field(max_length=64)
-    value: str = Field(max_length=32)
+    value: str = Field(max_length=120)
     rationale: str = Field(max_length=500)
 
     @field_validator("rationale")

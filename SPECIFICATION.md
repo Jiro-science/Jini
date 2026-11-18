@@ -216,6 +216,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
 3. **Personne d'éligible** → l'opération est **bloquée** et une **alerte** est envoyée. Jamais de validation automatique.
 4. Chaque proposition, validation, refus, opposition est une **entrée d'événement chaînée** (D42) ; le statut est calculé.
 5. Chaque validation sensible exige une **authentification récente avec second facteur** (RG-22).
+6. **Circuits réglables** (porteur, 18/11/2026, ADR-0043) : pour les dépenses (§5.3) et les mouvements de capital (§5.2), le Président règle dans Jini, avec un pourquoi, qui valide à chaque étape (rôles par ordre de recours), combien de personnes différentes, et quelles étapes ne s'appliquent qu'au-dessus du seuil. Les circuits décrits ci-dessous sont les valeurs de départ. Les points 1 à 5 ne se règlent pas.
 
 ### 5.2 Capital (D20, D22, D29, D31)
 Un seul circuit pour **tous** les mouvements : import initial, souscription, libération, cession, apport, correction.
@@ -381,7 +382,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 ### F. Coffre-fort documentaire [VALIDÉ]
 - Documents de l'entreprise (statuts, pacte, RCCM, contrats, assurances, pièces officielles), téléversés progressivement.
-- **Niveau de confidentialité** par document, droits par rôle, dates d'expiration et **alertes**.
+- **Public** de chaque document (porteur, 18/11/2026 : « les personnes appropriées », ADR-0043) : rôles, pôles et personnes précises, pré-remplis selon la catégorie ; les fondateurs voient tout ; une pièce d'identité reste aux fondateurs. Dates d'expiration et **alertes** (délai réglable).
 - Chaque consultation et téléchargement est audité.
 - Seul endroit où des pièces d'identité peuvent être conservées, et uniquement comme documents officiels à accès restreint (D47).
 - L'application n'est **jamais la seule copie** des documents fondamentaux.

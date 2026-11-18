@@ -27,6 +27,7 @@ from jini.policies.capital import (
     MovementEvent,
     MovementStatus,
     becomes_effective,
+    completes,
     may_oppose,
     may_validate,
     status,
@@ -148,6 +149,11 @@ def act(
                 "message": decision.reason or "Refusé.",
             },
         )
+    # Circuit réglable : une validation qui n'est pas la dernière exigée est un visa.
+    if kind is EventKind.VALIDATED and not completes(
+        as_policy(row, events), role_holders, session.user_id
+    ):
+        kind = EventKind.ENDORSED
     record(
         db, circuit, row.id, kind, actor=session.user_id, at=instant, reason=reason, context=context
     )

@@ -25,7 +25,7 @@ from jini.identity.models import User
 class SettingChange(Base):
     __tablename__ = "setting_changes"
     __table_args__ = (
-        CheckConstraint("char_length(value) BETWEEN 1 AND 32", name="value_length"),
+        CheckConstraint("char_length(value) BETWEEN 1 AND 120", name="value_length"),
         CheckConstraint("char_length(rationale) >= 3", name="rationale_required"),
     )
 
@@ -35,7 +35,7 @@ class SettingChange(Base):
     # Ordre d'enregistrement : la dernière ligne fait foi (l'horodatage peut se répéter).
     seq: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
     key: Mapped[str] = mapped_column(String(64), index=True)
-    value: Mapped[str] = mapped_column(String(32))
+    value: Mapped[str] = mapped_column(String(120))
     rationale: Mapped[str] = mapped_column(Text)
     changed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

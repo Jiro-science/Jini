@@ -2,6 +2,7 @@
 pièce d'identité réservée aux fondateurs, versions, lien temporaire audité, échéances, ajout
 seul. Noms inventés."""
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -38,51 +39,61 @@ def test_the_vault_needs_a_session(client: TestClient) -> None:
     assert client.post("/api/vault", json={}).status_code in (401, 403)
 
 
-def test_documents_follow_their_confidentiality(team: Team, store: Any) -> None:
-    for title, level in (
-        ("Statuts à jour", "all"),
-        ("Pacte d'associés", "management_and_shareholders"),
-        ("Contrat de bail", "management"),
+def test_each_document_reaches_the_appropriate_people(
+    team: Team, store: Any, app_engine: Engine
+) -> None:
+    """« Les personnes appropriées » : rôles, personnes précises ; les fondateurs voient tout."""
+    employee = team.user_id(app_engine, team.employee)
+    for title, extra in (
+        ("Assurance flotte", {"roles": ["all"]}),
+        ("Contrat de bail", {"roles": ["president", "finance"]}),
+        ("Contrat du chauffeur", {"person_ids": [employee]}),
+        ("Note interne", {}),
     ):
         added = _add(
             team,
             team.finance,
             title=title,
             category="contract",
-            confidentiality=level,
             file_id=_file(team, team.finance),
+            **extra,
         )
         assert added.status_code == 201, added.text
-    # Au-dessus de ses droits : la finance ne range pas un document réservé aux fondateurs.
-    refused = _add(
+    assert _titles(team, team.employee) == {"Assurance flotte", "Contrat du chauffeur"}
+    assert _titles(team, team.president) == {"Assurance flotte", "Contrat de bail"}
+    # La finance voit ce qu'elle a ajouté ; un fondateur voit tout.
+    assert _titles(team, team.finance) == {
+        "Assurance flotte",
+        "Contrat de bail",
+        "Contrat du chauffeur",
+        "Note interne",
+    }
+    assert _titles(team, team.founder) == _titles(team, team.finance)
+    # Le public n'est montré qu'à qui ajoute et aux fondateurs.
+    client, _ = team.as_(team.employee)
+    assert all(d["audience"] is None for d in client.get("/api/vault").json()["documents"])
+    # Un employé n'ajoute rien, même avec son propre fichier ; un rôle inconnu est refusé.
+    own = _file(team, team.employee)
+    body = {"title": "Facture", "category": "other", "roles": ["all"], "file_id": own}
+    assert _code(_add(team, team.employee, **body)) == "vault_add_refused"
+    unknown = _add(
         team,
         team.finance,
-        title="Secret",
-        category="contract",
-        confidentiality="founders",
+        title="Facture",
+        category="other",
+        roles=["ami"],
         file_id=_file(team, team.finance),
     )
-    assert _code(refused) == "vault_add_refused"
-    assert _titles(team, team.employee) == {"Statuts à jour"}
-    # RG-02 : sans action effective, l'associé n'a pas encore sa qualité ; le niveau
-    # « direction et associés » est couvert par test_policies_vault.py.
-    assert _titles(team, team.associate) == {"Statuts à jour"}
-    assert _titles(team, team.founder) == {"Statuts à jour", "Pacte d'associés", "Contrat de bail"}
-    # Un employé n'ajoute rien, même avec son propre fichier.
-    own = _file(team, team.employee)
-    assert (
-        _code(
-            _add(
-                team,
-                team.employee,
-                title="Facture",
-                category="other",
-                confidentiality="all",
-                file_id=own,
-            )
-        )
-        == "vault_add_refused"
+    assert _code(unknown) == "vault_add_refused"
+    ghost = _add(
+        team,
+        team.finance,
+        title="Facture",
+        category="other",
+        person_ids=[str(uuid.uuid4())],
+        file_id=_file(team, team.finance),
     )
+    assert _code(ghost) == "vault_audience_unknown"
 
 
 def test_identity_documents_stay_with_founders(
@@ -91,24 +102,19 @@ def test_identity_documents_stay_with_founders(
     from jini.identity.roles import Capacity
 
     assign(team.president, capacity=Capacity.FOUNDER)
-    body = {"title": "Pièce du Président", "category": "official_id"}
-    wide = _add(
-        team,
-        team.president,
-        **body,
-        confidentiality="management",
-        file_id=_file(team, team.president),
-    )
-    assert _code(wide) == "vault_add_refused"
+    # Même avec « tout le monde » coché, une pièce d'identité reste aux fondateurs.
     ok = _add(
         team,
         team.president,
-        **body,
-        confidentiality="founders",
+        title="Pièce du Président",
+        category="official_id",
+        roles=["all"],
         file_id=_file(team, team.president),
     )
     assert ok.status_code == 201, ok.text
+    assert ok.json()["audience"] == {"roles": [], "departments": [], "people": []}
     assert "Pièce du Président" not in _titles(team, team.finance)
+    assert "Pièce du Président" in _titles(team, team.founder)
     # La base refuse aussi, même si le code se trompait.
     with migrator_engine.connect() as c:
         try:
@@ -133,7 +139,7 @@ def test_someone_elses_file_and_versions(team: Team, store: Any) -> None:
                 team.finance,
                 title="Vol",
                 category="other",
-                confidentiality="all",
+                roles=["all"],
                 file_id=theirs,
             )
         )
@@ -144,7 +150,7 @@ def test_someone_elses_file_and_versions(team: Team, store: Any) -> None:
         team.finance,
         title="Assurance 2026",
         category="insurance",
-        confidentiality="all",
+        roles=["all"],
         file_id=_file(team, team.finance),
     ).json()
     second = _add(
@@ -152,7 +158,7 @@ def test_someone_elses_file_and_versions(team: Team, store: Any) -> None:
         team.finance,
         title="Assurance 2027",
         category="insurance",
-        confidentiality="all",
+        roles=["all"],
         file_id=_file(team, team.finance),
         replaces_id=first["id"],
     )
@@ -162,7 +168,7 @@ def test_someone_elses_file_and_versions(team: Team, store: Any) -> None:
         team.finance,
         title="Doublon",
         category="insurance",
-        confidentiality="all",
+        roles=["all"],
         file_id=_file(team, team.finance),
         replaces_id=first["id"],
     )
@@ -181,7 +187,7 @@ def test_a_link_is_personal_single_use_and_audited(
         team.finance,
         title="Contrat de bail",
         category="contract",
-        confidentiality="management",
+        roles=["president", "general_manager", "finance"],
         file_id=_file(team, team.finance),
     ).json()
     url = f"/api/vault/{document['id']}/link"
@@ -231,7 +237,7 @@ def test_expiries_are_announced_once(
         team.finance,
         title="Assurance flotte",
         category="insurance",
-        confidentiality="all",
+        roles=["all"],
         file_id=_file(team, team.finance),
         expires_on=soon.isoformat(),
     )
@@ -250,7 +256,7 @@ def test_the_vault_is_append_only(team: Team, store: Any, app_engine: Engine) ->
         team.finance,
         title="Statuts",
         category="statutes",
-        confidentiality="all",
+        roles=["all"],
         file_id=_file(team, team.finance),
     )
     with app_engine.connect() as c:

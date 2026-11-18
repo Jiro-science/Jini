@@ -1,9 +1,11 @@
 """Coffre-fort documentaire : routes (SPEC §6.F, lot 6).
 
 - `GET /api/vault` : les documents en vigueur que la personne peut voir (policies.vault), avec
-  leur échéance, et leurs versions précédentes.
+  leur échéance et leurs versions précédentes ; pour qui ajoute, les rôles, pôles et personnes
+  à choisir et le public proposé par catégorie.
 - `POST /api/vault` : la finance ou le Président ajoutent un document à partir d'un fichier
-  qu'ils ont téléversé ; `replaces_id` en fait la nouvelle version d'un document.
+  qu'ils ont téléversé, avec son public (rôles, pôles, personnes) ; `replaces_id` en fait la
+  nouvelle version d'un document.
 - `POST /api/vault/{id}/link` : lien temporaire, à usage unique ; la consultation est auditée.
 - `GET /api/vault/download/{token}` : le fichier, empreinte revérifiée ; téléchargement audité.
 Un document invisible reste introuvable (404). Rien ne s'efface.
@@ -18,11 +20,10 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
-from jini.capital.models import Shareholder
 from jini.company_settings.service import current
 from jini.config import Settings
 from jini.db.session import db_session
@@ -30,17 +31,16 @@ from jini.files.models import FileLink, StoredFile
 from jini.files.routes import _store
 from jini.files.types import MEDIA_TYPES, PREVIEWABLE, FileKind
 from jini.http.file_response import VerifiedFileResponse
+from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, requires, roles_of
-from jini.identity.roles import Capacity, Function
 from jini.identity.sessions import CurrentSession, now
+from jini.organisation.models import Department, PersonProfile
 from jini.policies import vault as policy
-from jini.vault.models import VaultDocument
+from jini.vault.models import VaultAudience, VaultDocument
 
 router = APIRouter(tags=["vault"])
 DB = Annotated[Session, Depends(db_session)]
 NOT_FOUND = {"code": "document_not_found", "message": "Document introuvable."}
-MANAGEMENT = frozenset({Function.PRESIDENT, Function.GENERAL_MANAGER, Function.FINANCE})
-MANAGERS = frozenset({Function.PRESIDENT, Function.FINANCE})
 
 
 def _refused(status: int, code: str, message: str) -> HTTPException:
@@ -56,16 +56,51 @@ def _context(request: Request) -> Context:
 
 def _viewer(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Viewer:
     roles = roles_of(db, user_id, at)
-    shareholder = (
-        Capacity.EXTERNAL_SHAREHOLDER in roles.capacities
-        or db.scalar(select(Shareholder.id).where(Shareholder.user_id == user_id)) is not None
+    departments = frozenset(
+        d
+        for d in db.scalars(
+            select(FunctionAssignment.department_id).where(
+                FunctionAssignment.user_id == user_id,
+                FunctionAssignment.department_id.is_not(None),
+                FunctionAssignment.started_at <= at,
+                or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
+            )
+        )
+        if d is not None
     )
     return policy.Viewer(
-        management=bool(roles.functions & MANAGEMENT),
-        founder=Capacity.FOUNDER in roles.capacities,
-        shareholder=shareholder and bool(roles.capacities),
-        manager=bool(roles.functions & MANAGERS),
+        id=user_id,
+        roles=frozenset(
+            {*(f.value for f in roles.functions), *(c.value for c in roles.capacities)}
+        ),
+        departments=departments if roles.functions else frozenset(),
     )
+
+
+def _audiences(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, policy.Audience]:
+    found: dict[uuid.UUID, tuple[set[str], set[uuid.UUID], set[uuid.UUID]]] = {}
+    if ids:
+        for row in db.scalars(select(VaultAudience).where(VaultAudience.document_id.in_(ids))):
+            roles, deps, people = found.setdefault(row.document_id, (set(), set(), set()))
+            if row.role:
+                roles.add(row.role)
+            if row.department_id:
+                deps.add(row.department_id)
+            if row.user_id:
+                people.add(row.user_id)
+    return {
+        k: policy.Audience(frozenset(r), frozenset(d), frozenset(p))
+        for k, (r, d, p) in found.items()
+    }
+
+
+def _policy_doc(row: VaultDocument, audience: policy.Audience | None) -> policy.Document:
+    return policy.Document(row.category, row.added_by, audience, row.confidentiality)
+
+
+def _can_see(db: Session, viewer: policy.Viewer, row: VaultDocument) -> bool:
+    audience = _audiences(db, [row.id]).get(row.id)
+    return policy.may_see(viewer, _policy_doc(row, audience if row.audience_set else None))
 
 
 def _token_hash(token: str) -> bytes:
@@ -77,10 +112,24 @@ class VersionOut(BaseModel):
     added_at: datetime
 
 
+class Option(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class AudienceOut(BaseModel):
+    roles: list[str]
+    departments: list[str]
+    people: list[str]
+
+
 class DocumentOut(BaseModel):
     id: uuid.UUID
     title: str
     category: str
+    # Public : montré à qui ajoute des documents et aux fondateurs ; None pour les autres.
+    audience: AudienceOut | None
+    # Documents rangés avant le réglage par public : leur niveau ; sinon « audience ».
     confidentiality: str
     expires_on: date | None
     expiry: str  # none, valid, expiring, expired
@@ -92,15 +141,20 @@ class DocumentOut(BaseModel):
 class VaultView(BaseModel):
     documents: list[DocumentOut]
     can_add: bool
-    levels: list[str]
     categories: list[str]
+    roles: list[str]
+    departments: list[Option]
+    people: list[Option]
+    suggested: dict[str, list[str]]
     alert_days: int
 
 
 class DocumentIn(BaseModel):
     title: str = Field(min_length=2, max_length=160)
     category: str = Field(max_length=32)
-    confidentiality: str = Field(max_length=32)
+    roles: list[str] = Field(default_factory=list, max_length=len(policy.ROLES))
+    department_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    person_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     file_id: uuid.UUID
     expires_on: date | None = None
     note: str | None = Field(default=None, max_length=1000)
@@ -112,15 +166,63 @@ class LinkOut(BaseModel):
     expires_at: datetime
 
 
-def _visible(db: Session, viewer: policy.Viewer) -> list[VaultDocument]:
-    rows = db.scalars(select(VaultDocument).order_by(VaultDocument.added_at.desc()))
-    return [row for row in rows if policy.may_see(viewer, row.confidentiality)]
+def _names(db: Session) -> tuple[dict[uuid.UUID, str], dict[uuid.UUID, str]]:
+    people = {
+        uid: f"{given} {family}"
+        for uid, given, family in db.execute(
+            select(PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name)
+            .join(User, User.id == PersonProfile.user_id)
+            .where(User.status == "active")
+        )
+    }
+    departments = {
+        d: name
+        for d, name in db.execute(select(Department.id, Department.name).where(Department.active))
+    }
+    return people, departments
+
+
+def _out(
+    row: VaultDocument,
+    audience: policy.Audience | None,
+    expiry: str,
+    previous: list[VersionOut],
+    shown: bool,
+    names: tuple[dict[uuid.UUID, str], dict[uuid.UUID, str]],
+) -> DocumentOut:
+    people, departments = names
+    return DocumentOut(
+        id=row.id,
+        title=row.title,
+        category=row.category,
+        audience=AudienceOut(
+            roles=sorted(audience.roles),
+            departments=sorted(departments.get(d, "") for d in audience.departments),
+            people=sorted(people.get(u, "") for u in audience.people),
+        )
+        if shown and audience is not None
+        else None,
+        confidentiality="audience" if row.audience_set else row.confidentiality,
+        expires_on=row.expires_on,
+        expiry=expiry,
+        note=row.note,
+        added_at=row.added_at,
+        previous=previous,
+    )
 
 
 def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> VaultView:
-    rows = _visible(db, viewer)
-    replaced = {row.replaces_id: row.id for row in rows if row.replaces_id is not None}
+    rows = list(db.scalars(select(VaultDocument).order_by(VaultDocument.added_at.desc())))
+    audiences = _audiences(db, [r.id for r in rows])
+
+    def audience_of(row: VaultDocument) -> policy.Audience | None:
+        return audiences.get(row.id, policy.Audience()) if row.audience_set else None
+
+    rows = [r for r in rows if policy.may_see(viewer, _policy_doc(r, audience_of(r)))]
+    replaced = {row.replaces_id for row in rows if row.replaces_id is not None}
     by_id = {row.id: row for row in rows}
+    shown = viewer.manager or viewer.founder
+    names = _names(db) if shown else ({}, {})
     documents = []
     for row in rows:
         if row.id in replaced:
@@ -130,24 +232,19 @@ def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> V
             older = by_id[cursor]
             previous.append(VersionOut(id=older.id, added_at=older.added_at))
             cursor = older.replaces_id
-        documents.append(
-            DocumentOut(
-                id=row.id,
-                title=row.title,
-                category=row.category,
-                confidentiality=row.confidentiality,
-                expires_on=row.expires_on,
-                expiry=policy.expiry_status(row.expires_on, today, alert_days),
-                note=row.note,
-                added_at=row.added_at,
-                previous=previous,
-            )
-        )
+        expiry = policy.expiry_status(row.expires_on, today, alert_days)
+        documents.append(_out(row, audience_of(row), expiry, previous, shown, names))
+    people, departments = names if viewer.manager else ({}, {})
     return VaultView(
         documents=documents,
         can_add=viewer.manager,
-        levels=[lv for lv in policy.LEVELS if policy.may_see(viewer, lv)] if viewer.manager else [],
         categories=list(policy.CATEGORIES) if viewer.manager else [],
+        roles=list(policy.ROLES) if viewer.manager else [],
+        departments=[
+            Option(id=k, name=v) for k, v in sorted(departments.items(), key=lambda i: i[1])
+        ],
+        people=[Option(id=k, name=v) for k, v in sorted(people.items(), key=lambda i: i[1])],
+        suggested={k: list(v) for k, v in policy.SUGGESTED.items()} if viewer.manager else {},
         alert_days=alert_days,
     )
 
@@ -172,7 +269,7 @@ def add_document(
 ) -> DocumentOut:
     instant = now(request)
     viewer = _viewer(db, session.user_id, instant)
-    decision = policy.may_add(viewer, body.category, body.confidentiality)
+    decision = policy.may_add(viewer, body.category, body.roles)
     if not decision.allowed:
         raise _refused(403, "vault_add_refused", decision.reason or "Ajout refusé.")
     # Un seul ajout à la fois : la version remplacée se vérifie sur l'état le plus récent.
@@ -184,17 +281,33 @@ def add_document(
         raise _refused(409, "vault_file_used", "Ce fichier est déjà au coffre-fort.")
     if body.replaces_id is not None:
         older = db.get(VaultDocument, body.replaces_id)
-        if older is None or not policy.may_see(viewer, older.confidentiality):
+        if older is None or not _can_see(db, viewer, older):
             raise HTTPException(status_code=404, detail=NOT_FOUND)
         newer = db.scalar(
             select(VaultDocument.id).where(VaultDocument.replaces_id == body.replaces_id)
         )
         if newer is not None or older.category != body.category:
             raise _refused(409, "vault_version_refused", "Version impossible.")
+    known_departments = set(
+        db.scalars(select(Department.id).where(Department.id.in_(body.department_ids)))
+    )
+    known_people = set(
+        db.scalars(select(User.id).where(User.id.in_(body.person_ids), User.status == "active"))
+    )
+    if known_departments != set(body.department_ids) or known_people != set(body.person_ids):
+        raise _refused(422, "vault_audience_unknown", "Pôle ou personne inconnu.")
+    audience = policy.audience_for(
+        body.category,
+        policy.Audience(
+            frozenset(body.roles), frozenset(known_departments), frozenset(known_people)
+        ),
+    )
     row = VaultDocument(
         title=body.title.strip(),
         category=body.category,
-        confidentiality=body.confidentiality,
+        # Niveau le plus fermé pour le code précédent ; le public fait foi (`audience_set`).
+        confidentiality="founders",
+        audience_set=True,
         file_id=body.file_id,
         expires_on=body.expires_on,
         note=(body.note or "").strip() or None,
@@ -204,6 +317,12 @@ def add_document(
     )
     db.add(row)
     db.flush()
+    for role in sorted(audience.roles):
+        db.add(VaultAudience(document_id=row.id, role=role))
+    for department_id in audience.departments:
+        db.add(VaultAudience(document_id=row.id, department_id=department_id))
+    for user_id in audience.people:
+        db.add(VaultAudience(document_id=row.id, user_id=user_id))
     record_event(
         db,
         category=Category.BUSINESS,
@@ -214,24 +333,18 @@ def add_document(
         occurred_at=instant,
         after={
             "category": row.category,
-            "confidentiality": row.confidentiality,
+            "roles": len(audience.roles),
+            "everyone": "all" in audience.roles,
+            "departments": len(audience.departments),
+            "people": len(audience.people),
             "file_id": row.file_id,
             "replaces_id": row.replaces_id,
         },
         context=_context(request),
     )
     alert_days = int(current(request, db).vault_expiry_alert_days)
-    return DocumentOut(
-        id=row.id,
-        title=row.title,
-        category=row.category,
-        confidentiality=row.confidentiality,
-        expires_on=row.expires_on,
-        expiry=policy.expiry_status(row.expires_on, instant.date(), alert_days),
-        note=row.note,
-        added_at=row.added_at,
-        previous=[],
-    )
+    expiry = policy.expiry_status(row.expires_on, instant.date(), alert_days)
+    return _out(row, audience, expiry, [], True, _names(db))
 
 
 @router.post("/vault/{document_id}/link", response_model=LinkOut)
@@ -243,9 +356,7 @@ def create_link(
 ) -> LinkOut:
     instant = now(request)
     row = db.get(VaultDocument, document_id)
-    if row is None or not policy.may_see(
-        _viewer(db, session.user_id, instant), row.confidentiality
-    ):
+    if row is None or not _can_see(db, _viewer(db, session.user_id, instant), row):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     settings: Settings = request.app.state.settings
     token = secrets.token_urlsafe(32)
@@ -297,7 +408,7 @@ def download(
         or link.user_id != session.user_id
         or link.used_at is not None
         or instant >= link.expires_at
-        or not policy.may_see(_viewer(db, session.user_id, instant), document.confidentiality)
+        or not _can_see(db, _viewer(db, session.user_id, instant), document)
     ):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored = db.get(StoredFile, document.file_id)

@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
+from jini.company_settings.service import current
 from jini.db.session import db_session
 from jini.guide import content
 from jini.guide.models import NoticeAcknowledgement
@@ -94,7 +95,10 @@ def guide(
         notice=NoticeOut(
             version=content.NOTICE_VERSION,
             provisional=content.NOTICE_PROVISIONAL,
-            parts=[NoticePart(title=t, text=x) for t, x in content.NOTICE],
+            parts=[
+                NoticePart(title=t, text=x)
+                for t, x in content.notice(current(request, db).privacy_contact_email)
+            ],
             acknowledged=_acknowledged(db, session),
         ),
     )

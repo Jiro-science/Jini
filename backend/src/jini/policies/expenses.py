@@ -12,6 +12,10 @@
 - Seuil de double validation : 1 000 000 XAF (ADR-0031) ; réglage vide (None) : toute
   dépense exige la seconde validation (choix prudent, journal #83).
 
+Réglable (porteur, 18/11/2026) : qui valide à chaque étape, combien de personnes, et quelles
+étapes ne s'appliquent qu'au-dessus du seuil (`policies.circuits`, réglage `expense` ; les
+valeurs par défaut sont celles du tableau ci-dessus).
+
 Interface pure ; tests/test_policies_expenses.py en est la spécification (D24).
 """
 
@@ -21,6 +25,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
+from jini.policies import circuits
 from jini.policies.common import PolicyDecision, allow, block
 
 
@@ -41,6 +46,32 @@ class Circuit:
     department_heads: frozenset[uuid.UUID]
     finance: frozenset[uuid.UUID]
     presidents: frozenset[uuid.UUID]
+    general_managers: frozenset[uuid.UUID] = frozenset()
+    founders: frozenset[uuid.UUID] = frozenset()
+    rules: circuits.Rules | None = None
+
+    def holders(self) -> dict[str, frozenset[uuid.UUID]]:
+        return {
+            "department_head": self.department_heads,
+            "finance": self.finance,
+            "president": self.presidents,
+            "general_manager": self.general_managers,
+            "founder": self.founders,
+        }
+
+    def effective_rules(self) -> circuits.Rules:
+        return self.rules or DEFAULT_RULES
+
+
+# Circuit de la SPEC (§5.3) : responsable du pôle (sinon la finance), puis au-dessus du seuil le
+# Président (la finance s'il est impliqué ; sans Président, blocage).
+DEFAULT_RULES = circuits.Rules(
+    (
+        circuits.make_step(("department_head", "finance")),
+        circuits.make_step(("president", "finance"), above_threshold=True),
+    ),
+    skip_conflicted_pool=True,
+)
 
 
 @dataclass(frozen=True)
@@ -57,17 +88,16 @@ def needs_second(expense: Expense, threshold: Decimal | None) -> bool:
 
 
 def first_validators(expense: Expense, circuit: Circuit) -> frozenset[uuid.UUID]:
-    heads = circuit.department_heads - {expense.author}
-    if heads and expense.author not in circuit.department_heads:
-        return heads
-    return circuit.finance - {expense.author}
+    rules = circuit.effective_rules()
+    return circuits.eligible(rules.steps[0], circuit.holders(), frozenset({expense.author}), rules)
 
 
 def second_validators(expense: Expense, circuit: Circuit) -> frozenset[uuid.UUID]:
-    excluded = {expense.author, *expense.approvals}
-    president_involved = bool(circuit.presidents & excluded)
-    pool = circuit.finance if president_involved else circuit.presidents
-    return frozenset(pool - excluded)
+    """Valideurs de l'étape suivante (circuit par défaut : la seconde validation)."""
+    rules = circuit.effective_rules()
+    involved = frozenset({expense.author, *expense.approvals})
+    step = rules.steps[1] if len(rules.steps) > 1 else rules.steps[0]
+    return circuits.eligible(step, circuit.holders(), involved, rules) - involved
 
 
 def expected(
@@ -76,11 +106,14 @@ def expected(
     """Valideurs attendus maintenant ; None si plus rien n'est attendu."""
     if expense.rejected:
         return None
-    if not expense.approvals:
-        return first_validators(expense, circuit)
-    if len(expense.approvals) == 1 and needs_second(expense, threshold):
-        return second_validators(expense, circuit)
-    return None
+    state = circuits.progress(
+        circuit.effective_rules(),
+        circuit.holders(),
+        frozenset({expense.author}),
+        expense.approvals,
+        needs_second(expense, threshold),
+    )
+    return None if state.done else state.waiting
 
 
 def status(expense: Expense, circuit: Circuit, threshold: Decimal | None) -> ExpenseStatus:

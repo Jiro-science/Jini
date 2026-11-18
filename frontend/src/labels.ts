@@ -84,6 +84,7 @@ export const SETTING_LABELS: Record<string, string> = {
   file_max_mb: 'Taille maximale des fichiers',
   closing_lag_months: 'Clôture du mois M à la fin du mois M +',
   asset_managers: 'Qui enregistre et gère les biens',
+  privacy_contact_email: 'Adresse pour les demandes sur les données personnelles',
   vault_expiry_alert_days: "Alerte avant l'échéance d'un document du coffre-fort",
   loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
 }
@@ -198,8 +199,27 @@ export const VAULT_LABELS: Record<string, string> = {
   management_and_shareholders: 'Direction et associés',
   management: 'Direction et fondateurs',
   founders: 'Fondateurs',
+  audience: 'Public choisi',
+  president: 'Président',
+  general_manager: 'Directeur général',
+  finance: 'Finance',
+  department_head: 'Responsables de pôle',
+  employee: 'Employés',
+  founder: 'Fondateurs',
+  external_shareholder: 'Associés',
   none: 'Sans échéance',
   valid: 'En vigueur',
   expiring: 'Échéance proche',
   expired: 'Échu',
+}
+
+// Circuits réglables : circuits et rôles mobilisables.
+export const CIRCUIT_LABELS: Record<string, string> = {
+  expense: 'Dépenses',
+  capital: 'Mouvements de capital',
+  department_head: 'Responsable du pôle',
+  finance: 'Finance',
+  president: 'Président',
+  general_manager: 'Directeur général',
+  founder: 'Fondateur',
 }

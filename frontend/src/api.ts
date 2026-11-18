@@ -1164,7 +1164,7 @@ export async function exportRegister(password: string): Promise<Blob> {
 
 export type SettingItem = {
   key: string
-  kind: 'xaf' | 'days' | 'megabytes' | 'yes_no' | 'months' | 'choice'
+  kind: 'xaf' | 'days' | 'megabytes' | 'yes_no' | 'months' | 'choice' | 'email'
   minimum: number
   maximum: number
   choices?: string[]
@@ -1416,6 +1416,7 @@ export type VaultDocument = {
   id: string
   title: string
   category: string
+  audience: { roles: string[]; departments: string[]; people: string[] } | null
   confidentiality: string
   expires_on: string | null
   expiry: string
@@ -1423,11 +1424,15 @@ export type VaultDocument = {
   added_at: string
   previous: { id: string; added_at: string }[]
 }
+export type VaultOption = { id: string; name: string }
 export type VaultView = {
   documents: VaultDocument[]
   can_add: boolean
-  levels: string[]
   categories: string[]
+  roles: string[]
+  departments: VaultOption[]
+  people: VaultOption[]
+  suggested: Record<string, string[]>
   alert_days: number
 }
 
@@ -1445,4 +1450,30 @@ export async function vaultLink(id: string): Promise<string> {
   const body = await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/link`, {})
   if (!isObject(body) || typeof body.url !== 'string') throw new Error('Réponse inattendue')
   return body.url
+}
+
+// Circuits de validation réglables (porteur, 18/11/2026).
+export type CircuitStep = { pools: string[]; count: number; above_threshold: boolean }
+export type CircuitItem = {
+  circuit: string
+  steps: CircuitStep[]
+  pools: string[]
+  is_default: boolean
+  has_threshold: boolean
+}
+export type CircuitList = {
+  circuits: CircuitItem[]
+  pools: string[]
+  max_count: number
+  max_steps: number
+}
+
+export async function fetchCircuits(signal?: AbortSignal): Promise<CircuitList> {
+  const body = await getJson('/api/settings/circuits', signal)
+  if (!isObject(body) || !Array.isArray(body.circuits)) throw new Error('Réponse inattendue')
+  return body as unknown as CircuitList
+}
+
+export async function changeCircuit(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/settings/circuits', body)
 }

@@ -44,26 +44,29 @@ Clôture calendaire, rapport mensuel, décisions qui nomment et qui lèvent, inv
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
-### PR groupée en cours : `feat/guide`, pas encore poussée
-Quatre lots de travail, commités un par un :
-- **#23** (ADR-0041) : guide filtré par permission (`jini/guide`), aide « ? », visite de 4 étapes, notice provisoire versionnée (migration 0030). `e2e/zitadel.ts` parcourt la visite après une connexion réelle.
-- **#18** : l'inscription d'une décision est ancrée tout de suite ; un mail part aux personnes qui peuvent confirmer ; sans personne d'éligible, les fondateurs sont alertés (`DECISION_TO_CONFIRM`, `DECISION_BLOCKED`).
-- **#27** : passe d'attaque automatisée sur toutes les routes (`tests/db/test_attack_pass.py`) ; rapport `docs/security/2026-11-18-passe-attaque-socle.md`, sans faille trouvée.
-- **Début du lot 6 : coffre-fort** (ADR-0042) : `jini/vault`, `policies/vault.py`, page `/coffre-fort`, migration 0031, réglage `vault_expiry_alert_days`, alerte d'échéance dans le worker.
+### Livré par #104 (fusionnée le 18/11)
+Guide filtré et notice (#23, ADR-0041), décisions ancrées et annoncées (#18), passe d'attaque sur toutes les routes (#27), coffre-fort (ADR-0042). Migrations 0030 et 0031.
+
+### PR groupée en cours : `feat/parametrable` (ADR-0043), pas encore poussée
+Réponses du porteur du 18/11 : adresse dédiée ; coffre-fort « aux personnes appropriées » ; « beaucoup plus de choses paramétrables », surtout le mode de validation et le nombre de personnes, sans rendre Jini long ou pénible.
+- **Circuits réglables** :
+  - `policies/circuits.py` (étapes : rôles par ordre de recours, nombre de personnes, au-dessus du seuil) ;
+  - `jini/circuits` (table `circuit_rule_changes`, `GET/POST /api/settings/circuits`) ;
+  - dépenses et capital ; un visa `endorsed` tant que toutes les validations du capital ne sont pas réunies ;
+  - valeurs par défaut = SPEC ; éditeur dans Réglages (`components/Circuits.tsx`).
+- **Coffre-fort** : public par document (`vault_audiences` : rôles, pôles, personnes), pré-rempli selon la catégorie. Les documents déjà rangés gardent leur niveau.
+- **Notice** : réglage `privacy_contact_email` (type « email »), version `2026-11-18.2`.
+- Migration 0032 (testée dans les deux sens), SPEC §5.1 point 6 et §6.F, registre.
 
 Reste avant l'unique push :
 1. Suite backend complète, Bandit et Semgrep.
-2. Commit du coffre-fort.
-3. Description de PR (objectif, menaces, tests, migrations 0030 et 0031), push, PR prête.
-4. Fusion quand « Passage complet » est vert ; fermer #23, #18 et #27.
-
-Points à faire valider (journal #83) :
-- la notice nomme le Président comme contact pour l'accès et la rectification ;
-- les quatre niveaux du coffre-fort, l'ajout réservé à la finance et au Président, et l'alerte 30 jours avant l'échéance.
+2. Commit, description de PR, push, PR prête.
+3. Fusion quand « Passage complet » est vert.
 
 ### Prochaines étapes après cette PR
 1. Suite du lot 6 : moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison, puis cession complète. Chaque nouvelle dépendance est justifiée dans la PR.
-2. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
+2. Étendre les circuits réglables quand un nouveau circuit arrive (signature, cession), avec les valeurs de la SPEC par défaut.
+3. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
 
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
