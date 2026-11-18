@@ -35,6 +35,8 @@ from jini.decisions.models import (
     DecisionAppointment,
     DecisionConfirmation,
     DecisionEffect,
+    DecisionLink,
+    DecisionParticipant,
     DecisionRoleRight,
 )
 from jini.demo.models import DemoNote
@@ -115,6 +117,8 @@ __all__ = [
     "DecisionAppointment",
     "DecisionConfirmation",
     "DecisionEffect",
+    "DecisionLink",
+    "DecisionParticipant",
     "DecisionRoleRight",
     "DemoNote",
     "Department",
