@@ -120,6 +120,11 @@ class Settings(BaseSettings):
     # Notice d'information : adresse dédiée aux demandes d'accès et de rectification ; vide tant
     # que le Président ne l'a pas saisie (la notice affiche alors « adresse à définir »).
     privacy_contact_email: str | None = None
+    # Signature (§6.H) : code à usage unique des signataires externes, échéance maximale d'une
+    # demande (réglages courants, porteur 18/11/2026 : « paramétrable »).
+    signature_otp_minutes: int = Field(default=10, ge=2, le=60)
+    signature_otp_attempts: int = Field(default=5, ge=1, le=10)
+    signature_max_days: int = Field(default=90, ge=1, le=365)
     # Coffre-fort (§6.F) : alerte avant l'échéance d'un document (choix prudent, journal #83).
     vault_expiry_alert_days: int = Field(default=30, ge=1, le=180)
 

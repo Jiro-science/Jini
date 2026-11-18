@@ -95,6 +95,9 @@ export const SETTING_LABELS: Record<string, string> = {
   file_max_mb: 'Taille maximale des fichiers',
   closing_lag_months: 'Clôture du mois M à la fin du mois M +',
   asset_managers: 'Qui enregistre et gère les biens',
+  signature_otp_minutes: 'Signature : validité du code envoyé par mail',
+  signature_otp_attempts: 'Signature : nombre d’essais du code',
+  signature_max_days: 'Signature : échéance maximale d’une demande (jours)',
   privacy_contact_email: 'Adresse pour les demandes sur les données personnelles',
   vault_expiry_alert_days: "Alerte avant l'échéance d'un document du coffre-fort",
   loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
@@ -111,6 +114,7 @@ export function settingValue(kind: string, value: string | null): string {
   if (kind === 'megabytes') return `${value} Mo`
   if (kind === 'yes_no') return value === '1' ? 'Oui' : 'Non'
   if (kind === 'months') return `${value} mois`
+  if (kind === 'minutes') return `${value} minutes`
   if (kind === 'choice') return CHOICE_LABELS[value] ?? value
   return value
 }
