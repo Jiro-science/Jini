@@ -69,14 +69,26 @@ test('an employee signs after an explicit consent', async ({ page }) => {
   // Le champ à remplir est obligatoire : on ne signe qu'une fois la mention recopiée.
   await expect(page.getByTestId('signature-confirm')).toBeDisabled()
   await page.getByTestId('signature-field-input').fill('Lu et approuvé')
+  // Signature dessinée à la souris (ou au doigt sur téléphone).
+  const pad = await page.getByTestId('signature-pad').boundingBox()
+  if (pad) {
+    await page.mouse.move(pad.x + 20, pad.y + 60)
+    await page.mouse.down()
+    await page.mouse.move(pad.x + 120, pad.y + 30, { steps: 5 })
+    await page.mouse.move(pad.x + 200, pad.y + 90, { steps: 5 })
+    await page.mouse.up()
+  }
   await page.getByTestId('signature-confirm').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]?.url).toContain('/api/signatures/r-1/sign')
-  expect(calls[0]?.body).toEqual({
+  expect(calls[0]?.body).toMatchObject({
     consent: true,
     document_sha256: DIGEST,
     values: { 'f-1': 'Lu et approuvé' },
   })
+  const sent = calls[0]?.body as { drawing: number[][][] | null } | undefined
+  const drawing = sent?.drawing
+  expect(drawing?.[0]?.length ?? 0).toBeGreaterThan(2)
   await noOverflow(page)
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({
@@ -118,6 +130,7 @@ test('an external signer gets a code and signs from the personal link', async ({
     consent: true,
     document_sha256: DIGEST,
     values: {},
+    drawing: null,
   })
   await noOverflow(page)
 })

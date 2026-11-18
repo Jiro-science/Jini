@@ -218,3 +218,29 @@ def check_values(
             return {}, f"Recopiez exactement la mention : {field.expected}"
         result[field.id] = raw
     return result, None
+
+
+# --- Signature dessinée (SPEC §6.H : « purement visuelle ») ---
+#
+# Tracés au doigt ou à la souris, en coordonnées normalisées (0 à 1) : redessinés en vecteurs sur
+# une page du document scellé. La preuve reste l'identification et le consentement ; le dessin
+# n'en est qu'une représentation visuelle.
+
+MAX_STROKES = 60
+MAX_POINTS = 3000
+
+
+def valid_drawing(strokes: list[list[list[float]]]) -> str | None:
+    if not strokes or len(strokes) > MAX_STROKES:
+        return "Signature dessinée vide ou trop complexe"
+    total = 0
+    for stroke in strokes:
+        if not stroke:
+            return "Trait vide"
+        for point in stroke:
+            if len(point) != 2 or not all(0.0 <= v <= 1.0 for v in point):
+                return "Point hors du cadre"
+        total += len(stroke)
+    if total > MAX_POINTS:
+        return "Signature dessinée trop complexe"
+    return None

@@ -76,6 +76,7 @@ from jini.revenues.models import Revenue
 from jini.signatures.models import (
     SignatureCode,
     SignatureCodeAttempt,
+    SignatureDrawing,
     SignatureEvent,
     SignatureField,
     SignatureFieldValue,
@@ -162,6 +163,7 @@ __all__ = [
     "Shareholder",
     "SignatureCode",
     "SignatureCodeAttempt",
+    "SignatureDrawing",
     "SignatureEvent",
     "SignatureField",
     "SignatureFieldValue",

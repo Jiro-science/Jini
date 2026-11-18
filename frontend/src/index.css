@@ -753,3 +753,21 @@ input[type='radio'] {
 .page li {
   overflow-wrap: anywhere;
 }
+
+/* Signature dessinée : un cadre clair, utilisable au doigt (pas de défilement pendant le tracé). */
+.signature-pad {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+
+.signature-pad canvas {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  aspect-ratio: 320 / 130;
+  border: 1px dashed var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  touch-action: none;
+}

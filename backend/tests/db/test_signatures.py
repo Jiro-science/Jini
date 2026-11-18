@@ -219,16 +219,23 @@ def test_signers_fill_fields_engraved_before_the_seal(
         headers=csrf,
     )
     assert _code(wrong) == "signature_values_invalid"
+    scribble = client.post(path, json={**body, "drawing": [[[2.0, 0.5]]]}, headers=csrf)
+    assert scribble.status_code == 422
     done = client.post(
         path,
-        json={**body, "values": {ids["Mention"]: "Lu et approuvé", ids["Fait à"]: "Libreville"}},
+        json={
+            **body,
+            "values": {ids["Mention"]: "Lu et approuvé", ids["Fait à"]: "Libreville"},
+            "drawing": [[[0.1, 0.5], [0.4, 0.2], [0.8, 0.6]]],
+        },
         headers=csrf,
     )
     assert done.status_code == 200 and done.json()["status"] == "completed", done.text
     links = client.post(f"/api/signatures/{sent['id']}/result", headers=csrf).json()
     sealed = client.get(links["document_url"]).content
     pages = int(PdfFileReader(BytesIO(sealed)).root["/Pages"]["/Count"])
-    assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"]) + 1
+    # Une page de signatures dessinées et une page des valeurs saisies.
+    assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"]) + 2
 
 
 def test_daily_follow_up_reminds_then_reports_expiry(

@@ -117,3 +117,56 @@ def append_page(pdf: bytes, lines: Iterable[str]) -> bytes:
     out = BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def append_signatures_page(
+    pdf: bytes, title: str, entries: list[tuple[str, str, list[list[list[float]]]]]
+) -> bytes:
+    """Ajoute une page « signatures » : pour chaque signataire, son nom, sa date et sa signature
+    dessinée, redessinée en vecteurs (aucune image, aucune dépendance)."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+
+    name = generic.NameObject
+    writer = IncrementalPdfFileWriter(BytesIO(pdf), strict=False)
+    font = writer.add_object(
+        generic.DictionaryObject(
+            {
+                name("/Type"): name("/Font"),
+                name("/Subtype"): name("/Type1"),
+                name("/BaseFont"): name("/Helvetica"),
+                name("/Encoding"): name("/WinAnsiEncoding"),
+            }
+        )
+    )
+    ops = [b"BT /F1 13 Tf 50 790 Td (" + _escape(title) + b") Tj ET"]
+    box_w, box_h, top = 220.0, 90.0, 750.0
+    for index, (who, when, strokes) in enumerate(entries[:6]):
+        y = top - index * 120.0
+        ops.append(b"BT /F1 10 Tf 50 %.1f Td (" % (y - 4) + _escape(f"{who}, {when}") + b") Tj ET")
+        ops.append(b"0.85 G 0.5 w 50 %.1f %.1f %.1f re S" % (y - box_h - 10, box_w, box_h))
+        ops.append(b"0 G 1.2 w 1 J 1 j")
+        for stroke in strokes:
+            points = [(50 + px * box_w, (y - 10) - py * box_h) for px, py in stroke]
+            first, *rest = points
+            path = [b"%.2f %.2f m" % first] + [b"%.2f %.2f l" % p for p in rest or [first]]
+            ops.append(b" ".join(path) + b" S")
+    stream = writer.add_object(generic.StreamObject(stream_data=b"\n".join(ops)))
+    page = generic.DictionaryObject(
+        {
+            name("/Type"): name("/Page"),
+            name("/MediaBox"): generic.ArrayObject(
+                [generic.NumberObject(v) for v in (0, 0, _WIDTH, _HEIGHT)]
+            ),
+            name("/Resources"): generic.DictionaryObject(
+                {name("/Font"): generic.DictionaryObject({name("/F1"): font})}
+            ),
+            name("/Contents"): stream,
+        }
+    )
+    writer.insert_page(page)
+    out = BytesIO()
+    writer.write(out)
+    return out.getvalue()

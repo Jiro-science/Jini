@@ -187,3 +187,19 @@ def test_filled_values(case: str, values: dict[str, str], ok: bool) -> None:
 )
 def test_field_definition(label: str, kind: str, expected: str | None, ok: bool) -> None:
     assert (valid_field(label, kind, expected) is None) is ok
+
+
+@pytest.mark.parametrize(
+    ("strokes", "ok"),
+    [
+        ([[[0.1, 0.2], [0.3, 0.4]]], True),
+        ([], False),
+        ([[]], False),
+        ([[[1.5, 0.2]]], False),
+        ([[[0.1, 0.1]] * 3001], False),
+    ],
+)
+def test_drawing_is_bounded(strokes: list[list[list[float]]], ok: bool) -> None:
+    from jini.policies.signatures import valid_drawing
+
+    assert (valid_drawing(strokes) is None) is ok

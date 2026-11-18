@@ -205,3 +205,17 @@ class SignatureReminder(Base):
     signer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(SignatureSigner.id))
     kind: Mapped[str] = mapped_column(String(16))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SignatureDrawing(Base):
+    """Signature dessinée d'un signataire (visuelle seulement), tracés normalisés en JSON."""
+
+    __tablename__ = "signature_drawings"
+    __table_args__ = (CheckConstraint("char_length(strokes) <= 60000", name="strokes_length"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=sql_text("gen_random_uuid()")
+    )
+    signer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureSigner.id), unique=True)
+    strokes: Mapped[str] = mapped_column(Text)
+    drawn_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

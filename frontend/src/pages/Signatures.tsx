@@ -13,6 +13,7 @@ import {
   type SignatureRequestItem,
 } from '../api'
 import FieldInputs from '../components/FieldInputs'
+import SignaturePad, { type Strokes } from '../components/SignaturePad'
 import { missing } from '../signatureFields'
 import Help from '../components/Help'
 import { SIGNATURE_LABELS } from '../labels'
@@ -162,6 +163,7 @@ function Item({
   const [mode, setMode] = useState<'sign' | 'decline' | 'cancel' | null>(null)
   const [agreed, setAgreed] = useState(false)
   const [values, setValues] = useState<Record<string, string>>({})
+  const [strokes, setStrokes] = useState<Strokes>([])
   const [reason, setReason] = useState('')
   const signed = item.signers.filter((s) => s.status === 'signed').length
   return (
@@ -226,6 +228,7 @@ function Item({
       {mode === 'sign' && (
         <div className="form" data-testid="signature-consent">
           <FieldInputs fields={item.my_fields} values={values} onChange={setValues} />
+          <SignaturePad onChange={setStrokes} />
           <p>{item.consent}</p>
           <label className="check">
             <input
@@ -248,6 +251,7 @@ function Item({
                     consent: true,
                     document_sha256: item.document_sha256,
                     values,
+                    drawing: strokes.length ? strokes : null,
                   }),
                 ).then((ok) => ok && setMode(null))
               }

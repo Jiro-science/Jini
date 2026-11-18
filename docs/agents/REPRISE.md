@@ -74,6 +74,30 @@ Confidentialité (documents personnels et sensibles), objectifs (global visible,
     4. la suite complète, Bandit, Semgrep, Playwright lié, puis un push et une PR prête.
 - **Ensuite** : le placement des champs sur la page avec un aperçu du PDF, puis les modèles remplis par Jini (moteur de documents).
 
+### Livré par #107 (fusionnée le 18/11) : signature électronique (ADR-0045)
+
+### Branche en cours : `feat/coeur-final`, pas encore poussée
+Porteur, 18/11 : « fini le cœur de Jini à 100 % sur la partie développement », puis récapitulatif et design. Principes : simple, agréable, pro, calculs automatiques, évolutif, visuel quand c'est utile, contexte gabonais.
+Commité et testé :
+- **#19 inscription** :
+  - lien à durée limitée (`signup_link_days`), compte `pending` sans accès, activé par une décision ;
+  - employé inscrit par l'administrateur technique ;
+  - pages `/inscription/<jeton>`, lien depuis l'annuaire ; migration 0035.
+- **#17 registre complet** : forme, motifs, participants, liens (objectif, bien, signature, document) ; migration 0036.
+- **Dépenses** : « pas de paiement sans justificatif » réglable (`payment_requires_receipt`).
+- **Signature** :
+  - suivi horaire : relance avant échéance (`signature_reminder_days`), avis d'expiration, reprise du scellement ; migration 0037 ;
+  - signature dessinée (vecteurs, heure de Libreville) ; migration 0038.
+
+Reste avant le push :
+1. Modèles remplis par Jini (moteur de documents).
+2. Cession complète.
+3. Placement des champs sur la page.
+4. Docs : ADR, SPEC, registre (inscription, dessin), guide.
+5. Suite complète, analyses, push, PR.
+
+Ensuite : **s'arrêter** pour le récapitulatif et le design avec le porteur.
+
 ### Prochaines étapes après cette PR
 1. **Suite du lot 6** après la signature : Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.
 2. Étendre les circuits réglables à chaque nouveau circuit (signature, cession), avec les valeurs de la SPEC par défaut.

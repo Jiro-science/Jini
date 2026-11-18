@@ -19,6 +19,7 @@ auditée ; une signature est ancrée immédiatement.
 
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import uuid
@@ -57,6 +58,7 @@ from jini.signatures import service
 from jini.signatures.models import (
     SignatureCode,
     SignatureCodeAttempt,
+    SignatureDrawing,
     SignatureEvent,
     SignatureField,
     SignatureRequest,
@@ -170,10 +172,15 @@ class ReasonIn(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
+Strokes = list[list[list[float]]]
+
+
 class SignIn(BaseModel):
     consent: Literal[True]
     document_sha256: str = Field(max_length=64)
     values: dict[str, str] = Field(default_factory=dict, max_length=policy.MAX_FIELDS)
+    # Signature dessinée, facultative et purement visuelle (tracés normalisés de 0 à 1).
+    drawing: Strokes | None = Field(default=None, max_length=policy.MAX_STROKES)
 
 
 class LinkOut(BaseModel):
@@ -204,6 +211,7 @@ class ExternalSignIn(BaseModel):
     consent: Literal[True]
     document_sha256: str = Field(max_length=64)
     values: dict[str, str] = Field(default_factory=dict, max_length=policy.MAX_FIELDS)
+    drawing: Strokes | None = Field(default=None, max_length=policy.MAX_STROKES)
 
 
 class ExternalDeclineIn(BaseModel):
@@ -382,6 +390,18 @@ def _store_values(
     if problem:
         raise _refused(422, "signature_values_invalid", problem)
     service.store_values(db, checked, at)
+
+
+def _store_drawing(
+    db: Session, signer: SignatureSigner, drawing: list[list[list[float]]] | None, at: datetime
+) -> None:
+    if drawing is None:
+        return
+    problem = policy.valid_drawing(drawing)
+    if problem:
+        raise _refused(422, "signature_drawing_invalid", problem)
+    rounded = [[[round(x, 4), round(y, 4)] for x, y in stroke] for stroke in drawing]
+    db.add(SignatureDrawing(signer_id=signer.id, strokes=json.dumps(rounded), drawn_at=at))
 
 
 def _digest_matches(given: str, row: SignatureRequest) -> bool:
@@ -633,6 +653,7 @@ def sign(
     if not _digest_matches(body.document_sha256, row):
         raise _refused(409, "signature_document_changed", "Le document n'est plus le même.")
     _store_values(db, signer, body.values, at)
+    _store_drawing(db, signer, body.drawing, at)
     _event(
         db,
         request,
@@ -839,8 +860,11 @@ def external_sign(request: Request, token: str, body: ExternalSignIn, db: DB) ->
     _, problem = policy.check_values(fields, body.values)
     if problem:
         raise _refused(422, "signature_values_invalid", problem)
+    if body.drawing is not None and policy.valid_drawing(body.drawing):
+        raise _refused(422, "signature_drawing_invalid", "Signature dessinée invalide.")
     _check_code(request, db, signer, body.code, at)
     _store_values(db, signer, body.values, at)
+    _store_drawing(db, signer, body.drawing, at)
     _event(db, request, row, "signed", at, signer=signer, method="email_code")
     return Done(status=_after_signature(request, db, row, at))
 

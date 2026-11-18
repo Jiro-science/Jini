@@ -30,6 +30,7 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
                 "signup_links",
                 "signature_results",
                 "signature_reminders",
+                "signature_drawings",
                 "signature_code_attempts",
                 "signature_codes",
                 "signature_events",

@@ -8,6 +8,7 @@ import {
 } from '../api'
 import { SIGNATURE_LABELS } from '../labels'
 import FieldInputs from '../components/FieldInputs'
+import SignaturePad, { type Strokes } from '../components/SignaturePad'
 import { missing } from '../signatureFields'
 
 // Signataire externe (SPEC §6.H), sans compte : son lien personnel ouvre cette page. Il lit le
@@ -35,6 +36,7 @@ export default function ExternalSign({ token }: { token: string }) {
   const [code, setCode] = useState('')
   const [agreed, setAgreed] = useState(false)
   const [values, setValues] = useState<Record<string, string>>({})
+  const [strokes, setStrokes] = useState<Strokes>([])
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
   const [done, setDone] = useState<string | null>(null)
@@ -129,6 +131,7 @@ export default function ExternalSign({ token }: { token: string }) {
               {!declining ? (
                 <>
                   <FieldInputs fields={view.fields} values={values} onChange={setValues} />
+                  <SignaturePad onChange={setStrokes} />
                   <p>{view.consent}</p>
                   <label className="check">
                     <input
@@ -153,6 +156,7 @@ export default function ExternalSign({ token }: { token: string }) {
                               consent: true,
                               document_sha256: view.document_sha256,
                               values,
+                              drawing: strokes.length ? strokes : null,
                             }),
                           () =>
                             setDone(

@@ -8,11 +8,12 @@ les signatures : la demande reste « terminée, à sceller » et une alerte est 
 """
 
 import hashlib
+import json
 import logging
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from fastapi import Request
 from sqlalchemy import select
@@ -38,6 +39,7 @@ from jini.organisation.models import PersonProfile
 from jini.policies import signatures as policy
 from jini.signatures import certificate
 from jini.signatures.models import (
+    SignatureDrawing,
     SignatureEvent,
     SignatureField,
     SignatureFieldValue,
@@ -208,6 +210,31 @@ def value_lines(db: Session, state: "State") -> list[str]:
     return lines
 
 
+# Heure de Libreville : UTC+1 toute l'année (pas d'heure d'été au Gabon).
+LIBREVILLE = timezone(timedelta(hours=1), "WAT")
+
+
+def drawing_entries(db: Session, state: "State") -> list[tuple[str, str, list[list[list[float]]]]]:
+    """(nom, date à l'heure de Libreville, tracés) de chaque signataire qui a dessiné."""
+    ids = [s.id for s in state.signers]
+    drawn = {
+        d.signer_id: json.loads(d.strokes)
+        for d in db.scalars(select(SignatureDrawing).where(SignatureDrawing.signer_id.in_(ids)))
+    }
+    if not drawn:
+        return []
+    names = _names(db, {s.user_id for s in state.signers if s.user_id})
+    signed = {e.signer_id: e.occurred_at for e in state.events if e.kind == "signed"}
+    entries = []
+    for signer in state.signers:
+        if signer.id not in drawn or signer.id not in signed:
+            continue
+        who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
+        when = signed[signer.id].astimezone(LIBREVILLE).strftime("signé le %d/%m/%Y à %H:%M")
+        entries.append((who, when, drawn[signer.id]))
+    return entries
+
+
 def _names(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     if not ids:
         return {}
@@ -278,6 +305,10 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
     if hashlib.sha256(data).digest() != row.document_sha256:
         logger.error("Document à sceller altéré dans le stockage : %s", row.id)
         return False
+    drawings = drawing_entries(db, state)
+    if drawings:
+        # Signatures dessinées (visuelles), redessinées en vecteurs, avant le scellement.
+        data = certificate.append_signatures_page(data, f"Signatures - {row.title}", drawings)
     filled = value_lines(db, state)
     if filled:
         # Les valeurs saisies sont gravées sur une page ajoutée, avant le scellement.
