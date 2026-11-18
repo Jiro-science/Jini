@@ -36,6 +36,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import request_anchor
 from jini.organisation.models import PersonProfile
 from jini.policies.capital import EventKind, may_resolve
+from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["decisions"])
 DB = Annotated[Session, Depends(db_session)]
@@ -140,7 +141,7 @@ def _apply(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> No
     movement = db.get(CapitalMovement, row.capital_movement_id)
     if movement is None:
         raise _refused(422, "movement_not_found", "Mouvement introuvable.")
-    period = objection_period(request.app.state.settings.capital_objection_days)
+    period = objection_period(objection_days(db, request.app.state.settings))
     policy = as_policy(movement, shareholder_users(db), events_of(db, [movement.id])[movement.id])
     decision = may_resolve(policy, instant, period)
     if not decision.allowed:

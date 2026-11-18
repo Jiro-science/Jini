@@ -33,3 +33,17 @@ def may_repay(
     if new.kind == "principal" and new.amount_xaf > outstanding(principal_xaf, repayments):
         return block("Remboursement supérieur au capital restant dû")
     return allow()
+
+
+def may_review_interest(
+    actor: object, proposer: object, presidents: frozenset[object], reviewed: bool
+) -> PolicyDecision:
+    """Valider une méthode d'intérêts : le Président, jamais l'auteur, une seule fois (§5.1)."""
+    if reviewed:
+        return block("Cette méthode a déjà été examinée")
+    eligible = presidents - {proposer}
+    if not eligible:
+        return block("Aucun Président éligible : méthode bloquée")
+    if actor not in eligible:
+        return block("Validation réservée au Président, jamais l'auteur")
+    return allow()

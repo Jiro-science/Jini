@@ -70,6 +70,13 @@ CATALOG: tuple[Parameter, ...] = (
     ),
     Parameter("president_term_years", ValueKind.YEARS, suggestion="4"),
     Parameter("founders_objection_days", ValueKind.DAYS, suggestion="7"),
+    # Porteur, 18/11/2026 : accord unanime suggéré, méthode à confirmer (policies.in_kind).
+    Parameter(
+        "in_kind_valuation",
+        ValueKind.CHOICE,
+        ("unanimous_agreement", "contribution_auditor", "independent_expert", "invoice_or_quote"),
+        "unanimous_agreement",
+    ),
 )
 BY_KEY = {parameter.key: parameter for parameter in CATALOG}
 MAX_TEXT = 500

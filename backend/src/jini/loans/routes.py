@@ -18,12 +18,19 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, record_event
 from jini.capital.amounts import Currency, to_xaf
 from jini.capital.models import Shareholder
-from jini.capital.service import CHAIN
+from jini.capital.service import CHAIN, holders
+from jini.company_settings.service import current
 from jini.db.session import db_session
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
-from jini.loans.models import CompanyLoan, LoanRepayment
+from jini.loans.models import (
+    CompanyLoan,
+    LoanInterestReview,
+    LoanInterestTerms,
+    LoanRepayment,
+)
 from jini.organisation.models import PersonProfile
+from jini.policies import interest as interest_policy
 from jini.policies import loans as policy
 
 router = APIRouter(tags=["loans"])
@@ -93,6 +100,14 @@ class RepaymentOut(BaseModel):
     paid_on: date
 
 
+class TermsOut(BaseModel):
+    id: uuid.UUID
+    method: str
+    day_count: str
+    rationale: str
+    proposed_at: datetime
+
+
 class LoanOut(BaseModel):
     id: uuid.UUID
     lender_kind: str
@@ -109,6 +124,13 @@ class LoanOut(BaseModel):
     outstanding_xaf: Decimal
     interest_paid_xaf: Decimal
     repayments: list[RepaymentOut]
+    # Méthode d'intérêts appliquée (« none » par défaut) et intérêts courus non versés, indicatifs.
+    interest_method: str
+    day_count: str | None
+    interest_due_xaf: Decimal | None
+    # Méthode proposée qui attend le Président, s'il y en a une.
+    pending_terms: TermsOut | None
+    can_review: bool
 
 
 class Lender(BaseModel):
@@ -136,8 +158,46 @@ def _shareholder_names(db: Session) -> dict[uuid.UUID, tuple[str, uuid.UUID]]:
     }
 
 
-def _out(db: Session, rows: list[CompanyLoan], viewer: uuid.UUID) -> list[LoanOut]:
+def _terms(
+    db: Session, loan_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[LoanInterestTerms | None, LoanInterestTerms | None]]:
+    """Pour chaque prêt : la méthode appliquée et celle qui attend le Président."""
+    found: dict[uuid.UUID, tuple[LoanInterestTerms | None, LoanInterestTerms | None]] = {
+        i: (None, None) for i in loan_ids
+    }
+    if not loan_ids:
+        return found
+    reviews = {
+        r.terms_id: r.outcome
+        for r in db.scalars(
+            select(LoanInterestReview)
+            .join(LoanInterestTerms, LoanInterestTerms.id == LoanInterestReview.terms_id)
+            .where(LoanInterestTerms.loan_id.in_(loan_ids))
+        )
+    }
+    for terms in db.scalars(
+        select(LoanInterestTerms)
+        .where(LoanInterestTerms.loan_id.in_(loan_ids))
+        .order_by(LoanInterestTerms.proposed_at)
+    ):
+        applied, _pending = found[terms.loan_id]
+        outcome = reviews.get(terms.id)
+        if not terms.needs_approval or outcome == "approved":
+            found[terms.loan_id] = (terms, None)
+        elif outcome is None:
+            found[terms.loan_id] = (applied, terms)
+    return found
+
+
+def _out(
+    db: Session,
+    rows: list[CompanyLoan],
+    viewer: uuid.UUID,
+    today: date,
+    can_review: bool = False,
+) -> list[LoanOut]:
     names = _shareholder_names(db)
+    terms = _terms(db, [r.id for r in rows])
     paid: dict[uuid.UUID, list[LoanRepayment]] = {r.id: [] for r in rows}
     if rows:
         for repayment in db.scalars(
@@ -154,6 +214,21 @@ def _out(db: Session, rows: list[CompanyLoan], viewer: uuid.UUID) -> list[LoanOu
             else (row.lender_name or "", None)
         )
         made = [policy.Repayment(r.kind, r.amount_xaf) for r in paid[row.id]]
+        applied, pending = terms[row.id]
+        method = applied.method if applied else "none"
+        due = (
+            interest_policy.interest_due(
+                row.amount_xaf,
+                row.monthly_interest_rate,
+                applied.method,
+                applied.day_count,
+                row.granted_on,
+                [interest_policy.Payment(r.paid_on, r.kind, r.amount_xaf) for r in paid[row.id]],
+                today,
+            )
+            if applied is not None and applied.method != "none"
+            else None
+        )
         result.append(
             LoanOut(
                 id=row.id,
@@ -176,6 +251,19 @@ def _out(db: Session, rows: list[CompanyLoan], viewer: uuid.UUID) -> list[LoanOu
                     RepaymentOut(kind=r.kind, amount_xaf=r.amount_xaf, paid_on=r.paid_on)
                     for r in paid[row.id]
                 ],
+                interest_method=method,
+                day_count=applied.day_count if applied else None,
+                interest_due_xaf=due,
+                pending_terms=TermsOut(
+                    id=pending.id,
+                    method=pending.method,
+                    day_count=pending.day_count,
+                    rationale=pending.rationale,
+                    proposed_at=pending.proposed_at,
+                )
+                if pending
+                else None,
+                can_review=can_review and pending is not None and pending.proposed_by != viewer,
             )
         )
     return result
@@ -203,8 +291,15 @@ def list_loans(
         )
     manage = Permission.LOANS_MANAGE in permissions
     names = _shareholder_names(db) if manage else {}
+    presidents = holders(db, instant).presidents
     return LoanView(
-        loans=_out(db, list(db.scalars(query)), session.user_id),
+        loans=_out(
+            db,
+            list(db.scalars(query)),
+            session.user_id,
+            instant.date(),
+            can_review=session.user_id in presidents,
+        ),
         can_manage=manage,
         shareholders=sorted(
             (Lender(shareholder_id=sid, name=name) for sid, (name, _) in names.items()),
@@ -256,7 +351,7 @@ def record_loan(
         chain=CHAIN,
     )
     db.commit()
-    return _out(db, [row], session.user_id)[0]
+    return _out(db, [row], session.user_id, instant.date())[0]
 
 
 @router.post("/loans/{loan_id}/repayments", response_model=LoanOut, status_code=201)
@@ -311,4 +406,131 @@ def record_repayment(
         chain=CHAIN,
     )
     db.commit()
-    return _out(db, [loan], session.user_id)[0]
+    return _out(db, [loan], session.user_id, instant.date())[0]
+
+
+class TermsIn(BaseModel):
+    method: Literal["none", "simple", "compound"]
+    day_count: Literal["30_360", "actual_365"] = "30_360"
+    rationale: str = Field(max_length=500)
+
+    @field_validator("rationale")
+    @classmethod
+    def _rationale(cls, value: str) -> str:
+        return _why(value)
+
+
+class TermsSaved(BaseModel):
+    id: uuid.UUID
+    status: str  # « applied », « pending » ou « rejected »
+
+
+def _lock(db: Session, loan_id: uuid.UUID) -> CompanyLoan:
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"jini.loan.{loan_id}"},
+    )
+    loan = db.get(CompanyLoan, loan_id)
+    if loan is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return loan
+
+
+@router.post("/loans/{loan_id}/interest", response_model=TermsSaved, status_code=201)
+def propose_interest(
+    request: Request,
+    loan_id: uuid.UUID,
+    body: TermsIn,
+    session: Annotated[CurrentSession, requires(Permission.LOANS_MANAGE, csrf=True)],
+    db: DB,
+) -> TermsSaved:
+    """La finance choisit la méthode ; validée par le Président si le réglage l'exige."""
+    instant = now(request)
+    loan = _lock(db, loan_id)
+    needs = bool(current(request, db).loan_interest_needs_president)
+    terms = LoanInterestTerms(
+        loan_id=loan.id,
+        method=body.method,
+        day_count=body.day_count,
+        rationale=body.rationale,
+        needs_approval=needs,
+        proposed_by=session.user_id,
+        proposed_at=instant,
+    )
+    db.add(terms)
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="loan_interest.proposed",
+        actor_id=session.user_id,
+        resource_type="loan_interest_terms",
+        resource_id=terms.id,
+        occurred_at=instant,
+        after={"loan_id": str(loan.id), "method": terms.method, "day_count": terms.day_count},
+        rationale=body.rationale,
+        chain=CHAIN,
+    )
+    return TermsSaved(id=terms.id, status="pending" if needs else "applied")
+
+
+class ReviewIn(BaseModel):
+    outcome: Literal["approved", "rejected"]
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _motivated(self) -> "ReviewIn":
+        if self.outcome == "rejected":
+            self.reason = _why(self.reason or "")
+        return self
+
+
+@router.post("/loans/interest/{terms_id}/review", response_model=TermsSaved)
+def review_interest(
+    request: Request,
+    terms_id: uuid.UUID,
+    body: ReviewIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.LOANS_INTEREST_REVIEW, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> TermsSaved:
+    instant = now(request)
+    terms = db.get(LoanInterestTerms, terms_id)
+    if terms is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    _lock(db, terms.loan_id)
+    reviewed = (
+        db.scalar(select(LoanInterestReview.id).where(LoanInterestReview.terms_id == terms.id))
+        is not None
+    )
+    decision = policy.may_review_interest(
+        session.user_id,
+        terms.proposed_by,
+        frozenset(holders(db, instant).presidents),
+        reviewed or not terms.needs_approval,
+    )
+    if not decision.allowed:
+        raise _refused(403, "interest_review_refused", decision.reason or "Refusé.")
+    db.add(
+        LoanInterestReview(
+            terms_id=terms.id,
+            outcome=body.outcome,
+            reason=body.reason,
+            reviewed_by=session.user_id,
+            reviewed_at=instant,
+        )
+    )
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action=f"loan_interest.{body.outcome}",
+        actor_id=session.user_id,
+        resource_type="loan_interest_terms",
+        resource_id=terms.id,
+        occurred_at=instant,
+        rationale=body.reason,
+        chain=CHAIN,
+    )
+    return TermsSaved(id=terms.id, status="applied" if body.outcome == "approved" else "rejected")

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.models import CapitalLineVerification, CapitalMovement, CapitalMovementEvent
 from jini.capital.service import CHAIN, holders, shareholder_users
+from jini.company_settings.service import current
 from jini.db.session import db_session
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
@@ -210,7 +211,7 @@ def report(
             CapitalMovementEvent.kind == "effective",
         )
     )
-    window = timedelta(days=request.app.state.settings.capital_report_window_days)
+    window = timedelta(days=current(request, db).capital_report_window_days)
     in_time = may_report_now(effective_at, instant, window)
     if not in_time.allowed:
         raise _refused(409, "report_window_closed", in_time.reason or "Délai écoulé.")

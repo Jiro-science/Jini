@@ -1,0 +1,80 @@
+"""Réglages courants (SPEC §7.2, RG-18) : catalogue, bornes et validation des valeurs.
+
+Les valeurs par défaut viennent de la configuration (variables d'environnement) ; une valeur
+saisie dans Jini par le Président, avec un pourquoi, la remplace. Les bornes sont celles de la
+configuration. Interface pure ; tests/test_policies_settings.py en est la spécification.
+"""
+
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import StrEnum
+
+
+class SettingKind(StrEnum):
+    XAF = "xaf"  # montant entier en XAF
+    DAYS = "days"
+    MEGABYTES = "megabytes"
+    YES_NO = "yes_no"  # 1 = oui, 0 = non
+
+
+@dataclass(frozen=True)
+class Setting:
+    key: str  # nom de l'attribut de configuration remplacé
+    kind: SettingKind
+    minimum: int
+    maximum: int
+
+
+CATALOG: tuple[Setting, ...] = (
+    Setting("expense_double_validation_xaf", SettingKind.XAF, 0, 10**15),
+    Setting("expense_shareholder_detail_xaf", SettingKind.XAF, 0, 10**15),
+    Setting("expense_receipt_author_days", SettingKind.DAYS, 1, 60),
+    Setting("expense_receipt_validator_days", SettingKind.DAYS, 1, 90),
+    Setting("commitment_lead_days", SettingKind.DAYS, 1, 90),
+    Setting("report_reminder_days", SettingKind.DAYS, 1, 60),
+    Setting("report_escalation_days", SettingKind.DAYS, 2, 90),
+    Setting("capital_report_window_days", SettingKind.DAYS, 1, 365),
+    Setting("file_max_mb", SettingKind.MEGABYTES, 1, 100),
+    # Méthode d'intérêts d'un prêt : validation du Président exigée (porteur, 18/11/2026).
+    Setting("loan_interest_needs_president", SettingKind.YES_NO, 0, 1),
+)
+BY_KEY = {setting.key: setting for setting in CATALOG}
+_INTEGER = re.compile(r"^\d{1,16}$")
+
+
+def normalize(key: str, raw: str) -> str | None:
+    """Valeur canonique (entier sans séparateur), ou None si hors catalogue ou hors bornes."""
+    setting = BY_KEY.get(key)
+    if setting is None:
+        return None
+    value = "".join(raw.split())  # espaces, insécables compris
+    if not _INTEGER.match(value):
+        return None
+    number = int(value)
+    if not setting.minimum <= number <= setting.maximum:
+        return None
+    return str(number)
+
+
+def typed(key: str, value: str) -> int | bool | Decimal:
+    """Valeur au type de la configuration (Decimal, booléen ou entier)."""
+    kind = BY_KEY[key].kind
+    if kind is SettingKind.XAF:
+        return Decimal(value)
+    if kind is SettingKind.YES_NO:
+        return value == "1"
+    return int(value)
+
+
+def consistent(values: dict[str, int | bool | Decimal | None]) -> str | None:
+    """Règle croisée : la remontée d'un signalement vient après son rappel (ADR-0032)."""
+    reminder = values.get("report_reminder_days")
+    escalation = values.get("report_escalation_days")
+    if isinstance(reminder, int) and isinstance(escalation, int) and escalation <= reminder:
+        return "La remontée doit venir après le rappel"
+    author = values.get("expense_receipt_author_days")
+    validator = values.get("expense_receipt_validator_days")
+    if isinstance(author, int) and isinstance(validator, int) and validator <= author:
+        return "Le rappel au valideur doit venir après celui de l'auteur"
+    return None

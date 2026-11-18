@@ -47,6 +47,7 @@ from jini.policies.expenses import may_settle as may_settle_expense
 from jini.reports.followup import escalated_ids
 from jini.reports.models import Report
 from jini.reports.status import report_status
+from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["todo"])
 DB = Annotated[Session, Depends(db_session)]
@@ -77,7 +78,7 @@ def todo(
     db: DB,
 ) -> TodoOut:
     instant = now(request)
-    period = objection_period(request.app.state.settings.capital_objection_days)
+    period = objection_period(objection_days(db, request.app.state.settings))
     me = session.user_id
     tasks: list[Task] = []
     roles = roles_of(db, me, instant)

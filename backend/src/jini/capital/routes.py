@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
 from jini.capital.holdings import effective_shares
+from jini.capital.in_kind_models import InKindValuation
 from jini.capital.models import (
     CapitalLineVerification,
     CapitalMovement,
@@ -33,6 +34,7 @@ from jini.capital.models import (
 )
 from jini.capital.notify import notify
 from jini.capital.program_models import FundingRound
+from jini.capital.program_routes import decision_effective
 from jini.capital.service import (
     CHAIN,
     as_policy,
@@ -44,8 +46,8 @@ from jini.capital.service import (
     record,
     shareholder_users,
 )
-from jini.config import Settings
 from jini.db.session import db_session
+from jini.decisions.models import Decision
 from jini.files.models import StoredFile
 from jini.identity.models import User
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
@@ -53,6 +55,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import founder_emails
 from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationTitle
 from jini.organisation.models import PersonProfile
+from jini.policies import in_kind as in_kind_policy
 from jini.policies import rounds as round_policy
 from jini.policies.capital import (
     EventKind,
@@ -63,6 +66,7 @@ from jini.policies.capital import (
 )
 from jini.reports.models import Report
 from jini.reports.status import report_status
+from jini.statutes.service import in_force, objection_days
 
 logger = logging.getLogger("jini.capital")
 
@@ -90,9 +94,8 @@ def _context(request: Request) -> Context:
     )
 
 
-def _period(request: Request) -> timedelta:
-    settings: Settings = request.app.state.settings
-    return objection_period(settings.capital_objection_days)
+def _period(request: Request, db: Session) -> timedelta:
+    return objection_period(objection_days(db, request.app.state.settings))
 
 
 def _reason(value: str) -> str:
@@ -180,7 +183,7 @@ def capital(
     session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ_OWN)],
     db: DB,
 ) -> CapitalView:
-    instant, period = now(request), _period(request)
+    instant, period = now(request), _period(request, db)
     roles = roles_of(db, session.user_id, instant)
     detail = Permission.CAPITAL_READ in effective_permissions(
         roles, session.amr, session.passkey_count
@@ -293,7 +296,7 @@ def capital(
         movements=movements_out,
         detail=detail,
         my_shareholder_id=mine,
-        objection_days=request.app.state.settings.capital_objection_days,
+        objection_days=objection_days(db, request.app.state.settings),
     )
 
 
@@ -393,6 +396,8 @@ class MovementIn(BaseModel):
     occurred_on: date
     rationale: str = Field(max_length=500)
     file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    # Apport en nature valorisé par accord unanime : la décision qui le constate (§6.B).
+    valuation_decision_id: uuid.UUID | None = None
 
     @field_validator("rationale")
     @classmethod
@@ -417,6 +422,8 @@ class MovementIn(BaseModel):
             raise ValueError("cédant et acquéreur doivent être différents")
         if self.due_date is not None and kind != "subscription":
             raise ValueError("seule une souscription a une échéance de libération")
+        if self.valuation_decision_id is not None and kind != "in_kind_contribution":
+            raise ValueError("seul un apport en nature porte une décision de valorisation")
         return self
 
 
@@ -527,6 +534,23 @@ def create_movement(
     return row, not eligible_validators(as_policy(row, users, []), role_holders)
 
 
+def _in_kind_valuation(request: Request, db: Session, body: MovementIn) -> str | None:
+    """Apport en nature saisi : méthode statutaire en vigueur et sa preuve (policies.in_kind).
+    L'import de l'historique passe par d'autres routes : la valeur y est déjà constatée."""
+    if body.type != "in_kind_contribution":
+        return None
+    values = in_force(db, now(request), timedelta(days=1))
+    method = values["in_kind_valuation"].value if "in_kind_valuation" in values else None
+    effective: bool | None = None
+    if body.valuation_decision_id is not None:
+        decision = db.get(Decision, body.valuation_decision_id)
+        effective = decision is not None and decision_effective(db, decision, now(request))
+    check = in_kind_policy.may_value(method, effective, len(body.file_ids))
+    if not check.allowed:
+        raise _refused(422, "in_kind_valuation_refused", check.reason or "Refusé.")
+    return method
+
+
 @router.post("/capital/movements", response_model=MovementCreated, status_code=201)
 def propose(
     request: Request,
@@ -534,7 +558,14 @@ def propose(
     session: Annotated[CurrentSession, requires(Permission.CAPITAL_PROPOSE, csrf=True)],
     db: DB,
 ) -> MovementCreated:
+    valuation = _in_kind_valuation(request, db, body)
     row, blocked = create_movement(request, db, session, body)
+    if valuation is not None:
+        db.add(
+            InKindValuation(
+                movement_id=row.id, method=valuation, decision_id=body.valuation_decision_id
+            )
+        )
     db.commit()
     if blocked:
         # §5.1 : personne d'éligible → blocage et alerte, jamais de validation automatique.
@@ -599,7 +630,7 @@ def _act(
     kind: EventKind,
     reason: str | None,
 ) -> ActionOut:
-    instant, period = now(request), _period(request)
+    instant, period = now(request), _period(request, db)
     row = _movement(db, movement_id)
     users = shareholder_users(db)
     events = events_of(db, [row.id])[row.id]

@@ -17,6 +17,7 @@ from jini.capital.sheet_routes import router as sheet_router
 from jini.capital.verification import router as verification_router
 from jini.capital.workbook_routes import router as workbook_router
 from jini.commitments.routes import router as commitments_router
+from jini.company_settings.routes import router as settings_router
 from jini.config import Settings, get_settings
 from jini.decisions.routes import router as decisions_router
 from jini.dividends.routes import router as dividends_router
@@ -103,6 +104,7 @@ def create_app(
     app.include_router(statutes_router, prefix=API_PREFIX)
     app.include_router(dividends_router, prefix=API_PREFIX)
     app.include_router(export_router, prefix=API_PREFIX)
+    app.include_router(settings_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

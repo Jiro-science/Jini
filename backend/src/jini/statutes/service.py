@@ -1,7 +1,7 @@
 """Valeurs statutaires en vigueur (SPEC §7.1) : la dernière proposition effective de chaque clé."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -46,3 +46,13 @@ def dividend_statutes(db: Session, at: datetime, period: timedelta) -> Statutes:
         number("legal_reserve_cap"),
         rule.value if rule else None,
     )
+
+
+def objection_days(db: Session, settings: object) -> int:
+    """Délai d'opposition des fondateurs (§5.2) : le paramètre statutaire s'il est en vigueur,
+    sinon la configuration (7 jours par défaut)."""
+    # L'effet d'une valeur se lit sur ses événements : le délai passé ici n'y change rien.
+    values = in_force(db, datetime.now(UTC), timedelta(days=1))
+    if "founders_objection_days" in values:
+        return int(values["founders_objection_days"].value)
+    return int(getattr(settings, "capital_objection_days", 7))
