@@ -8,6 +8,7 @@ import {
   fetchRightOptions,
   fetchDepartments,
   fetchDirectory,
+  fetchObjectives,
   fetchPendingPeople,
   fetchDividends,
   fetchStatutes,
@@ -172,8 +173,35 @@ export default function Decisions() {
                       {PERMISSION_LABELS[r.permission] ?? r.permission}
                     </span>
                   ))}
+                  {(d.links ?? []).map((l) => (
+                    <span key={l.target_id} className="pill" data-testid="decision-link">
+                      {LINK_LABELS[l.target_type] ?? l.target_type} : {l.label}
+                    </span>
+                  ))}
                   <br />
                   <small>{d.summary}</small>
+                  {(d.form || d.grounds || (d.participants ?? []).length > 0) && (
+                    <details>
+                      <summary>Registre</summary>
+                      <small>
+                        {d.form && (
+                          <>
+                            Forme : {FORM_LABELS[d.form] ?? d.form}
+                            <br />
+                          </>
+                        )}
+                        {d.grounds && (
+                          <>
+                            Motifs : {d.grounds}
+                            <br />
+                          </>
+                        )}
+                        {(d.participants ?? []).length > 0 && (
+                          <>Participants : {(d.participants ?? []).join(', ')}</>
+                        )}
+                      </small>
+                    </details>
+                  )}
                 </div>
                 {d.can_confirm && (
                   <button
@@ -214,6 +242,19 @@ const CAPACITIES = [
   { value: 'external_shareholder', label: 'Associé extérieur' },
 ]
 
+const FORM_LABELS: Record<string, string> = {
+  assembly: 'Assemblée',
+  written_consultation: 'Consultation écrite',
+  unanimous_act: 'Acte signé par tous les associés',
+  president: 'Décision du Président',
+}
+const LINK_LABELS: Record<string, string> = {
+  objective: 'Objectif',
+  asset: 'Bien',
+  signature_request: 'Signature',
+  vault_document: 'Document',
+}
+
 // Un rôle : une fonction ou une qualité.
 function roleLabel(role: string): string {
   return role === 'founder' || role === 'external_shareholder'
@@ -237,6 +278,20 @@ function RecordForm({
   const [target, setTarget] = useState('')
   const [targetOutcome, setTargetOutcome] = useState('lift')
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  // Registre complet (#17) : forme, motifs, participants, liens.
+  const [decisionForm, setDecisionForm] = useState('')
+  const [grounds, setGrounds] = useState('')
+  const [participantIds, setParticipantIds] = useState<string[]>([])
+  const [guests, setGuests] = useState('')
+  const [objectiveLinks, setObjectiveLinks] = useState<{ id: string; title: string }[]>([])
+  const [linked, setLinked] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchObjectives(controller.signal)
+      .then((view) => setObjectiveLinks(view.objectives.map((o) => ({ id: o.id, title: o.title }))))
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
   // Droits d'un rôle : la décision attend toujours la confirmation d'un fondateur.
   const [rights, setRights] = useState<{ role: string; permission: string; granted: boolean }[]>([])
   const [options, setOptions] = useState<{ roles: string[]; permissions: string[] }>({
@@ -279,6 +334,17 @@ function RecordForm({
       body.target_outcome = targetOutcome
     }
     body.rights = rights.filter((r) => r.role && r.permission)
+    if (decisionForm) body.form = decisionForm
+    if (grounds.trim()) body.grounds = grounds.trim()
+    body.participants = [
+      ...participantIds.map((id) => ({ user_id: id })),
+      ...guests
+        .split(',')
+        .map((g) => g.trim())
+        .filter(Boolean)
+        .map((name) => ({ name })),
+    ]
+    body.links = linked ? [{ target_type: 'objective', target_id: linked }] : []
     body.appointments = appointments
       .filter((a) => a.person_id && a.role)
       .map((a) =>
@@ -335,6 +401,62 @@ function RecordForm({
       <small>
         Pas de donnée personnelle inutile : ce texte est conservé dans le journal d'audit chaîné.
       </small>
+      <label>
+        Forme de la décision
+        <select value={decisionForm} onChange={(e) => setDecisionForm(e.target.value)}>
+          <option value="">Non précisée</option>
+          {Object.entries(FORM_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Motifs (facultatif)
+        <textarea
+          maxLength={2000}
+          value={grounds}
+          data-testid="decision-grounds"
+          onChange={(e) => setGrounds(e.target.value)}
+        />
+      </label>
+      <details>
+        <summary>Participants ({participantIds.length + (guests.trim() ? 1 : 0)})</summary>
+        {people.map((p) => (
+          <label key={p.user_id} className="check">
+            <input
+              type="checkbox"
+              checked={participantIds.includes(p.user_id)}
+              onChange={(e) =>
+                setParticipantIds(
+                  e.target.checked
+                    ? [...participantIds, p.user_id]
+                    : participantIds.filter((x) => x !== p.user_id),
+                )
+              }
+            />{' '}
+            {p.given_name} {p.family_name}
+          </label>
+        ))}
+        <label>
+          Autres participants (séparés par des virgules)
+          <input value={guests} maxLength={500} onChange={(e) => setGuests(e.target.value)} />
+        </label>
+      </details>
+      {objectiveLinks.length > 0 && (
+        <label>
+          Objectif lié (facultatif)
+          <select value={linked} onChange={(e) => setLinked(e.target.value)}>
+            <option value="">Aucun</option>
+            {objectiveLinks.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {suspended.length > 0 && (
         <>
           <label>

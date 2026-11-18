@@ -619,6 +619,10 @@ export type DecisionItem = {
     capacity: string | null
   }[]
   rights?: { role: string; permission: string; granted: boolean }[]
+  form?: string | null
+  grounds?: string | null
+  participants?: string[]
+  links?: { target_type: string; target_id: string; label: string }[]
   recorded_by: string
   effective: boolean
   can_confirm: boolean
