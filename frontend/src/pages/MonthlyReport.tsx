@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { ApiError, fetchMonthlyReport, NotSignedInError, type MonthlyReport } from '../api'
+import Help from '../components/Help'
 
 // Rapport mensuel (SPEC §6.C, §4.5) : dépenses approuvées (mois de rattachement) et recettes,
 // par catégorie, sur douze mois. Provisoire tant que le mois est ouvert, définitif après sa
@@ -48,7 +49,9 @@ export default function MonthlyReportPage() {
 
   return (
     <main className="page">
-      <h1>Rapport mensuel</h1>
+      <h1>
+        Rapport mensuel <Help section="rapport" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Le rapport ne vous est pas ouvert.</p>}

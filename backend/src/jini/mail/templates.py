@@ -62,6 +62,12 @@ class NotificationTitle(StrEnum):
     REPORT_REMINDER = "Un signalement attend une réponse"
     REPORT_ESCALATED = "Un signalement sans réponse est porté au registre des décisions"
     MONTHLY_REPORT = "Le rapport mensuel de TaxiPay est disponible dans Jini"
+    # Registre des décisions (§5.4, #18) : à confirmer, ou bloquée faute de personne éligible.
+    DECISION_TO_CONFIRM = "Une décision inscrite au registre attend votre confirmation"
+    DECISION_BLOCKED = "Une décision est bloquée : personne ne peut la confirmer"
+    # Coffre-fort (§6.F) : un document arrive à échéance, ou est échu.
+    VAULT_EXPIRING = "Un document du coffre-fort arrive à échéance"
+    VAULT_EXPIRED = "Un document du coffre-fort est arrivé à échéance"
 
 
 @dataclass(frozen=True)

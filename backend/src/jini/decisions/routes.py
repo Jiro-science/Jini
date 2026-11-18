@@ -24,6 +24,7 @@ from jini.capital.circuit import events_of as circuit_events
 from jini.capital.circuit import locked
 from jini.capital.circuit import record as circuit_record
 from jini.capital.models import CapitalMovement
+from jini.capital.notify import notify
 from jini.capital.service import (
     CHAIN,
     as_policy,
@@ -46,7 +47,8 @@ from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.permissions import Permission, requires, roles_of
 from jini.identity.roles import Capacity, Function
 from jini.identity.sessions import CurrentSession, now
-from jini.integrity.anchoring import request_anchor
+from jini.integrity.anchoring import founder_emails, request_anchor
+from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationTitle
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import decisions as decision_policy
 from jini.policies.capital import EventKind, may_resolve
@@ -56,6 +58,7 @@ from jini.statutes.service import objection_days
 logger = logging.getLogger("jini.decisions")
 router = APIRouter(tags=["decisions"])
 DB = Annotated[Session, Depends(db_session)]
+DECISIONS_PATH = JiniPath("/decisions")
 NOT_FOUND = {"code": "decision_not_found", "message": "Décision introuvable."}
 
 
@@ -457,14 +460,41 @@ def record_decision(
         chain=CHAIN,
     )
     db.flush()
+    # Inscription ancrée tout de suite (#18), comme la confirmation et l'effet.
+    request_anchor(db, "decision.recorded", instant)
     organisation = _organisation(db, instant, {session.user_id})
     if not decision_policy.confirmation_required(organisation, session.user_id, record):
         _apply(request, db, row, session.user_id)
-    elif not decision_policy.eligible_confirmers(organisation, session.user_id, record).allowed:
-        # §5.1 : personne d'éligible pour confirmer → la décision reste bloquée (alerte au
-        # registre : elle apparaît « en attente » sans personne pour la confirmer).
-        logger.warning("Décision inscrite sans personne éligible pour la confirmer")
+    else:
+        confirmers = decision_policy.eligible_confirmers(organisation, session.user_id, record)
+        if confirmers.allowed:
+            notify(
+                db,
+                request.app.state.mail_sender,
+                confirmers.eligible,
+                NotificationTitle.DECISION_TO_CONFIRM,
+                path=DECISIONS_PATH,
+            )
+        else:
+            # §5.1 : personne d'éligible pour confirmer → la décision reste bloquée, et les
+            # fondateurs sont alertés ; jamais de confirmation automatique.
+            logger.warning("Décision inscrite sans personne éligible pour la confirmer")
+            _alert_blocked(request, db, instant)
     return _out(db, row, session.user_id, role_holders.presidents)
+
+
+def _alert_blocked(request: Request, db: Session, at: datetime) -> None:
+    recipients = founder_emails(db, at)
+    if not recipients:
+        logger.error("Décision bloquée, aucun fondateur à alerter")
+        return
+    try:
+        request.app.state.mail_sender.send(
+            tuple(recipients),
+            NotificationAction(NotificationTitle.DECISION_BLOCKED, DECISIONS_PATH),
+        )
+    except MailSendError:
+        logger.exception("Alerte de blocage d'une décision non envoyée")
 
 
 @router.post("/decisions/{decision_id}/confirm", response_model=DecisionOut)

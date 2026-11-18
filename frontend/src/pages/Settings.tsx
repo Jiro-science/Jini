@@ -10,6 +10,7 @@ import {
   type SettingsView,
 } from '../api'
 import { settingLabel, settingValue } from '../labels'
+import Help from '../components/Help'
 
 // Réglages courants (SPEC §7.2, RG-18) : ce qui n'est pas encore décidé reste réglable. Le
 // Président change une valeur avec un pourquoi ; chaque changement est audité et ancré, et
@@ -76,7 +77,9 @@ export default function SettingsPage() {
 
   return (
     <main className="page">
-      <h1>Réglages</h1>
+      <h1>
+        Réglages <Help section="reglages" />
+      </h1>
       <p className="subtitle">
         Seuils et délais de Jini. Ils restent réglables tant qu'une règle n'est pas arrêtée ; le
         Président les change avec un pourquoi, et chaque changement est tracé.

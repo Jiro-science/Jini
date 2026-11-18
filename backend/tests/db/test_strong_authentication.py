@@ -128,6 +128,7 @@ def test_sensitive_role_without_passkey_keeps_only_own_account(
         "objectives.use",
         "own_account.read",
         "own_session.manage",
+        "vault.use",
     ]
     # La fonction reste affichée : la personne sait pourquoi une passkey lui est demandée.
     assert account["functions"] == ["president"]

@@ -10,6 +10,7 @@ import {
   type RevenueItem,
   type RevenueView,
 } from '../api'
+import Help from '../components/Help'
 
 // Recettes (SPEC §6.C) : chaque mois, la finance saisit le chiffre d'affaires, les levées et le
 // reste. Rien ne s'efface : une erreur se corrige par une écriture liée qui dit pourquoi.
@@ -93,7 +94,9 @@ export default function Revenues() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Recettes</h1>
+      <h1>
+        Recettes <Help section="recettes" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les recettes ne vous sont pas ouvertes.</p>}

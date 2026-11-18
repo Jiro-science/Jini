@@ -9,6 +9,7 @@ import {
   NotSignedInError,
   type ProgramView,
 } from '../api'
+import Help from '../components/Help'
 
 // Programmes d'investissement et levées (SPEC §6.B) : ce que finance l'argent levé, découpé en
 // phases ; chaque levée fixe son prix par une décision effective (prix « tous », et prix
@@ -73,7 +74,9 @@ export default function Programs() {
       <p>
         <a href="/capital">← Capital</a>
       </p>
-      <h1>Programmes et levées</h1>
+      <h1>
+        Programmes et levées <Help section="capital" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}

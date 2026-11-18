@@ -12,6 +12,7 @@ import {
   type AssetView,
 } from '../api'
 import { ASSET_LABELS } from '../labels'
+import Help from '../components/Help'
 
 // Patrimoine (SPEC §6.E) : fiches des biens, état, attributaire, origine. Qui enregistre et gère
 // est un réglage du Président. Un achat crée sa dépense (RG-14) : le bien est « en attente »
@@ -66,7 +67,9 @@ export default function Assets() {
 
   return (
     <main className="page">
-      <h1>Patrimoine</h1>
+      <h1>
+        Patrimoine <Help section="patrimoine" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

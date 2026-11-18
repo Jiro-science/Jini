@@ -11,6 +11,7 @@ import {
   type CommitmentItem,
   type CommitmentView,
 } from '../api'
+import Help from '../components/Help'
 
 // Engagements récurrents (SPEC §6.D) : loyer, assurances, abonnements… Chaque échéance crée une
 // dépense à payer qui suit le circuit de validation. La finance et le Président les gèrent ; le
@@ -97,7 +98,9 @@ export default function Commitments() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Engagements récurrents</h1>
+      <h1>
+        Engagements récurrents <Help section="engagements" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les engagements ne vous sont pas ouverts.</p>}

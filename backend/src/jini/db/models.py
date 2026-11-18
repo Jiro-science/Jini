@@ -47,6 +47,7 @@ from jini.expenses.models import (
     PayoutMethod,
 )
 from jini.files.models import FileLink, StoredFile
+from jini.guide.models import NoticeAcknowledgement
 from jini.identity.models import (
     CapacityAssignment,
     FunctionAssignment,
@@ -67,6 +68,7 @@ from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
 from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
+from jini.vault.models import VaultDocument, VaultExpiryNotice
 
 __all__ = [
     "AnchorRequest",
@@ -121,6 +123,7 @@ __all__ = [
     "LoanRepayment",
     "LoginRequest",
     "MonthlyReportNotice",
+    "NoticeAcknowledgement",
     "Objective",
     "ObjectiveDepartment",
     "ObjectiveEvent",
@@ -141,4 +144,6 @@ __all__ = [
     "TransferApproval",
     "User",
     "UserSession",
+    "VaultDocument",
+    "VaultExpiryNotice",
 ]

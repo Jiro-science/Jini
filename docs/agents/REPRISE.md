@@ -37,20 +37,33 @@ Réglages courants en données (page Réglages), méthode d'intérêts des prêt
 ### Livré par #102 (fusionnée le 18/11)
 Clôture calendaire, rapport mensuel, décisions qui nomment et qui lèvent, invitation d'un actionnaire, départ (#24), cessions libres (ADR-0039).
 
-### PR groupée en cours : `feat/patrimoine` (lots 4 et 5, ADR-0040)
+### Livré par #103 (fusionnée le 18/11) : lots 4 et 5 (ADR-0040)
 - `jini/assets`, `policies/assets.py`, page `/patrimoine` ; réglage `asset_managers` (choix) ; achat lié à sa dépense (`expenses.routes.create_expense`).
 - Objectifs : `jini/objectives`, `policies/objectives.py`, page `/objectifs`.
 - Fin d'une qualité par décision (`end_capacity`). Migration 0029.
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
-### Prochaines étapes
-1. Fusionner la PR groupée quand « Passage complet » est vert.
-2. Suite : lever par une décision une valeur statutaire ou une distribution suspendue ; lire `founders_objection_days` à la place du réglage ; lot 3 : clôture calendaire, graphiques, lien levée dans le formulaire de proposition du capital. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
-3. Rattacher plus tard les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes d'investissement et au module des prêts.
-4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
-5. Puis patrimoine (lot 4), objectifs, signature.
-6. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
+### PR groupée en cours : `feat/guide`, pas encore poussée
+Quatre lots de travail, commités un par un :
+- **#23** (ADR-0041) : guide filtré par permission (`jini/guide`), aide « ? », visite de 4 étapes, notice provisoire versionnée (migration 0030). `e2e/zitadel.ts` parcourt la visite après une connexion réelle.
+- **#18** : l'inscription d'une décision est ancrée tout de suite ; un mail part aux personnes qui peuvent confirmer ; sans personne d'éligible, les fondateurs sont alertés (`DECISION_TO_CONFIRM`, `DECISION_BLOCKED`).
+- **#27** : passe d'attaque automatisée sur toutes les routes (`tests/db/test_attack_pass.py`) ; rapport `docs/security/2026-11-18-passe-attaque-socle.md`, sans faille trouvée.
+- **Début du lot 6 : coffre-fort** (ADR-0042) : `jini/vault`, `policies/vault.py`, page `/coffre-fort`, migration 0031, réglage `vault_expiry_alert_days`, alerte d'échéance dans le worker.
+
+Reste avant l'unique push :
+1. Suite backend complète, Bandit et Semgrep.
+2. Commit du coffre-fort.
+3. Description de PR (objectif, menaces, tests, migrations 0030 et 0031), push, PR prête.
+4. Fusion quand « Passage complet » est vert ; fermer #23, #18 et #27.
+
+Points à faire valider (journal #83) :
+- la notice nomme le Président comme contact pour l'accès et la rectification ;
+- les quatre niveaux du coffre-fort, l'ajout réservé à la finance et au Président, et l'alerte 30 jours avant l'échéance.
+
+### Prochaines étapes après cette PR
+1. Suite du lot 6 : moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison, puis cession complète. Chaque nouvelle dépendance est justifiée dans la PR.
+2. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
 
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
@@ -59,7 +72,7 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 
 **Moyen de remboursement : décidé le 17/11 (ADR-0034)** : saisi par l'employé, RIB ou Airtel Money / Moov Money.
 
-**Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
+**Valorisation des apports en nature : paramétrée** (ADR-0038). **Le porteur ne sait pas encore** : format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 
 **Autres points ouverts** (SPEC §7 et §15) :
 - Durée de conservation des sauvegardes (registre des traitements, [À DÉFINIR]).

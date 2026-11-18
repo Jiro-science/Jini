@@ -35,11 +35,29 @@ export async function signInAtZitadel(page: Page) {
   }
   const secret = readSecret()
   if (!secret) throw new Error('Unknown TOTP secret for the demo account')
+  // Retour dans Jini : la notice et la visite de première connexion (#23) s'affichent tant que
+  // le compte n'a pas lu la version en vigueur ; on les parcourt jusqu'au bout.
+  const guide = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/guide')
   // Après l'enregistrement, Zitadel vérifie le nouveau facteur avec un second code : un code ne
   // sert qu'une fois, freshCode attend donc la période suivante.
   for (let attempt = 0; attempt < 2 && page.url().includes('/otp/time-based'); attempt++) {
     const otpPage = page.url()
     await fillAndSubmit(page, 'code', await freshCode(secret))
     await page.waitForURL((url) => url.href !== otpPage)
+  }
+  const body: unknown = await (await guide).json()
+  const acknowledged =
+    typeof body === 'object' &&
+    body !== null &&
+    'notice' in body &&
+    (body.notice as { acknowledged?: boolean }).acknowledged === true
+  if (!acknowledged) {
+    const welcome = page.getByTestId('welcome')
+    await expect(welcome).toBeVisible()
+    while (await page.getByTestId('welcome-next').isVisible()) {
+      await page.getByTestId('welcome-next').click()
+    }
+    await page.getByTestId('welcome-done').click()
+    await expect(welcome).toHaveCount(0)
   }
 }

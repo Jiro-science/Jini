@@ -8,6 +8,7 @@ import {
   type BudgetLine,
   type BudgetView,
 } from '../api'
+import Help from '../components/Help'
 
 // Budgets mensuels par pôle (SPEC §6.C) : budget du mois et dépenses approuvées du mois, avec
 // une alerte à 80 % puis au dépassement. La finance et le Président fixent les budgets ; un
@@ -78,7 +79,9 @@ export default function Budgets() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Budgets des pôles</h1>
+      <h1>
+        Budgets des pôles <Help section="budgets" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les budgets ne vous sont pas ouverts.</p>}

@@ -13,6 +13,7 @@ import {
   type ObjectiveView,
 } from '../api'
 import { OBJECTIVE_LABELS } from '../labels'
+import Help from '../components/Help'
 
 // Objectifs (SPEC §6.G) : statut et priorité affichés, pôles concernés, déclinaisons et
 // avancement, confidentialité, historique de chaque modification. Seuls le porteur et les pôles
@@ -74,7 +75,9 @@ export default function Objectives() {
 
   return (
     <main className="page">
-      <h1>Objectifs</h1>
+      <h1>
+        Objectifs <Help section="objectifs" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

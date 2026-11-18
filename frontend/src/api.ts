@@ -1388,3 +1388,61 @@ export async function changeObjectiveItemStatus(
 ): Promise<void> {
   await sendJson('POST', `/api/objectives/items/${encodeURIComponent(id)}/status`, body)
 }
+
+// Mode d'emploi (SPEC §4.9, #23) : sections permises, visite guidée et notice d'information.
+export type GuideSection = { id: string; title: string; path: string; body: string[] }
+export type TourStep = { id: string; title: string; path: string; text: string }
+export type Notice = {
+  version: string
+  provisional: boolean
+  parts: { title: string; text: string }[]
+  acknowledged: boolean
+}
+export type GuideView = { sections: GuideSection[]; tour: TourStep[]; notice: Notice }
+
+export async function fetchGuide(signal?: AbortSignal): Promise<GuideView> {
+  const body = await getJson('/api/guide', signal)
+  if (!isObject(body) || !Array.isArray(body.sections) || !isObject(body.notice))
+    throw new Error('Réponse inattendue')
+  return body as unknown as GuideView
+}
+
+export async function acknowledgeNotice(): Promise<void> {
+  await sendJson('POST', '/api/guide/notice', {})
+}
+
+// Coffre-fort documentaire (SPEC §6.F).
+export type VaultDocument = {
+  id: string
+  title: string
+  category: string
+  confidentiality: string
+  expires_on: string | null
+  expiry: string
+  note: string | null
+  added_at: string
+  previous: { id: string; added_at: string }[]
+}
+export type VaultView = {
+  documents: VaultDocument[]
+  can_add: boolean
+  levels: string[]
+  categories: string[]
+  alert_days: number
+}
+
+export async function fetchVault(signal?: AbortSignal): Promise<VaultView> {
+  const body = await getJson('/api/vault', signal)
+  if (!isObject(body) || !Array.isArray(body.documents)) throw new Error('Réponse inattendue')
+  return body as unknown as VaultView
+}
+
+export async function addVaultDocument(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/vault', body)
+}
+
+export async function vaultLink(id: string): Promise<string> {
+  const body = await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/link`, {})
+  if (!isObject(body) || typeof body.url !== 'string') throw new Error('Réponse inattendue')
+  return body.url
+}

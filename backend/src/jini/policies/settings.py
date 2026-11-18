@@ -51,6 +51,8 @@ CATALOG: tuple[Setting, ...] = (
         0,
         ("finance_president", "department_heads", "everyone_declares"),
     ),
+    # Coffre-fort (§6.F) : délai d'alerte avant l'échéance d'un document.
+    Setting("vault_expiry_alert_days", SettingKind.DAYS, 1, 180),
 )
 BY_KEY = {setting.key: setting for setting in CATALOG}
 _INTEGER = re.compile(r"^\d{1,16}$")

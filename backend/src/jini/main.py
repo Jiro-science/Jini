@@ -26,6 +26,7 @@ from jini.expenses.payout import router as payout_router
 from jini.expenses.routes import router as expenses_router
 from jini.files.routes import router as files_router
 from jini.files.storage import FileStore
+from jini.guide.routes import router as guide_router
 from jini.health.routes import router as health_router
 from jini.http.origin import OriginCheck
 from jini.http.request import RequestHandling, validation_error_handler
@@ -44,6 +45,7 @@ from jini.people.routes import router as people_router
 from jini.revenues.routes import router as revenues_router
 from jini.statutes.routes import router as statutes_router
 from jini.todo.routes import router as todo_router
+from jini.vault.routes import router as vault_router
 
 API_PREFIX = "/api"
 
@@ -113,6 +115,8 @@ def create_app(
     app.include_router(people_router, prefix=API_PREFIX)
     app.include_router(assets_router, prefix=API_PREFIX)
     app.include_router(objectives_router, prefix=API_PREFIX)
+    app.include_router(guide_router, prefix=API_PREFIX)
+    app.include_router(vault_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

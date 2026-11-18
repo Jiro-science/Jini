@@ -603,3 +603,73 @@ input[type='radio'] {
 .actions .button {
   margin-top: 0;
 }
+
+/* Mode d'emploi (#23) : aide « ? », sommaire du guide, notice et visite de première connexion. */
+.help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-left: 0.5rem;
+  border: 1px solid var(--ligne);
+  border-radius: 50%;
+  color: var(--primaire);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.help:hover {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+}
+
+.guide-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.guide-section {
+  margin-bottom: 1rem;
+  scroll-margin-top: 5rem;
+}
+
+.guide-section h2,
+.welcome h2 {
+  margin-top: 0;
+}
+
+.welcome-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 35%);
+}
+
+.welcome {
+  width: 100%;
+  max-width: 34rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.welcome-count {
+  margin: 0;
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

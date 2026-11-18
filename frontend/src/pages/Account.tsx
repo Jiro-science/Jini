@@ -10,6 +10,7 @@ import {
 } from '../api'
 import { Menu } from '../components/Menu'
 import PayoutMethod from '../components/PayoutMethod'
+import Help from '../components/Help'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
@@ -50,7 +51,9 @@ export default function Account() {
 
   return (
     <main className="page">
-      <h1>Mon compte</h1>
+      <h1>
+        Mon compte <Help section="compte" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && (
         <div data-testid="signed-out">

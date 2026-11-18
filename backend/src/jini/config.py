@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     asset_managers: Literal["finance_president", "department_heads", "everyone_declares"] = (
         "finance_president"
     )
+    # Coffre-fort (§6.F) : alerte avant l'échéance d'un document (choix prudent, journal #83).
+    vault_expiry_alert_days: int = Field(default=30, ge=1, le=180)
 
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)

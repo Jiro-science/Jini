@@ -32,6 +32,7 @@ import {
 import CapitalCharts from '../components/CapitalCharts'
 import RegisterExport from '../components/RegisterExport'
 import WorkbookPreview from '../components/WorkbookPreview'
+import Help from '../components/Help'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -134,7 +135,9 @@ export default function Capital() {
   if (state.type !== 'ready')
     return (
       <main className="page">
-        <h1>Capital</h1>
+        <h1>
+          Capital <Help section="capital" />
+        </h1>
         {state.type === 'loading' && <p role="status">Chargement…</p>}
         {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
         {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -149,7 +152,9 @@ export default function Capital() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Capital</h1>
+      <h1>
+        Capital <Help section="capital" />
+      </h1>
       {failure && (
         <p role="alert" data-testid="capital-error">
           {failure}

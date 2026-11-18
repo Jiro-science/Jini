@@ -18,6 +18,7 @@ import {
   type ExpenseSummary,
   type ExpenseView,
 } from '../api'
+import Help from '../components/Help'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
 // pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
@@ -111,7 +112,9 @@ export default function Expenses() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Dépenses</h1>
+      <h1>
+        Dépenses <Help section="depenses" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les dépenses ne vous sont pas ouvertes.</p>}

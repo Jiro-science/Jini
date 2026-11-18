@@ -12,6 +12,7 @@ import {
   type DividendView,
 } from '../api'
 import { choiceLabel, circuitTone, CIRCUIT_STATUS_LABELS, statuteLabel } from '../labels'
+import Help from '../components/Help'
 
 // Dividendes (SPEC §6.B, RG-09). Rien n'est figé : taux et plafond de la réserve légale et règle
 // de répartition sont des paramètres statutaires ; tant qu'ils manquent, aucune distribution.
@@ -77,7 +78,9 @@ export default function Dividends() {
 
   return (
     <main className="page">
-      <h1>Dividendes</h1>
+      <h1>
+        Dividendes <Help section="capital" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les dividendes ne vous sont pas ouverts.</p>}
