@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { ApiError, fetchSheet, NotSignedInError, type ShareholderSheet } from '../api'
 import Help from '../components/Help'
+import Meter from '../components/Meter'
 
 // Fiche par actionnaire (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 // échéance, part actuelle, mouvements, programmes financés et prêts. Sa propre fiche par
@@ -99,7 +100,16 @@ function Content({ sheet: s }: { sheet: ShareholderSheet }) {
         <dt>Capital souscrit</dt>
         <dd>{xaf(s.subscribed_xaf)}</dd>
         <dt>Capital libéré</dt>
-        <dd>{xaf(s.paid_xaf)}</dd>
+        <dd>
+          {xaf(s.paid_xaf)}
+          {Number(s.subscribed_xaf) > 0 && (
+            <Meter
+              value={(Number(s.paid_xaf) / Number(s.subscribed_xaf)) * 100}
+              label="Part du capital souscrit libérée"
+              testId="sheet-paid"
+            />
+          )}
+        </dd>
         <dt>Reste à libérer</dt>
         <dd data-testid="sheet-remaining">
           {xaf(s.remaining_xaf)}
