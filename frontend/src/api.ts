@@ -1410,3 +1410,39 @@ export async function fetchGuide(signal?: AbortSignal): Promise<GuideView> {
 export async function acknowledgeNotice(): Promise<void> {
   await sendJson('POST', '/api/guide/notice', {})
 }
+
+// Coffre-fort documentaire (SPEC §6.F).
+export type VaultDocument = {
+  id: string
+  title: string
+  category: string
+  confidentiality: string
+  expires_on: string | null
+  expiry: string
+  note: string | null
+  added_at: string
+  previous: { id: string; added_at: string }[]
+}
+export type VaultView = {
+  documents: VaultDocument[]
+  can_add: boolean
+  levels: string[]
+  categories: string[]
+  alert_days: number
+}
+
+export async function fetchVault(signal?: AbortSignal): Promise<VaultView> {
+  const body = await getJson('/api/vault', signal)
+  if (!isObject(body) || !Array.isArray(body.documents)) throw new Error('Réponse inattendue')
+  return body as unknown as VaultView
+}
+
+export async function addVaultDocument(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/vault', body)
+}
+
+export async function vaultLink(id: string): Promise<string> {
+  const body = await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/link`, {})
+  if (!isObject(body) || typeof body.url !== 'string') throw new Error('Réponse inattendue')
+  return body.url
+}

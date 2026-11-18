@@ -56,6 +56,12 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-objectives',
   },
   {
+    path: '/coffre-fort',
+    label: 'Coffre-fort',
+    permission: 'vault.use',
+    testId: 'menu-vault',
+  },
+  {
     path: '/patrimoine',
     label: 'Patrimoine',
     permission: 'assets.use',

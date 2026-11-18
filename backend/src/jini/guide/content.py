@@ -251,6 +251,20 @@ GUIDE: tuple[Section, ...] = (
         "Les objectifs de l'entreprise et leur avancement sont dans « Objectifs ».",
     ),
     Section(
+        "coffre-fort",
+        P.VAULT_USE,
+        "Coffre-fort documentaire",
+        "/coffre-fort",
+        (
+            "Statuts, pacte, RCCM, contrats, assurances : chaque document a un niveau de "
+            "confidentialité, et vous ne voyez que ceux de vos droits.",
+            "La finance et le Président ajoutent les documents ; une nouvelle version remplace "
+            "l'ancienne, qui reste consultable. Chaque consultation est journalisée.",
+            "Une échéance déclenche une alerte avant la date. Jini n'est jamais la seule copie "
+            "des documents fondamentaux : gardez les originaux.",
+        ),
+    ),
+    Section(
         "decisions",
         P.DECISIONS_READ,
         "Registre des décisions",

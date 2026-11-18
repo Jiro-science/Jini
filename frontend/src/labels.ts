@@ -84,6 +84,7 @@ export const SETTING_LABELS: Record<string, string> = {
   file_max_mb: 'Taille maximale des fichiers',
   closing_lag_months: 'Clôture du mois M à la fin du mois M +',
   asset_managers: 'Qui enregistre et gère les biens',
+  vault_expiry_alert_days: "Alerte avant l'échéance d'un document du coffre-fort",
   loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
 }
 
@@ -182,4 +183,23 @@ export const OBJECTIVE_LABELS: Record<string, string> = {
   all: 'Visible de tous',
   management_and_shareholders: 'Direction et actionnaires',
   founders: 'Fondateurs seulement',
+}
+
+// Coffre-fort (§6.F) : catégories, niveaux de confidentialité, échéances.
+export const VAULT_LABELS: Record<string, string> = {
+  statutes: 'Statuts',
+  shareholders_agreement: 'Pacte d’associés',
+  rccm: 'RCCM',
+  contract: 'Contrat',
+  insurance: 'Assurance',
+  official_id: 'Pièce d’identité',
+  other: 'Autre',
+  all: 'Tout le monde',
+  management_and_shareholders: 'Direction et associés',
+  management: 'Direction et fondateurs',
+  founders: 'Fondateurs',
+  none: 'Sans échéance',
+  valid: 'En vigueur',
+  expiring: 'Échéance proche',
+  expired: 'Échu',
 }

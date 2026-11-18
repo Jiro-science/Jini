@@ -44,19 +44,26 @@ Clôture calendaire, rapport mensuel, décisions qui nomment et qui lèvent, inv
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
-### PR groupée en cours : `feat/guide` (#23, ADR-0041), pas encore poussée
-- Backend fait et testé : `jini/guide` (`content.py` : sections liées à une permission, `tour_for`, notice provisoire versionnée ; `routes.py` : `GET /api/guide`, `POST /api/guide/notice`), table en ajout seul `notice_acknowledgements`, migration 0030 testée dans les deux sens ; tests `tests/test_guide_content.py`, `tests/db/test_guide.py` verts.
-- Frontend fait : page `/guide`, `components/Help.tsx` (« ? » dans le titre de chaque page), `components/Welcome.tsx` (notice puis visite de 4 étapes), entrée de menu ; `e2e/zitadel.ts` parcourt la visite après la connexion réelle ; `e2e/guide.spec.ts`.
-- Specs Playwright liées vertes (48/48), commit `85f72b9`.
-- **Ne pas pousser #23 seul (porteur, 18/11 : « pr avec plusieurs tickets construits »)** : développer d'abord sur la même branche d'autres tickets du cœur (#18 effets des décisions sur les rôles, #27 passe d'attaque, début du lot 6), puis lancer la suite backend complète, Bandit et Semgrep, et seulement ensuite pousser une seule fois, ouvrir la PR prête et la fusionner quand « Passage complet » est vert.
-- Point à faire valider : la notice nomme le Président comme contact pour les droits d'accès et de rectification.
+### PR groupée en cours : `feat/guide`, pas encore poussée
+Quatre lots de travail, commités un par un :
+- **#23** (ADR-0041) : guide filtré par permission (`jini/guide`), aide « ? », visite de 4 étapes, notice provisoire versionnée (migration 0030). `e2e/zitadel.ts` parcourt la visite après une connexion réelle.
+- **#18** : l'inscription d'une décision est ancrée tout de suite ; un mail part aux personnes qui peuvent confirmer ; sans personne d'éligible, les fondateurs sont alertés (`DECISION_TO_CONFIRM`, `DECISION_BLOCKED`).
+- **#27** : passe d'attaque automatisée sur toutes les routes (`tests/db/test_attack_pass.py`) ; rapport `docs/security/2026-11-18-passe-attaque-socle.md`, sans faille trouvée.
+- **Début du lot 6 : coffre-fort** (ADR-0042) : `jini/vault`, `policies/vault.py`, page `/coffre-fort`, migration 0031, réglage `vault_expiry_alert_days`, alerte d'échéance dans le worker.
 
-### Prochaines étapes (ordre de la branche `feat/guide`)
-1. **#18** (décisions et rôles) : presque livré par #102. Restent l'ancrage immédiat dès l'inscription et l'alerte par mail quand personne ne peut confirmer (aujourd'hui un simple log) ; un mail aux personnes qui peuvent confirmer.
-2. **#27** (passe d'attaque du socle, en local, jamais la production) : rapport dans `docs/security/`, chaque faille devient un test.
-3. **Début du lot 6** (signature, en dernier dans le cœur).
-4. Puis suite complète, Bandit, Semgrep, un seul push, PR prête, fusion quand « Passage complet » est vert ; fermer #23 et #18.
-5. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
+Reste avant l'unique push :
+1. Suite backend complète, Bandit et Semgrep.
+2. Commit du coffre-fort.
+3. Description de PR (objectif, menaces, tests, migrations 0030 et 0031), push, PR prête.
+4. Fusion quand « Passage complet » est vert ; fermer #23, #18 et #27.
+
+Points à faire valider (journal #83) :
+- la notice nomme le Président comme contact pour l'accès et la rectification ;
+- les quatre niveaux du coffre-fort, l'ajout réservé à la finance et au Président, et l'alerte 30 jours avant l'échéance.
+
+### Prochaines étapes après cette PR
+1. Suite du lot 6 : moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison, puis cession complète. Chaque nouvelle dépendance est justifiée dans la PR.
+2. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
 
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.

@@ -27,6 +27,7 @@ import SettingsPage from './pages/Settings'
 import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
 import Statutes from './pages/Statutes'
+import Vault from './pages/Vault'
 
 type ApiStatus = 'checking' | 'up' | 'down'
 
@@ -147,6 +148,8 @@ function Page({ path }: { path: string }) {
       return <Assets />
     case '/objectifs':
       return <Objectives />
+    case '/coffre-fort':
+      return <Vault />
     case '/guide':
       return <Guide />
     case '/initialisation':

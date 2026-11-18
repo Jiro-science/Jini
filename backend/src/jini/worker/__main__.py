@@ -27,6 +27,7 @@ from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
 from jini.statutes.service import CIRCUIT as STATUTES
 from jini.statutes.service import objection_days
+from jini.vault.service import alert_expiries
 from jini.worker import Job, daily, next_hour, next_minute, run_schedule
 
 logger = logging.getLogger("jini.worker")
@@ -153,6 +154,14 @@ def main() -> None:
             Job(
                 "monthly_report",
                 lambda _slot: announce(app_engine, sender, datetime.now(UTC)),
+                daily(7),
+            ),
+            # Coffre-fort (§6.F) : échéances, à 7 h UTC, un avis par document et par type.
+            Job(
+                "vault_expiries",
+                lambda _slot: alert_expiries(
+                    app_engine, sender, datetime.now(UTC), tuned().vault_expiry_alert_days
+                ),
                 daily(7),
             ),
             Job(

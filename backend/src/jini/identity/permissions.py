@@ -125,6 +125,8 @@ class Permission(StrEnum):
     ASSETS_USE = "assets.use"
     # Objectifs (§6.G) : toute session ; la confidentialité et `policies.objectives` décident.
     OBJECTIVES_USE = "objectives.use"
+    # Coffre-fort (§6.F) : toute session ; `policies.vault` décide qui voit et qui ajoute.
+    VAULT_USE = "vault.use"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -141,6 +143,7 @@ BASE_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.FILES_READ_OWN,
         Permission.ASSETS_USE,
         Permission.OBJECTIVES_USE,
+        Permission.VAULT_USE,
     }
 )
 
