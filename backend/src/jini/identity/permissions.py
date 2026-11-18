@@ -109,6 +109,8 @@ class Permission(StrEnum):
     LOANS_MANAGE = "loans.manage"
     # Programmes d'investissement et levées (§6.B) : les créer.
     CAPITAL_PROGRAMS_MANAGE = "capital.programs_manage"
+    # Export Excel chiffré du registre (§6.B) : fondateurs seulement.
+    CAPITAL_EXPORT = "capital.export"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -232,6 +234,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.CAPITAL_READ_OWN,
             Permission.CAPITAL_READ,
             Permission.CAPITAL_OPPOSE,
+            Permission.CAPITAL_EXPORT,
             # Tout voir (§3.2), sans place dans le circuit des dépenses (§5.3).
             Permission.EXPENSES_READ,
             Permission.EXPENSES_READ_ALL,

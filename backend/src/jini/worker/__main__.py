@@ -10,9 +10,11 @@ from types import FrameType
 from sqlalchemy import create_engine, text
 
 from jini.budgets.service import alert_budgets
+from jini.capital.circuit import make_effective as circuit_effective
 from jini.capital.service import make_effective, objection_period, remind_unverified
 from jini.commitments.service import ask_still_useful, generate_expenses
 from jini.config import get_settings
+from jini.dividends.service import CIRCUIT as DIVIDENDS
 from jini.expenses.service import remind_missing_receipts
 from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
@@ -20,6 +22,7 @@ from jini.log_config import configure_logging
 from jini.mail import make_sender
 from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
+from jini.statutes.service import CIRCUIT as STATUTES
 from jini.worker import Job, daily, next_hour, next_minute, run_schedule
 
 logger = logging.getLogger("jini.worker")
@@ -60,6 +63,15 @@ def main() -> None:
         Job(
             "capital_effects",
             lambda _slot: make_effective(app_engine, datetime.now(UTC), period),
+            next_hour,
+        ),
+        # Paramètres statutaires (§5.5) et dividendes : même circuit, même délai.
+        Job(
+            "statutes_and_dividends_effects",
+            lambda _slot: (
+                circuit_effective(app_engine, STATUTES, datetime.now(UTC), period),
+                circuit_effective(app_engine, DIVIDENDS, datetime.now(UTC), period),
+            ),
             next_hour,
         ),
     ]

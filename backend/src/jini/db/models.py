@@ -22,6 +22,7 @@ from jini.commitments.models import (
 from jini.db.base import Base
 from jini.decisions.models import Decision, DecisionConfirmation
 from jini.demo.models import DemoNote
+from jini.dividends.models import DividendDistribution, DividendEvent, DividendLine
 from jini.expenses.models import (
     Expense,
     ExpenseCategory,
@@ -44,6 +45,7 @@ from jini.loans.models import CompanyLoan, LoanRepayment
 from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
+from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
 
 __all__ = [
     "AnchorRequest",
@@ -71,6 +73,9 @@ __all__ = [
     "DemoNote",
     "Department",
     "DepartmentBudget",
+    "DividendDistribution",
+    "DividendEvent",
+    "DividendLine",
     "Expense",
     "ExpenseCategory",
     "ExpenseEvent",
@@ -93,6 +98,8 @@ __all__ = [
     "ReportReminder",
     "Revenue",
     "Shareholder",
+    "StatutoryChange",
+    "StatutoryChangeEvent",
     "StoredFile",
     "User",
     "UserSession",

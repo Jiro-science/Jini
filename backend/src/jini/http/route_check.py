@@ -19,7 +19,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from starlette.routing import BaseRoute
 
-from jini.http.file_response import VerifiedFileResponse
+from jini.http.file_response import EncryptedWorkbookResponse, VerifiedFileResponse
 from jini.identity.permissions import PERMISSION_ATTRIBUTE
 
 
@@ -101,7 +101,11 @@ def iter_api_routes(app: FastAPI) -> Iterator[DeclaredRoute]:
 
 
 def _explicit_schema(route: APIRoute) -> bool:
-    if route.response_class in (RedirectResponse, VerifiedFileResponse):
+    if route.response_class in (
+        RedirectResponse,
+        VerifiedFileResponse,
+        EncryptedWorkbookResponse,
+    ):
         return True
     model: Any = route.response_model
     return isinstance(model, type) and issubclass(model, BaseModel)
