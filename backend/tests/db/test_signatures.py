@@ -187,3 +187,45 @@ def test_signatures_are_append_only(
                 c.rollback()
             else:
                 raise AssertionError(statement)
+
+
+def test_signers_fill_fields_engraved_before_the_seal(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    """Porteur, 18/11/2026 : « déposer des documents, les remplir et les signer »."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    _sender(application)
+    employee = team.user_id(app_engine, team.employee)
+    fields = [
+        {"label": "Mention", "kind": "mention", "expected": "Lu et approuvé"},
+        {"label": "Fait à", "kind": "text"},
+    ]
+    bad = _send(
+        team, team.finance, [{"user_id": employee, "fields": [{"label": "M", "kind": "mention"}]}]
+    )
+    assert _code(bad) == "signature_field_invalid"
+    sent = _send(team, team.finance, [{"user_id": employee, "fields": fields}]).json()
+    client, csrf = team.as_(team.employee)
+    mine = client.get("/api/signatures").json()["to_sign"][0]
+    ids = {f["label"]: f["id"] for f in mine["my_fields"]}
+    path = f"/api/signatures/{sent['id']}/sign"
+    body = {"consent": True, "document_sha256": sent["document_sha256"]}
+    wrong = client.post(
+        path,
+        json={**body, "values": {ids["Mention"]: "Lu", ids["Fait à"]: "Libreville"}},
+        headers=csrf,
+    )
+    assert _code(wrong) == "signature_values_invalid"
+    done = client.post(
+        path,
+        json={**body, "values": {ids["Mention"]: "Lu et approuvé", ids["Fait à"]: "Libreville"}},
+        headers=csrf,
+    )
+    assert done.status_code == 200 and done.json()["status"] == "completed", done.text
+    links = client.post(f"/api/signatures/{sent['id']}/result", headers=csrf).json()
+    sealed = client.get(links["document_url"]).content
+    pages = int(PdfFileReader(BytesIO(sealed)).root["/Pages"]["/Count"])
+    assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"]) + 1
