@@ -1,0 +1,94 @@
+"""Rapport mensuel (SPEC §6.C, §4.5) : dépenses approuvées par mois de rattachement, recettes,
+statut provisoire ou définitif, et avis du 1er du mois.
+
+Une dépense approuvée compte dans son mois de rattachement (`policies.closing`) : le sien s'il
+était ouvert à l'approbation, sinon le premier mois ouvert. Les recettes comptent dans leur mois.
+"""
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from jini.capital.models import Shareholder
+from jini.capital.notify import notify
+from jini.capital.service import holders
+from jini.expenses.models import Expense, ExpenseCategory
+from jini.expenses.service import as_policy, circuit_for, events_of, threshold
+from jini.mail import JiniPath, MailSender, NotificationTitle
+from jini.monthly.models import MonthlyReportNotice
+from jini.organisation.models import Department
+from jini.policies import closing
+from jini.policies import expenses as expense_policy
+from jini.revenues.models import Revenue
+
+REPORT_PATH = JiniPath("/rapport-mensuel")
+
+
+@dataclass
+class Month:
+    expenses_xaf: Decimal = Decimal(0)
+    revenues_xaf: Decimal = Decimal(0)
+    by_category: dict[str, Decimal] = field(default_factory=dict)
+    by_department: dict[str, Decimal] = field(default_factory=dict)
+    revenues_by_category: dict[str, Decimal] = field(default_factory=dict)
+
+
+def _add(totals: dict[str, Decimal], key: str, amount: Decimal) -> None:
+    totals[key] = totals.get(key, Decimal(0)) + amount
+
+
+def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, Month]:
+    """Totaux de chaque mois, dépenses rattachées selon la clôture."""
+    result: dict[date, Month] = {}
+    rows = list(db.scalars(select(Expense)))
+    events = events_of(db, [r.id for r in rows])
+    limit = threshold(settings)
+    categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
+    departments = {d.id: d.name for d in db.scalars(select(Department))}
+    circuits: dict[uuid.UUID, expense_policy.Circuit] = {}
+    for row in rows:
+        if row.department_id not in circuits:
+            circuits[row.department_id] = circuit_for(db, row.department_id, at)
+        state = expense_policy.status(
+            as_policy(row, events[row.id]), circuits[row.department_id], limit
+        )
+        if state is not expense_policy.ExpenseStatus.APPROVED:
+            continue
+        approved = max((e.occurred_at for e in events[row.id] if e.kind == "approved"), default=at)
+        month = closing.accounting_month(row.spent_on, approved.date(), lag)
+        entry = result.setdefault(month, Month())
+        entry.expenses_xaf += row.amount_xaf
+        _add(entry.by_category, categories.get(row.category_id, ""), row.amount_xaf)
+        _add(entry.by_department, departments.get(row.department_id, ""), row.amount_xaf)
+    for revenue in db.scalars(select(Revenue)):
+        entry = result.setdefault(closing.month_start(revenue.period), Month())
+        entry.revenues_xaf += revenue.amount_xaf
+        _add(entry.revenues_by_category, revenue.category, revenue.amount_xaf)
+    return result
+
+
+def recipients(db: Session, at: datetime) -> set[uuid.UUID]:
+    """Les associés (tout actionnaire), les fondateurs, le Président et la finance."""
+    role_holders = holders(db, at)
+    users = set(db.scalars(select(Shareholder.user_id)))
+    return users | role_holders.founders | role_holders.presidents | role_holders.finance
+
+
+def announce(engine: Engine, sender: MailSender, at: datetime) -> int:
+    """Worker : le 1er du mois, un avis (lien seulement) annonce le rapport du mois écoulé."""
+    if at.day != 1:
+        return 0
+    month = closing.add_months(closing.month_start(at.date()), -1)
+    with Session(engine) as db, db.begin():
+        done = db.scalar(select(MonthlyReportNotice.id).where(MonthlyReportNotice.month == month))
+        if done is not None:
+            return 0
+        db.add(MonthlyReportNotice(month=month, sent_at=at))
+        db.flush()
+        return notify(
+            db, sender, recipients(db, at), NotificationTitle.MONTHLY_REPORT, path=REPORT_PATH
+        )

@@ -33,3 +33,15 @@ class InKindValuation(Base):
     movement_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(CapitalMovement.id), unique=True)
     method: Mapped[str] = mapped_column(String(32))
     decision_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Decision.id))
+
+
+class TransferApproval(Base):
+    """Décision liée à une cession quand les statuts en exigent une (agrément, inaliénabilité)."""
+
+    __tablename__ = "transfer_approvals"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    movement_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(CapitalMovement.id), unique=True)
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Decision.id))

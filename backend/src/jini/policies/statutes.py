@@ -40,7 +40,8 @@ CATALOG: tuple[Parameter, ...] = (
     Parameter("principal_founder_status", ValueKind.TEXT),
     Parameter("share_categories", ValueKind.TEXT, suggestion="Actions non diluables"),
     Parameter("inalienability_end", ValueKind.DATE, suggestion="2030-10-28"),
-    Parameter("transfer_between_shareholders", ValueKind.CHOICE, ("free", "approval")),
+    # Porteur, 18/11/2026 : « cession libre ».
+    Parameter("transfer_between_shareholders", ValueKind.CHOICE, ("free", "approval"), "free"),
     Parameter("third_party_approval_majority", ValueKind.PERCENT),
     Parameter("buyer_joins_pact", ValueKind.CHOICE, ("required", "optional"), "required"),
     Parameter(

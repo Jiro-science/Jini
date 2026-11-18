@@ -18,7 +18,12 @@ TODO = JiniPath("/")
 
 
 def notify(
-    db: Session, sender: MailSender, users: Iterable[uuid.UUID], title: NotificationTitle
+    db: Session,
+    sender: MailSender,
+    users: Iterable[uuid.UUID],
+    title: NotificationTitle,
+    *,
+    path: JiniPath = TODO,
 ) -> int:
     ids = set(users)
     if not ids:
@@ -35,7 +40,7 @@ def notify(
     sent = 0
     for email in emails:
         try:
-            sender.send((email,), NotificationAction(title, TODO))
+            sender.send((email,), NotificationAction(title, path))
             sent += 1
         except MailSendError:
             logger.warning("Notification non envoyée à un destinataire")

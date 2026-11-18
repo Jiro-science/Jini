@@ -29,6 +29,12 @@ class IdentityAccounts(Protocol):
     def invitation_code(self, subject: str) -> InvitationCode: ...
 
 
+class AccountDirectory(IdentityAccounts, Protocol):
+    """Comptes gérés depuis l'application : invitation d'un actionnaire, départ (#24)."""
+
+    def deactivate(self, subject: str) -> None: ...
+
+
 class PasskeyRegistry(Protocol):
     """Passkeys d'une personne (ADR-0023), remplaçable par un faux dans les tests."""
 
@@ -89,6 +95,10 @@ class ZitadelAccounts:
         """Passkeys enregistrées (clés de sécurité comprises, ADR-0019)."""
         found = self._zitadel.call("POST", f"/v2/users/{subject}/passkeys/_search", {})
         return len(found.get("result", []))
+
+    def deactivate(self, subject: str) -> None:
+        """Départ d'un collaborateur (#24) : le compte ne peut plus se connecter."""
+        self._zitadel.call("POST", f"/v2/users/{subject}/deactivate", {})
 
     def login_name(self, subject: str) -> str:
         """Identifiant de connexion, pour ouvrir la page d'ajout d'une passkey de Zitadel."""

@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
 from jini.capital.holdings import effective_shares
-from jini.capital.in_kind_models import InKindValuation
+from jini.capital.in_kind_models import InKindValuation, TransferApproval
 from jini.capital.models import (
     CapitalLineVerification,
     CapitalMovement,
@@ -57,6 +57,7 @@ from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationT
 from jini.organisation.models import PersonProfile
 from jini.policies import in_kind as in_kind_policy
 from jini.policies import rounds as round_policy
+from jini.policies import transfers as transfer_policy
 from jini.policies.capital import (
     EventKind,
     eligible_validators,
@@ -398,6 +399,8 @@ class MovementIn(BaseModel):
     file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     # Apport en nature valorisé par accord unanime : la décision qui le constate (§6.B).
     valuation_decision_id: uuid.UUID | None = None
+    # Cession : la décision d'agrément ou d'accord, si les statuts en exigent une.
+    approval_decision_id: uuid.UUID | None = None
 
     @field_validator("rationale")
     @classmethod
@@ -424,6 +427,8 @@ class MovementIn(BaseModel):
             raise ValueError("seule une souscription a une échéance de libération")
         if self.valuation_decision_id is not None and kind != "in_kind_contribution":
             raise ValueError("seul un apport en nature porte une décision de valorisation")
+        if self.approval_decision_id is not None and kind != "share_transfer":
+            raise ValueError("seule une cession porte une décision d'agrément")
         return self
 
 
@@ -468,12 +473,11 @@ def create_movement(
         holder = db.get(Shareholder, body.shareholder_id)
         if funding is None or holder is None:
             raise _refused(422, "funding_round_not_found", "Levée introuvable.")
-        price_check = round_policy.may_link(
-            round_policy.Round(funding.reference_price, funding.founder_price),
-            holder.kind,
-            body.type,
-            body.unit_price,
-        )
+        terms = round_policy.Round(funding.reference_price, funding.founder_price)
+        if body.unit_price is None and body.type == "subscription":
+            # RG-07 : sans prix saisi, celui de la levée applicable est copié.
+            body.unit_price = round_policy.price_for(terms, holder.kind)
+        price_check = round_policy.may_link(terms, holder.kind, body.type, body.unit_price)
         if not price_check.allowed:
             raise _refused(422, "funding_round_price", price_check.reason or "Refusé.")
     # Justificatifs : seulement ses propres fichiers (périmètre, #21).
@@ -551,6 +555,46 @@ def _in_kind_valuation(request: Request, db: Session, body: MovementIn) -> str |
     return method
 
 
+def _effective_decision(
+    request: Request, db: Session, decision_id: uuid.UUID | None
+) -> bool | None:
+    if decision_id is None:
+        return None
+    decision = db.get(Decision, decision_id)
+    return decision is not None and decision_effective(db, decision, now(request))
+
+
+def _transfer_rules(request: Request, db: Session, body: MovementIn) -> None:
+    """Cession saisie : libre sauf ce que prévoient les statuts en vigueur (policies.transfers)."""
+    if body.type != "share_transfer":
+        return
+    values = in_force(db, now(request), timedelta(days=1))
+
+    def value(key: str) -> str | None:
+        return values[key].value if key in values else None
+
+    end = value("inalienability_end")
+    rules = transfer_policy.Rules(
+        between=value("transfer_between_shareholders"),
+        inalienability_end=date.fromisoformat(end) if end else None,
+        third_party_majority=value("third_party_approval_majority"),
+        pact=value("buyer_joins_pact"),
+    )
+    buyer = db.get(Shareholder, body.shareholder_id)
+    held = effective_shares(db, buyer.user_id) if buyer else 0
+    check = transfer_policy.may_transfer(
+        rules,
+        transfer_policy.Transfer(
+            on=body.occurred_on,
+            buyer_is_shareholder=held > 0,
+            decision_effective=_effective_decision(request, db, body.approval_decision_id),
+            files=len(body.file_ids),
+        ),
+    )
+    if not check.allowed:
+        raise _refused(422, "transfer_refused", check.reason or "Refusé.")
+
+
 @router.post("/capital/movements", response_model=MovementCreated, status_code=201)
 def propose(
     request: Request,
@@ -559,7 +603,10 @@ def propose(
     db: DB,
 ) -> MovementCreated:
     valuation = _in_kind_valuation(request, db, body)
+    _transfer_rules(request, db, body)
     row, blocked = create_movement(request, db, session, body)
+    if body.type == "share_transfer" and body.approval_decision_id is not None:
+        db.add(TransferApproval(movement_id=row.id, decision_id=body.approval_decision_id))
     if valuation is not None:
         db.add(
             InKindValuation(

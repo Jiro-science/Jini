@@ -61,6 +61,7 @@ class NotificationTitle(StrEnum):
     # Signalement sans réponse (ADR-0032) : rappel à 7 jours, remontée à 14 jours.
     REPORT_REMINDER = "Un signalement attend une réponse"
     REPORT_ESCALATED = "Un signalement sans réponse est porté au registre des décisions"
+    MONTHLY_REPORT = "Le rapport mensuel de TaxiPay est disponible dans Jini"
 
 
 @dataclass(frozen=True)

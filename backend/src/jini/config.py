@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     capital_report_window_days: int = Field(default=30, ge=1, le=365)
     # Méthode d'intérêts d'un prêt : validée par le Président (porteur, 18/11/2026), réglable.
     loan_interest_needs_president: bool = True
+    # Clôture calendaire (§4.5, D17) : le mois M est figé à la fin du mois M + ce délai.
+    closing_lag_months: int = Field(default=1, ge=0, le=3)
 
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)

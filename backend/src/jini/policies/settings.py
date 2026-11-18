@@ -16,6 +16,7 @@ class SettingKind(StrEnum):
     DAYS = "days"
     MEGABYTES = "megabytes"
     YES_NO = "yes_no"  # 1 = oui, 0 = non
+    MONTHS = "months"
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,8 @@ CATALOG: tuple[Setting, ...] = (
     Setting("file_max_mb", SettingKind.MEGABYTES, 1, 100),
     # Méthode d'intérêts d'un prêt : validation du Président exigée (porteur, 18/11/2026).
     Setting("loan_interest_needs_president", SettingKind.YES_NO, 0, 1),
+    # Clôture calendaire (§4.5) : « fin du mois M+1 » par défaut.
+    Setting("closing_lag_months", SettingKind.MONTHS, 0, 3),
 )
 BY_KEY = {setting.key: setting for setting in CATALOG}
 _INTEGER = re.compile(r"^\d{1,16}$")

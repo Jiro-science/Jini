@@ -22,6 +22,7 @@ from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
 from jini.log_config import configure_logging
 from jini.mail import make_sender
+from jini.monthly.service import announce
 from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
 from jini.statutes.service import CIRCUIT as STATUTES
@@ -146,6 +147,12 @@ def main() -> None:
                     reminder_days=tuned().report_reminder_days,
                     escalation_days=tuned().report_escalation_days,
                 ),
+                daily(7),
+            ),
+            # Rapport mensuel (§6.C) : avis le 1er du mois à 7 h UTC, une seule fois.
+            Job(
+                "monthly_report",
+                lambda _slot: announce(app_engine, sender, datetime.now(UTC)),
                 daily(7),
             ),
             Job(

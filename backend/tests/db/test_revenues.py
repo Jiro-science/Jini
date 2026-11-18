@@ -1,6 +1,7 @@
 """Recettes (SPEC §6.C) : saisie par la finance, lecture réservée, corrections liées, ajout seul."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -8,6 +9,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from .capital_support import Team, _code
+
+# Mois courant : toujours ouvert, quelle que soit la date du passage (clôture §4.5).
+MONTH = datetime.now(UTC).strftime("%Y-%m")
 
 
 @pytest.fixture
@@ -25,7 +29,7 @@ def clean_revenues(team: Team, migrator_engine: Engine) -> Iterator[Team]:
 def _record(team: Team, sub: str, **extra: Any) -> Any:
     client, csrf = team.as_(sub)
     body = {
-        "period": "2026-10",
+        "period": MONTH,
         "category": "sales",
         "amount": "4500000",
         "currency": "XAF",
@@ -56,7 +60,7 @@ def test_finance_records_and_others_read(clean_revenues: Team) -> None:
     view = client.get("/api/revenues").json()
     assert len(view["revenues"]) == 2
     october = view["months"][0]
-    assert october["period"] == "2026-10-01"
+    assert october["period"] == f"{MONTH}-01"
     assert october["sales_xaf"] == "4500000"
     assert october["funding_round_xaf"] == "655957"  # 1 000 EUR au taux fixe
 
@@ -81,8 +85,8 @@ def test_correction_is_a_linked_entry(clean_revenues: Team) -> None:
         corrects_id=original,
     )
     assert fix.status_code == 201
-    # La correction porte sur le mois de la recette corrigée.
-    assert fix.json()["period"] == "2026-10-01"
+    # La correction porte sur le mois de la recette corrigée (ouvert).
+    assert fix.json()["period"] == f"{MONTH}-01"
     client, _ = team.as_(team.finance)
     assert client.get("/api/revenues").json()["months"][0]["sales_xaf"] == "4000000"
 
