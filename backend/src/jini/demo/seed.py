@@ -251,7 +251,10 @@ class Seeder:
                 if user is None:
                     raise SeedError(f"compte {username} introuvable")
                 identity = VerifiedIdentity(
-                    sub=user.idp_subject, auth_time=now, amr=["user", "mfa"], id_token=""
+                    sub=user.idp_subject,
+                    auth_time=now,
+                    amr=["user", "mfa"],
+                    id_token=f"seed-{uuid.uuid4()}",
                 )
                 token = open_session(
                     db,
