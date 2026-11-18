@@ -146,6 +146,8 @@ class SignatureResult(Base):
         primary_key=True, server_default=sql_text("gen_random_uuid()")
     )
     request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureRequest.id), unique=True)
+    # Document scellé et certificat de preuve scellé (fichiers vérifiés, stockage privé).
     file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(StoredFile.id))
+    certificate_file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(StoredFile.id))
     sha256: Mapped[bytes] = mapped_column(LargeBinary(32))
     sealed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
