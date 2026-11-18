@@ -279,3 +279,15 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'monthly_report.read': 'Voir le rapport mensuel',
   'people.offboard': 'Clore le compte d’un départ',
 }
+
+// Signature électronique (§6.H) : états d'une demande et d'un signataire.
+export const SIGNATURE_LABELS: Record<string, string> = {
+  in_progress: 'En cours',
+  completed: 'Signé par tous',
+  declined: 'Refusée',
+  cancelled: 'Annulée',
+  expired: 'Expirée',
+  waiting: 'En attente de son tour',
+  to_sign: 'À signer',
+  signed: 'Signé',
+}
