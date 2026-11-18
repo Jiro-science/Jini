@@ -96,7 +96,12 @@ def _audiences(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, policy.Audi
 
 def _policy_doc(row: VaultDocument, audience: policy.Audience | None) -> policy.Document:
     return policy.Document(
-        row.category, row.added_by, audience, row.confidentiality, row.concerns_user_id
+        row.category,
+        row.added_by,
+        audience,
+        row.confidentiality,
+        row.concerns_user_id,
+        row.sensitive,
     )
 
 
@@ -135,6 +140,7 @@ class DocumentOut(BaseModel):
     confidentiality: str
     # Document personnel : la personne concernée (nom), visible de qui voit le document.
     concerns: str | None
+    sensitive: bool
     expires_on: date | None
     expiry: str  # none, valid, expiring, expired
     note: str | None
@@ -150,6 +156,8 @@ class VaultView(BaseModel):
     departments: list[Option]
     people: list[Option]
     suggested: dict[str, list[str]]
+    # Catégories sensibles par défaut (case pré-cochée à l'ajout).
+    sensitive_by_default: list[str]
     alert_days: int
 
 
@@ -162,6 +170,8 @@ class DocumentIn(BaseModel):
     # Document personnel : la personne concernée (toujours exigée pour une pièce d'identité ou
     # un contrat de travail).
     concerns_user_id: uuid.UUID | None = None
+    # Sensible : jamais ouvert à tous ni à tous les employés ; vide : selon la catégorie.
+    sensitive: bool | None = None
     file_id: uuid.UUID
     expires_on: date | None = None
     note: str | None = Field(default=None, max_length=1000)
@@ -211,6 +221,7 @@ def _out(
         else None,
         confidentiality="audience" if row.audience_set else row.confidentiality,
         concerns=people.get(row.concerns_user_id) if row.concerns_user_id else None,
+        sensitive=row.sensitive,
         expires_on=row.expires_on,
         expiry=expiry,
         note=row.note,
@@ -253,6 +264,7 @@ def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> V
         ],
         people=[Option(id=k, name=v) for k, v in sorted(people.items(), key=lambda i: i[1])],
         suggested={k: list(v) for k, v in policy.SUGGESTED.items()} if viewer.manager else {},
+        sensitive_by_default=sorted(policy.SENSITIVE_BY_DEFAULT) if viewer.manager else [],
         alert_days=alert_days,
     )
 
@@ -277,7 +289,12 @@ def add_document(
 ) -> DocumentOut:
     instant = now(request)
     viewer = _viewer(db, session.user_id, instant)
-    decision = policy.may_add(viewer, body.category, body.roles, body.concerns_user_id)
+    sensitive = (
+        body.sensitive
+        if body.sensitive is not None
+        else body.category in policy.SENSITIVE_BY_DEFAULT or body.concerns_user_id is not None
+    )
+    decision = policy.may_add(viewer, body.category, body.roles, body.concerns_user_id, sensitive)
     if not decision.allowed:
         raise _refused(403, "vault_add_refused", decision.reason or "Ajout refusé.")
     # Un seul ajout à la fois : la version remplacée se vérifie sur l'état le plus récent.
@@ -314,6 +331,7 @@ def add_document(
         audience_set=True,
         file_id=body.file_id,
         concerns_user_id=body.concerns_user_id,
+        sensitive=sensitive,
         expires_on=body.expires_on,
         note=(body.note or "").strip() or None,
         replaces_id=body.replaces_id,
@@ -343,6 +361,7 @@ def add_document(
             "departments": len(audience.departments),
             "people": len(audience.people),
             "personal": body.concerns_user_id is not None,
+            "sensitive": sensitive,
             "file_id": row.file_id,
             "replaces_id": row.replaces_id,
         },

@@ -194,6 +194,7 @@ export const VAULT_LABELS: Record<string, string> = {
   contract: 'Contrat',
   insurance: 'Assurance',
   official_id: 'Pièce d’identité',
+  employment_contract: 'Contrat de travail',
   other: 'Autre',
   all: 'Tout le monde',
   management_and_shareholders: 'Direction et associés',

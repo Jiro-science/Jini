@@ -8,9 +8,13 @@ catégorie. Il mélange :
 - des **pôles** (les personnes qui y exercent une fonction) ;
 - des **personnes** précises.
 
-Deux sortes de documents :
-- **document de l'entreprise** (statuts, pacte, RCCM, assurance, contrat commercial…) : son
-  public, plus les fondateurs, qui voient toujours les documents de leur entreprise ;
+Trois sortes de documents (porteur, 18/11/2026 : « les documents sensibles à l'entreprise ne
+doivent pas être accessibles à tout le monde ») :
+- **document courant de l'entreprise** (RCCM, attestation d'assurance…) : son public, plus les
+  fondateurs, qui voient toujours les documents de leur entreprise ; il peut être ouvert à tous ;
+- **document sensible de l'entreprise** (statuts, pacte, contrats, autres par défaut) : pareil,
+  mais **jamais ouvert à tous ni à l'ensemble des employés** ; seulement des rôles de direction,
+  des associés, des pôles ou des personnes précises ;
 - **document personnel** : il concerne une personne précise (`concerns`). Il n'est vu que par
   cette personne, par son public et par qui l'a ajouté ; **pas d'office par les fondateurs**, et
   jamais par « tout le monde ». Une pièce d'identité et un contrat de travail sont toujours
@@ -53,6 +57,19 @@ CATEGORIES = (
     "other",
 )
 IDENTITY = "official_id"
+# Rôles trop larges pour un document sensible ou personnel : tout le monde, tous les employés.
+BROAD_ROLES = frozenset({"all", "employee"})
+# Sensible par défaut ; RCCM et assurance sont des documents courants (à décocher au besoin).
+SENSITIVE_BY_DEFAULT = frozenset(
+    {
+        "statutes",
+        "shareholders_agreement",
+        "contract",
+        "employment_contract",
+        "official_id",
+        "other",
+    }
+)
 # Catégories toujours personnelles : elles exigent la personne concernée.
 PERSONAL = frozenset({"official_id", "employment_contract"})
 MANAGEMENT_ROLES = ("president", "general_manager", "finance")
@@ -60,9 +77,9 @@ MANAGEMENT_ROLES = ("president", "general_manager", "finance")
 SUGGESTED: dict[str, tuple[str, ...]] = {
     "statutes": (*MANAGEMENT_ROLES, "external_shareholder"),
     "shareholders_agreement": (*MANAGEMENT_ROLES, "external_shareholder"),
-    "rccm": ("all",),
+    "rccm": ("all",),  # document courant
     "contract": MANAGEMENT_ROLES,
-    "insurance": ("all",),
+    "insurance": ("all",),  # attestation : document courant
     # Personnels : la personne concernée seulement, plus ce que l'on coche.
     "employment_contract": (),
     "official_id": (),
@@ -102,6 +119,7 @@ class Document:
     level: str = "founders"
     # Personne concernée : document personnel.
     concerns: uuid.UUID | None = None
+    sensitive: bool = True
 
 
 def _level_allows(viewer: Viewer, level: str) -> bool:
@@ -115,10 +133,12 @@ def _level_allows(viewer: Viewer, level: str) -> bool:
     return viewer.founder  # `founders` ou niveau inconnu : les fondateurs seulement
 
 
-def _in_audience(viewer: Viewer, audience: Audience, personal: bool) -> bool:
+def _in_audience(viewer: Viewer, audience: Audience, closed: bool) -> bool:
+    """`closed` : document personnel ou sensible ; les rôles trop larges n'ouvrent rien."""
+    roles = audience.roles - BROAD_ROLES if closed else audience.roles
     return bool(
-        ("all" in audience.roles and not personal)
-        or viewer.roles & (audience.roles - {"all"})
+        "all" in roles
+        or viewer.roles & (roles - {"all"})
         or viewer.departments & audience.departments
         or viewer.id in audience.people
     )
@@ -132,17 +152,21 @@ def may_see(viewer: Viewer, document: Document) -> bool:
         # Personnel : la personne, son public, qui l'a ajouté ; les fondateurs seulement s'ils
         # sont dans le public.
         return viewer.id in (document.concerns, document.added_by) or _in_audience(
-            viewer, document.audience, personal=True
+            viewer, document.audience, closed=True
         )
     return (
         viewer.founder
         or viewer.id == document.added_by
-        or _in_audience(viewer, document.audience, personal=False)
+        or _in_audience(viewer, document.audience, closed=document.sensitive)
     )
 
 
 def may_add(
-    viewer: Viewer, category: str, roles: Iterable[str], concerns: uuid.UUID | None = None
+    viewer: Viewer,
+    category: str,
+    roles: Iterable[str],
+    concerns: uuid.UUID | None = None,
+    sensitive: bool = True,
 ) -> PolicyDecision:
     roles = set(roles)
     if not viewer.manager:
@@ -153,8 +177,12 @@ def may_add(
         return block("Rôle inconnu")
     if category in PERSONAL and concerns is None:
         return block("Un document personnel indique la personne concernée")
-    if concerns is not None and "all" in roles:
-        return block("Un document personnel n'est jamais visible par tout le monde")
+    if concerns is not None and roles & BROAD_ROLES:
+        return block("Un document personnel n'est jamais ouvert à tous ni à tous les employés")
+    if sensitive and roles & BROAD_ROLES:
+        return block("Un document sensible n'est jamais ouvert à tous ni à tous les employés")
+    if not sensitive and (category in PERSONAL or concerns is not None):
+        return block("Un document personnel est toujours sensible")
     return allow()
 
 

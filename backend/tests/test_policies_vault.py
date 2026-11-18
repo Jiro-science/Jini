@@ -28,14 +28,33 @@ def doc(
     deps: frozenset[uuid.UUID] = frozenset(),
     people: frozenset[uuid.UUID] = frozenset(),
     category: str = "contract",
+    sensitive: bool = True,
 ) -> Document:
-    return Document(category, ADDER, Audience(frozenset(roles), frozenset(deps), frozenset(people)))
+    audience = Audience(frozenset(roles), frozenset(deps), frozenset(people))
+    return Document(category, ADDER, audience, sensitive=sensitive)
 
 
 @pytest.mark.parametrize(
     ("case", "viewer", "document", "seen"),
     [
-        ("tout le monde", EMPLOYEE, doc(frozenset({"all"})), True),
+        (
+            "document courant ouvert à tous",
+            EMPLOYEE,
+            doc(frozenset({"all"}), category="rccm", sensitive=False),
+            True,
+        ),
+        (
+            "document sensible : « tout le monde » n'ouvre rien",
+            EMPLOYEE,
+            doc(frozenset({"all"})),
+            False,
+        ),
+        (
+            "document sensible : « tous les employés » n'ouvre rien",
+            EMPLOYEE,
+            doc(frozenset({"employee"})),
+            False,
+        ),
         ("rôle coché", FINANCE, doc(frozenset({"finance"})), True),
         ("rôle non coché", ASSOCIATE, doc(frozenset({"finance"})), False),
         ("pôle coché", EMPLOYEE, doc(deps=frozenset({OPS})), True),

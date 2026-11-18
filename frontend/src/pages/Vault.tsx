@@ -18,6 +18,9 @@ import { VAULT_LABELS } from '../labels'
 // consultable ; échéances en orange puis en rouge. Chaque ouverture est journalisée.
 
 const TONE: Record<string, string> = { expiring: 'attente', expired: 'ko', valid: 'ok' }
+// Catégories toujours personnelles, et rôles trop larges pour un document fermé.
+const PERSONAL = ['official_id', 'employment_contract']
+const BROAD = ['all', 'employee']
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -117,6 +120,8 @@ function audienceText(doc: VaultDocument): string {
     ...audience.departments.map((d) => `pôle ${d}`),
     ...audience.people,
   ]
+  if (doc.concerns)
+    return parts.length ? `${doc.concerns}, ${parts.join(', ')}` : `${doc.concerns} seulement`
   return parts.length ? `${parts.join(', ')} et les fondateurs` : 'les fondateurs seulement'
 }
 
@@ -138,6 +143,12 @@ function Document({ doc, onOpen }: { doc: VaultDocument; onOpen: (id: string) =>
           <>
             <br />
             <small>{doc.note}</small>
+          </>
+        )}
+        {doc.concerns && (
+          <>
+            <br />
+            <small data-testid="vault-concerns-name">Concerne : {doc.concerns}</small>
           </>
         )}
         {doc.audience && (
@@ -187,10 +198,19 @@ function AddForm({
   const [roles, setRoles] = useState<string[]>(view.suggested[first] ?? [])
   const [departments, setDepartments] = useState<string[]>([])
   const [people, setPeople] = useState<string[]>([])
+  // Personne concernée : document personnel (porteur, 18/11 : « les infos personnelles doivent
+  // le rester »). Sensible : jamais ouvert à tous ni à tous les employés.
+  const [concerns, setConcerns] = useState('')
+  const [sensitive, setSensitive] = useState(view.sensitive_by_default.includes(first))
+  const personal = PERSONAL.includes(category) || concerns !== ''
+  const closed = personal || sensitive
 
   function choose(next: string) {
     setCategory(next)
-    setRoles(view.suggested[next] ?? [])
+    const nextSensitive = view.sensitive_by_default.includes(next)
+    setSensitive(nextSensitive)
+    const suggested = view.suggested[next] ?? []
+    setRoles(nextSensitive ? suggested.filter((r) => !BROAD.includes(r)) : suggested)
   }
 
   function toggle(list: string[], value: string): string[] {
@@ -209,9 +229,11 @@ function AddForm({
       const done = await onSubmit({
         title: String(data.get('title') ?? ''),
         category,
-        roles: category === 'official_id' ? [] : roles,
-        department_ids: category === 'official_id' ? [] : departments,
-        person_ids: category === 'official_id' ? [] : people,
+        roles: closed ? roles.filter((r) => !BROAD.includes(r)) : roles,
+        department_ids: departments,
+        person_ids: people,
+        concerns_user_id: concerns || null,
+        sensitive: closed,
         file_id: stored.id,
         expires_on: data.get('expires_on') || null,
         note: data.get('note') || null,
@@ -222,6 +244,7 @@ function AddForm({
         choose(first)
         setDepartments([])
         setPeople([])
+        setConcerns('')
       }
     } catch (error) {
       // Téléversement refusé (format, taille) : le dire, jamais en silence.
@@ -248,21 +271,55 @@ function AddForm({
           ))}
         </select>
       </label>
-      {category === 'official_id' ? (
-        <p className="notice">Une pièce d’identité n’est visible que par les fondateurs.</p>
-      ) : (
-        <fieldset className="card" data-testid="vault-audience-form">
-          <legend>Qui le voit (les fondateurs voient toujours tout)</legend>
-          {view.roles.map((role) => (
-            <label key={role} className="check">
-              <input
-                type="checkbox"
-                checked={roles.includes(role)}
-                onChange={() => setRoles(toggle(roles, role))}
-              />{' '}
-              {role === 'all' ? 'Tout le monde' : (VAULT_LABELS[role] ?? role)}
-            </label>
+      <label>
+        Personne concernée {PERSONAL.includes(category) ? '' : '(document personnel)'}
+        <select
+          value={concerns}
+          required={PERSONAL.includes(category)}
+          data-testid="vault-concerns"
+          onChange={(e) => setConcerns(e.target.value)}
+        >
+          <option value="">Aucune : document de l’entreprise</option>
+          {view.people.map((person) => (
+            <option key={person.id} value={person.id}>
+              {person.name}
+            </option>
           ))}
+        </select>
+      </label>
+      {!personal && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={sensitive}
+            data-testid="vault-sensitive"
+            onChange={(e) => {
+              setSensitive(e.target.checked)
+              if (e.target.checked) setRoles(roles.filter((r) => !BROAD.includes(r)))
+            }}
+          />{' '}
+          Document sensible : jamais visible par tout le monde
+        </label>
+      )}
+      {
+        <fieldset className="card" data-testid="vault-audience-form">
+          <legend>
+            {personal
+              ? 'Qui le voit, en plus de la personne concernée'
+              : 'Qui le voit (les fondateurs voient les documents de l’entreprise)'}
+          </legend>
+          {view.roles
+            .filter((role) => !(closed && BROAD.includes(role)))
+            .map((role) => (
+              <label key={role} className="check">
+                <input
+                  type="checkbox"
+                  checked={roles.includes(role)}
+                  onChange={() => setRoles(toggle(roles, role))}
+                />{' '}
+                {role === 'all' ? 'Tout le monde' : (VAULT_LABELS[role] ?? role)}
+              </label>
+            ))}
           {view.departments.length > 0 && (
             <details>
               <summary>Des pôles ({departments.length})</summary>
@@ -294,7 +351,7 @@ function AddForm({
             </details>
           )}
         </fieldset>
-      )}
+      }
       <label>
         Échéance (facultative)
         <input type="date" name="expires_on" />

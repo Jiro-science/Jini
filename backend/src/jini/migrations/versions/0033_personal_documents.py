@@ -8,6 +8,8 @@ peuvent supporter l'évolution ». Que des ajouts ou des élargissements, compat
 précédent :
 - `vault_documents.concerns_user_id` : la personne concernée par un document personnel ; la
   catégorie `employment_contract` ;
+- `vault_documents.sensitive` : un document sensible n'est jamais ouvert à tous (vrai par défaut,
+  aussi pour les documents déjà rangés) ;
 Retour arrière : les colonnes et tables ajoutées sont retirées ; un contrat de travail rangé
 entre-temps passe en catégorie `other` (le code précédent ne connaît pas la catégorie).
 """
@@ -51,6 +53,12 @@ def upgrade() -> None:
         source_schema="jini",
         referent_schema="jini",
     )
+    # Prudent : tout document déjà rangé est sensible (jamais ouvert à tous).
+    op.add_column(
+        "vault_documents",
+        sa.Column("sensitive", sa.Boolean(), server_default=sa.text("true"), nullable=False),
+        schema="jini",
+    )
     _categories(NEW_CATEGORIES)
 
 
@@ -68,3 +76,4 @@ def downgrade() -> None:
         type_="foreignkey",
     )
     op.drop_column("vault_documents", "concerns_user_id", schema="jini")
+    op.drop_column("vault_documents", "sensitive", schema="jini")

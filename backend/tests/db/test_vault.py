@@ -45,7 +45,7 @@ def test_each_document_reaches_the_appropriate_people(
     """« Les personnes appropriées » : rôles, personnes précises ; les fondateurs voient tout."""
     employee = team.user_id(app_engine, team.employee)
     for title, extra in (
-        ("Assurance flotte", {"roles": ["all"]}),
+        ("Assurance flotte", {"roles": ["all"], "category": "insurance"}),
         ("Contrat de bail", {"roles": ["president", "finance"]}),
         ("Contrat du chauffeur", {"person_ids": [employee]}),
         ("Note interne", {}),
@@ -54,9 +54,8 @@ def test_each_document_reaches_the_appropriate_people(
             team,
             team.finance,
             title=title,
-            category="contract",
             file_id=_file(team, team.finance),
-            **extra,
+            **{"category": "contract", **extra},
         )
         assert added.status_code == 201, added.text
     assert _titles(team, team.employee) == {"Assurance flotte", "Contrat du chauffeur"}
@@ -159,7 +158,7 @@ def test_someone_elses_file_and_versions(team: Team, store: Any) -> None:
                 team.finance,
                 title="Vol",
                 category="other",
-                roles=["all"],
+                roles=["finance"],
                 file_id=theirs,
             )
         )
@@ -270,13 +269,49 @@ def test_expiries_are_announced_once(
     assert all("Assurance" not in m.text for m in sender.sent)  # aucune donnée dans le mail
 
 
+def test_sensitive_company_documents_are_never_open_to_all(team: Team, store: Any) -> None:
+    """Porteur, 18/11/2026 : « les documents sensibles à l'entreprise ne doivent pas être
+    accessibles à tout le monde »."""
+    for roles in (["all"], ["employee"]):
+        refused = _add(
+            team,
+            team.finance,
+            title="Pacte",
+            category="shareholders_agreement",
+            roles=roles,
+            file_id=_file(team, team.finance),
+        )
+        assert _code(refused) == "vault_add_refused"
+    # Un document courant peut s'ouvrir à tous ; marqué sensible, plus jamais.
+    opened = _add(
+        team,
+        team.finance,
+        title="RCCM",
+        category="rccm",
+        roles=["all"],
+        file_id=_file(team, team.finance),
+    )
+    assert opened.status_code == 201 and opened.json()["sensitive"] is False
+    closed = _add(
+        team,
+        team.finance,
+        title="RCCM confidentiel",
+        category="rccm",
+        roles=["all"],
+        sensitive=True,
+        file_id=_file(team, team.finance),
+    )
+    assert _code(closed) == "vault_add_refused"
+    assert "RCCM" in _titles(team, team.employee)
+
+
 def test_the_vault_is_append_only(team: Team, store: Any, app_engine: Engine) -> None:
     _add(
         team,
         team.finance,
         title="Statuts",
         category="statutes",
-        roles=["all"],
+        roles=["president"],
         file_id=_file(team, team.finance),
     )
     with app_engine.connect() as c:

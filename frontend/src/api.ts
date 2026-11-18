@@ -1417,6 +1417,8 @@ export type VaultDocument = {
   title: string
   category: string
   audience: { roles: string[]; departments: string[]; people: string[] } | null
+  concerns: string | null
+  sensitive: boolean
   confidentiality: string
   expires_on: string | null
   expiry: string
@@ -1433,6 +1435,7 @@ export type VaultView = {
   departments: VaultOption[]
   people: VaultOption[]
   suggested: Record<string, string[]>
+  sensitive_by_default: string[]
   alert_days: number
 }
 

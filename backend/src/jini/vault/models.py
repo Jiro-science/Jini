@@ -56,6 +56,8 @@ class VaultDocument(Base):
     note: Mapped[str | None] = mapped_column(Text)
     # Vrai : le public est dans `vault_audiences` (porteur, 18/11/2026) ; faux : le niveau.
     audience_set: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    # Document sensible (porteur, 18/11/2026) : jamais ouvert à tous ni à tous les employés.
+    sensitive: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("true"))
     # Document personnel (porteur, 18/11/2026) : la personne concernée.
     concerns_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     replaces_id: Mapped[uuid.UUID | None] = mapped_column(
