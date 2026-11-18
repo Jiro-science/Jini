@@ -20,14 +20,12 @@
 | Objectifs | Un objectif invisible renvoie 404, jusque dans les modifications. |
 | Patrimoine | Un responsable de pôle voit les biens de son pôle ; chacun voit les biens qui lui sont confiés. |
 
-## À trancher par le porteur
+## Tranché par le porteur (18/11/2026)
 
-Ces points suivent la SPEC validée, mais ils montrent des informations à un rôle entier. Ils sont posés dans le journal #83 :
-
-1. **Répartition du capital** : tout associé voit le **nom** et le **nombre d'actions** des autres associés (pas les montants).
-2. **Dépenses** : les fondateurs voient toutes les dépenses en détail, y compris les notes de frais des employés (auteur, description).
-3. **Objectifs** : un objectif est visible par tous par défaut (`all`). Un objectif stratégique est une information sensible de l'entreprise.
-4. **Prêts** : le Président et les fondateurs voient le nom d'un prêteur tiers.
+1. **Répartition du capital** : les associés gardent la vue des noms et du nombre d'actions des autres associés, sans leurs montants.
+2. **Dépenses** : les fondateurs gardent le détail complet.
+3. **Objectifs** : l'objectif global est visible selon sa confidentialité ; les détails (pourquoi, déclinaisons, historique) ne sont visibles que du porteur, de la direction et des fondateurs.
+4. **Prêts** : inchangé (le Président et les fondateurs voient le prêteur tiers).
 
 ## Suite
 

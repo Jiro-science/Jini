@@ -216,6 +216,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
 3. **Personne d'éligible** → l'opération est **bloquée** et une **alerte** est envoyée. Jamais de validation automatique.
 4. Chaque proposition, validation, refus, opposition est une **entrée d'événement chaînée** (D42) ; le statut est calculé.
 5. Chaque validation sensible exige une **authentification récente avec second facteur** (RG-22).
+7. **Droits des rôles réglables** (porteur, 18/11/2026, ADR-0044) : une décision du registre, toujours confirmée par un fondateur (jamais par le Président seul), accorde ou retire un droit à un rôle. Garde-fous fixes : l'administrateur technique sans droit métier ; les droits de base ; le registre des décisions toujours accessible au Président et aux fondateurs ; les moyens de remboursement à la finance seule.
 6. **Circuits réglables** (porteur, 18/11/2026, ADR-0043) : pour les dépenses (§5.3) et les mouvements de capital (§5.2), le Président règle dans Jini, avec un pourquoi, qui valide à chaque étape (rôles par ordre de recours), combien de personnes différentes, et quelles étapes ne s'appliquent qu'au-dessus du seuil. Les circuits décrits ci-dessous sont les valeurs de départ. Les points 1 à 5 ne se règlent pas.
 
 ### 5.2 Capital (D20, D22, D29, D31)
@@ -382,7 +383,11 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 ### F. Coffre-fort documentaire [VALIDÉ]
 - Documents de l'entreprise (statuts, pacte, RCCM, contrats, assurances, pièces officielles), téléversés progressivement.
-- **Public** de chaque document (porteur, 18/11/2026 : « les personnes appropriées », ADR-0043) : rôles, pôles et personnes précises, pré-remplis selon la catégorie ; les fondateurs voient tout ; une pièce d'identité reste aux fondateurs. Dates d'expiration et **alertes** (délai réglable).
+- **Public** de chaque document (porteur, 18/11/2026 : « les personnes appropriées », ADR-0043, ADR-0044) : rôles, pôles et personnes précises, pré-remplis selon la catégorie.
+  - **Document de l'entreprise** : son public et les fondateurs.
+  - **Document sensible** (statuts, pacte, contrats… par défaut) : jamais ouvert à tous ni à tous les employés (« les documents sensibles à l'entreprise ne doivent pas être accessibles à tout le monde »).
+  - **Document personnel** (pièce d'identité, contrat de travail, ou toute personne concernée) : la personne concernée, son public et qui l'a ajouté, **pas d'office les fondateurs** (« les infos personnelles doivent le rester »).
+  - Dates d'expiration et **alertes** (délai réglable).
 - Chaque consultation et téléchargement est audité.
 - Seul endroit où des pièces d'identité peuvent être conservées, et uniquement comme documents officiels à accès restreint (D47).
 - L'application n'est **jamais la seule copie** des documents fondamentaux.
@@ -393,7 +398,8 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - **Statut** : `to_do`, `in_progress`, `blocked`, `achieved`, `abandoned`. **Priorité** : `low`, `medium`, `high`, `urgent`. Les deux affichés.
 - **Pourquoi** (impact attendu) ; abandon : pourquoi obligatoire ; historique de chaque modification.
 - **Confidentialité** : `all` (par défaut), `management_and_shareholders`, `founders`.
-- Seuls le porteur et les pôles concernés modifient ; les autres consultent. La direction (Président, directeur général, finance, responsables de pôle) crée les objectifs (choix prudent, ADR-0040).
+- **L'objectif global** (titre, statut, priorité, avancement) est visible selon sa confidentialité ; **ses détails** (pourquoi, déclinaisons, historique) ne le sont que du porteur, de la direction et des fondateurs (porteur, 18/11/2026, ADR-0044).
+- Le porteur et la direction modifient ; la direction (Président, directeur général, finance, responsables de pôle) crée les objectifs (ADR-0040). **Objectifs par pôle : non développés pour l'instant** (porteur, 18/11/2026).
 
 **Registre des décisions** (D38)
 - Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.
@@ -485,7 +491,7 @@ Les **mécanismes** sont codés dans le module de politiques et testés. Les **v
 | Catégories ou attributs d'actions | Actions « non diluables » (pondèrent l'élection du Président) |
 | Fin de la période d'inaliénabilité | 28/10/2030 (accord unanime pendant la période) |
 | Cession entre actionnaires | **Libre** (porteur, 18/11/2026 ; une décision n'est exigée que si un paramètre le prévoit, ADR-0039) |
-| Majorité d'agrément pour une cession à un tiers | **[À DÉFINIR]** (divergence actuelle entre statuts et pacte) |
+| Majorité d'agrément pour une cession à un tiers | **[À DÉFINIR]** : statuts du 28/10/2025 art. 11, deux tiers du capital ; pacte art. 2.1, unanimité (divergence) |
 | Adhésion de l'acquéreur au pacte | Obligatoire |
 | Ordre de priorité de la préemption | Fondateurs, puis autres actionnaires |
 | Délai de préemption | **[À DÉFINIR]** |

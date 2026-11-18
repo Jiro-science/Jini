@@ -50,38 +50,21 @@ Guide filtré et notice (#23, ADR-0041), décisions ancrées et annoncées (#18)
 ### Livré par #105 (fusionnée le 18/11) : ADR-0043
 Circuits de validation réglables (dépenses, capital ; défauts = SPEC ; visa `endorsed`), public par document au coffre-fort, adresse dédiée de la notice (`privacy_contact_email`). Migration 0032.
 
-### Branche en cours : `feat/droits-roles`, pas encore poussée (arrêt demandé par le porteur le 18/11)
-Commits locaux, tests verts :
-- `17630cd` : document **personnel** du coffre-fort (`concerns_user_id`, catégorie `employment_contract`). Il est vu par la personne concernée, son public et qui l'a ajouté ; **pas d'office par les fondateurs**.
-- `3024f1c` : document **sensible** (`sensitive`, pré-coché selon la catégorie). Il n'est jamais ouvert à « tout le monde » ni à « tous les employés ».
-- Migration 0033, testée dans les deux sens.
+### Branche en cours : `feat/droits-roles` (ADR-0044), en cours de push
+Fait, commité et testé :
+- coffre-fort : documents personnels et sensibles ;
+- identité TaxiPay : logo, icône, couleurs ;
+- objectifs : global visible, détails réservés, sans pôles ;
+- jauges : objectifs, budgets, prêts, capital libéré ;
+- droits des rôles par décision confirmée par un fondateur, avec leur formulaire dans les décisions ;
+- valeurs des statuts et du pacte du 28/10/2025 en suggestions ;
+- revue de confidentialité tranchée ;
+- migration 0033, testée dans les deux sens.
 
-Non commité au moment de l'arrêt (à reprendre) :
-- `docs/security/2026-11-18-revue-confidentialite.md` : revue qui voit quoi. Ses « points à trancher » sont **tranchés** (voir plus bas) : mettre le document à jour.
-- `frontend/public/taxipay-logo.png` et `taxipay-icon.png` : logo et icône TaxiPay recadrés depuis `C:\Users\jiroa\Documents\Montée en puissance\Site_web_taxipay\app\static\images\Logo_TaxiPay_transparent_background.png`. Ils ne sont pas encore utilisés dans l'interface.
-
-**Décisions du porteur du 18/11, à appliquer sur cette branche :**
-1. **Capital** : garder les noms et le nombre d'actions visibles des associés (comme aujourd'hui).
-2. **Dépenses** : les fondateurs gardent le détail complet (comme aujourd'hui).
-3. **Objectifs** :
-   - l'objectif global (titre, statut, avancement) est visible de tous ; **les détails non** (déclinaisons, pourquoi, historique : direction, fondateurs, porteur) ;
-   - **ne pas développer les objectifs par pôle pour l'instant** (« je ne vois pas encore à quoi ça va ressembler ») : masquer les pôles concernés dans l'interface ; la modification revient au porteur et à la direction.
-4. **Graphes et indicateurs visuels** là où c'est cohérent, partout dans Jini, sans perdre la lisibilité (charger le skill dataviz ; jetons `--serie-*`).
-5. **Identité TaxiPay** :
-   - logo dans la barre du haut (`.brand` dans `App.tsx`, `index.css`) ; icône d'onglet à la place de `public/favicon.svg` (celui de Vite) ;
-   - couleurs du site taxipay-gabon.ga **sans abuser** (`static/CSS/base.css` : vert #009E60, bleu #3A75C4, jaune #FFD700) ;
-   - le **blanc reste la couleur primaire** ; proposition : vert TaxiPay pour la marque et « en vigueur », bleu du site pour les actions, orange et rouge inchangés (lisibilité).
-6. **Droits des rôles en données** (annoncé au porteur, pas commencé) :
-   - les permissions de chaque rôle deviennent réglables, pour formaliser un rôle futur (directeur général) sans code ;
-   - un changement passe par une **décision du registre confirmée par un fondateur**, jamais par le Président seul ;
-   - garde-fous fixes : l'administrateur technique sans droit métier ; passkey pour les rôles sensibles ; les droits du circuit des décisions ne se retirent pas.
-   - **Piste technique** : charger les ajustements dans `roles_of` (`identity/permissions.py`, champ ajouté à `Roles`) pour que `permissions_for` les applique sans changer ses appelants ; nouvelle table en ajout seul alimentée par l'effet de la décision (`decisions/routes.py`, `_apply`). Dans `policies/decisions.py`, une décision qui change des droits exige toujours la confirmation d'un fondateur.
-7. **Circuit des nominations réglable** par le même mécanisme (décision confirmée par les fondateurs).
-
-Reste avant l'unique push : appliquer 3 à 7, mettre à jour la revue, l'ADR (0044), la SPEC (avec ces décisions explicites), le registre et le guide ; puis suite backend complète, Bandit, Semgrep, Playwright lié ; un push, PR prête, fusion quand « Passage complet » est vert.
+Restés pour plus tard : le circuit des nominations réglable (avec les nouveaux statuts). Les divergences statuts/pacte (agrément d'un tiers, inaliénabilité) sont signalées au porteur.
 
 ### Prochaines étapes après cette PR
-1. Suite du lot 6 : moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison, puis cession complète. Chaque nouvelle dépendance est justifiée dans la PR.
+1. **Signature** (porteur, 18/11 : « fais quelque chose de très bien comme les meilleures applications du marché, et juridiquement ça va passer ») : suite du lot 6 dans sa propre PR. Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.
 2. Étendre les circuits réglables à chaque nouveau circuit (signature, cession), avec les valeurs de la SPEC par défaut.
 3. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts.
 
