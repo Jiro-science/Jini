@@ -66,6 +66,9 @@ export const CHOICE_LABELS: Record<string, string> = {
   contribution_auditor: 'Rapport du commissaire aux apports',
   independent_expert: 'Expertise indépendante',
   invoice_or_quote: 'Facture ou devis',
+  finance_president: 'La finance et le Président',
+  department_heads: 'La finance, le Président et les responsables de pôle (leur pôle)',
+  everyone_declares: 'Tout le monde déclare ; la finance ou le Président confirment',
 }
 
 // Réglages courants (SPEC §7.2) : libellés et unités.
@@ -80,6 +83,7 @@ export const SETTING_LABELS: Record<string, string> = {
   capital_report_window_days: 'Délai pour signaler une ligne du capital',
   file_max_mb: 'Taille maximale des fichiers',
   closing_lag_months: 'Clôture du mois M à la fin du mois M +',
+  asset_managers: 'Qui enregistre et gère les biens',
   loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
 }
 
@@ -94,6 +98,7 @@ export function settingValue(kind: string, value: string | null): string {
   if (kind === 'megabytes') return `${value} Mo`
   if (kind === 'yes_no') return value === '1' ? 'Oui' : 'Non'
   if (kind === 'months') return `${value} mois`
+  if (kind === 'choice') return CHOICE_LABELS[value] ?? value
   return value
 }
 
@@ -146,4 +151,35 @@ export function circuitTone(status: string): 'ok' | 'attente' | 'ko' {
   if (status === 'effective') return 'ok'
   if (status === 'rejected' || status === 'cancelled' || status === 'suspended') return 'ko'
   return 'attente'
+}
+
+// Patrimoine (SPEC §6.E, GLOSSARY.md) : états, origines, statut de la fiche.
+export const ASSET_LABELS: Record<string, string> = {
+  new: 'Neuf',
+  good: 'Bon état',
+  needs_repair: 'À réparer',
+  out_of_service: 'Hors service',
+  sold: 'Vendu',
+  purchase: 'Achat',
+  donation: 'Don',
+  in_kind_contribution: 'Apport en nature',
+  pending: 'En attente',
+  confirmed: 'Confirmé',
+  cancelled: 'Annulé',
+}
+
+// Objectifs (SPEC §6.G, GLOSSARY.md) : statut, priorité, confidentialité.
+export const OBJECTIVE_LABELS: Record<string, string> = {
+  to_do: 'À faire',
+  in_progress: 'En cours',
+  blocked: 'Bloqué',
+  achieved: 'Atteint',
+  abandoned: 'Abandonné',
+  low: 'Priorité basse',
+  medium: 'Priorité moyenne',
+  high: 'Priorité haute',
+  urgent: 'Urgent',
+  all: 'Visible de tous',
+  management_and_shareholders: 'Direction et actionnaires',
+  founders: 'Fondateurs seulement',
 }

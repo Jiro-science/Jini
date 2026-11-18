@@ -146,6 +146,8 @@ export default function Decisions() {
                         `${a.person} : fin de ${functionLabel(a.function ?? '')}`}
                       {a.kind === 'grant_capacity' &&
                         `${a.person} : ${capacityLabel(a.capacity ?? '')}`}
+                      {a.kind === 'end_capacity' &&
+                        `${a.person} : fin de la qualité ${capacityLabel(a.capacity ?? '')}`}
                     </span>
                   ))}
                   <br />
@@ -237,7 +239,7 @@ function RecordForm({
     body.appointments = appointments
       .filter((a) => a.person_id && a.role)
       .map((a) =>
-        a.kind === 'grant_capacity'
+        a.kind.endsWith('capacity')
           ? { kind: a.kind, person_id: a.person_id, capacity: a.role }
           : {
               kind: a.kind,
@@ -365,6 +367,7 @@ function RecordForm({
               <option value="appoint">Nomme</option>
               <option value="end_function">Met fin à la fonction</option>
               <option value="grant_capacity">Donne la qualité</option>
+              <option value="end_capacity">Retire la qualité</option>
             </select>
             <select
               aria-label="Personne"
@@ -385,8 +388,8 @@ function RecordForm({
               value={a.role}
               onChange={(e) => change(index, { role: e.target.value })}
             >
-              <option value="">{a.kind === 'grant_capacity' ? 'Qualité' : 'Fonction'}</option>
-              {(a.kind === 'grant_capacity' ? CAPACITIES : ROLES).map((r) => (
+              <option value="">{a.kind.endsWith('capacity') ? 'Qualité' : 'Fonction'}</option>
+              {(a.kind.endsWith('capacity') ? CAPACITIES : ROLES).map((r) => (
                 <option key={r.value} value={r.value}>
                   {r.label}
                 </option>

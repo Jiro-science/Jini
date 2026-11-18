@@ -168,7 +168,15 @@ function Setting({
         <form className="form" onSubmit={submit} data-testid="setting-form">
           <label>
             Valeur
-            {setting.kind === 'yes_no' ? (
+            {setting.kind === 'choice' ? (
+              <select name="value" value={value} onChange={(e) => setValue(e.target.value)}>
+                {(setting.choices ?? []).map((choice) => (
+                  <option key={choice} value={choice}>
+                    {settingValue('choice', choice)}
+                  </option>
+                ))}
+              </select>
+            ) : setting.kind === 'yes_no' ? (
               <select name="value" value={value} onChange={(e) => setValue(e.target.value)}>
                 <option value="1">Oui</option>
                 <option value="0">Non</option>

@@ -5,6 +5,7 @@ import { visibleEntries } from './menu'
 import TodoList from './pages/Todo'
 
 import Account from './pages/Account'
+import Assets from './pages/Assets'
 import BootstrapReview from './pages/BootstrapReview'
 import Budgets from './pages/Budgets'
 import Capital from './pages/Capital'
@@ -17,6 +18,7 @@ import Expenses from './pages/Expenses'
 import Files from './pages/Files'
 import Loans from './pages/Loans'
 import MonthlyReportPage from './pages/MonthlyReport'
+import Objectives from './pages/Objectives'
 import Programs from './pages/Programs'
 import Revenues from './pages/Revenues'
 import SettingsPage from './pages/Settings'
@@ -138,6 +140,10 @@ function Page({ path }: { path: string }) {
       return <SettingsPage />
     case '/rapport-mensuel':
       return <MonthlyReportPage />
+    case '/patrimoine':
+      return <Assets />
+    case '/objectifs':
+      return <Objectives />
     case '/initialisation':
       return <BootstrapReview />
     default:
