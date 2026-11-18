@@ -28,6 +28,9 @@ import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
 import Statutes from './pages/Statutes'
 import Vault from './pages/Vault'
+import Signatures from './pages/Signatures'
+import ExternalSign from './pages/ExternalSign'
+import Verify from './pages/Verify'
 
 type ApiStatus = 'checking' | 'up' | 'down'
 
@@ -108,6 +111,9 @@ function TopBar({ path }: { path: string }) {
 }
 
 function Page({ path }: { path: string }) {
+  // Lien personnel d'un signataire externe (sans compte).
+  const external = /^\/signer\/([A-Za-z0-9_-]{20,64})$/.exec(path)
+  if (external?.[1]) return <ExternalSign token={external[1]} />
   switch (path) {
     case '/account':
       return <Account />
@@ -149,6 +155,10 @@ function Page({ path }: { path: string }) {
       return <Assets />
     case '/objectifs':
       return <Objectives />
+    case '/signatures':
+      return <Signatures />
+    case '/verifier':
+      return <Verify />
     case '/coffre-fort':
       return <Vault />
     case '/guide':

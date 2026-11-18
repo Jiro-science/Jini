@@ -18,6 +18,8 @@ class SettingKind(StrEnum):
     YES_NO = "yes_no"  # 1 = oui, 0 = non
     MONTHS = "months"
     CHOICE = "choice"
+    MINUTES = "minutes"
+    COUNT = "count"  # nombre entier (essais, personnes…)
     # Adresse mail (contact de la notice d'information) ; `maximum` : longueur maximale.
     EMAIL = "email"
 
@@ -56,6 +58,10 @@ CATALOG: tuple[Setting, ...] = (
     # Notice d'information (§11.2) : adresse dédiée aux droits d'accès et de rectification
     # (porteur, 18/11/2026).
     Setting("privacy_contact_email", SettingKind.EMAIL, 6, 120),
+    # Signature (§6.H) : code des signataires externes et échéance maximale d'une demande.
+    Setting("signature_otp_minutes", SettingKind.MINUTES, 2, 60),
+    Setting("signature_otp_attempts", SettingKind.COUNT, 1, 10),
+    Setting("signature_max_days", SettingKind.DAYS, 1, 365),
     # Coffre-fort (§6.F) : délai d'alerte avant l'échéance d'un document.
     Setting("vault_expiry_alert_days", SettingKind.DAYS, 1, 180),
 )

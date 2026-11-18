@@ -15,6 +15,7 @@ dependencies = [
     "openpyxl>=3.1.5",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
+    "pyhanko>=0.29",
     "sqlalchemy>=2.1.8",
     "uvicorn>=0.54.0",
 ]
@@ -46,6 +47,16 @@ mypy_path = "src"
 [[tool.mypy.overrides]]
 module = ["msoffcrypto", "msoffcrypto.*"]
 ignore_missing_imports = true
+
+# asn1crypto (dépendance de pyHanko, scellement des documents signés) ne publie pas de types.
+[[tool.mypy.overrides]]
+module = ["asn1crypto", "asn1crypto.*"]
+ignore_missing_imports = true
+
+# pyHanko déclare une partie de son API d'écriture PDF sans types (ajout d'une page de valeurs).
+[[tool.mypy.overrides]]
+module = ["jini.signatures.certificate"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

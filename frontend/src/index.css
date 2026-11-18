@@ -746,3 +746,10 @@ input[type='radio'] {
   font-size: 0.85rem;
   color: var(--texte);
 }
+
+/* Empreintes et codes (64 caractères sans espace) : ils passent à la ligne sur téléphone. */
+.page p,
+.page small,
+.page li {
+  overflow-wrap: anywhere;
+}

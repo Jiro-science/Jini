@@ -127,6 +127,10 @@ class Permission(StrEnum):
     OBJECTIVES_USE = "objectives.use"
     # Coffre-fort (§6.F) : toute session ; `policies.vault` décide qui voit et qui ajoute.
     VAULT_USE = "vault.use"
+    # Signature (§6.H) : toute session voit et signe ce qui lui est adressé ; envoyer une demande
+    # de signature (Président et finance par défaut, réglable par décision, ADR-0044).
+    SIGNATURES_USE = "signatures.use"
+    SIGNATURES_SEND = "signatures.send"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -144,6 +148,7 @@ BASE_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.ASSETS_USE,
         Permission.OBJECTIVES_USE,
         Permission.VAULT_USE,
+        Permission.SIGNATURES_USE,
     }
 )
 
@@ -153,6 +158,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Le Président crée, renomme et désactive les pôles (#20).
     Function.PRESIDENT: frozenset(
         {
+            Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
             Permission.DEPARTMENTS_MANAGE,
@@ -185,6 +191,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.FINANCE: frozenset(
         {
+            Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
             Permission.CAPITAL_READ_OWN,

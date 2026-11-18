@@ -1,0 +1,536 @@
+import { useEffect, useState, type FormEvent } from 'react'
+
+import {
+  ApiError,
+  fetchDirectory,
+  fetchSignatures,
+  NotSignedInError,
+  sendSignatureRequest,
+  signatureAction,
+  uploadFile,
+  type Person,
+  type SignatureList,
+  type SignatureRequestItem,
+} from '../api'
+import FieldInputs from '../components/FieldInputs'
+import { missing } from '../signatureFields'
+import Help from '../components/Help'
+import { SIGNATURE_LABELS } from '../labels'
+
+// Signature électronique (SPEC §6.H) : à signer, envoyées, et l'envoi d'un PDF à signer.
+// Signer exige une connexion récente (passkey) et le consentement au texte exact ; chaque étape
+// est tracée, la signature ancrée ; à la fin, le document et le certificat sont scellés et
+// envoyés à chacun.
+
+const TONE: Record<string, string> = {
+  completed: 'ok',
+  in_progress: 'attente',
+  declined: 'ko',
+  cancelled: 'ko',
+  expired: 'ko',
+}
+const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+
+function message(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'reauthentication_required')
+      return 'Signer est une action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+    if (error.code === 'signature_document_changed')
+      return 'Le document a changé depuis votre lecture : rechargez la page.'
+    if (error.code === 'signature_setup_invalid')
+      return 'Vérifiez les signataires (chacun une fois) et l’échéance.'
+    if (error.code === 'signature_pdf_required' || error.code === 'signature_pdf_unreadable')
+      return 'Seul un PDF lisible peut être signé.'
+    if (error.code === 'signer_invalid') return 'Un signataire externe a une adresse et un nom.'
+    if (error.status === 422) return 'Vérifiez les champs, et un motif d’au moins 3 caractères.'
+    if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
+  }
+  return 'Une erreur est survenue. Réessayez dans un instant.'
+}
+
+type State =
+  | { type: 'loading' }
+  | { type: 'ready'; list: SignatureList; people: Person[] }
+  | { type: 'signed-out' }
+  | { type: 'error' }
+
+export default function Signatures() {
+  const [state, setState] = useState<State>({ type: 'loading' })
+  const [failure, setFailure] = useState<string | null>(null)
+
+  async function load(signal?: AbortSignal): Promise<State> {
+    const [list, people] = await Promise.all([
+      fetchSignatures(signal),
+      fetchDirectory(signal).catch(() => []),
+    ])
+    return { type: 'ready', list, people }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all([
+      fetchSignatures(controller.signal),
+      fetchDirectory(controller.signal).catch(() => []),
+    ])
+      .then(([list, people]) => setState({ type: 'ready', list, people }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+      })
+    return () => controller.abort()
+  }, [])
+
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
+    setFailure(null)
+    try {
+      await action()
+      setState(await load())
+      return true
+    } catch (error) {
+      setFailure(message(error))
+      return false
+    }
+  }
+
+  async function open(id: string, kind: 'document' | 'result') {
+    setFailure(null)
+    try {
+      const body = (await signatureAction(id, kind)) as Record<string, string>
+      const url = kind === 'document' ? body.url : body.document_url
+      if (url) window.open(url, '_blank', 'noopener')
+    } catch (error) {
+      setFailure(message(error))
+    }
+  }
+
+  return (
+    <main className="page">
+      <h1>
+        Signatures <Help section="signatures" />
+      </h1>
+      <p className="subtitle">
+        Chaque signature est tracée et scellée ; une copie du document signé part à chacun.
+      </p>
+      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
+      {failure && (
+        <p role="alert" className="notice" data-testid="signature-error">
+          {failure}
+        </p>
+      )}
+      {state.type === 'ready' && (
+        <>
+          <h2>À signer</h2>
+          {state.list.to_sign.length === 0 && <p>Rien à signer.</p>}
+          <ul className="list" data-testid="to-sign">
+            {state.list.to_sign.map((item) => (
+              <Item key={`s-${item.id}`} item={item} run={run} open={open} />
+            ))}
+          </ul>
+          {state.list.can_send && (
+            <>
+              <h2>Envoyées</h2>
+              {state.list.sent.length === 0 && <p>Aucune demande envoyée.</p>}
+              <ul className="list" data-testid="sent">
+                {state.list.sent.map((item) => (
+                  <Item key={`e-${item.id}`} item={item} run={run} open={open} />
+                ))}
+              </ul>
+              <SendForm
+                people={state.people}
+                onSubmit={(body) => run(() => sendSignatureRequest(body))}
+                onError={(error) => setFailure(message(error))}
+              />
+            </>
+          )}
+        </>
+      )}
+    </main>
+  )
+}
+
+function Item({
+  item,
+  run,
+  open,
+}: {
+  item: SignatureRequestItem
+  run: (action: () => Promise<unknown>) => Promise<boolean>
+  open: (id: string, kind: 'document' | 'result') => void
+}) {
+  const [mode, setMode] = useState<'sign' | 'decline' | 'cancel' | null>(null)
+  const [agreed, setAgreed] = useState(false)
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [reason, setReason] = useState('')
+  const signed = item.signers.filter((s) => s.status === 'signed').length
+  return (
+    <li data-testid="signature" className={`etat-${TONE[item.status] ?? 'attente'}`}>
+      <div>
+        <strong>{item.title}</strong>{' '}
+        <span className={`pill ${TONE[item.status] ?? ''}`} data-testid="signature-status">
+          {SIGNATURE_LABELS[item.status] ?? item.status}
+        </span>{' '}
+        {item.sealed && <span className="pill ok">Scellé</span>}
+        <br />
+        <small>
+          De {item.sender} · {signed} sur {item.signers.length} signature(s) · échéance le{' '}
+          {DATE.format(new Date(item.expires_at))}
+          {item.sequential ? ' · chacun son tour' : ' · en parallèle'}
+          {item.verification_code && ` · code de vérification ${item.verification_code}`}
+        </small>
+        <ol className="signers">
+          {item.signers.map((s, index) => (
+            <li key={index}>
+              {s.name}
+              {s.external && ' (externe)'} : {SIGNATURE_LABELS[s.status] ?? s.status}
+              {s.signed_at && ` le ${DATE.format(new Date(s.signed_at))}`}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="actions">
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => open(item.id, 'document')}
+        >
+          Lire le document
+        </button>
+        {item.sealed && (
+          <button type="button" className="button" onClick={() => open(item.id, 'result')}>
+            Document signé
+          </button>
+        )}
+        {item.can_sign && mode === null && (
+          <>
+            <button
+              type="button"
+              className="button"
+              data-testid="signature-sign"
+              onClick={() => setMode('sign')}
+            >
+              Signer
+            </button>
+            <button type="button" className="button secondary" onClick={() => setMode('decline')}>
+              Refuser
+            </button>
+          </>
+        )}
+        {item.can_cancel && mode === null && (
+          <button type="button" className="button secondary" onClick={() => setMode('cancel')}>
+            Annuler la demande
+          </button>
+        )}
+      </div>
+      {mode === 'sign' && (
+        <div className="form" data-testid="signature-consent">
+          <FieldInputs fields={item.my_fields} values={values} onChange={setValues} />
+          <p>{item.consent}</p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={agreed}
+              data-testid="signature-agree"
+              onChange={(e) => setAgreed(e.target.checked)}
+            />{' '}
+            J’ai lu le document et je le signe.
+          </label>
+          <div className="actions">
+            <button
+              type="button"
+              className="button"
+              disabled={!agreed || missing(item.my_fields, values)}
+              data-testid="signature-confirm"
+              onClick={() =>
+                void run(() =>
+                  signatureAction(item.id, 'sign', {
+                    consent: true,
+                    document_sha256: item.document_sha256,
+                    values,
+                  }),
+                ).then((ok) => ok && setMode(null))
+              }
+            >
+              Signer définitivement
+            </button>
+            <button type="button" className="button secondary" onClick={() => setMode(null)}>
+              Annuler
+            </button>
+          </div>
+        </div>
+      )}
+      {(mode === 'decline' || mode === 'cancel') && (
+        <div className="form">
+          <label>
+            Pourquoi
+            <input value={reason} onChange={(e) => setReason(e.target.value)} minLength={3} />
+          </label>
+          <div className="actions">
+            <button
+              type="button"
+              className="button"
+              onClick={() =>
+                void run(() => signatureAction(item.id, mode, { reason })).then(
+                  (ok) => ok && setMode(null),
+                )
+              }
+            >
+              {mode === 'decline' ? 'Refuser de signer' : 'Annuler la demande'}
+            </button>
+            <button type="button" className="button secondary" onClick={() => setMode(null)}>
+              Retour
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
+
+type FieldDraft = { label: string; kind: string; required: boolean; expected: string }
+type SignerDraft = {
+  kind: 'internal' | 'external'
+  user_id: string
+  email: string
+  name: string
+  fields: FieldDraft[]
+}
+const EMPTY_SIGNER: SignerDraft = { kind: 'internal', user_id: '', email: '', name: '', fields: [] }
+const FIELD_KINDS: Record<string, string> = {
+  text: 'Texte',
+  date: 'Date',
+  checkbox: 'Case à cocher',
+  mention: 'Mention à recopier',
+}
+
+function SendForm({
+  people,
+  onSubmit,
+  onError,
+}: {
+  people: Person[]
+  onSubmit: (body: Record<string, unknown>) => Promise<boolean>
+  onError: (error: unknown) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [signers, setSigners] = useState<SignerDraft[]>([{ ...EMPTY_SIGNER }])
+  const [sequential, setSequential] = useState(true)
+  // Échéance proposée : dans deux semaines (calculée une fois).
+  const [inTwoWeeks] = useState(() =>
+    new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
+  )
+
+  function fieldsOf(s: SignerDraft) {
+    return s.fields
+      .filter((f) => f.label.trim())
+      .map((f) => ({
+        label: f.label.trim(),
+        kind: f.kind,
+        required: f.required,
+        expected: f.kind === 'mention' ? f.expected.trim() : null,
+      }))
+  }
+
+  function changeField(index: number, at: number, patch: Partial<FieldDraft>) {
+    const signer = signers[index]
+    if (!signer) return
+    change(index, { fields: signer.fields.map((f, i) => (i === at ? { ...f, ...patch } : f)) })
+  }
+
+  function change(index: number, patch: Partial<SignerDraft>) {
+    setSigners(signers.map((s, i) => (i === index ? { ...s, ...patch } : s)))
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const file = data.get('file')
+    if (!(file instanceof File) || file.size === 0) return
+    setBusy(true)
+    try {
+      const stored = await uploadFile(file)
+      const done = await onSubmit({
+        title: String(data.get('title') ?? ''),
+        message: data.get('message') || null,
+        file_id: stored.id,
+        sequential,
+        expires_at: new Date(`${String(data.get('expires_on'))}T23:59:00`).toISOString(),
+        signers: signers.map((s) =>
+          s.kind === 'internal'
+            ? { user_id: s.user_id, fields: fieldsOf(s) }
+            : { email: s.email.trim(), name: s.name.trim(), fields: fieldsOf(s) },
+        ),
+      })
+      if (done) {
+        form.reset()
+        setSigners([{ ...EMPTY_SIGNER }])
+      }
+    } catch (error) {
+      onError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="card form" data-testid="signature-send" onSubmit={(e) => void submit(e)}>
+      <h2>Envoyer un document à signer</h2>
+      <label>
+        Intitulé
+        <input name="title" required minLength={2} maxLength={160} />
+      </label>
+      <label>
+        Message aux signataires (facultatif)
+        <input name="message" maxLength={2000} />
+      </label>
+      <label>
+        Document (PDF)
+        <input
+          type="file"
+          name="file"
+          accept="application/pdf"
+          required
+          data-testid="signature-file"
+        />
+      </label>
+      <fieldset className="card">
+        <legend>Signataires</legend>
+        {signers.map((s, index) => (
+          <div key={index} className="actions" data-testid="signature-signer">
+            <span>{index + 1}.</span>
+            <select
+              value={s.kind}
+              onChange={(e) => change(index, { kind: e.target.value as SignerDraft['kind'] })}
+            >
+              <option value="internal">Personne de Jini</option>
+              <option value="external">Personne extérieure</option>
+            </select>
+            {s.kind === 'internal' ? (
+              <select
+                value={s.user_id}
+                required
+                data-testid="signature-person"
+                onChange={(e) => change(index, { user_id: e.target.value })}
+              >
+                <option value="">Choisir…</option>
+                {people.map((p) => (
+                  <option key={p.user_id} value={p.user_id}>
+                    {p.given_name} {p.family_name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <>
+                <input
+                  placeholder="Nom"
+                  value={s.name}
+                  required
+                  onChange={(e) => change(index, { name: e.target.value })}
+                />
+                <input
+                  type="email"
+                  placeholder="Adresse mail"
+                  value={s.email}
+                  required
+                  onChange={(e) => change(index, { email: e.target.value })}
+                />
+              </>
+            )}
+            {signers.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setSigners(signers.filter((_, i) => i !== index))}
+              >
+                Retirer
+              </button>
+            )}
+            {s.fields.map((f, at) => (
+              <div key={at} className="actions" data-testid="signature-field">
+                <input
+                  placeholder="Intitulé du champ"
+                  value={f.label}
+                  maxLength={80}
+                  onChange={(e) => changeField(index, at, { label: e.target.value })}
+                />
+                <select
+                  value={f.kind}
+                  onChange={(e) => changeField(index, at, { kind: e.target.value })}
+                >
+                  {Object.entries(FIELD_KINDS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {f.kind === 'mention' && (
+                  <input
+                    placeholder="Texte exact (ex. Lu et approuvé)"
+                    value={f.expected}
+                    maxLength={120}
+                    onChange={(e) => changeField(index, at, { expected: e.target.value })}
+                  />
+                )}
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={f.required}
+                    onChange={(e) => changeField(index, at, { required: e.target.checked })}
+                  />{' '}
+                  Obligatoire
+                </label>
+                <button
+                  type="button"
+                  onClick={() => change(index, { fields: s.fields.filter((_, i) => i !== at) })}
+                >
+                  Retirer le champ
+                </button>
+              </div>
+            ))}
+            {s.fields.length < 10 && (
+              <button
+                type="button"
+                data-testid="signature-add-field"
+                onClick={() =>
+                  change(index, {
+                    fields: [
+                      ...s.fields,
+                      { label: '', kind: 'text', required: true, expected: '' },
+                    ],
+                  })
+                }
+              >
+                Ajouter un champ à remplir
+              </button>
+            )}
+          </div>
+        ))}
+        {signers.length < 20 && (
+          <button
+            type="button"
+            data-testid="signature-add-signer"
+            onClick={() => setSigners([...signers, { ...EMPTY_SIGNER }])}
+          >
+            Ajouter un signataire
+          </button>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={sequential}
+            onChange={(e) => setSequential(e.target.checked)}
+          />{' '}
+          Chacun son tour, dans cet ordre
+        </label>
+      </fieldset>
+      <label>
+        Échéance
+        <input type="date" name="expires_on" defaultValue={inTwoWeeks} required />
+      </label>
+      <button type="submit" className="button" disabled={busy} data-testid="signature-send-submit">
+        Envoyer pour signature
+      </button>
+    </form>
+  )
+}

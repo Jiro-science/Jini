@@ -95,6 +95,9 @@ export const SETTING_LABELS: Record<string, string> = {
   file_max_mb: 'Taille maximale des fichiers',
   closing_lag_months: 'Clôture du mois M à la fin du mois M +',
   asset_managers: 'Qui enregistre et gère les biens',
+  signature_otp_minutes: 'Signature : validité du code envoyé par mail',
+  signature_otp_attempts: 'Signature : nombre d’essais du code',
+  signature_max_days: 'Signature : échéance maximale d’une demande (jours)',
   privacy_contact_email: 'Adresse pour les demandes sur les données personnelles',
   vault_expiry_alert_days: "Alerte avant l'échéance d'un document du coffre-fort",
   loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
@@ -111,6 +114,7 @@ export function settingValue(kind: string, value: string | null): string {
   if (kind === 'megabytes') return `${value} Mo`
   if (kind === 'yes_no') return value === '1' ? 'Oui' : 'Non'
   if (kind === 'months') return `${value} mois`
+  if (kind === 'minutes') return `${value} minutes`
   if (kind === 'choice') return CHOICE_LABELS[value] ?? value
   return value
 }
@@ -274,4 +278,16 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'settings.manage': 'Changer les réglages',
   'monthly_report.read': 'Voir le rapport mensuel',
   'people.offboard': 'Clore le compte d’un départ',
+}
+
+// Signature électronique (§6.H) : états d'une demande et d'un signataire.
+export const SIGNATURE_LABELS: Record<string, string> = {
+  in_progress: 'En cours',
+  completed: 'Signé par tous',
+  declined: 'Refusée',
+  cancelled: 'Annulée',
+  expired: 'Expirée',
+  waiting: 'En attente de son tour',
+  to_sign: 'À signer',
+  signed: 'Signé',
 }

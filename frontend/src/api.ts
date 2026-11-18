@@ -1175,7 +1175,8 @@ export async function exportRegister(password: string): Promise<Blob> {
 
 export type SettingItem = {
   key: string
-  kind: 'xaf' | 'days' | 'megabytes' | 'yes_no' | 'months' | 'choice' | 'email'
+  kind:
+    'xaf' | 'days' | 'megabytes' | 'yes_no' | 'months' | 'choice' | 'email' | 'minutes' | 'count'
   minimum: number
   maximum: number
   choices?: string[]
@@ -1491,4 +1492,119 @@ export async function fetchCircuits(signal?: AbortSignal): Promise<CircuitList> 
 
 export async function changeCircuit(body: Record<string, unknown>): Promise<void> {
   await sendJson('POST', '/api/settings/circuits', body)
+}
+
+// Signature électronique (SPEC §6.H).
+export type SignatureField = {
+  id: string
+  label: string
+  kind: 'text' | 'date' | 'checkbox' | 'mention'
+  required: boolean
+  expected: string | null
+}
+export type SignatureSigner = {
+  name: string
+  external: boolean
+  status: string
+  signed_at: string | null
+}
+export type SignatureRequestItem = {
+  id: string
+  title: string
+  message: string | null
+  status: string
+  sealed: boolean
+  sender: string
+  created_at: string
+  expires_at: string
+  sequential: boolean
+  document_sha256: string
+  signers: SignatureSigner[]
+  my_status: string | null
+  my_fields: SignatureField[]
+  can_sign: boolean
+  can_cancel: boolean
+  consent: string
+  verification_code: string | null
+}
+export type SignatureList = {
+  sent: SignatureRequestItem[]
+  to_sign: SignatureRequestItem[]
+  can_send: boolean
+}
+export type ExternalSignature = {
+  title: string
+  message: string | null
+  sender: string
+  signer: string
+  status: string
+  my_status: string
+  document_sha256: string
+  consent: string
+  fields: SignatureField[]
+}
+export type SignatureVerification = {
+  title: string
+  status: string
+  sealed: boolean
+  signed_document_sha256: string | null
+  signers: SignatureSigner[]
+}
+
+export async function fetchSignatures(signal?: AbortSignal): Promise<SignatureList> {
+  const body = await getJson('/api/signatures', signal)
+  if (!isObject(body) || !Array.isArray(body.sent)) throw new Error('Réponse inattendue')
+  return body as unknown as SignatureList
+}
+
+export async function sendSignatureRequest(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/signatures', body)
+}
+
+export async function signatureAction(
+  id: string,
+  action: 'sign' | 'decline' | 'cancel' | 'document' | 'result',
+  body: Record<string, unknown> = {},
+): Promise<unknown> {
+  return sendJson('POST', `/api/signatures/${encodeURIComponent(id)}/${action}`, body)
+}
+
+// Pages publiques (signataire externe, vérification) : sans session ni jeton CSRF.
+async function publicJson(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  const response = await fetch(path, {
+    method,
+    credentials: 'omit',
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const payload: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = isObject(payload) ? payload.detail : null
+    const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
+    throw new ApiError(response.status, code)
+  }
+  return payload
+}
+
+export async function fetchExternalSignature(token: string): Promise<ExternalSignature> {
+  return (await publicJson('GET', `/api/sign/${encodeURIComponent(token)}`)) as ExternalSignature
+}
+
+export async function externalSignatureAction(
+  token: string,
+  action: 'code' | 'sign' | 'decline',
+  body?: Record<string, unknown>,
+): Promise<{ status: string }> {
+  return (await publicJson(
+    'POST',
+    `/api/sign/${encodeURIComponent(token)}/${action}`,
+    body ?? {},
+  )) as { status: string }
+}
+
+export async function verifySignature(code: string): Promise<SignatureVerification> {
+  return (await publicJson(
+    'GET',
+    `/api/verify/${encodeURIComponent(code)}`,
+  )) as SignatureVerification
 }

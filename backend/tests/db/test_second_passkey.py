@@ -26,6 +26,7 @@ BASE = [
     "objectives.use",
     "own_account.read",
     "own_session.manage",
+    "signatures.use",
     "vault.use",
 ]
 

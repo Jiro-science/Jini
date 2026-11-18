@@ -265,6 +265,32 @@ GUIDE: tuple[Section, ...] = (
         ),
     ),
     Section(
+        "signatures",
+        P.SIGNATURES_USE,
+        "Signer un document",
+        "/signatures",
+        (
+            "Les documents à signer apparaissent ici. Lisez le document, cochez le consentement, "
+            "puis signez : Jini vous demande de vous reconnecter avec votre passkey.",
+            "Vous pouvez refuser, avec un motif. Quand tous ont signé, le document et son "
+            "certificat de preuve sont scellés et envoyés à chacun.",
+            "Un tiers vérifie un document signé avec son code, sur la page « Vérifier ».",
+        ),
+        "Les documents qui attendent votre signature sont dans « Signatures ».",
+    ),
+    Section(
+        "signatures-envoi",
+        P.SIGNATURES_SEND,
+        "Envoyer un document à signer",
+        "/signatures",
+        (
+            "Choisissez un PDF, les signataires (personnes de Jini ou extérieures, par leur "
+            "adresse), l'ordre (chacun son tour ou en parallèle) et l'échéance.",
+            "Un signataire extérieur reçoit un lien personnel, puis un code à usage unique par "
+            "mail au moment de signer. Vous pouvez annuler une demande en cours, avec un motif.",
+        ),
+    ),
+    Section(
         "decisions",
         P.DECISIONS_READ,
         "Registre des décisions",

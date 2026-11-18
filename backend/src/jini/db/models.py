@@ -70,6 +70,16 @@ from jini.objectives.models import (
 from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
+from jini.signatures.models import (
+    SignatureCode,
+    SignatureCodeAttempt,
+    SignatureEvent,
+    SignatureField,
+    SignatureFieldValue,
+    SignatureRequest,
+    SignatureResult,
+    SignatureSigner,
+)
 from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
 from jini.vault.models import VaultAudience, VaultDocument, VaultExpiryNotice
 
@@ -144,6 +154,14 @@ __all__ = [
     "RoleRightChange",
     "SettingChange",
     "Shareholder",
+    "SignatureCode",
+    "SignatureCodeAttempt",
+    "SignatureEvent",
+    "SignatureField",
+    "SignatureFieldValue",
+    "SignatureRequest",
+    "SignatureResult",
+    "SignatureSigner",
     "StatutoryChange",
     "StatutoryChangeEvent",
     "StoredFile",

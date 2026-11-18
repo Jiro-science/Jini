@@ -68,6 +68,10 @@ class NotificationTitle(StrEnum):
     # Coffre-fort (§6.F) : un document arrive à échéance, ou est échu.
     VAULT_EXPIRING = "Un document du coffre-fort arrive à échéance"
     VAULT_EXPIRED = "Un document du coffre-fort est arrivé à échéance"
+    # Signature (§6.H) : à signer, refusée, terminée (lien seulement, jamais le document).
+    SIGNATURE_TO_SIGN = "Un document vous attend pour signature dans Jini"
+    SIGNATURE_DECLINED = "Une demande de signature a été refusée"
+    SIGNATURE_COMPLETED = "Un document a été signé par tous ses signataires"
 
 
 @dataclass(frozen=True)
