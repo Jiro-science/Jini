@@ -34,12 +34,13 @@ Paramètres statutaires (circuit 5.5, aucune valeur imposée), dividendes param�
 ### Livré par #101 (fusionnée le 18/11)
 Réglages courants en données (page Réglages), méthode d'intérêts des prêts, valorisation des apports en nature, délai d'opposition statutaire (ADR-0038).
 
-### PR groupée en cours : `feat/cloture-rapport` (un seul push, prête d'emblée, ADR-0039)
-- Clôture calendaire (`policies/closing.py`) et rapport mensuel (`jini/monthly`, page `/rapport-mensuel`, avis du 1er).
-- Décisions qui nomment (#18 second temps) et qui lèvent une valeur statutaire ou une distribution (`decision_appointments`, `decision_effects`).
-- Invitation d'un nouvel actionnaire et départ d'un collaborateur (`jini/people`, #24).
-- Cessions libres sauf statuts (`policies/transfers.py`) ; levée dans le formulaire de souscription.
-- Migration 0028.
+### Livré par #102 (fusionnée le 18/11)
+Clôture calendaire, rapport mensuel, décisions qui nomment et qui lèvent, invitation d'un actionnaire, départ (#24), cessions libres (ADR-0039).
+
+### PR groupée en cours : `feat/patrimoine` (lots 4 et 5, ADR-0040)
+- `jini/assets`, `policies/assets.py`, page `/patrimoine` ; réglage `asset_managers` (choix) ; achat lié à sa dépense (`expenses.routes.create_expense`).
+- Objectifs : `jini/objectives`, `policies/objectives.py`, page `/objectifs`.
+- Fin d'une qualité par décision (`end_capacity`). Migration 0029.
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
