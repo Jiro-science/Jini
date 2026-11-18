@@ -2,12 +2,17 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import {
   ApiError,
+  fetchCapital,
+  fetchDecisions,
   fetchDirectory,
+  fetchTemplates,
+  generateDocument,
   fetchSignatures,
   NotSignedInError,
   sendSignatureRequest,
   signatureAction,
   uploadFile,
+  type DocumentTemplate,
   type Person,
   type SignatureList,
   type SignatureRequestItem,
@@ -320,6 +325,34 @@ function SendForm({
   const [busy, setBusy] = useState(false)
   const [signers, setSigners] = useState<SignerDraft[]>([{ ...EMPTY_SIGNER }])
   const [sequential, setSequential] = useState(true)
+  // Document déposé, ou rempli par Jini depuis un modèle.
+  const [mode, setMode] = useState<'upload' | 'template'>('upload')
+  const [templates, setTemplates] = useState<DocumentTemplate[]>([])
+  const [templateKey, setTemplateKey] = useState('')
+  const [sourceId, setSourceId] = useState('')
+  const [decisions, setDecisions] = useState<{ id: string; label: string }[]>([])
+  const [transfers, setTransfers] = useState<{ id: string; label: string }[]>([])
+  const chosen = templates.find((t) => t.key === templateKey)
+  useEffect(() => {
+    if (mode !== 'template' || templates.length) return
+    const controller = new AbortController()
+    Promise.all([
+      fetchTemplates(controller.signal),
+      fetchDecisions(controller.signal).catch(() => []),
+      fetchCapital(controller.signal).catch(() => null),
+    ])
+      .then(([found, list, capital]) => {
+        setTemplates(found)
+        setDecisions(list.map((d) => ({ id: d.id, label: `${d.title} (${d.decided_on})` })))
+        setTransfers(
+          (capital?.movements ?? [])
+            .filter((m) => m.type === 'share_transfer')
+            .map((m) => ({ id: m.id, label: `Cession de ${m.shares} actions, ${m.occurred_on}` })),
+        )
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [mode, templates.length])
   // Échéance proposée : dans deux semaines (calculée une fois).
   const [inTwoWeeks] = useState(() =>
     new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
@@ -351,10 +384,15 @@ function SendForm({
     const form = event.currentTarget
     const data = new FormData(form)
     const file = data.get('file')
-    if (!(file instanceof File) || file.size === 0) return
+    if (mode === 'upload' && (!(file instanceof File) || file.size === 0)) return
+    if (mode === 'template' && !(templateKey && sourceId)) return
     setBusy(true)
     try {
-      const stored = await uploadFile(file)
+      // Document déposé, ou rempli par Jini depuis un modèle (calculs automatiques).
+      const stored =
+        mode === 'template'
+          ? { id: (await generateDocument(templateKey, sourceId)).file_id }
+          : await uploadFile(file as File)
       const done = await onSubmit({
         title: String(data.get('title') ?? ''),
         message: data.get('message') || null,
@@ -389,16 +427,75 @@ function SendForm({
         Message aux signataires (facultatif)
         <input name="message" maxLength={2000} />
       </label>
-      <label>
-        Document (PDF)
-        <input
-          type="file"
-          name="file"
-          accept="application/pdf"
-          required
-          data-testid="signature-file"
-        />
-      </label>
+      <fieldset className="card">
+        <legend>Document</legend>
+        <label className="check">
+          <input
+            type="radio"
+            name="mode"
+            checked={mode === 'upload'}
+            onChange={() => setMode('upload')}
+          />{' '}
+          Déposer un PDF
+        </label>
+        <label className="check">
+          <input
+            type="radio"
+            name="mode"
+            checked={mode === 'template'}
+            data-testid="signature-mode-template"
+            onChange={() => setMode('template')}
+          />{' '}
+          Faire remplir un modèle par Jini
+        </label>
+        {mode === 'upload' ? (
+          <input
+            type="file"
+            name="file"
+            accept="application/pdf"
+            required
+            data-testid="signature-file"
+          />
+        ) : (
+          <>
+            <select
+              value={templateKey}
+              data-testid="signature-template"
+              onChange={(e) => {
+                setTemplateKey(e.target.value)
+                setSourceId('')
+              }}
+            >
+              <option value="">Choisir un modèle…</option>
+              {templates.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.title}
+                  {t.validated ? '' : ' (provisoire)'}
+                </option>
+              ))}
+            </select>
+            {templateKey && (
+              <select
+                value={sourceId}
+                data-testid="signature-source"
+                onChange={(e) => setSourceId(e.target.value)}
+              >
+                <option value="">
+                  {chosen?.source === 'decision' ? 'Choisir la décision…' : 'Choisir la cession…'}
+                </option>
+                {(chosen?.source === 'decision' ? decisions : transfers).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {chosen && !chosen.validated && (
+              <small>Modèle non validé : le document portera « PROVISOIRE, à valider ».</small>
+            )}
+          </>
+        )}
+      </fieldset>
       <fieldset className="card">
         <legend>Signataires</legend>
         {signers.map((s, index) => (

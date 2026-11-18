@@ -204,3 +204,69 @@ test('the sender defines a field for a signer', async ({ page }) => {
   })
   await noOverflow(page)
 })
+
+test('the sender has Jini fill a template instead of uploading a PDF', async ({ page }) => {
+  await session(page)
+  const calls: { url: string; body: unknown }[] = []
+  await page.route('**/api/directory', (route) =>
+    json(route, 200, {
+      people: [{ user_id: 'u-2', given_name: 'Eli', family_name: 'Fictif', functions: [] }],
+    }),
+  )
+  await page.route('**/api/documents/templates', (route) =>
+    json(route, 200, {
+      templates: [
+        {
+          key: 'decision_minutes',
+          title: 'Procès-verbal de décision',
+          source: 'decision',
+          variables: ['decision_title'],
+          body: '{{ decision_title }}',
+          validated: false,
+          version: 0,
+        },
+      ],
+    }),
+  )
+  await page.route('**/api/decisions', (route) =>
+    json(route, 200, {
+      decisions: [
+        {
+          id: 'd-1',
+          decided_on: '2026-11-18',
+          title: 'Assemblée annuelle',
+          summary: 'Comptes approuvés',
+          capital_movement_id: null,
+          capital_outcome: null,
+          recorded_by: 'Pia',
+          effective: true,
+          can_confirm: false,
+        },
+      ],
+    }),
+  )
+  await page.route('**/api/capital', (route) => json(route, 200, { movements: [], positions: [] }))
+  await page.route('**/api/documents/generate', (route) => {
+    calls.push({ url: route.request().url(), body: route.request().postDataJSON() })
+    return json(route, 201, { file_id: 'gen-1', name: 'PV.pdf', provisional: true })
+  })
+  await page.route('**/api/signatures**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push({ url: route.request().url(), body: route.request().postDataJSON() })
+      return json(route, 201, REQUEST)
+    }
+    return json(route, 200, { sent: [], to_sign: [], can_send: true })
+  })
+  await page.goto('/signatures')
+  const form = page.getByTestId('signature-send')
+  await form.locator('input[name=title]').fill('PV de l’assemblée')
+  await page.getByTestId('signature-mode-template').check()
+  await page.getByTestId('signature-template').selectOption('decision_minutes')
+  await page.getByTestId('signature-source').selectOption('d-1')
+  await expect(form).toContainText('PROVISOIRE')
+  await page.getByTestId('signature-person').selectOption('u-2')
+  await page.getByTestId('signature-send-submit').click()
+  await expect.poll(() => calls.length).toBe(2)
+  expect(calls[0]?.body).toEqual({ key: 'decision_minutes', source_id: 'd-1' })
+  expect(calls[1]?.body).toMatchObject({ file_id: 'gen-1', title: 'PV de l’assemblée' })
+})

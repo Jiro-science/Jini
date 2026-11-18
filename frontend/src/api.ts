@@ -1670,3 +1670,34 @@ export async function submitSignup(token: string, body: Record<string, unknown>)
     throw new ApiError(response.status, code)
   }
 }
+
+// Documents remplis par Jini (SPEC §6.H) : modèles versionnés et génération.
+export type DocumentTemplate = {
+  key: string
+  title: string
+  source: 'share_transfer' | 'decision'
+  variables: string[]
+  body: string
+  validated: boolean
+  version: number
+}
+
+export async function fetchTemplates(signal?: AbortSignal): Promise<DocumentTemplate[]> {
+  const body = await getJson('/api/documents/templates', signal)
+  if (!isObject(body) || !Array.isArray(body.templates)) throw new Error('Réponse inattendue')
+  return body.templates as DocumentTemplate[]
+}
+
+export async function publishTemplate(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/documents/templates', body)
+}
+
+export async function generateDocument(
+  key: string,
+  sourceId: string,
+): Promise<{ file_id: string; name: string; provisional: boolean }> {
+  return (await sendJson('POST', '/api/documents/generate', {
+    key,
+    source_id: sourceId,
+  })) as { file_id: string; name: string; provisional: boolean }
+}
