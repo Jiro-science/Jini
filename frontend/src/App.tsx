@@ -84,8 +84,9 @@ function TopBar({ path }: { path: string }) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <a className="brand" href="/">
-          Jini
+        <a className="brand" href="/" aria-label="Jini, accueil">
+          <img src="/taxipay-logo.png" alt="TaxiPay" width="55" height="32" />
+          <span>Jini</span>
         </a>
         {entries.length > 0 && (
           <nav aria-label="Navigation">
