@@ -49,6 +49,18 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-statutes',
   },
   {
+    path: '/objectifs',
+    label: 'Objectifs',
+    permission: 'objectives.use',
+    testId: 'menu-objectives',
+  },
+  {
+    path: '/patrimoine',
+    label: 'Patrimoine',
+    permission: 'assets.use',
+    testId: 'menu-assets',
+  },
+  {
     path: '/rapport-mensuel',
     label: 'Rapport mensuel',
     permission: 'monthly_report.read',

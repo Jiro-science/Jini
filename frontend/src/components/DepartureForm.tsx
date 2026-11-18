@@ -87,6 +87,8 @@ export default function DepartureForm({ people }: { people: Person[] }) {
             Qualités : {list(checklist.capacities, capacityLabel)}
             <br />
             Engagements dont la personne est référente : {list(checklist.commitments, (v) => v)}
+            <br />
+            Biens attribués : {list(checklist.assets ?? [], (v) => v)}
           </p>
           {!checklist.active && <span className="pill">Compte clos</span>}
           {checklist.active && checklist.can_close && (

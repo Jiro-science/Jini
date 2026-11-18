@@ -1,5 +1,12 @@
 """Registre des modèles : importe chaque module pour qu'Alembic voie toutes les tables."""
 
+from jini.assets.models import (
+    Asset,
+    AssetAssignment,
+    AssetConfirmation,
+    AssetFile,
+    AssetState,
+)
 from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
 from jini.budgets.models import BudgetAlert, DepartmentBudget
@@ -50,6 +57,12 @@ from jini.identity.models import (
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
 from jini.loans.models import CompanyLoan, LoanInterestReview, LoanInterestTerms, LoanRepayment
 from jini.monthly.models import MonthlyReportNotice
+from jini.objectives.models import (
+    Objective,
+    ObjectiveDepartment,
+    ObjectiveEvent,
+    ObjectiveItem,
+)
 from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
@@ -57,6 +70,11 @@ from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
 
 __all__ = [
     "AnchorRequest",
+    "Asset",
+    "AssetAssignment",
+    "AssetConfirmation",
+    "AssetFile",
+    "AssetState",
     "AuditEvent",
     "AuditEventContext",
     "Base",
@@ -103,6 +121,10 @@ __all__ = [
     "LoanRepayment",
     "LoginRequest",
     "MonthlyReportNotice",
+    "Objective",
+    "ObjectiveDepartment",
+    "ObjectiveEvent",
+    "ObjectiveItem",
     "PayoutMethod",
     "PersonProfile",
     "ProgramPhase",

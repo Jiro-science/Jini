@@ -120,6 +120,11 @@ class Permission(StrEnum):
     MONTHLY_REPORT_READ = "monthly_report.read"
     # Départ d'un collaborateur (#24) : le Président clôt le compte.
     PEOPLE_OFFBOARD = "people.offboard"
+    # Patrimoine (§6.E) : toute session ; le réglage `asset_managers` et `policies.assets`
+    # décident qui déclare et qui gère, le périmètre est filtré par la route.
+    ASSETS_USE = "assets.use"
+    # Objectifs (§6.G) : toute session ; la confidentialité et `policies.objectives` décident.
+    OBJECTIVES_USE = "objectives.use"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -134,6 +139,8 @@ BASE_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.BOOTSTRAP_REVIEW,
         Permission.FILES_UPLOAD,
         Permission.FILES_READ_OWN,
+        Permission.ASSETS_USE,
+        Permission.OBJECTIVES_USE,
     }
 )
 

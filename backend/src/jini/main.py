@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
+from jini.assets.routes import router as assets_router
 from jini.bootstrap.routes import router as bootstrap_router
 from jini.budgets.routes import router as budgets_router
 from jini.capital.export_routes import router as export_router
@@ -37,6 +38,7 @@ from jini.loans.routes import router as loans_router
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
 from jini.monthly.routes import router as monthly_router
+from jini.objectives.routes import router as objectives_router
 from jini.organisation.routes import router as organisation_router
 from jini.people.routes import router as people_router
 from jini.revenues.routes import router as revenues_router
@@ -109,6 +111,8 @@ def create_app(
     app.include_router(settings_router, prefix=API_PREFIX)
     app.include_router(monthly_router, prefix=API_PREFIX)
     app.include_router(people_router, prefix=API_PREFIX)
+    app.include_router(assets_router, prefix=API_PREFIX)
+    app.include_router(objectives_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

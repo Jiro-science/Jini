@@ -1164,9 +1164,10 @@ export async function exportRegister(password: string): Promise<Blob> {
 
 export type SettingItem = {
   key: string
-  kind: 'xaf' | 'days' | 'megabytes' | 'yes_no'
+  kind: 'xaf' | 'days' | 'megabytes' | 'yes_no' | 'months' | 'choice'
   minimum: number
   maximum: number
+  choices?: string[]
   value: string | null
   source: 'jini' | 'config'
 }
@@ -1253,6 +1254,7 @@ export type DepartureChecklist = {
   other_functions: { label: string }[]
   capacities: { label: string }[]
   commitments: { label: string }[]
+  assets?: { label: string }[]
   can_close: boolean
 }
 
@@ -1264,4 +1266,125 @@ export async function fetchDeparture(userId: string): Promise<DepartureChecklist
 
 export async function closeAccount(userId: string, rationale: string): Promise<void> {
   await sendJson('POST', `/api/people/${encodeURIComponent(userId)}/departure`, { rationale })
+}
+
+// --- Patrimoine (SPEC §6.E) ---
+
+export type AssetItem = {
+  id: string
+  name: string
+  category: string
+  department: string | null
+  origin: 'purchase' | 'donation' | 'in_kind_contribution'
+  value_xaf: string
+  acquired_on: string
+  rationale: string
+  state: string
+  assignee: string | null
+  mine: boolean
+  status: 'pending' | 'confirmed' | 'cancelled'
+  files: number
+  can_manage: boolean
+  can_confirm: boolean
+}
+type AssetOption = { id: string; name: string }
+export type AssetView = {
+  assets: AssetItem[]
+  mode: string
+  can_declare: boolean
+  departments: AssetOption[]
+  people: AssetOption[]
+  expense_categories: AssetOption[]
+  in_kind_movements: AssetOption[]
+}
+
+export async function fetchAssets(signal?: AbortSignal): Promise<AssetView> {
+  const body = await getJson('/api/assets', signal)
+  if (!isObject(body) || !Array.isArray(body.assets)) throw new Error('Réponse inattendue')
+  return body as unknown as AssetView
+}
+
+export async function declareAsset(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/assets', body)
+}
+
+export async function changeAssetState(id: string, body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', `/api/assets/${encodeURIComponent(id)}/state`, body)
+}
+
+export async function changeAssetAssignee(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/assets/${encodeURIComponent(id)}/assignee`, body)
+}
+
+export async function confirmAsset(id: string): Promise<void> {
+  await sendJson('POST', `/api/assets/${encodeURIComponent(id)}/confirm`, {})
+}
+
+// --- Objectifs (SPEC §6.G) ---
+
+export type ObjectiveItem = { id: string; title: string; status: string }
+export type ObjectiveEntry = {
+  id: string
+  title: string
+  rationale: string
+  confidentiality: string
+  owner: string
+  departments: string[]
+  status: string
+  priority: string
+  progress: string | null
+  items: ObjectiveItem[]
+  history: {
+    field: string
+    value: string
+    reason: string | null
+    item: string | null
+    actor: string
+    occurred_at: string
+  }[]
+  can_edit: boolean
+}
+export type ObjectiveView = {
+  objectives: ObjectiveEntry[]
+  can_create: boolean
+  departments: { id: string; name: string }[]
+  people: { id: string; name: string }[]
+}
+
+export async function fetchObjectives(signal?: AbortSignal): Promise<ObjectiveView> {
+  const body = await getJson('/api/objectives', signal)
+  if (!isObject(body) || !Array.isArray(body.objectives)) throw new Error('Réponse inattendue')
+  return body as unknown as ObjectiveView
+}
+
+export async function createObjective(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/objectives', body)
+}
+
+export async function changeObjectiveStatus(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/objectives/${encodeURIComponent(id)}/status`, body)
+}
+
+export async function changeObjectivePriority(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/objectives/${encodeURIComponent(id)}/priority`, body)
+}
+
+export async function addObjectiveItem(id: string, body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', `/api/objectives/${encodeURIComponent(id)}/items`, body)
+}
+
+export async function changeObjectiveItemStatus(
+  id: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/objectives/items/${encodeURIComponent(id)}/status`, body)
 }

@@ -17,6 +17,7 @@ class SettingKind(StrEnum):
     MEGABYTES = "megabytes"
     YES_NO = "yes_no"  # 1 = oui, 0 = non
     MONTHS = "months"
+    CHOICE = "choice"
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Setting:
     kind: SettingKind
     minimum: int
     maximum: int
+    choices: tuple[str, ...] = ()
 
 
 CATALOG: tuple[Setting, ...] = (
@@ -41,6 +43,14 @@ CATALOG: tuple[Setting, ...] = (
     Setting("loan_interest_needs_president", SettingKind.YES_NO, 0, 1),
     # Clôture calendaire (§4.5) : « fin du mois M+1 » par défaut.
     Setting("closing_lag_months", SettingKind.MONTHS, 0, 3),
+    # Qui gère le patrimoine (porteur, 18/11/2026 : « paramétrable par le Président »).
+    Setting(
+        "asset_managers",
+        SettingKind.CHOICE,
+        0,
+        0,
+        ("finance_president", "department_heads", "everyone_declares"),
+    ),
 )
 BY_KEY = {setting.key: setting for setting in CATALOG}
 _INTEGER = re.compile(r"^\d{1,16}$")
@@ -51,6 +61,9 @@ def normalize(key: str, raw: str) -> str | None:
     setting = BY_KEY.get(key)
     if setting is None:
         return None
+    if setting.kind is SettingKind.CHOICE:
+        value = raw.strip()
+        return value if value in setting.choices else None
     value = "".join(raw.split())  # espaces, insécables compris
     if not _INTEGER.match(value):
         return None
@@ -60,17 +73,19 @@ def normalize(key: str, raw: str) -> str | None:
     return str(number)
 
 
-def typed(key: str, value: str) -> int | bool | Decimal:
+def typed(key: str, value: str) -> int | bool | Decimal | str:
     """Valeur au type de la configuration (Decimal, booléen ou entier)."""
     kind = BY_KEY[key].kind
     if kind is SettingKind.XAF:
         return Decimal(value)
+    if kind is SettingKind.CHOICE:
+        return value
     if kind is SettingKind.YES_NO:
         return value == "1"
     return int(value)
 
 
-def consistent(values: dict[str, int | bool | Decimal | None]) -> str | None:
+def consistent(values: dict[str, int | bool | Decimal | str | None]) -> str | None:
     """Règle croisée : la remontée d'un signalement vient après son rappel (ADR-0032)."""
     reminder = values.get("report_reminder_days")
     escalation = values.get("report_escalation_days")

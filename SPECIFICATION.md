@@ -376,6 +376,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Fiche par bien : nom, catégorie, photos, justificatifs, valeur, date, **état** (`new`, `good`, `needs_repair`, `out_of_service`, `sold`), **personne attributaire**, **pourquoi de l'acquisition**, lien optionnel vers un objectif.
 - **Origine** : `purchase` (crée la dépense, même transaction, RG-14) ; `donation` (valeur estimée, pas de dépense) ; `in_kind_contribution` (lié au mouvement de capital) ; autres **[À DÉFINIR si nécessaire]**.
 - Passage à `out_of_service` ou `sold` : pourquoi obligatoire ; historique des états.
+- **Qui enregistre et gère** : réglage du Président (`asset_managers` : finance et Président, plus les responsables de pôle, ou déclaration par tous avec confirmation) ; un achat crée sa dépense, qui suit le circuit 5.3 ; le bien est confirmé quand elle est approuvée, annulé si elle est refusée (porteur, 18/11/2026, ADR-0040).
 - Plus tard : véhicules et équipements liés à l'activité (entretien, assurance, kilométrage).
 
 ### F. Coffre-fort documentaire [VALIDÉ]
@@ -391,7 +392,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - **Statut** : `to_do`, `in_progress`, `blocked`, `achieved`, `abandoned`. **Priorité** : `low`, `medium`, `high`, `urgent`. Les deux affichés.
 - **Pourquoi** (impact attendu) ; abandon : pourquoi obligatoire ; historique de chaque modification.
 - **Confidentialité** : `all` (par défaut), `management_and_shareholders`, `founders`.
-- Seuls le porteur et les pôles concernés modifient ; les autres consultent.
+- Seuls le porteur et les pôles concernés modifient ; les autres consultent. La direction (Président, directeur général, finance, responsables de pôle) crée les objectifs (choix prudent, ADR-0040).
 
 **Registre des décisions** (D38)
 - Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.

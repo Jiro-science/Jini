@@ -118,10 +118,12 @@ def test_full_flow_opens_session_without_exposing_tokens(
     # Sans fonction ni qualité : les permissions de base seulement. La page de l'initialisation
     # est filtrée par `policies` : 404 pour qui n'est pas Président ou fondateur du fichier.
     assert user.json()["permissions"] == [
+        "assets.use",
         "bootstrap.review",
         "directory.read",
         "files.read_own",
         "files.upload",
+        "objectives.use",
         "own_account.read",
         "own_session.manage",
     ]

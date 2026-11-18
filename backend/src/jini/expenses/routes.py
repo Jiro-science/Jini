@@ -343,13 +343,11 @@ def _notify_expected(
     return state.value
 
 
-@router.post("/expenses", response_model=ExpenseOut, status_code=201)
-def submit(
-    request: Request,
-    body: ExpenseIn,
-    session: Annotated[CurrentSession, requires(Permission.EXPENSES_SUBMIT, csrf=True)],
-    db: DB,
-) -> ExpenseOut:
+def create_expense(
+    request: Request, db: Session, session: CurrentSession, body: ExpenseIn
+) -> Expense:
+    """Saisie d'une dépense (contrôles, écriture, audit), sans valider la transaction : l'achat
+    d'un bien l'appelle dans la même transaction que sa fiche (RG-14)."""
     instant = now(request)
     allowed = {d.id for d in _submit_departments(db, session, instant)}
     if body.department_id not in allowed:
@@ -401,10 +399,27 @@ def submit(
         context=_context(request),
     )
     db.flush()
+    return row
+
+
+def after_submit(request: Request, db: Session, row: Expense) -> Decimal | None:
+    """Après la validation de la transaction : prévenir le valideur attendu."""
     limit = threshold(current_settings(request, db))
+    _notify_expected(request, db, row, now(request), limit)
+    return limit
+
+
+@router.post("/expenses", response_model=ExpenseOut, status_code=201)
+def submit(
+    request: Request,
+    body: ExpenseIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_SUBMIT, csrf=True)],
+    db: DB,
+) -> ExpenseOut:
+    row = create_expense(request, db, session, body)
     db.commit()
-    _notify_expected(request, db, row, instant, limit)
-    return _out(db, [row], session.user_id, instant, limit)[0]
+    limit = after_submit(request, db, row)
+    return _out(db, [row], session.user_id, now(request), limit)[0]
 
 
 def _decide(
