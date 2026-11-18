@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 
-import { fetchAccount, fetchTodo, type Todo } from './api'
-import { visibleEntries } from './menu'
+import { fetchAccount, fetchTodo, type Account as AccountData, type Todo } from './api'
+import Icon from './components/Icon'
+import Shell from './components/Shell'
+import { quickActions, visibleEntries } from './menu'
 import TodoList from './pages/Todo'
 import Welcome from './components/Welcome'
 
@@ -58,56 +60,10 @@ async function fetchApiStatus(signal: AbortSignal): Promise<ApiStatus> {
 export default function App() {
   const path = window.location.pathname
   return (
-    <>
-      {path !== '/sign-in' && <TopBar path={path} />}
+    <Shell path={path}>
       {path !== '/sign-in' && <Welcome />}
       <Page path={path} />
-    </>
-  )
-}
-
-// Barre du haut : la marque et les entrées permises (le serveur reste seul juge). Hors session,
-// seule la marque s'affiche.
-function TopBar({ path }: { path: string }) {
-  const [permissions, setPermissions] = useState<readonly string[]>([])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchAccount(controller.signal)
-      .then((account) => setPermissions(account.permissions))
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [])
-
-  const seen = new Set<string>()
-  const entries = visibleEntries(permissions).filter((entry) => {
-    if (seen.has(entry.path)) return false
-    seen.add(entry.path)
-    return true
-  })
-  return (
-    <header className="topbar">
-      <div className="topbar-inner">
-        <a className="brand" href="/" aria-label="Jini, accueil">
-          <img src="/taxipay-logo.png" alt="TaxiPay" width="55" height="32" />
-          <span>Jini</span>
-        </a>
-        {entries.length > 0 && (
-          <nav aria-label="Navigation">
-            {entries.map((entry) => (
-              <a
-                key={entry.path}
-                href={entry.path}
-                data-testid={`nav-${entry.testId}`}
-                aria-current={entry.path === path ? 'page' : undefined}
-              >
-                {entry.label}
-              </a>
-            ))}
-          </nav>
-        )}
-      </div>
-    </header>
+    </Shell>
   )
 }
 
@@ -174,15 +130,36 @@ function Page({ path }: { path: string }) {
   }
 }
 
+const TODAY = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'Africa/Libreville',
+})
+
+function greeting(): string {
+  const hour = Number(
+    new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', timeZone: 'Africa/Libreville' }).format(
+      new Date(),
+    ),
+  )
+  return hour < 18 ? 'Bonjour' : 'Bonsoir'
+}
+
 function Home() {
   const [status, setStatus] = useState<ApiStatus>('checking')
   const [todo, setTodo] = useState<Todo | null>(null)
+  const [account, setAccount] = useState<AccountData | null>(null)
+  const [now] = useState(() => ({ day: TODAY.format(new Date()), hello: greeting() }))
 
   useEffect(() => {
     const controller = new AbortController()
     // Connecté : « À faire pour moi » ; sinon (401), l'accueil simple.
     fetchTodo(controller.signal)
       .then(setTodo)
+      .catch(() => undefined)
+    fetchAccount(controller.signal)
+      .then(setAccount)
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
@@ -195,20 +172,106 @@ function Home() {
     return () => controller.abort()
   }, [])
 
+  const apiStatus = (
+    <p className={`status status-${status}`} role="status" aria-live="polite">
+      <span className="status-dot" aria-hidden="true" />
+      Service :{' '}
+      <strong data-testid="api-status" data-status={status}>
+        {LABELS[status]}
+      </strong>
+    </p>
+  )
+
+  // Connecté dès que les tâches ou le compte répondent (sinon, l'accueil simple).
+  if (!account && !todo) {
+    return (
+      <main className="page landing">
+        <h1>Jini</h1>
+        <p className="subtitle">L’outil interne de gestion de TaxiPay</p>
+        <a className="button" href="/sign-in">
+          Se connecter
+        </a>
+        {apiStatus}
+      </main>
+    )
+  }
+
+  const permissions = account?.permissions ?? []
+  const entries = visibleEntries(permissions)
+  const actions = quickActions(permissions)
+  const shares = todo?.dashboard
+  const percent =
+    shares && shares.total_shares > 0 && shares.my_shares > 0
+      ? (shares.my_shares * 100) / shares.total_shares
+      : null
   return (
-    <main className="page">
-      <h1>Jini</h1>
-      <p className="subtitle">Outil interne de gestion de TaxiPay</p>
-      <p className={`status status-${status}`} role="status" aria-live="polite">
-        API :{' '}
-        <strong data-testid="api-status" data-status={status}>
-          {LABELS[status]}
-        </strong>
-      </p>
-      {todo && <TodoList todo={todo} />}
-      <a className="button" href="/account">
-        Mon compte
-      </a>
+    <main className="page home">
+      <section className="hero-card">
+        <div>
+          <p className="eyebrow">{now.day}</p>
+          <h1>
+            {now.hello}
+            {account?.given_name ? ` ${account.given_name}` : ''}
+          </h1>
+          <p className="subtitle">
+            {todo && todo.tasks.length > 0
+              ? `${todo.tasks.length} ${todo.tasks.length > 1 ? 'choses vous attendent' : 'chose vous attend'} aujourd’hui.`
+              : 'Tout est à jour. Bonne journée !'}
+          </p>
+        </div>
+        {actions.length > 0 && (
+          <div className="hero-actions">
+            {actions.slice(0, 3).map((a) => (
+              <a key={a.label} href={a.path} className="button secondary">
+                <Icon name={a.icon} size={18} />
+                {a.label}
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="home-grid">
+        <section className="card home-todo">
+          {todo ? <TodoList todo={todo} /> : <p>Chargement…</p>}
+        </section>
+        {percent !== null && shares && (
+          <section className="card stat-card">
+            <p className="eyebrow">Ma part du capital</p>
+            <p className="big-number">
+              {percent.toFixed(2).replace('.', ',')} <small>%</small>
+            </p>
+            <div className="meter-track" aria-hidden="true">
+              <span className="meter-value" style={{ width: `${Math.min(100, percent)}%` }} />
+            </div>
+            <p className="muted">
+              {new Intl.NumberFormat('fr-FR').format(shares.my_shares)} actions sur{' '}
+              {new Intl.NumberFormat('fr-FR').format(shares.total_shares)}
+            </p>
+            <a href="/capital">Voir le capital →</a>
+          </section>
+        )}
+      </div>
+
+      <section>
+        <h2 className="section-title">Accès rapide</h2>
+        <div className="tiles">
+          {entries
+            .filter((e) => e.group !== 'Aide et compte')
+            .map((e) => (
+              <a key={e.path} href={e.path} className="tile">
+                <span className="tile-icon">
+                  <Icon name={e.icon} />
+                </span>
+                <span>
+                  <strong>{e.label}</strong>
+                  <small>{e.group}</small>
+                </span>
+              </a>
+            ))}
+        </div>
+      </section>
+      <footer className="home-foot">{apiStatus}</footer>
     </main>
   )
 }

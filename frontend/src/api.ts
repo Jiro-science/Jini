@@ -16,6 +16,8 @@ export type Account = {
   second_passkey_required: boolean
   // Une initialisation attend la confirmation ou la contestation de la personne (ADR-0022).
   bootstrap_review_pending: boolean
+  given_name?: string | null
+  family_name?: string | null
 }
 
 function isStringList(value: unknown): value is string[] {
@@ -70,6 +72,8 @@ function asAccount(body: unknown): Account {
     passkey_count: body.passkey_count,
     second_passkey_required: body.second_passkey_required,
     bootstrap_review_pending: body.bootstrap_review_pending,
+    given_name: typeof body.given_name === 'string' ? body.given_name : null,
+    family_name: typeof body.family_name === 'string' ? body.family_name : null,
   }
 }
 

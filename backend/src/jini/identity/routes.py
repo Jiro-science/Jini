@@ -48,6 +48,7 @@ from jini.identity.sessions import (
     now,
     open_session,
 )
+from jini.organisation.models import PersonProfile
 
 logger = logging.getLogger("jini.security")
 
@@ -287,11 +288,17 @@ class AccountResponse(BaseModel):
     second_passkey_required: bool
     # Une initialisation attend sa confirmation ou sa contestation (ADR-0022).
     bootstrap_review_pending: bool
+    # Son propre nom, pour l'en-tête de l'interface (jamais celui d'une autre personne).
+    given_name: str | None = None
+    family_name: str | None = None
 
 
 def _account(request: Request, db: Session, session: CurrentSession) -> AccountResponse:
     roles = roles_of(db, session.user_id, now(request))
+    profile = db.get(PersonProfile, session.user_id)
     return AccountResponse(
+        given_name=profile.given_name if profile else None,
+        family_name=profile.family_name if profile else None,
         connected_at=session.created_at,
         session_expires_at=session.expires_at,
         previous_login_at=session.previous_login_at,

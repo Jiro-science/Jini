@@ -1,26 +1,35 @@
 :root {
-  /* Interface sobre : le blanc est la couleur primaire, les autres couleurs sont secondaires et
-     servent d'accents (porteur, 18/11/2026). Identité TaxiPay, sans abuser : vert de la marque
-     (taxipay-gabon.ga) pour la marque et « en vigueur », bleu du site pour les actions. */
+  /* Identité TaxiPay adaptée à Jini (porteur, 18/11/2026 : « comme le site taxipay-gabon.ga »,
+     « pro, haut de gamme, agréable ») : blanc dominant sur un fond gris très clair, vert de la
+     marque pour les actions et l'état actif, jaune en touche d'accent seulement. Les verts
+     d'action sont foncés juste assez pour un texte blanc lisible (contraste AA). */
   --marque: #009e60;
-  --fond: #ffffff;
-  --surface: #ffffff;
-  --surface-douce: #f6f7f9;
-  --ligne: #e4e7ec;
-  --texte: #101828;
-  --discret: #5d6676;
-  --primaire: #2f64ad;
-  --primaire-fonce: #234f8c;
-  --primaire-doux: #edf3fb;
+  --primaire: #00804f;
+  --primaire-fonce: #006640;
+  --primaire-doux: #e7f5ee;
   --sur-primaire: #ffffff;
-  --ok: #007a4a;
+  --accent: #ffd700;
+  --accent-doux: #fff8cc;
+  --bleu: #3a75c4;
+  --fond: #f5f6f8;
+  --surface: #ffffff;
+  --surface-douce: #f2f4f7;
+  --ligne: #e4e7ec;
+  --ligne-forte: #d0d5dd;
+  --texte: #101828;
+  --discret: #4a5565;
+  --tres-discret: #98a2b3;
+  --ok: #067647;
   --ok-doux: #e6f5ee;
   --attente: #b54708;
   --attente-doux: #fef4e6;
   --ko: #b42318;
   --ko-doux: #fdecea;
-  --ombre: 0 1px 2px rgb(16 24 40 / 5%);
-  --rayon: 0.625rem;
+  --ombre: 0 1px 2px rgb(16 24 40 / 4%), 0 1px 3px rgb(16 24 40 / 6%);
+  --ombre-haute: 0 12px 32px rgb(16 24 40 / 12%), 0 2px 6px rgb(16 24 40 / 6%);
+  --rayon: 12px;
+  --rayon-petit: 8px;
+  --barre-laterale: 264px;
   /* Graphiques : palette validée (dataviz), clair. */
   --serie-1: #2a78d6;
   --serie-2: #eb6834;
@@ -29,26 +38,33 @@
     -apple-system,
     'Segoe UI',
     Roboto,
+    'Helvetica Neue',
     sans-serif;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--texte);
   background: var(--fond);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fond: #0f1115;
-    --surface: #161a20;
-    --surface-douce: #1b2028;
+    --fond: #0d1117;
+    --surface: #151a21;
+    --surface-douce: #1c222b;
     --ligne: #2a313c;
+    --ligne-forte: #3a4350;
     --texte: #eef0f3;
-    --discret: #a1a9b6;
+    --discret: #a8b0bd;
+    --tres-discret: #737d8c;
     --marque: #2fc27f;
-    --primaire: #7aa6e6;
-    --primaire-fonce: #9dbdf0;
-    --primaire-doux: #182638;
-    --sur-primaire: #0b1020;
+    --primaire: #2fbf7c;
+    --primaire-fonce: #5fd69c;
+    --primaire-doux: #11291e;
+    --sur-primaire: #06140d;
+    --accent: #f5cf2a;
+    --accent-doux: #2f2808;
     --ok: #3fcf8a;
     --ok-doux: #0f2e20;
     --attente: #f5a54a;
@@ -56,6 +72,7 @@
     --ko: #f2836f;
     --ko-doux: #3a1714;
     --ombre: none;
+    --ombre-haute: 0 12px 32px rgb(0 0 0 / 45%);
     --serie-1: #3987e5;
     --serie-2: #d95926;
   }
@@ -86,33 +103,19 @@ a:hover {
   outline-offset: 2px;
 }
 
-/* Barre du haut, commune aux pages connectées ; ses liens défilent dans la barre sur téléphone. */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: var(--surface);
-  /* Filet vert TaxiPay : la marque, sans charger la page. */
-  border-top: 3px solid var(--marque);
-  border-bottom: 1px solid var(--ligne);
+.icon {
+  flex: none;
 }
 
-.topbar-inner {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: 0.6rem 1rem;
-}
+/* ---------- Cadre : barre latérale + barre du haut ---------- */
 
 .brand {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.6rem;
   font-weight: 700;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   letter-spacing: -0.01em;
   color: var(--texte);
   text-decoration: none;
@@ -120,43 +123,396 @@ a:hover {
 
 .brand img {
   display: block;
-  height: 2.25rem;
+  height: 2.1rem;
   width: auto;
 }
 
-/* Séparateur discret entre le logo TaxiPay et le nom de l'outil. */
 .brand span {
-  padding-left: 0.55rem;
+  padding-left: 0.6rem;
   border-left: 1px solid var(--ligne);
 }
 
-.topbar nav {
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 40;
   display: flex;
-  gap: 0.25rem;
-  overflow-x: auto;
-  min-width: 0;
-  scrollbar-width: none;
+  flex-direction: column;
+  width: var(--barre-laterale);
+  background: var(--surface);
+  border-right: 1px solid var(--ligne);
+  transition: transform 0.2s ease;
 }
 
-.topbar nav a {
-  flex: none;
-  padding: 0.35rem 0.65rem;
-  border-radius: 999px;
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 1.25rem;
+  border-bottom: 1px solid var(--ligne);
+  /* Filet vert TaxiPay en haut : la marque, discrètement. */
+  box-shadow: inset 0 3px 0 var(--marque);
+}
+
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem 0.75rem 1rem;
+  scrollbar-width: thin;
+}
+
+.side-group-title {
+  margin: 1.1rem 0.75rem 0.35rem;
+  color: var(--tres-discret);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.side-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 1px 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--rayon-petit);
   color: var(--discret);
-  font-size: 0.92rem;
+  font-size: 0.93rem;
+  font-weight: 500;
   text-decoration: none;
-  white-space: nowrap;
 }
 
-.topbar nav a:hover {
+.side-link:hover {
   background: var(--surface-douce);
   color: var(--texte);
 }
 
-.topbar nav a[aria-current='page'] {
+.side-link[aria-current='page'] {
   background: var(--primaire-doux);
-  color: var(--primaire);
-  font-weight: 600;
+  color: var(--primaire-fonce);
+  font-weight: 620;
+}
+
+.side-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: -0.75rem;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--marque);
+}
+
+.sidebar-foot {
+  margin: 0;
+  padding: 0.9rem 1.25rem;
+  border-top: 1px solid var(--ligne);
+  color: var(--tres-discret);
+  font-size: 0.78rem;
+}
+
+.shell-main {
+  min-width: 0;
+  margin-left: var(--barre-laterale);
+}
+
+.appbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 64px;
+  padding: 0 1.5rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--ligne);
+}
+
+.appbar-title {
+  flex: none;
+  margin: 0;
+  font-weight: 650;
+  font-size: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16rem;
+}
+
+.appbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  max-width: 30rem;
+  min-width: 0;
+  color: var(--tres-discret);
+}
+
+.search > .icon {
+  position: absolute;
+  left: 0.75rem;
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  height: 40px;
+  padding: 0 4rem 0 2.4rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--surface-douce);
+}
+
+.search input:focus {
+  background: var(--surface);
+  border-color: var(--primaire);
+}
+
+.search kbd {
+  position: absolute;
+  right: 0.6rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--ligne);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--tres-discret);
+  font: 600 0.7rem/1.5 inherit;
+}
+
+.dropdown {
+  position: relative;
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  display: grid;
+  min-width: 17rem;
+  padding: 0.35rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre-haute);
+}
+
+.popover.align-right {
+  left: auto;
+  right: 0;
+}
+
+.search-results {
+  right: 0;
+}
+
+a.popover-item,
+button.popover-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: var(--rayon-petit);
+  background: transparent;
+  color: var(--texte);
+  font: inherit;
+  font-size: 0.92rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.popover-item:hover,
+button.popover-item:hover,
+a.popover-item:focus-visible {
+  background: var(--surface-douce);
+  color: var(--texte);
+}
+
+.popover-item .icon {
+  color: var(--discret);
+}
+
+.popover-item small {
+  margin-left: auto;
+  color: var(--tres-discret);
+  font-size: 0.75rem;
+}
+
+a.icon-button,
+button.icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--discret);
+}
+
+a.icon-button:hover,
+button.icon-button:hover {
+  background: var(--surface-douce);
+  color: var(--texte);
+}
+
+.bell-count {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--ko);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.button.create-button {
+  height: 40px;
+  margin: 0 0.35rem 0 0;
+  padding: 0 0.9rem;
+}
+
+button.avatar-button {
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--marque), var(--primaire-fonce));
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.avatar.large {
+  width: 44px;
+  height: 44px;
+  font-size: 0.95rem;
+}
+
+.user-popover {
+  min-width: 16rem;
+}
+
+.user-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+  padding: 0.6rem 0.7rem 0.8rem;
+  border-bottom: 1px solid var(--ligne);
+}
+
+.user-card strong,
+.user-card small {
+  display: block;
+}
+
+.user-card small {
+  font-size: 0.8rem;
+}
+
+button.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  border: 0;
+  border-radius: 0;
+  background: rgb(16 24 40 / 45%);
+}
+
+.only-mobile {
+  display: none !important;
+}
+
+.public-bar {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--ligne);
+  box-shadow: inset 0 3px 0 var(--marque);
+}
+
+@media (max-width: 960px) {
+  .sidebar {
+    transform: translateX(-100%);
+    box-shadow: var(--ombre-haute);
+  }
+
+  .drawer-open .sidebar {
+    transform: none;
+  }
+
+  .shell-main {
+    margin-left: 0;
+  }
+
+  .appbar {
+    gap: 0.5rem;
+    padding: 0 0.75rem;
+  }
+
+  .appbar-title {
+    display: none;
+  }
+
+  .only-mobile {
+    display: inline-grid !important;
+  }
+
+  .only-desktop {
+    display: none !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .search kbd {
+    display: none;
+  }
+
+  .search input {
+    padding-right: 0.75rem;
+  }
+
+  .appbar-actions {
+    gap: 0;
+  }
 }
 
 .page {
@@ -878,4 +1234,667 @@ input[type='radio'] {
 
 .chip:hover {
   background: var(--primaire-doux);
+}
+
+/* ==========================================================================
+   Finition « haut de gamme » (porteur, 18/11/2026) : mêmes classes, rendu revu.
+   ========================================================================== */
+
+.page {
+  max-width: 76rem;
+  padding: 2rem 2rem 4rem;
+}
+
+h1 {
+  margin: 0.25rem 0 0.4rem;
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+h2 {
+  margin: 2.25rem 0 0.85rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 0 0 1.5rem;
+  font-size: 1rem;
+}
+
+/* Boutons : l'action principale pleine, en vert TaxiPay ; la secondaire, blanche et bordée. */
+.button {
+  min-height: 40px;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--primaire);
+  border-radius: 10px;
+  background: var(--primaire);
+  color: var(--sur-primaire);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 8%);
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.05s;
+}
+
+.button:hover {
+  border-color: var(--primaire-fonce);
+  background: var(--primaire-fonce);
+  color: var(--sur-primaire);
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button.secondary {
+  border-color: var(--ligne-forte);
+  background: var(--surface);
+  color: var(--texte);
+}
+
+.button.secondary:hover {
+  border-color: var(--ligne-forte);
+  background: var(--surface-douce);
+  color: var(--texte);
+}
+
+button:not(.button) {
+  min-height: 36px;
+  border-color: var(--ligne-forte);
+  border-radius: var(--rayon-petit);
+  font-weight: 500;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+button:not(.button):hover {
+  border-color: var(--ligne-forte);
+  background: var(--surface-douce);
+  color: var(--texte);
+}
+
+input,
+select,
+textarea {
+  min-height: 40px;
+  border-color: var(--ligne-forte);
+  border-radius: var(--rayon-petit);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  min-height: 0;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.card {
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+}
+
+.form {
+  max-width: 40rem;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.form h2 {
+  margin: 0 0 0.25rem;
+}
+
+.form label {
+  font-weight: 500;
+  color: var(--texte);
+}
+
+.list > li {
+  padding: 1rem 1.2rem;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.list > li:hover {
+  border-color: var(--ligne-forte);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+}
+
+.table-wrap .table th:first-child,
+.table-wrap .table td:first-child {
+  padding-left: 1rem;
+}
+
+.table th {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover td {
+  background: var(--surface-douce);
+}
+
+.stat {
+  padding: 1rem 1.2rem;
+  border-top: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
+}
+
+.stat strong {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.pill {
+  padding: 0.1rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.notice {
+  border-radius: var(--rayon);
+}
+
+.muted {
+  color: var(--discret);
+}
+
+.eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--discret);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------- Accueil ---------- */
+
+.home {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.hero-card {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  overflow: hidden;
+  padding: 1.9rem 2rem;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 92% -20%, rgb(255 255 255 / 9%) 0 9rem, transparent 9.1rem),
+    radial-gradient(circle at 70% 140%, rgb(255 255 255 / 10%) 0 12rem, transparent 12.1rem),
+    linear-gradient(135deg, #006640 0%, #00804f 55%, #009e60 100%);
+  color: #fff;
+  box-shadow: var(--ombre-haute);
+}
+
+.hero-card h1 {
+  margin: 0;
+  font-size: 2rem;
+  color: #fff;
+}
+
+.hero-card .eyebrow,
+.hero-card .subtitle {
+  margin: 0.35rem 0 0;
+  color: rgb(255 255 255 / 85%);
+}
+
+.hero-card .eyebrow {
+  margin: 0 0 0.35rem;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.hero-actions .button.secondary {
+  margin: 0;
+  border-color: rgb(255 255 255 / 35%);
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+
+.hero-actions .button.secondary:hover {
+  background: #fff;
+  color: var(--primaire-fonce);
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.home-todo h2 {
+  margin-top: 0;
+}
+
+.stat-card .big-number {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 2.4rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card .big-number small {
+  font-size: 1.1rem;
+  color: var(--discret);
+}
+
+.stat-card .meter-track {
+  margin-bottom: 0.6rem;
+}
+
+.section-title {
+  margin: 0.5rem 0 0.85rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--texte);
+  text-decoration: none;
+  box-shadow: var(--ombre);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+
+.tile:hover {
+  border-color: color-mix(in srgb, var(--primaire) 45%, var(--ligne));
+  color: var(--texte);
+  box-shadow: var(--ombre-haute);
+  transform: translateY(-1px);
+}
+
+.tile strong,
+.tile small {
+  display: block;
+}
+
+.tile strong {
+  font-weight: 620;
+}
+
+.tile small {
+  font-size: 0.8rem;
+}
+
+.tile-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--primaire-doux);
+  color: var(--primaire);
+}
+
+.home-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--tres-discret);
+}
+
+.status-up .status-dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-doux);
+}
+
+.status-down .status-dot {
+  background: var(--ko);
+}
+
+.landing {
+  max-width: 34rem;
+  padding-top: 5rem;
+  text-align: center;
+}
+
+/* ---------- Visite guidée et notice : bien visibles, au centre ---------- */
+
+.welcome-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(16 24 40 / 55%);
+  backdrop-filter: blur(3px);
+}
+
+.welcome.card {
+  width: min(36rem, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1.75rem;
+  border: 0;
+  border-top: 4px solid var(--marque);
+  box-shadow: var(--ombre-haute);
+}
+
+.welcome-count {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--primaire-doux);
+  color: var(--primaire-fonce);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+@media (max-width: 960px) {
+  .page {
+    padding: 1.25rem 1rem 3rem;
+  }
+
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-card {
+    padding: 1.4rem 1.25rem;
+  }
+
+  .hero-card h1 {
+    font-size: 1.6rem;
+  }
+}
+
+/* ---------- Connexion ---------- */
+
+.public-frame:has(.login) .public-bar {
+  display: none;
+}
+
+.login {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.login-brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 3rem;
+  background:
+    radial-gradient(circle at 85% 10%, rgb(255 255 255 / 8%) 0 10rem, transparent 10.1rem),
+    radial-gradient(circle at 10% 95%, rgb(255 255 255 / 9%) 0 16rem, transparent 16.1rem),
+    linear-gradient(150deg, #004d30 0%, #00804f 55%, #009e60 100%);
+  color: #fff;
+}
+
+/* Trame discrète de points : de la matière, sans image. */
+.login-brand::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgb(255 255 255 / 12%) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(120deg, transparent 20%, #000 90%);
+}
+
+.login-brand-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 30rem;
+}
+
+.login-kicker {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.login-title {
+  margin: 0.4rem 0 0.25rem;
+  font-size: clamp(3rem, 6vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.login-lead {
+  margin: 0 0 2.25rem;
+  color: rgb(255 255 255 / 85%);
+  font-size: 1.15rem;
+}
+
+.login-promises {
+  display: grid;
+  gap: 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.login-promises li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.login-promises strong,
+.login-promises small {
+  display: block;
+}
+
+.login-promises small {
+  color: rgb(255 255 255 / 78%);
+  font-size: 0.9rem;
+}
+
+.login-promise-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.login-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2rem;
+  padding: 2rem 1.25rem;
+  background: var(--surface);
+}
+
+.login-card {
+  width: min(24rem, 100%);
+}
+
+.login-logo {
+  display: block;
+  height: 44px;
+  width: auto;
+  margin-bottom: 1.75rem;
+}
+
+.login-card h1 {
+  font-size: 1.75rem;
+}
+
+.login-button {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 0.5rem;
+  font-size: 1rem;
+}
+
+.login-help {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.login-foot {
+  margin: 0;
+  color: var(--tres-discret);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 860px) {
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-brand {
+    padding: 2rem 1.25rem;
+  }
+
+  .login-promises {
+    display: none;
+  }
+
+  .login-lead {
+    margin-bottom: 0;
+  }
+
+  .login-panel {
+    justify-content: flex-start;
+    padding-top: 2.5rem;
+  }
+}
+
+/* Boutons du cadre : sans la bordure des boutons ordinaires (règle plus précise, en dernier). */
+.shell button.icon-button,
+.shell button.avatar-button,
+.shell button.popover-item,
+.shell button.drawer-backdrop {
+  min-height: 0;
+  border: 0;
+}
+
+.shell button.icon-button,
+.shell button.popover-item {
+  background: transparent;
+}
+
+.shell button.icon-button:hover,
+.shell button.popover-item:hover {
+  background: var(--surface-douce);
+}
+
+.shell button.avatar-button:hover {
+  background: transparent;
+}
+
+/* Touche d'accent jaune TaxiPay : un filet sous la date de l'accueil. */
+.hero-card .eyebrow::after {
+  content: '';
+  display: block;
+  width: 2rem;
+  height: 3px;
+  margin-top: 0.5rem;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+/* Téléphone : raccourcis sur deux colonnes, icône au-dessus du libellé. */
+@media (max-width: 560px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .tile {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.85rem;
+  }
+
+  .tile small {
+    display: none;
+  }
+
+  .tile strong {
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
 }

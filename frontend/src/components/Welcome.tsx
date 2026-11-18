@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { acknowledgeNotice, fetchGuide, type GuideView } from '../api'
+import { OPEN_TOUR } from '../events'
 
 // Première connexion (SPEC §4.9, §11.2) : la notice d'information, puis une visite guidée de
 // quatre étapes adaptée au rôle. « J'ai lu » est enregistré par version de la notice : une
@@ -18,6 +19,20 @@ export default function Welcome() {
       })
       .catch(() => undefined)
     return () => controller.abort()
+  }, [])
+
+  // Visite guidée relancée à la demande (bouton boussole de la barre du haut).
+  useEffect(() => {
+    const open = () => {
+      fetchGuide()
+        .then((guide) => {
+          setView(guide)
+          setStep(guide.tour.length > 0 ? 1 : 0)
+        })
+        .catch(() => undefined)
+    }
+    window.addEventListener(OPEN_TOUR, open)
+    return () => window.removeEventListener(OPEN_TOUR, open)
   }, [])
 
   if (!view) return null
