@@ -95,6 +95,8 @@ export const SETTING_LABELS: Record<string, string> = {
   file_max_mb: 'Taille maximale des fichiers',
   closing_lag_months: 'Clôture du mois M à la fin du mois M +',
   asset_managers: 'Qui enregistre et gère les biens',
+  payment_requires_receipt: 'Pas de paiement sans justificatif joint',
+  signup_link_days: 'Lien d’inscription : durée de validité',
   signature_otp_minutes: 'Signature : validité du code envoyé par mail',
   signature_otp_attempts: 'Signature : nombre d’essais du code',
   signature_max_days: 'Signature : échéance maximale d’une demande (jours)',

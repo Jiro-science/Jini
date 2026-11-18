@@ -120,6 +120,9 @@ class Settings(BaseSettings):
     # Notice d'information : adresse dédiée aux demandes d'accès et de rectification ; vide tant
     # que le Président ne l'a pas saisie (la notice affiche alors « adresse à définir »).
     privacy_contact_email: str | None = None
+    # « Pas de paiement sans saisie » (SPEC lot 3) : une dépense ne se paie qu'avec un
+    # justificatif joint. Désactivé par défaut ; le Président l'active dans Réglages.
+    payment_requires_receipt: bool = False
     # Lien d'inscription d'une personne non listée (§3.4, #19) : durée de validité, en jours.
     signup_link_days: int = Field(default=7, ge=1, le=60)
     # Signature (§6.H) : code à usage unique des signataires externes, échéance maximale d'une

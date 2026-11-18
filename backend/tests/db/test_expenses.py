@@ -668,3 +668,18 @@ def test_an_upcoming_expense_carries_its_due_date(office: Office) -> None:
     late = office.submit(team.employee, spent_on="2026-11-10", due_on="2026-11-10").json()["id"]
     body = office.act(office.head, late, "approve").json()
     assert body["payment_status"] == "overdue"  # l'horloge des tests est après le 10/11/2026
+
+
+def test_no_payment_without_a_receipt_when_the_rule_is_on(office: Office, application: Any) -> None:
+    """« Pas de paiement sans saisie » (lot 3), réglable : justificatif joint avant paiement."""
+    team = office.team
+    original = application.state.settings
+    application.state.settings = original.model_copy(update={"payment_requires_receipt": True})
+    try:
+        expense = office.submit(team.employee).json()["id"]
+        office.act(office.head, expense, "approve")
+        refused = _pay(office, team.finance, expense)
+        assert refused.status_code == 409 and _code(refused) == "expense_receipt_required"
+    finally:
+        application.state.settings = original
+    assert _pay(office, team.finance, expense).status_code == 200  # règle désactivée

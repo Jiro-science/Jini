@@ -593,6 +593,13 @@ def _settle(
         )
     if kind == "paid" and paid_on is not None and paid_on > instant.date():
         raise _refused(422, "expense_paid_on_future", "Date de paiement dans le futur.")
+    # « Pas de paiement sans saisie » (SPEC lot 3, réglable) : un justificatif joint d'abord.
+    if (
+        kind == "paid"
+        and current_settings(request, db).payment_requires_receipt
+        and db.scalar(select(ExpenseFile.file_id).where(ExpenseFile.expense_id == row.id)) is None
+    ):
+        raise _refused(409, "expense_receipt_required", "Joignez le justificatif avant de payer.")
     entry = ExpensePayment(
         expense_id=row.id,
         kind=kind,

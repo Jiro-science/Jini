@@ -58,6 +58,8 @@ CATALOG: tuple[Setting, ...] = (
     # Notice d'information (§11.2) : adresse dédiée aux droits d'accès et de rectification
     # (porteur, 18/11/2026).
     Setting("privacy_contact_email", SettingKind.EMAIL, 6, 120),
+    # « Pas de paiement sans saisie » (SPEC lot 3) : justificatif obligatoire avant paiement.
+    Setting("payment_requires_receipt", SettingKind.YES_NO, 0, 1),
     # Lien d'inscription (§3.4, #19) : durée de validité.
     Setting("signup_link_days", SettingKind.DAYS, 1, 60),
     # Signature (§6.H) : code des signataires externes et échéance maximale d'une demande.
