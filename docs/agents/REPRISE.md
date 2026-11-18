@@ -12,7 +12,7 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 - **Si la limite de jetons est atteinte**, reprendre quand elle se réinitialise, à partir de #83 et de ce document.
 - **Une règle absente ou [À DÉFINIR] est une question pour le porteur** : la noter dans #83 comme « question en attente », appliquer en attendant le choix le plus prudent **sans l'inscrire dans la SPEC**, et le dire dans la PR. Seule une réponse explicite du porteur change la SPEC (puis un ADR).
 
-## 2. État au 17 novembre 2026
+## 2. État au 18 novembre 2026
 
 ### Livré (fusionné dans `main`)
 - **Lot 1, socle** : identité Zitadel (passkeys, `amr`, seconde passkey, réauthentification), permissions centralisées, audit chaîné, ancrage hors du serveur (ADR-0025), fichiers (ADR-0026), sauvegardes chiffrées (ADR-0027), initialisation confirmée (ADR-0022), annuaire et pôles.
@@ -25,21 +25,22 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 ### Livré par #98 (fusionnée le 17/11)
 CI après fusion (ADR-0033), import du classeur avec paramètres (ADR-0035), paiement des dépenses et moyen de remboursement RIB / mobile money (ADR-0034).
 
-### PR groupée en cours : `feat/lot-capital-depenses` (un seul push, prête d'emblée)
-- Dépenses à venir : échéance, statut « en retard » (migration 0021).
-- Engagements récurrents : `jini/commitments`, dépenses générées par le worker, « Toujours utile ? » (0022).
-- Budgets mensuels par pôle : `jini/budgets`, alertes à 80 % et au dépassement (0023).
-- Prêts à l'entreprise, associés et tiers : `jini/loans` (0024).
-- Programmes, phases et levées, prix RG-08 vérifié à la souscription : `capital/program_*` (0025).
-- Fiche par actionnaire : `capital/sheet_routes.py`, page `/fiche`.
-- Option `--founder` du compte de démonstration (local et CI seulement).
-- SPEC et ADR-0036 (décisions du 17/11).
+### Livré par #99 (fusionnée le 18/11)
+Dépenses à venir, engagements récurrents (0022), budgets mensuels (0023), prêts associés et tiers (0024), programmes et levées (0025), fiche par actionnaire, `--founder` du compte de démonstration, ADR-0036.
+
+### PR groupée en cours : `feat/lot2-statuts-dividendes` (un seul push, prête d'emblée)
+- Paramètres statutaires (§7.1, circuit 5.5) : catalogue `policies/statutes.py`, `jini/statutes`, page `/statuts` ; aucune valeur imposée.
+- Circuit 5.2 réutilisable : `capital/circuit.py` (paramètres et dividendes).
+- Dividendes : `policies/dividends.py` (réserve légale, distribuable, règle de répartition en paramètre, parts exactes sans arrondi), `jini/dividends`, page `/dividendes` (migration 0026).
+- Export Excel chiffré du registre (fondateurs) : `capital/export_routes.py`, dépendance `msoffcrypto-tool`.
+- Interface sobre, blanche, une couleur primaire ; barre de navigation commune (`App.tsx`).
+- SPEC, ADR-0037, registre des traitements.
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 
 ### Prochaines étapes
 1. Fusionner la PR groupée quand « Passage complet » est vert.
-2. **Reste du lot 2, à grouper dans la PR suivante** : paramètres statutaires en données et circuit 5.5 ; dividendes (distribution bloquée tant que la réserve légale n'est pas saisie) ; export Excel chiffré (dépendance à justifier) ; droits de vote (en attente : la SPEC dit « % capital = % droits de vote », le porteur a répondu « à revoir avec les statuts »). Lot 3 : clôture calendaire, graphiques, lien levée dans le formulaire de proposition du capital.
+2. Suite : lever par une décision une valeur statutaire ou une distribution suspendue ; lire `founders_objection_days` à la place du réglage ; lot 3 : clôture calendaire, graphiques, lien levée dans le formulaire de proposition du capital. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
 3. Rattacher plus tard les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes d'investissement et au module des prêts.
 4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
 5. Puis patrimoine (lot 4), objectifs, signature.

@@ -298,7 +298,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 ### B. Capital et associés [VALIDÉ]
 **Actionnaires**
-- Liste et **fiche par actionnaire** : investissements (dates, prix, montants, justificatifs), **capital souscrit, libéré, reste à libérer avec échéance** (D41), part actuelle, programmes financés, droits de vote.
+- Liste et **fiche par actionnaire** : investissements (dates, prix, montants, justificatifs), **capital souscrit, libéré, reste à libérer avec échéance** (D41), part actuelle, programmes financés, dividendes reçus. (Droits de vote : hors du cœur, à reprendre avec les nouveaux statuts, porteur 18/11/2026.)
 - Le type d'actionnaire (fondateur, associé extérieur) est saisi à l'enregistrement (il détermine le prix de référence applicable) mais n'est pas mis en avant dans les vues principales. Statut éventuel de « Fondateur principal » si les nouveaux statuts le conservent **[À DÉFINIR]**.
 
 **Registre des mouvements**
@@ -323,7 +323,9 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 **Dividendes**
 - Saisis en **choisissant la décision** d'assemblée (procès-verbal joint).
-- Dotation à la **réserve légale** d'abord (taux et plafond : paramètres statutaires ; **tant qu'ils ne sont pas saisis, aucune distribution n'est possible**, porteur 17/11/2026), puis répartition selon la règle des statuts (par défaut au prorata du capital **à la date de la décision**). L'utilisateur vérifie et confirme.
+- Dotation à la **réserve légale** d'abord (taux et plafond : paramètres statutaires ; **tant qu'ils ne sont pas saisis, aucune distribution n'est possible**, porteur 17/11/2026), puis répartition selon la **règle des statuts, elle-même paramètre** (au prorata des actions ou du capital libéré, **à la date de la décision** ; rien de figé, porteur 18/11/2026, ADR-0037).
+- Dotation et montant sont **ceux votés** : Jini vérifie le minimum légal, le plafond et le distribuable (bénéfice + report − dotation). Une part qui ne tombe pas juste au franc près **bloque**, sans arrondi, avec le montant exact le plus proche.
+- Même circuit que le capital (§5.2) : la finance propose, le Président valide, opposition des fondateurs. Un associé ne voit que ses dividendes effectifs.
 
 **Graphiques** : répartition, évolution dans le temps, souscrit et libéré.
 
@@ -393,7 +395,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 **Registre des décisions** (D38)
 - Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.
-- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président (effet immédiat) ou par la finance (effet à la confirmation du Président) ; la présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les nominations et qualités prévues en découlent (§5.4, ADR-0017). Jini **calcule les droits de vote** (actions effectives, pondérations statutaires) pour préparer chaque décision.
+- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président (effet immédiat) ou par la finance (effet à la confirmation du Président) ; la présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les nominations et qualités prévues en découlent (§5.4, ADR-0017). Le calcul des droits de vote est **reporté** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - Version légère au lot 2 (prix de référence, dividendes, nominations, suspensions), complète au lot 5 (ADR-0021).
 
 ### H. Documents, signature et cession [VALIDÉ]
@@ -472,7 +474,7 @@ Statuts : `intent`, `lock_up`, `approval_clause`, `pre_emption_right`, `expert_v
 ## 7. Paramètres statutaires et réglages
 
 ### 7.1 Paramètres statutaires [PROVISOIRE pour les valeurs] (D31, D37)
-Les **mécanismes** sont codés dans le module de politiques et testés. Les **valeurs** ci-dessous sont des données, modifiables uniquement par le circuit 5.5. Toutes sont **à revoir** après la refonte des statuts et du pacte.
+Les **mécanismes** sont codés dans le module de politiques et testés. Les **valeurs** ci-dessous sont des données, modifiables uniquement par le circuit 5.5. Toutes sont **à revoir** après la refonte des statuts et du pacte. **Aucune n'est imposée par le code** : la société les saisit (page « Paramètres statutaires ») ; la colonne ci-dessous n'est qu'une suggestion provisoire, et un mécanisme sans valeur reste bloqué (porteur, 18/11/2026, ADR-0037).
 
 | Paramètre | Valeur actuelle |
 |---|---|
@@ -489,7 +491,7 @@ Les **mécanismes** sont codés dans le module de politiques et testés. Les **v
 | Seuil de sortie forcée | 80 % |
 | Règle de décision pour l'augmentation de capital | Unanimité |
 | Réserve légale | Taux et plafond **[À DÉFINIR]** |
-| Règle de répartition des dividendes | Au prorata du capital à la date de la décision |
+| Règle de répartition des dividendes | Au prorata des actions à la date de la décision (choix : actions ou capital libéré, ADR-0037) |
 | Consultation écrite : délai minimal | 15 jours |
 | Consultation écrite : règle de non-réponse | Abstention |
 | Élection du Président | Par les cofondateurs, pondérée par les actions non diluables |
@@ -781,6 +783,7 @@ Une fonctionnalité est terminée quand :
 
 ## 15. Points ouverts
 
+- **Droits de vote** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `general_manager`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.
 - **DKIM** (clé Netim, enregistrement Cloudflare) et tests de délivrabilité, avant la première mise en service.
