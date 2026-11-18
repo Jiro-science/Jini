@@ -40,12 +40,14 @@ DIVIDEND_RULES = ("pro_rata_shares", "pro_rata_paid_capital")
 CATALOG: tuple[Parameter, ...] = (
     Parameter("principal_founder_status", ValueKind.TEXT),
     Parameter("share_categories", ValueKind.TEXT, suggestion="Actions non diluables"),
-    Parameter("inalienability_end", ValueKind.DATE, suggestion="2030-10-28"),
+    # Porteur, 18/11/2026 : « mets libre actuellement » ; aucune suggestion (pacte art. 2.2 : 5 ans,
+    # divergence notée pour les nouveaux statuts).
+    Parameter("inalienability_end", ValueKind.DATE),
     # Porteur, 18/11/2026 : « cession libre ».
     Parameter("transfer_between_shareholders", ValueKind.CHOICE, ("free", "approval"), "free"),
-    # Statuts art. 11 : deux tiers du capital ; le pacte art. 2.1 exige l'unanimité (divergence
-    # signalée au porteur, SPEC §15).
-    Parameter("third_party_approval_majority", ValueKind.PERCENT, suggestion="66.67"),
+    # Cession d'actions libre (porteur, 18/11/2026 : « mets libre actuellement »), sans
+    # suggestion. Statuts art. 11 : deux tiers ; pacte art. 2.1 : unanimité (divergence notée).
+    Parameter("third_party_approval_majority", ValueKind.PERCENT),
     Parameter("buyer_joins_pact", ValueKind.CHOICE, ("required", "optional"), "required"),
     Parameter(
         "preemption_order", ValueKind.TEXT, suggestion="Fondateurs, puis autres actionnaires"
