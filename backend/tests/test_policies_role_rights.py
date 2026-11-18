@@ -34,6 +34,11 @@ from jini.policies.role_rights import RightChange, apply, may_change, net
             False,
         ),
         (
+            "les RIB ne s'ouvrent jamais à un autre rôle",
+            RightChange("founder", "payout.read", True),
+            False,
+        ),
+        (
             "retirer l'export aux fondateurs est possible",
             RightChange("founder", "capital.export", False),
             True,

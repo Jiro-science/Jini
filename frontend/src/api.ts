@@ -618,9 +618,20 @@ export type DecisionItem = {
     function: string | null
     capacity: string | null
   }[]
+  rights?: { role: string; permission: string; granted: boolean }[]
   recorded_by: string
   effective: boolean
   can_confirm: boolean
+}
+
+// Droits des rôles (porteur, 18/11/2026) : rôles et droits que l'on peut régler par décision.
+export async function fetchRightOptions(
+  signal?: AbortSignal,
+): Promise<{ roles: string[]; permissions: string[] }> {
+  const body = await getJson('/api/decisions', signal)
+  if (!isObject(body) || !Array.isArray(body.right_roles) || !Array.isArray(body.right_permissions))
+    throw new Error('Réponse inattendue')
+  return { roles: body.right_roles as string[], permissions: body.right_permissions as string[] }
 }
 
 export async function fetchDecisions(signal?: AbortSignal): Promise<DecisionItem[]> {

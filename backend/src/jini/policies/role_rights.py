@@ -11,6 +11,8 @@ Garde-fous fixes (ne se règlent pas) :
 - les droits de base de toute session ne se retirent pas ;
 - le Président et les fondateurs gardent le droit de lire et d'inscrire les décisions : sinon,
   plus personne ne pourrait corriger un mauvais réglage ;
+- les moyens de remboursement (RIB, mobile money) restent à la finance seule : « les infos
+  personnelles doivent le rester » (porteur, 18/11/2026) ;
 - l'authentification forte (passkey des rôles sensibles) s'applique toujours, en plus.
 Interface pure ; tests/test_policies_role_rights.py en est la spécification (D24).
 """
@@ -35,6 +37,10 @@ PROTECTED: frozenset[tuple[str, Permission]] = frozenset(
         (Capacity.FOUNDER.value, Permission.DECISIONS_RECORD),
     }
 )
+# Données personnelles : jamais accordées au-delà de ces rôles.
+PERSONAL_DATA: dict[Permission, frozenset[str]] = {
+    Permission.PAYOUT_READ: frozenset({Function.FINANCE.value}),
+}
 GRANTABLE: tuple[Permission, ...] = tuple(p for p in Permission if p not in BASE_PERMISSIONS)
 
 
@@ -52,7 +58,10 @@ def may_change(change: RightChange) -> PolicyDecision:
         return block("Rôle inconnu")
     if change.permission not in {p.value for p in GRANTABLE}:
         return block("Droit inconnu ou droit de base (toujours présent)")
-    if not change.granted and (change.role, Permission(change.permission)) in PROTECTED:
+    permission = Permission(change.permission)
+    if change.granted and change.role not in PERSONAL_DATA.get(permission, frozenset(ROLES)):
+        return block("Les moyens de remboursement restent à la finance seule")
+    if not change.granted and (change.role, permission) in PROTECTED:
         return block("Le Président et les fondateurs gardent l'accès au registre des décisions")
     return allow()
 
