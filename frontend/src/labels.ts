@@ -46,6 +46,16 @@ export const STATUTE_LABELS: Record<string, string> = {
   president_term_years: 'Durée du mandat du Président (années)',
   founders_objection_days: "Délai d'opposition des fondateurs (jours)",
   in_kind_valuation: 'Valorisation des apports en nature',
+  ordinary_decision_majority: 'Décisions ordinaires : majorité des actions (%)',
+  extraordinary_decision_majority: 'Décisions extraordinaires : majorité (%)',
+  extraordinary_quorum_first_call: 'Décisions extraordinaires : quorum, 1re convocation (%)',
+  extraordinary_quorum_second_call: 'Décisions extraordinaires : quorum, 2e convocation (%)',
+  initial_payment_minimum: 'Libération minimale à la souscription (%)',
+  payment_deadline_years: 'Délai pour libérer le solde (années)',
+  guarantee_approval_majority: 'Caution ou aval de la société : agrément (% des actions)',
+  heirs_opposition_days: 'Héritiers : délai d’opposition du Président (jours)',
+  non_compete_years: 'Non-concurrence après la sortie (années)',
+  pact_duration_years: 'Durée du pacte d’actionnaires (années)',
 }
 
 export const CHOICE_LABELS: Record<string, string> = {
@@ -55,6 +65,7 @@ export const CHOICE_LABELS: Record<string, string> = {
   optional: 'Facultative',
   total: 'Totale',
   proportional: 'Proportionnelle',
+  total_and_proportional: 'Totale si tout est cédé, proportionnelle sinon',
   unanimity: 'Unanimité',
   two_thirds: 'Majorité des deux tiers',
   simple_majority: 'Majorité simple',
