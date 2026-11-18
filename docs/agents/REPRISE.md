@@ -47,26 +47,49 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 ### Livré par #104 (fusionnée le 18/11)
 Guide filtré et notice (#23, ADR-0041), décisions ancrées et annoncées (#18), passe d'attaque sur toutes les routes (#27), coffre-fort (ADR-0042). Migrations 0030 et 0031.
 
-### PR groupée en cours : `feat/parametrable` (ADR-0043), pas encore poussée
-Réponses du porteur du 18/11 : adresse dédiée ; coffre-fort « aux personnes appropriées » ; « beaucoup plus de choses paramétrables », surtout le mode de validation et le nombre de personnes, sans rendre Jini long ou pénible.
-- **Circuits réglables** :
-  - `policies/circuits.py` (étapes : rôles par ordre de recours, nombre de personnes, au-dessus du seuil) ;
-  - `jini/circuits` (table `circuit_rule_changes`, `GET/POST /api/settings/circuits`) ;
-  - dépenses et capital ; un visa `endorsed` tant que toutes les validations du capital ne sont pas réunies ;
-  - valeurs par défaut = SPEC ; éditeur dans Réglages (`components/Circuits.tsx`).
-- **Coffre-fort** : public par document (`vault_audiences` : rôles, pôles, personnes), pré-rempli selon la catégorie. Les documents déjà rangés gardent leur niveau.
-- **Notice** : réglage `privacy_contact_email` (type « email »), version `2026-11-18.2`.
-- Migration 0032 (testée dans les deux sens), SPEC §5.1 point 6 et §6.F, registre.
+### Livré par #105 (fusionnée le 18/11) : ADR-0043
+Circuits de validation réglables (dépenses, capital ; défauts = SPEC ; visa `endorsed`), public par document au coffre-fort, adresse dédiée de la notice (`privacy_contact_email`). Migration 0032.
 
-Reste avant l'unique push :
-1. Suite backend complète, Bandit et Semgrep.
-2. Commit, description de PR, push, PR prête.
-3. Fusion quand « Passage complet » est vert.
+### Branche en cours : `feat/droits-roles`, pas encore poussée (arrêt demandé par le porteur le 18/11)
+Commits locaux, tests verts :
+- `17630cd` : document **personnel** du coffre-fort (`concerns_user_id`, catégorie `employment_contract`). Il est vu par la personne concernée, son public et qui l'a ajouté ; **pas d'office par les fondateurs**.
+- `3024f1c` : document **sensible** (`sensitive`, pré-coché selon la catégorie). Il n'est jamais ouvert à « tout le monde » ni à « tous les employés ».
+- Migration 0033, testée dans les deux sens.
+
+Non commité au moment de l'arrêt (à reprendre) :
+- `docs/security/2026-11-18-revue-confidentialite.md` : revue qui voit quoi. Ses « points à trancher » sont **tranchés** (voir plus bas) : mettre le document à jour.
+- `frontend/public/taxipay-logo.png` et `taxipay-icon.png` : logo et icône TaxiPay recadrés depuis `C:\Users\jiroa\Documents\Montée en puissance\Site_web_taxipay\app\static\images\Logo_TaxiPay_transparent_background.png`. Ils ne sont pas encore utilisés dans l'interface.
+
+**Décisions du porteur du 18/11, à appliquer sur cette branche :**
+1. **Capital** : garder les noms et le nombre d'actions visibles des associés (comme aujourd'hui).
+2. **Dépenses** : les fondateurs gardent le détail complet (comme aujourd'hui).
+3. **Objectifs** :
+   - l'objectif global (titre, statut, avancement) est visible de tous ; **les détails non** (déclinaisons, pourquoi, historique : direction, fondateurs, porteur) ;
+   - **ne pas développer les objectifs par pôle pour l'instant** (« je ne vois pas encore à quoi ça va ressembler ») : masquer les pôles concernés dans l'interface ; la modification revient au porteur et à la direction.
+4. **Graphes et indicateurs visuels** là où c'est cohérent, partout dans Jini, sans perdre la lisibilité (charger le skill dataviz ; jetons `--serie-*`).
+5. **Identité TaxiPay** :
+   - logo dans la barre du haut (`.brand` dans `App.tsx`, `index.css`) ; icône d'onglet à la place de `public/favicon.svg` (celui de Vite) ;
+   - couleurs du site taxipay-gabon.ga **sans abuser** (`static/CSS/base.css` : vert #009E60, bleu #3A75C4, jaune #FFD700) ;
+   - le **blanc reste la couleur primaire** ; proposition : vert TaxiPay pour la marque et « en vigueur », bleu du site pour les actions, orange et rouge inchangés (lisibilité).
+6. **Droits des rôles en données** (annoncé au porteur, pas commencé) :
+   - les permissions de chaque rôle deviennent réglables, pour formaliser un rôle futur (directeur général) sans code ;
+   - un changement passe par une **décision du registre confirmée par un fondateur**, jamais par le Président seul ;
+   - garde-fous fixes : l'administrateur technique sans droit métier ; passkey pour les rôles sensibles ; les droits du circuit des décisions ne se retirent pas.
+   - **Piste technique** : charger les ajustements dans `roles_of` (`identity/permissions.py`, champ ajouté à `Roles`) pour que `permissions_for` les applique sans changer ses appelants ; nouvelle table en ajout seul alimentée par l'effet de la décision (`decisions/routes.py`, `_apply`). Dans `policies/decisions.py`, une décision qui change des droits exige toujours la confirmation d'un fondateur.
+7. **Circuit des nominations réglable** par le même mécanisme (décision confirmée par les fondateurs).
+
+Reste avant l'unique push : appliquer 3 à 7, mettre à jour la revue, l'ADR (0044), la SPEC (avec ces décisions explicites), le registre et le guide ; puis suite backend complète, Bandit, Semgrep, Playwright lié ; un push, PR prête, fusion quand « Passage complet » est vert.
 
 ### Prochaines étapes après cette PR
 1. Suite du lot 6 : moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison, puis cession complète. Chaque nouvelle dépendance est justifiée dans la PR.
-2. Étendre les circuits réglables quand un nouveau circuit arrive (signature, cession), avec les valeurs de la SPEC par défaut.
-3. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
+2. Étendre les circuits réglables à chaque nouveau circuit (signature, cession), avec les valeurs de la SPEC par défaut.
+3. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts.
+
+**Principes du porteur à respecter partout** :
+- les infos personnelles restent personnelles : d'abord la personne concernée et le strict nécessaire, jamais un rôle qui voit tout par défaut ;
+- les documents sensibles ne sont jamais ouverts à tous ;
+- beaucoup de réglages, avec des défauts sensés, sans rendre Jini long ou pénible ;
+- de grosses PR groupées, un seul push.
 
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
