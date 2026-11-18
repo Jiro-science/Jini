@@ -8,7 +8,7 @@ Président. Seul effet pour l'instant : lever ou annuler un mouvement de capital
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, Text, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.capital.models import CapitalMovement
@@ -104,3 +104,19 @@ class DecisionAppointment(Base):
     function: Mapped[str | None] = mapped_column(String(32))
     capacity: Mapped[str | None] = mapped_column(String(32))
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.departments.id"))
+
+
+class DecisionRoleRight(Base):
+    """Droit qu'une décision prévoit d'accorder ou de retirer à un rôle (porteur, 18/11/2026).
+    À l'effet de la décision (confirmée par un fondateur), il devient un `RoleRightChange`."""
+
+    __tablename__ = "decision_role_rights"
+    __table_args__ = (CheckConstraint("role <> 'tech_admin'", name="never_tech_admin"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Decision.id), index=True)
+    role: Mapped[str] = mapped_column(String(32))
+    permission: Mapped[str] = mapped_column(String(64))
+    granted: Mapped[bool] = mapped_column(Boolean)

@@ -35,6 +35,7 @@ from jini.decisions.models import (
     DecisionAppointment,
     DecisionConfirmation,
     DecisionEffect,
+    DecisionRoleRight,
 )
 from jini.demo.models import DemoNote
 from jini.dividends.models import DividendDistribution, DividendEvent, DividendLine
@@ -53,6 +54,7 @@ from jini.identity.models import (
     CapacityAssignment,
     FunctionAssignment,
     LoginRequest,
+    RoleRightChange,
     User,
     UserSession,
 )
@@ -102,6 +104,7 @@ __all__ = [
     "DecisionAppointment",
     "DecisionConfirmation",
     "DecisionEffect",
+    "DecisionRoleRight",
     "DemoNote",
     "Department",
     "DepartmentBudget",
@@ -138,6 +141,7 @@ __all__ = [
     "ReportMessage",
     "ReportReminder",
     "Revenue",
+    "RoleRightChange",
     "SettingChange",
     "Shareholder",
     "StatutoryChange",

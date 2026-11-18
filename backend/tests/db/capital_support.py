@@ -38,6 +38,8 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
                 "assets",
                 "monthly_report_notices",
                 "transfer_approvals",
+                "role_right_changes",
+                "decision_role_rights",
                 "decision_appointments",
                 "decision_effects",
                 "setting_changes",

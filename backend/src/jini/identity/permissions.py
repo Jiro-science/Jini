@@ -36,7 +36,7 @@ from jini.bootstrap.status import confirmed_runs
 from jini.capital.holdings import effective_shares
 from jini.config import Settings
 from jini.db.session import db_session
-from jini.identity.models import CapacityAssignment, FunctionAssignment
+from jini.identity.models import CapacityAssignment, FunctionAssignment, RoleRightChange
 from jini.identity.passkeys import REQUIRED_PASSKEYS
 from jini.identity.roles import SENSITIVE_ROLES, Capacity, Function
 from jini.identity.sessions import CurrentSession, current_session, now, require_csrf
@@ -298,6 +298,19 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
 class Roles:
     functions: frozenset[Function]
     capacities: frozenset[Capacity]
+    # Droits des rôles réglés par décision (porteur, 18/11/2026) : par rôle, (ajoutés, retirés).
+    rights: tuple[tuple[str, frozenset[str], frozenset[str]], ...] = ()
+
+
+def role_rights(db: Session) -> tuple[tuple[str, frozenset[str], frozenset[str]], ...]:
+    """Changements de droits en vigueur, nets par rôle (`policies.role_rights`)."""
+    from jini.policies import role_rights as policy  # import tardif : la règle lit ce module
+
+    changes = [
+        policy.RightChange(r.role, r.permission, r.granted)
+        for r in db.scalars(select(RoleRightChange).order_by(RoleRightChange.seq))
+    ]
+    return tuple((role, a, d) for role, (a, d) in sorted(policy.net(changes).items()))
 
 
 def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
@@ -329,15 +342,19 @@ def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
     return Roles(
         functions=frozenset(Function(v) for v, run in functions if run is None or run in confirmed),
         capacities=frozenset(held),
+        rights=role_rights(db),
     )
 
 
 def permissions_for(roles: Roles) -> frozenset[Permission]:
     """Somme des permissions de base et de celles de chaque rôle (RG-01)."""
+    from jini.policies import role_rights as policy  # import tardif : la règle lit ce module
+
+    adjustments = {role: (added, removed) for role, added, removed in roles.rights}
     granted = set(BASE_PERMISSIONS)
     held: list[Function | Capacity] = [*roles.functions, *roles.capacities]
     for role in held:
-        granted |= ROLE_PERMISSIONS.get(role, frozenset())
+        granted |= policy.apply(ROLE_PERMISSIONS.get(role, frozenset()), role.value, adjustments)
     return frozenset(granted)
 
 
