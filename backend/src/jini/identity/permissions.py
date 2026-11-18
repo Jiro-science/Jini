@@ -370,14 +370,29 @@ def _sensitive(roles: Roles) -> bool:
     return bool(held & SENSITIVE_ROLES)
 
 
+# Comptes de test en local seulement (`Settings.passkeys_waived`), fixé au démarrage de l'API.
+_waived = False
+
+
+def waive_passkeys(settings: Settings) -> None:
+    global _waived
+    _waived = settings.passkeys_waived()
+    if _waived:
+        logger.warning("Comptes de test locaux : passkey non exigée (local uniquement)")
+
+
 def passkey_missing(roles: Roles, amr: tuple[str, ...]) -> bool:
     """Rôle sensible connecté sans passkey (D25)."""
-    return _sensitive(roles) and PASSKEY_AMR not in amr
+    return not _waived and _sensitive(roles) and PASSKEY_AMR not in amr
 
 
 def second_passkey_missing(roles: Roles, passkey_count: int | None) -> bool:
     """Rôle sensible avec moins de deux passkeys, ou un nombre inconnu (D19, ADR-0023)."""
-    return _sensitive(roles) and (passkey_count is None or passkey_count < REQUIRED_PASSKEYS)
+    return (
+        not _waived
+        and _sensitive(roles)
+        and (passkey_count is None or passkey_count < REQUIRED_PASSKEYS)
+    )
 
 
 def effective_permissions(

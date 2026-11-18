@@ -150,10 +150,17 @@ class Settings(BaseSettings):
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)
     verification_hour_utc: int = Field(default=3, ge=0, le=23)
 
+    # Comptes de test en local (porteur, 18/11/2026) : la passkey n'est plus exigée des rôles
+    # sensibles, pour essayer chaque rôle avec mot de passe et code TOTP. Sans effet hors du
+    # local ; refusé au démarrage sur un serveur.
+    local_test_accounts: bool = False
+
     @model_validator(mode="after")
     def _server_requirements(self) -> "Settings":
         """Sur un serveur, refuser au démarrage une configuration de mail non sûre."""
         if self.environment in ("staging", "production"):
+            if self.local_test_accounts:
+                raise ValueError("JINI_LOCAL_TEST_ACCOUNTS est interdit sur un serveur")
             if not self.oidc_issuer.startswith("https://"):
                 raise ValueError("JINI_OIDC_ISSUER doit être en https sur un serveur")
             if self.smtp_host is None:
@@ -165,6 +172,10 @@ class Settings(BaseSettings):
             if self.signature_tsa_url and not self.signature_tsa_url.startswith("https://"):
                 raise ValueError("JINI_SIGNATURE_TSA_URL doit être en https sur un serveur")
         return self
+
+    def passkeys_waived(self) -> bool:
+        """Passkey non exigée : comptes de test, et seulement en local."""
+        return self.local_test_accounts and self.environment == "local"
 
     def require_file_storage(self) -> None:
         """Sur un serveur, le bucket privé des fichiers (#21) est obligatoire, en https : l'API

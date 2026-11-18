@@ -35,6 +35,7 @@ from jini.http.request import RequestHandling, validation_error_handler
 from jini.http.route_check import check_routes
 from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
+from jini.identity.permissions import waive_passkeys
 from jini.identity.routes import router as identity_router
 from jini.identity.zitadel_accounts import PasskeyRegistry
 from jini.loans.routes import router as loans_router
@@ -76,6 +77,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     settings.require_file_storage()
+    waive_passkeys(settings)
     docs = settings.api_docs_enabled
     app = FastAPI(
         title="Jini",
