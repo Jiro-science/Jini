@@ -12,6 +12,7 @@ from jini.policies.objectives import (
     may_create,
     may_edit,
     may_see,
+    may_see_details,
     progress,
 )
 
@@ -47,9 +48,19 @@ def test_create_and_edit() -> None:
     assert may_create(MANAGER).allowed and not may_create(EMPLOYEE).allowed
     objective = _objective("all")
     assert may_edit(Viewer(OWNER), objective).allowed
-    assert may_edit(MEMBER, objective).allowed  # pôle concerné
-    assert not may_edit(MANAGER, objective).allowed  # consulte seulement
+    assert may_edit(MANAGER, objective).allowed  # la direction
+    # Objectifs par pôle non développés (porteur, 18/11/2026) : le pôle ne donne aucun droit.
+    assert not may_edit(MEMBER, objective).allowed
     assert not may_edit(EMPLOYEE, objective).allowed
+
+
+def test_details_are_for_the_owner_and_management() -> None:
+    """Porteur, 18/11/2026 : « l'objectif global, tout le monde le voit ; les détails, non »."""
+    objective = _objective("all")
+    assert may_see_details(Viewer(OWNER), objective)
+    assert may_see_details(MANAGER, objective)
+    assert not may_see_details(MEMBER, objective)
+    assert not may_see_details(EMPLOYEE, objective)
 
 
 @pytest.mark.parametrize(

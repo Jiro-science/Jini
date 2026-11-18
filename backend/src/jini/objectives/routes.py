@@ -114,7 +114,9 @@ class EventOut(BaseModel):
 class ObjectiveOut(BaseModel):
     id: uuid.UUID
     title: str
-    rationale: str
+    # Détails : le porteur, la direction et les fondateurs (porteur, 18/11/2026) ; sinon vides.
+    details: bool
+    rationale: str | None
     confidentiality: str
     owner: str
     departments: list[str]
@@ -182,21 +184,27 @@ def _out(db: Session, rows: list[Objective], viewer: policy.Viewer) -> list[Obje
     result = []
     for r in rows:
         own_items = items[r.id]
+        shown = policy.may_see_details(viewer, _as_policy(r, departments[r.id]))
         result.append(
             ObjectiveOut(
                 id=r.id,
                 title=r.title,
-                rationale=r.rationale,
+                details=shown,
+                rationale=r.rationale if shown else None,
                 confidentiality=r.confidentiality,
                 owner=names.get(r.owner_id, ""),
-                departments=sorted(department_names.get(d, "") for d in departments[r.id]),
+                departments=sorted(department_names.get(d, "") for d in departments[r.id])
+                if shown
+                else [],
                 status=status.get(r.id, "to_do"),
                 priority=priority.get(r.id, "medium"),
                 progress=policy.progress([item_status.get(i.id, "to_do") for i in own_items]),
                 items=[
                     ItemOut(id=i.id, title=i.title, status=item_status.get(i.id, "to_do"))
                     for i in own_items
-                ],
+                ]
+                if shown
+                else [],
                 history=[
                     EventOut(
                         field=e.field,
@@ -207,7 +215,9 @@ def _out(db: Session, rows: list[Objective], viewer: policy.Viewer) -> list[Obje
                         occurred_at=e.occurred_at,
                     )
                     for e in reversed(history[r.id])
-                ],
+                ]
+                if shown
+                else [],
                 can_edit=policy.may_edit(viewer, _as_policy(r, departments[r.id])).allowed,
             )
         )

@@ -1329,7 +1329,8 @@ export type ObjectiveItem = { id: string; title: string; status: string }
 export type ObjectiveEntry = {
   id: string
   title: string
-  rationale: string
+  details: boolean
+  rationale: string | null
   confidentiality: string
   owner: string
   departments: string[]

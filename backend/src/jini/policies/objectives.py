@@ -5,7 +5,12 @@
   seulement). Le porteur voit toujours son objectif.
 - **Création** : la direction (Président, directeur général, finance, responsables de pôle) —
   choix prudent, journal #83.
-- **Modification** : seuls le porteur et les membres des pôles concernés ; les autres consultent.
+- **Détails** (porteur, 18/11/2026 : « l'objectif global, c'est bon que tout le monde le voie ;
+  dans les détails, non ») : le pourquoi, les déclinaisons et l'historique ne sont montrés qu'au
+  porteur, à la direction et aux fondateurs ; les autres voient le titre, le statut, la
+  priorité et l'avancement.
+- **Modification** : le porteur et la direction. Les objectifs par pôle ne sont pas développés
+  pour l'instant (porteur, 18/11/2026) : les pôles concernés ne donnent plus de droit.
 - **Statut** : `to_do`, `in_progress`, `blocked`, `achieved`, `abandoned` ; l'abandon exige un
   pourquoi ; un objectif atteint ou abandonné ne change plus.
 - **Avancement** : part des déclinaisons atteintes, les déclinaisons abandonnées écartées ; aucun
@@ -55,10 +60,14 @@ def may_create(viewer: Viewer) -> PolicyDecision:
     return allow() if viewer.management else block("La direction crée les objectifs")
 
 
+def may_see_details(viewer: Viewer, objective: Objective) -> bool:
+    return viewer.id == objective.owner or viewer.management or viewer.founder
+
+
 def may_edit(viewer: Viewer, objective: Objective) -> PolicyDecision:
-    if viewer.id == objective.owner or viewer.departments & objective.departments:
+    if viewer.id == objective.owner or viewer.management:
         return allow()
-    return block("Seuls le porteur et les pôles concernés modifient")
+    return block("Seuls le porteur et la direction modifient")
 
 
 def may_change_status(current: str, new: str, reason: str | None) -> PolicyDecision:
