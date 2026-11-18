@@ -411,7 +411,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Import **Word ou PDF** ; Word converti en PDF pour signature (Gotenberg, D45).
 - **Modèles DOCX** remplis avec `docxtpl`, versionnés, statut `provisional` / `validated` ; filigrane **« PROVISOIRE, à valider »** ajouté après conversion tant que le modèle n'est pas validé (RG-28). L'outil remplit des modèles, il ne rédige pas le droit.
 
-**Signature électronique maison** (D8, D15, D46)
+**Signature électronique maison** (D8, D15, D46 ; réalisée selon ADR-0045 : PAdES par pyHanko, code par mail réglable, vérification publique par code)
 - Signataires **internes** (comptes) ou **externes** (mail, sans compte). Invitation par mail et dans l'outil ; une seule signature suffit.
 - Preuve :
   - interne : **ré-authentification récente avec second facteur via Zitadel** ;

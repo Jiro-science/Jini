@@ -50,21 +50,24 @@ Guide filtré et notice (#23, ADR-0041), décisions ancrées et annoncées (#18)
 ### Livré par #105 (fusionnée le 18/11) : ADR-0043
 Circuits de validation réglables (dépenses, capital ; défauts = SPEC ; visa `endorsed`), public par document au coffre-fort, adresse dédiée de la notice (`privacy_contact_email`). Migration 0032.
 
-### Branche en cours : `feat/droits-roles` (ADR-0044), en cours de push
-Fait, commité et testé :
-- coffre-fort : documents personnels et sensibles ;
-- identité TaxiPay : logo, icône, couleurs ;
-- objectifs : global visible, détails réservés, sans pôles ;
-- jauges : objectifs, budgets, prêts, capital libéré ;
-- droits des rôles par décision confirmée par un fondateur, avec leur formulaire dans les décisions ;
-- valeurs des statuts et du pacte du 28/10/2025 en suggestions ;
-- revue de confidentialité tranchée ;
-- migration 0033, testée dans les deux sens.
+### Livré par #106 (fusionnée le 18/11) : ADR-0044
+Confidentialité (documents personnels et sensibles), objectifs (global visible, détails réservés, sans pôles), jauges, logo et couleurs TaxiPay, droits des rôles par décision confirmée par un fondateur, valeurs des statuts et du pacte du 28/10/2025 en suggestions. Migration 0033.
 
-Restés pour plus tard : le circuit des nominations réglable (avec les nouveaux statuts). Les divergences statuts/pacte (agrément d'un tiers, inaliénabilité) sont signalées au porteur.
+### Branche en cours : `feat/signature` (ADR-0045)
+- **Cession d'actions libre** : sans suggestion d'agrément ni d'inaliénabilité (porteur : « mets libre actuellement »).
+- **Signature électronique** :
+  - règle `policies/signatures.py` ;
+  - tables en ajout seul (migration 0034) ;
+  - routes internes et externes (lien personnel, code par mail), vérification publique `/api/verify/{code}` ;
+  - certificat de preuve PDF (`signatures/certificate.py`, sans dépendance) ;
+  - scellement PAdES (`signatures/seal.py`, pyHanko), horodatage RFC 3161 réglable ;
+  - copies aux signataires ;
+  - pages `/signatures`, `/signer/<jeton>`, `/verifier` ;
+  - limites réglables (`signature_otp_minutes`, `signature_otp_attempts`, `signature_max_days`).
+- **Valeur juridique** : à confirmer par un avocat avant tout usage réel (dit au porteur).
 
 ### Prochaines étapes après cette PR
-1. **Signature** (porteur, 18/11 : « fais quelque chose de très bien comme les meilleures applications du marché, et juridiquement ça va passer ») : suite du lot 6 dans sa propre PR. Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.
+1. **Suite du lot 6** après la signature : Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.
 2. Étendre les circuits réglables à chaque nouveau circuit (signature, cession), avec les valeurs de la SPEC par défaut.
 3. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts.
 
