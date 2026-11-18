@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 
+import DepartureForm from '../components/DepartureForm'
 import {
+  fetchAccount,
   fetchDepartments,
   fetchDirectory,
   NotSignedInError,
@@ -14,7 +16,7 @@ const LEADERSHIP = ['president', 'general_manager', 'finance']
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; people: Person[]; departments: Department[] }
+  | { type: 'ready'; people: Person[]; departments: Department[]; offboard: boolean }
   | { type: 'signed-out' }
   | { type: 'error' }
 
@@ -27,8 +29,19 @@ export default function Directory() {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([fetchDirectory(controller.signal), fetchDepartments(controller.signal)])
-      .then(([people, departments]) => setState({ type: 'ready', people, departments }))
+    Promise.all([
+      fetchDirectory(controller.signal),
+      fetchDepartments(controller.signal),
+      fetchAccount(controller.signal).catch(() => null),
+    ])
+      .then(([people, departments, account]) =>
+        setState({
+          type: 'ready',
+          people,
+          departments,
+          offboard: account?.permissions.includes('people.offboard') ?? false,
+        }),
+      )
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
@@ -52,6 +65,7 @@ export default function Directory() {
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>
       )}
       {state.type === 'ready' && <Content people={state.people} departments={state.departments} />}
+      {state.type === 'ready' && state.offboard && <DepartureForm people={state.people} />}
     </main>
   )
 }

@@ -55,3 +55,52 @@ class DecisionConfirmation(Base):
     decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Decision.id), unique=True)
     confirmed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DecisionEffect(Base):
+    """Effet d'une décision sur une valeur statutaire ou une distribution suspendue (§5.2, §5.5) :
+    la lever (le délai reprend) ou l'annuler. Une décision a au plus un effet ; la cible est
+    désignée par son type et son identifiant (ses tables dépendent du registre des décisions)."""
+
+    __tablename__ = "decision_effects"
+    __table_args__ = (
+        CheckConstraint(
+            "target_type IN ('statutory_change', 'dividend_distribution')",
+            name="target_type_known",
+        ),
+        CheckConstraint("outcome IN ('lift', 'cancel')", name="outcome_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Decision.id), unique=True)
+    target_type: Mapped[str] = mapped_column(String(32))
+    target_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    outcome: Mapped[str] = mapped_column(String(8))
+
+
+class DecisionAppointment(Base):
+    """Ce que prévoit une décision pour une personne (§5.4, ADR-0017, #18) : nomination à une
+    fonction de direction, fin de fonction, qualité. Les fonctions et qualités en découlent à
+    l'effet de la décision ; le pouvoir ne s'attribue jamais autrement."""
+
+    __tablename__ = "decision_appointments"
+    __table_args__ = (
+        CheckConstraint("kind IN ('appoint', 'end_function', 'grant_capacity')", name="kind_known"),
+        CheckConstraint(
+            "(kind = 'grant_capacity') = (capacity IS NOT NULL) "
+            "AND (kind = 'grant_capacity') = (function IS NULL)",
+            name="target_once",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Decision.id), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    person_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    function: Mapped[str | None] = mapped_column(String(32))
+    capacity: Mapped[str | None] = mapped_column(String(32))
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.departments.id"))

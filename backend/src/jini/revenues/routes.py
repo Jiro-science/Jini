@@ -19,10 +19,12 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
+from jini.company_settings.service import current
 from jini.db.session import db_session
 from jini.files.models import StoredFile
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
+from jini.policies import closing
 from jini.revenues.models import Revenue
 
 router = APIRouter(tags=["revenues"])
@@ -131,11 +133,17 @@ def record(
         raise _refused(
             422, "amount_invalid", "Montant positif (une correction peut être négative)."
         )
+    lag = int(current(request, db).closing_lag_months)
     if body.corrects_id is not None:
         original = db.get(Revenue, body.corrects_id)
         if original is None:
             raise _refused(422, "revenue_not_found", "Recette à corriger introuvable.")
-        period = original.period
+        # §4.5 : un mois figé ne bouge plus ; la correction porte sur le mois ouvert.
+        period = closing.correction_month(original.period, instant.date(), lag)
+    elif closing.entry_month(period, instant.date(), lag) is None:
+        raise _refused(
+            422, "month_closed", "Ce mois est clôturé : seule une correction est possible."
+        )
     if body.file_id is not None:
         owner = db.scalar(select(StoredFile.uploaded_by).where(StoredFile.id == body.file_id))
         if owner != session.user_id:

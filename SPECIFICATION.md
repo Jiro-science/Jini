@@ -162,7 +162,7 @@ Avant la fermeture du compte, l'outil liste ses **biens attribués**, ses **vali
 - **Hors périmètre** : contester l'**opportunité** d'une dépense. Ce désaccord se traite en direction ou en assemblée et peut finir au registre des décisions.
 
 ### 4.5 Clôture mensuelle [VALIDÉ] (D17)
-- **Clôture calendaire** : le mois M est clôturé à la **fin du mois M+1** (délai réglable).
+- **Clôture calendaire** : le mois M est clôturé à la **fin du mois M+1** (délai réglable : réglage `closing_lag_months`, ADR-0039). Une correction d'un mois figé porte sur le premier mois ouvert.
 - Avant la clôture, une dépense ou une recette du mois M peut être signalée ; après, le mois est **figé** et seule une écriture de correction est possible (circuit 5.3).
 - Rapport mensuel **provisoire**, puis **définitif** à la clôture.
 - Une dépense validée après la clôture de son mois est rattachée au **mois ouvert**.
@@ -482,7 +482,7 @@ Les **mécanismes** sont codés dans le module de politiques et testés. Les **v
 | Statut de « Fondateur principal » | **[À DÉFINIR]** selon les nouveaux statuts |
 | Catégories ou attributs d'actions | Actions « non diluables » (pondèrent l'élection du Président) |
 | Fin de la période d'inaliénabilité | 28/10/2030 (accord unanime pendant la période) |
-| Cession entre actionnaires | Libre ou non : **[À DÉFINIR]** |
+| Cession entre actionnaires | **Libre** (porteur, 18/11/2026 ; une décision n'est exigée que si un paramètre le prévoit, ADR-0039) |
 | Majorité d'agrément pour une cession à un tiers | **[À DÉFINIR]** (divergence actuelle entre statuts et pacte) |
 | Adhésion de l'acquéreur au pacte | Obligatoire |
 | Ordre de priorité de la préemption | Fondateurs, puis autres actionnaires |

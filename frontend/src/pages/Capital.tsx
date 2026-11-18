@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import {
+  fetchPrograms,
+  inviteShareholder,
+  type RoundItem,
   fetchDecisions,
   type DecisionItem,
   actOnMovement,
@@ -323,6 +326,9 @@ export default function Capital() {
       {permissions.includes('shareholders.register') && (
         <RegisterForm onSubmit={(id, kind) => run(() => registerShareholder(id, kind))} />
       )}
+      {permissions.includes('shareholders.register') && (
+        <InviteForm onSubmit={(body) => run(() => inviteShareholder(body))} />
+      )}
       {permissions.includes('capital.export') && <RegisterExport />}
     </main>
   )
@@ -403,8 +409,11 @@ function ProposeForm({
 }) {
   const [people, setPeople] = useState<CapitalPerson[]>([])
   const [decisions, setDecisions] = useState<DecisionItem[]>([])
+  const [rounds, setRounds] = useState<RoundItem[]>([])
   const [form, setForm] = useState(() => ({
     valuation_decision_id: '',
+    approval_decision_id: '',
+    funding_round_id: '',
     type: 'subscription',
     shareholder_id: '',
     from_shareholder_id: '',
@@ -425,6 +434,9 @@ function ProposeForm({
     fetchDecisions()
       .then((all) => setDecisions(all.filter((d) => d.effective)))
       .catch(() => setDecisions([]))
+    fetchPrograms()
+      .then((view) => setRounds(view.rounds))
+      .catch(() => setRounds([]))
   }, [])
 
   const shareholders = people.filter((p) => p.shareholder_id)
@@ -446,6 +458,11 @@ function ProposeForm({
     if (form.type === 'share_transfer') body.from_shareholder_id = form.from_shareholder_id
     if (form.type === 'in_kind_contribution' && form.valuation_decision_id)
       body.valuation_decision_id = form.valuation_decision_id
+    if (form.type === 'share_transfer' && form.approval_decision_id)
+      body.approval_decision_id = form.approval_decision_id
+    // RG-07, RG-08 : le serveur copie le prix de la levée applicable à l'actionnaire.
+    if (form.type === 'subscription' && form.funding_round_id)
+      body.funding_round_id = form.funding_round_id
     if (await onSubmit(body)) setForm({ ...form, shares: '', amount_original: '', rationale: '' })
   }
 
@@ -492,6 +509,41 @@ function ProposeForm({
             {positions.map((p) => (
               <option key={p.shareholder_id} value={p.shareholder_id}>
                 {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {form.type === 'subscription' && rounds.length > 0 && (
+        <label>
+          Levée (prix de référence, RG-08)
+          <select
+            value={form.funding_round_id}
+            onChange={(e) => set('funding_round_id')(e.target.value)}
+            name="funding_round_id"
+          >
+            <option value="">Aucune</option>
+            {rounds.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} · {r.reference_price} XAF
+                {r.founder_price ? ` (fondateurs : ${r.founder_price})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {form.type === 'share_transfer' && (
+        <label>
+          Décision d'agrément ou d'accord (si les statuts l'exigent)
+          <select
+            value={form.approval_decision_id}
+            onChange={(e) => set('approval_decision_id')(e.target.value)}
+            name="approval_decision_id"
+          >
+            <option value="">Aucune (cession libre)</option>
+            {decisions.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title} ({d.decided_on})
               </option>
             ))}
           </select>
@@ -715,6 +767,74 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
       )}
       {result && <p data-testid="import-result">{result}</p>}
     </section>
+  )
+}
+
+// Nouvel actionnaire sans compte : Jini crée le compte et envoie l'invitation ; aucun droit
+// n'est donné tant qu'une décision ou des actions effectives ne le prévoient pas.
+function InviteForm({
+  onSubmit,
+}: {
+  onSubmit: (body: Record<string, unknown>) => Promise<boolean>
+}) {
+  const [form, setForm] = useState({
+    given_name: '',
+    family_name: '',
+    email: '',
+    kind: 'external_shareholder',
+  })
+  const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value })
+  return (
+    <form
+      className="form"
+      data-testid="shareholder-invite"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void onSubmit(form).then((ok) => {
+          if (ok) setForm({ ...form, given_name: '', family_name: '', email: '' })
+        })
+      }}
+    >
+      <h2 style={{ margin: 0 }}>Inviter un nouvel actionnaire</h2>
+      <label>
+        Prénom
+        <input
+          name="given_name"
+          required
+          value={form.given_name}
+          onChange={(e) => set('given_name')(e.target.value)}
+        />
+      </label>
+      <label>
+        Nom
+        <input
+          name="family_name"
+          required
+          value={form.family_name}
+          onChange={(e) => set('family_name')(e.target.value)}
+        />
+      </label>
+      <label>
+        Adresse mail
+        <input
+          name="email"
+          type="email"
+          required
+          value={form.email}
+          onChange={(e) => set('email')(e.target.value)}
+        />
+      </label>
+      <label>
+        Type
+        <select name="kind" value={form.kind} onChange={(e) => set('kind')(e.target.value)}>
+          <option value="external_shareholder">Associé extérieur</option>
+          <option value="founder">Fondateur</option>
+        </select>
+      </label>
+      <button type="submit" className="button" data-testid="shareholder-invite-submit">
+        Inviter
+      </button>
+    </form>
   )
 }
 

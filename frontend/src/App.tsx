@@ -16,6 +16,7 @@ import Directory from './pages/Directory'
 import Expenses from './pages/Expenses'
 import Files from './pages/Files'
 import Loans from './pages/Loans'
+import MonthlyReportPage from './pages/MonthlyReport'
 import Programs from './pages/Programs'
 import Revenues from './pages/Revenues'
 import SettingsPage from './pages/Settings'
@@ -135,6 +136,8 @@ function Page({ path }: { path: string }) {
       return <Dividends />
     case '/reglages':
       return <SettingsPage />
+    case '/rapport-mensuel':
+      return <MonthlyReportPage />
     case '/initialisation':
       return <BootstrapReview />
     default:

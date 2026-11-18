@@ -8,8 +8,9 @@ Effet possible : lever ou annuler un mouvement de capital suspendu (§5.2). Insc
 sont chaînés (« capital ») et ancrés immédiatement. Actions sensibles : authentification récente.
 """
 
+import logging
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,6 +19,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
+from jini.capital.circuit import as_policy as circuit_policy
+from jini.capital.circuit import events_of as circuit_events
+from jini.capital.circuit import locked
+from jini.capital.circuit import record as circuit_record
 from jini.capital.models import CapitalMovement
 from jini.capital.service import (
     CHAIN,
@@ -29,15 +34,26 @@ from jini.capital.service import (
     shareholder_users,
 )
 from jini.db.session import db_session
-from jini.decisions.models import Decision, DecisionConfirmation
+from jini.decisions.models import (
+    Decision,
+    DecisionAppointment,
+    DecisionConfirmation,
+    DecisionEffect,
+)
+from jini.dividends.service import CIRCUIT as DIVIDENDS
 from jini.files.models import StoredFile
-from jini.identity.permissions import Permission, requires
+from jini.identity.models import CapacityAssignment, FunctionAssignment, User
+from jini.identity.permissions import Permission, requires, roles_of
+from jini.identity.roles import Capacity, Function
 from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import request_anchor
-from jini.organisation.models import PersonProfile
+from jini.organisation.models import Department, PersonProfile
+from jini.policies import decisions as decision_policy
 from jini.policies.capital import EventKind, may_resolve
+from jini.statutes.service import CIRCUIT as STATUTES
 from jini.statutes.service import objection_days
 
+logger = logging.getLogger("jini.decisions")
 router = APIRouter(tags=["decisions"])
 DB = Annotated[Session, Depends(db_session)]
 NOT_FOUND = {"code": "decision_not_found", "message": "Décision introuvable."}
@@ -61,6 +77,21 @@ def _clean(value: str) -> str:
     return value
 
 
+class AppointmentIn(BaseModel):
+    kind: Literal["appoint", "end_function", "grant_capacity"]
+    person_id: uuid.UUID
+    function: Function | None = None
+    capacity: Capacity | None = None
+    department_id: uuid.UUID | None = None
+
+
+class AppointmentOut(BaseModel):
+    kind: str
+    person: str
+    function: str | None
+    capacity: str | None
+
+
 class DecisionIn(BaseModel):
     decided_on: date
     title: str = Field(max_length=200)
@@ -68,6 +99,12 @@ class DecisionIn(BaseModel):
     file_id: uuid.UUID | None = None
     capital_movement_id: uuid.UUID | None = None
     capital_outcome: Literal["lift", "cancel"] | None = None
+    # Lever ou annuler une valeur statutaire ou une distribution suspendue (§5.5, §6.B).
+    target_type: Literal["statutory_change", "dividend_distribution"] | None = None
+    target_id: uuid.UUID | None = None
+    target_outcome: Literal["lift", "cancel"] | None = None
+    # Nominations, fins de fonction et qualités prévues par la décision (§5.4, #18).
+    appointments: list[AppointmentIn] = Field(default_factory=list, max_length=10)
 
     @field_validator("title", "summary")
     @classmethod
@@ -78,6 +115,11 @@ class DecisionIn(BaseModel):
     def _effect(self) -> "DecisionIn":
         if (self.capital_movement_id is None) != (self.capital_outcome is None):
             raise ValueError("un effet sur le capital désigne le mouvement et l'issue")
+        target = (self.target_type, self.target_id, self.target_outcome)
+        if any(v is not None for v in target) and any(v is None for v in target):
+            raise ValueError("un effet désigne le type, l'élément et l'issue")
+        if self.capital_movement_id is not None and self.target_type is not None:
+            raise ValueError("une décision a un seul effet")
         return self
 
 
@@ -89,6 +131,9 @@ class DecisionOut(BaseModel):
     file_id: uuid.UUID | None
     capital_movement_id: uuid.UUID | None
     capital_outcome: str | None
+    target_type: str | None = None
+    target_outcome: str | None = None
+    appointments: list[AppointmentOut] = Field(default_factory=list)
     recorded_by: str
     recorded_at: datetime
     effective: bool
@@ -108,6 +153,54 @@ def _confirmed(db: Session, decision_id: uuid.UUID) -> bool:
     )
 
 
+def _person(db: Session, user_id: uuid.UUID, at: datetime) -> decision_policy.Person:
+    roles = roles_of(db, user_id, at)
+    return decision_policy.Person(user_id, frozenset(roles.functions), frozenset(roles.capacities))
+
+
+def _organisation(
+    db: Session, at: datetime, extra: set[uuid.UUID] | None = None
+) -> decision_policy.Organisation:
+    """Fonctions en cours et qualités actives des personnes utiles au circuit."""
+    role_holders = holders(db, at)
+    ids = set(role_holders.presidents | role_holders.finance | role_holders.founders)
+    ids |= extra or set()
+    return decision_policy.Organisation(tuple(_person(db, i, at) for i in sorted(ids)))
+
+
+def _appointments(db: Session, decision_id: uuid.UUID) -> list[DecisionAppointment]:
+    return list(
+        db.scalars(
+            select(DecisionAppointment).where(DecisionAppointment.decision_id == decision_id)
+        )
+    )
+
+
+def _record_of(rows: list[DecisionAppointment]) -> decision_policy.DecisionRecord:
+    return decision_policy.DecisionRecord(
+        tuple(
+            decision_policy.Effect(
+                decision_policy.EffectKind(a.kind),
+                a.person_id,
+                Function(a.function) if a.function else None,
+                Capacity(a.capacity) if a.capacity else None,
+            )
+            for a in rows
+        )
+    )
+
+
+def _names(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    return {
+        uid: f"{given} {family}"
+        for uid, given, family in db.execute(
+            select(
+                PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name
+            ).where(PersonProfile.user_id.in_(ids))
+        )
+    }
+
+
 def _out(
     db: Session, row: Decision, viewer: uuid.UUID, presidents: frozenset[uuid.UUID]
 ) -> DecisionOut:
@@ -116,8 +209,18 @@ def _out(
             PersonProfile.user_id == row.recorded_by
         )
     ).first()
-    effective = row.recorded_by in presidents or _confirmed(db, row.id)
+    appointed = _appointments(db, row.id)
+    record = _record_of(appointed)
+    organisation = _organisation(db, datetime.now(UTC), {viewer})
+    confirmed = _confirmed(db, row.id)
+    effective = confirmed or not decision_policy.confirmation_required(
+        organisation, row.recorded_by, record
+    )
+    names = _names(db, {a.person_id for a in appointed})
+    effect = db.scalar(select(DecisionEffect).where(DecisionEffect.decision_id == row.id))
     return DecisionOut(
+        target_type=effect.target_type if effect else None,
+        target_outcome=effect.outcome if effect else None,
         id=row.id,
         decided_on=row.decided_on,
         title=row.title,
@@ -128,7 +231,17 @@ def _out(
         recorded_by=f"{name[0]} {name[1]}" if name else "",
         recorded_at=row.recorded_at,
         effective=effective,
-        can_confirm=not effective and viewer in presidents and viewer != row.recorded_by,
+        can_confirm=not effective
+        and decision_policy.may_confirm(organisation, row.recorded_by, record, viewer).allowed,
+        appointments=[
+            AppointmentOut(
+                kind=a.kind,
+                person=names.get(a.person_id, ""),
+                function=a.function,
+                capacity=a.capacity,
+            )
+            for a in appointed
+        ],
     )
 
 
@@ -136,6 +249,8 @@ def _apply(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> No
     """La décision prend effet : levée ou annulation du mouvement suspendu, chaînée et ancrée."""
     instant = now(request)
     request_anchor(db, "decision.effective", instant)
+    _apply_effect(request, db, row, actor)
+    _apply_appointments(request, db, row, actor)
     if row.capital_movement_id is None:
         return
     movement = db.get(CapitalMovement, row.capital_movement_id)
@@ -148,6 +263,85 @@ def _apply(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> No
         raise _refused(409, "movement_not_suspended", decision.reason or "Refusé.")
     kind = EventKind.LIFTED if row.capital_outcome == "lift" else EventKind.CANCELLED
     record(db, movement, kind, actor=actor, at=instant, reason=f"Décision du {row.decided_on}")
+
+
+CIRCUITS = {"statutory_change": STATUTES, "dividend_distribution": DIVIDENDS}
+
+
+def _apply_appointments(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
+    """Les fonctions et qualités prévues découlent de la décision, datées de son effet (#18)."""
+    instant = now(request)
+    for item in _appointments(db, row.id):
+        if item.kind == "appoint" and item.function:
+            db.add(
+                FunctionAssignment(
+                    user_id=item.person_id,
+                    function=item.function,
+                    department_id=item.department_id,
+                    decision_id=row.id,
+                    started_at=instant,
+                )
+            )
+        elif item.kind == "grant_capacity" and item.capacity:
+            db.add(
+                CapacityAssignment(
+                    user_id=item.person_id,
+                    capacity=item.capacity,
+                    decision_id=row.id,
+                    started_at=instant,
+                )
+            )
+        elif item.kind == "end_function" and item.function:
+            query = select(FunctionAssignment).where(
+                FunctionAssignment.user_id == item.person_id,
+                FunctionAssignment.function == item.function,
+                FunctionAssignment.ended_at.is_(None),
+                FunctionAssignment.started_at < instant,
+            )
+            if item.department_id is not None:
+                query = query.where(FunctionAssignment.department_id == item.department_id)
+            for assignment in db.scalars(query):
+                assignment.ended_at = instant
+        record_event(
+            db,
+            category=Category.SECURITY,
+            action=f"decision.{item.kind}",
+            actor_id=actor,
+            resource_type="user",
+            resource_id=item.person_id,
+            occurred_at=instant,
+            after={
+                "decision_id": str(row.id),
+                "function": item.function,
+                "capacity": item.capacity,
+            },
+            chain=CHAIN,
+        )
+
+
+def _apply_effect(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
+    """Levée ou annulation d'une valeur statutaire ou d'une distribution suspendue."""
+    effect = db.scalar(select(DecisionEffect).where(DecisionEffect.decision_id == row.id))
+    if effect is None:
+        return
+    circuit = CIRCUITS[effect.target_type]
+    target = locked(db, circuit, effect.target_id)
+    instant = now(request)
+    period = objection_period(objection_days(db, request.app.state.settings))
+    events = circuit_events(db, circuit, [target.id])[target.id]
+    decision = may_resolve(circuit_policy(target, events), instant, period)
+    if not decision.allowed:
+        raise _refused(409, "target_not_suspended", decision.reason or "Refusé.")
+    kind = EventKind.LIFTED if effect.outcome == "lift" else EventKind.CANCELLED
+    circuit_record(
+        db,
+        circuit,
+        target.id,
+        kind,
+        actor=actor,
+        at=instant,
+        reason=f"Décision du {row.decided_on}",
+    )
 
 
 @router.get("/decisions", response_model=DecisionList)
@@ -172,9 +366,25 @@ def record_decision(
 ) -> DecisionOut:
     instant = now(request)
     role_holders = holders(db, instant)
-    # ADR-0017 : le Président ou la finance inscrivent (la présidence, par un fondateur : à venir).
-    if session.user_id not in role_holders.presidents | role_holders.finance:
-        raise _refused(403, "decision_record_refused", "Le Président ou la finance inscrivent.")
+    record = decision_policy.DecisionRecord(
+        tuple(
+            decision_policy.Effect(
+                decision_policy.EffectKind(a.kind), a.person_id, a.function, a.capacity
+            )
+            for a in body.appointments
+        )
+    )
+    # ADR-0017, §5.4 : le Président ou la finance inscrivent ; la présidence, un fondateur.
+    allowed = decision_policy.may_record(_person(db, session.user_id, instant), record)
+    if not allowed.allowed:
+        raise _refused(403, "decision_record_refused", allowed.reason or "Refusé.")
+    for item in body.appointments:
+        person = db.get(User, item.person_id)
+        if person is None or person.status != "active":
+            raise _refused(422, "person_not_found", "Personne introuvable ou inactive.")
+        head = item.function is Function.DEPARTMENT_HEAD and item.kind == "appoint"
+        if head and (item.department_id is None or db.get(Department, item.department_id) is None):
+            raise _refused(422, "department_required", "Un responsable a un pôle.")
     if body.decided_on > instant.date():
         raise _refused(422, "decision_in_future", "Une décision ne peut pas être datée du futur.")
     if body.file_id is not None:
@@ -186,6 +396,10 @@ def record_decision(
         and db.get(CapitalMovement, body.capital_movement_id) is None
     ):
         raise _refused(422, "movement_not_found", "Mouvement introuvable.")
+    if body.target_type is not None and body.target_id is not None:
+        model = CIRCUITS[body.target_type].model
+        if db.get(model, body.target_id) is None:
+            raise _refused(422, "target_not_found", "Élément visé introuvable.")
     row = Decision(
         decided_on=body.decided_on,
         title=body.title,
@@ -198,6 +412,27 @@ def record_decision(
     )
     db.add(row)
     db.flush()
+    for item in body.appointments:
+        db.add(
+            DecisionAppointment(
+                decision_id=row.id,
+                kind=item.kind,
+                person_id=item.person_id,
+                function=item.function.value if item.function else None,
+                capacity=item.capacity.value if item.capacity else None,
+                department_id=item.department_id,
+            )
+        )
+    if body.target_type is not None and body.target_id and body.target_outcome:
+        db.add(
+            DecisionEffect(
+                decision_id=row.id,
+                target_type=body.target_type,
+                target_id=body.target_id,
+                outcome=body.target_outcome,
+            )
+        )
+        db.flush()
     record_event(
         db,
         category=Category.BUSINESS,
@@ -211,8 +446,14 @@ def record_decision(
         context=_context(request),
         chain=CHAIN,
     )
-    if session.user_id in role_holders.presidents:
+    db.flush()
+    organisation = _organisation(db, instant, {session.user_id})
+    if not decision_policy.confirmation_required(organisation, session.user_id, record):
         _apply(request, db, row, session.user_id)
+    elif not decision_policy.eligible_confirmers(organisation, session.user_id, record).allowed:
+        # §5.1 : personne d'éligible pour confirmer → la décision reste bloquée (alerte au
+        # registre : elle apparaît « en attente » sans personne pour la confirmer).
+        logger.warning("Décision inscrite sans personne éligible pour la confirmer")
     return _out(db, row, session.user_id, role_holders.presidents)
 
 
@@ -228,11 +469,19 @@ def confirm(
     row = db.get(Decision, decision_id)
     if row is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    presidents = holders(db, now(request)).presidents
-    if session.user_id not in presidents or session.user_id == row.recorded_by:
-        raise _refused(403, "decision_confirm_refused", "Le Président confirme, jamais l'auteur.")
-    if row.recorded_by in presidents or _confirmed(db, row.id):
+    instant = now(request)
+    presidents = holders(db, instant).presidents
+    record = _record_of(_appointments(db, row.id))
+    organisation = _organisation(db, instant, {session.user_id, row.recorded_by})
+    if _confirmed(db, row.id) or not decision_policy.confirmation_required(
+        organisation, row.recorded_by, record
+    ):
         raise _refused(409, "decision_already_effective", "Décision déjà effective.")
+    allowed = decision_policy.may_confirm(organisation, row.recorded_by, record, session.user_id)
+    if not allowed.allowed:
+        raise _refused(
+            403, "decision_confirm_refused", "Confirmation par une autre personne habilitée."
+        )
     db.add(
         DecisionConfirmation(
             decision_id=row.id, confirmed_by=session.user_id, confirmed_at=now(request)

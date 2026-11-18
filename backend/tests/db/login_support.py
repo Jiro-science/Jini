@@ -18,6 +18,7 @@ from jini.config import Settings
 from jini.identity.oidc import OidcProvider
 from jini.identity.roles import Capacity, Function
 from jini.identity.zitadel_config import ZitadelConfigError
+from jini.mail.variables import InvitationCode
 from jini.main import create_app
 
 from .fake_oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeOidcProvider
@@ -43,6 +44,8 @@ class FakePasskeys:
 
     def __init__(self) -> None:
         self.counts: dict[str, int] = {}
+        self.created = {}
+        self.deactivated = []
         self.broken = False
         self.calls = 0
 
@@ -56,6 +59,24 @@ class FakePasskeys:
         if self.broken:
             raise ZitadelConfigError("GET user", 500, "TEST")
         return f"{subject}@example.org"
+
+    # Comptes (invitation d'un actionnaire, départ #24) : faux annuaire Zitadel.
+    created: dict[str, str]
+    deactivated: list[str]
+
+    def ensure_person(self, given_name: str, family_name: str, email: str) -> str:
+        return self.created.setdefault(email, str(10**17 + len(self.created) + 1))
+
+    def is_activated(self, subject: str) -> bool:
+        return False
+
+    def invitation_code(self, subject: str) -> InvitationCode:
+        return InvitationCode("123456")
+
+    def deactivate(self, subject: str) -> None:
+        if self.broken:
+            raise ZitadelConfigError("POST deactivate", 500, "TEST")
+        self.deactivated.append(subject)
 
 
 @pytest.fixture
@@ -98,6 +119,7 @@ def application(
         passkey_registry=passkeys,
     )
     app.state.clock = clock
+    app.state.account_directory = passkeys
     yield app
     engine = getattr(app.state, "engine", None)
     if engine is not None:

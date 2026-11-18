@@ -31,13 +31,15 @@ Dépenses à venir, engagements récurrents (0022), budgets mensuels (0023), pr�
 ### Livré par #100 (fusionnée le 18/11)
 Paramètres statutaires (circuit 5.5, aucune valeur imposée), dividendes paramétrés, export Excel chiffré, interface sobre (blanc dominant, couleurs secondaires en accents), ADR-0037.
 
-### PR groupée en cours : `feat/parametrables` (un seul push, prête d'emblée)
-Porteur, 18/11 : « ce qui bloque faute d'information, mets-le paramétrable » (ADR-0038).
-- Réglages courants en données : `jini/company_settings`, `policies/settings.py`, page `/reglages` ; `current(request, db)` et `tuned_from(engine, settings)` remplacent la lecture directe de la configuration.
-- Intérêts des prêts : `policies/interest.py`, tables `loan_interest_terms` et `loan_interest_reviews`.
-- Apports en nature : `policies/in_kind.py`, `in_kind_valuations`, paramètre `in_kind_valuation`.
-- Délai d'opposition statutaire : `statutes.service.objection_days`.
-- Migration 0027.
+### Livré par #101 (fusionnée le 18/11)
+Réglages courants en données (page Réglages), méthode d'intérêts des prêts, valorisation des apports en nature, délai d'opposition statutaire (ADR-0038).
+
+### PR groupée en cours : `feat/cloture-rapport` (un seul push, prête d'emblée, ADR-0039)
+- Clôture calendaire (`policies/closing.py`) et rapport mensuel (`jini/monthly`, page `/rapport-mensuel`, avis du 1er).
+- Décisions qui nomment (#18 second temps) et qui lèvent une valeur statutaire ou une distribution (`decision_appointments`, `decision_effects`).
+- Invitation d'un nouvel actionnaire et départ d'un collaborateur (`jini/people`, #24).
+- Cessions libres sauf statuts (`policies/transfers.py`) ; levée dans le formulaire de souscription.
+- Migration 0028.
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 

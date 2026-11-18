@@ -4,7 +4,7 @@ from jini.audit.models import AuditEvent, AuditEventContext
 from jini.bootstrap.models import BootstrapReview, BootstrapRun
 from jini.budgets.models import BudgetAlert, DepartmentBudget
 from jini.capital.import_models import CapitalImport, CapitalImportLine
-from jini.capital.in_kind_models import InKindValuation
+from jini.capital.in_kind_models import InKindValuation, TransferApproval
 from jini.capital.models import (
     CapitalLineVerification,
     CapitalMovement,
@@ -22,7 +22,12 @@ from jini.commitments.models import (
 )
 from jini.company_settings.models import SettingChange
 from jini.db.base import Base
-from jini.decisions.models import Decision, DecisionConfirmation
+from jini.decisions.models import (
+    Decision,
+    DecisionAppointment,
+    DecisionConfirmation,
+    DecisionEffect,
+)
 from jini.demo.models import DemoNote
 from jini.dividends.models import DividendDistribution, DividendEvent, DividendLine
 from jini.expenses.models import (
@@ -44,6 +49,7 @@ from jini.identity.models import (
 )
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
 from jini.loans.models import CompanyLoan, LoanInterestReview, LoanInterestTerms, LoanRepayment
+from jini.monthly.models import MonthlyReportNotice
 from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
@@ -71,7 +77,9 @@ __all__ = [
     "CommitmentReminder",
     "CompanyLoan",
     "Decision",
+    "DecisionAppointment",
     "DecisionConfirmation",
+    "DecisionEffect",
     "DemoNote",
     "Department",
     "DepartmentBudget",
@@ -94,6 +102,7 @@ __all__ = [
     "LoanInterestTerms",
     "LoanRepayment",
     "LoginRequest",
+    "MonthlyReportNotice",
     "PayoutMethod",
     "PersonProfile",
     "ProgramPhase",
@@ -107,6 +116,7 @@ __all__ = [
     "StatutoryChange",
     "StatutoryChangeEvent",
     "StoredFile",
+    "TransferApproval",
     "User",
     "UserSession",
 ]

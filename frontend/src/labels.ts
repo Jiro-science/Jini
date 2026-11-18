@@ -79,6 +79,7 @@ export const SETTING_LABELS: Record<string, string> = {
   report_escalation_days: "Remontée d'un signalement au registre des décisions après",
   capital_report_window_days: 'Délai pour signaler une ligne du capital',
   file_max_mb: 'Taille maximale des fichiers',
+  closing_lag_months: 'Clôture du mois M à la fin du mois M +',
   loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
 }
 
@@ -92,6 +93,7 @@ export function settingValue(kind: string, value: string | null): string {
   if (kind === 'days') return `${value} jours`
   if (kind === 'megabytes') return `${value} Mo`
   if (kind === 'yes_no') return value === '1' ? 'Oui' : 'Non'
+  if (kind === 'months') return `${value} mois`
   return value
 }
 

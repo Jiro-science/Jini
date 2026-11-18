@@ -116,6 +116,10 @@ class Permission(StrEnum):
     # Réglages courants (§7.2, RG-18) : les voir ; les changer (Président seul).
     SETTINGS_READ = "settings.read"
     SETTINGS_MANAGE = "settings.manage"
+    # Rapport mensuel (§6.C) : associés, fondateurs, Président, finance.
+    MONTHLY_REPORT_READ = "monthly_report.read"
+    # Départ d'un collaborateur (#24) : le Président clôt le compte.
+    PEOPLE_OFFBOARD = "people.offboard"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -165,6 +169,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.SETTINGS_READ,
             Permission.SETTINGS_MANAGE,
             Permission.LOANS_INTEREST_REVIEW,
+            Permission.MONTHLY_REPORT_READ,
+            Permission.PEOPLE_OFFBOARD,
         }
     ),
     Function.FINANCE: frozenset(
@@ -196,6 +202,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.REVENUES_READ,
             Permission.REVENUES_RECORD,
             Permission.SETTINGS_READ,
+            Permission.MONTHLY_REPORT_READ,
         }
     ),
     # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
@@ -254,12 +261,17 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.LOANS_READ,
             Permission.REVENUES_READ,
             Permission.SETTINGS_READ,
+            Permission.MONTHLY_REPORT_READ,
         }
     ),
     # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital
     # et ses propres investissements seulement (SPEC §3.2).
     Capacity.EXTERNAL_SHAREHOLDER: frozenset(
-        {Permission.CAPITAL_READ_OWN, Permission.EXPENSES_SUMMARY}
+        {
+            Permission.CAPITAL_READ_OWN,
+            Permission.EXPENSES_SUMMARY,
+            Permission.MONTHLY_REPORT_READ,
+        }
     ),
 }
 
