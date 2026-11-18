@@ -10,6 +10,7 @@ import {
   type Person,
 } from '../api'
 import { functionLabel as label } from '../labels'
+import Help from '../components/Help'
 
 // Fonctions de direction, en tête de l'organigramme, dans cet ordre.
 const LEADERSHIP = ['president', 'general_manager', 'finance']
@@ -54,7 +55,9 @@ export default function Directory() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Annuaire et organigramme</h1>
+      <h1>
+        Annuaire et organigramme <Help section="annuaire" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && (
         <p data-testid="signed-out">

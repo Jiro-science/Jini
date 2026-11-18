@@ -47,6 +47,7 @@ from jini.expenses.models import (
     PayoutMethod,
 )
 from jini.files.models import FileLink, StoredFile
+from jini.guide.models import NoticeAcknowledgement
 from jini.identity.models import (
     CapacityAssignment,
     FunctionAssignment,
@@ -121,6 +122,7 @@ __all__ = [
     "LoanRepayment",
     "LoginRequest",
     "MonthlyReportNotice",
+    "NoticeAcknowledgement",
     "Objective",
     "ObjectiveDepartment",
     "ObjectiveEvent",

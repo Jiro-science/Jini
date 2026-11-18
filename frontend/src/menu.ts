@@ -5,6 +5,7 @@
 type MenuEntry = { path: string; label: string; permission: string; testId: string }
 
 export const MENU: readonly MenuEntry[] = [
+  { path: '/guide', label: "Mode d'emploi", permission: 'own_account.read', testId: 'menu-guide' },
   { path: '/account', label: 'Mon compte', permission: 'own_account.read', testId: 'menu-account' },
   {
     path: '/directory',

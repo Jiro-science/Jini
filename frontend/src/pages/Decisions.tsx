@@ -17,6 +17,7 @@ import {
   type Person,
 } from '../api'
 import { capacityLabel, functionLabel, statuteLabel } from '../labels'
+import Help from '../components/Help'
 
 type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; label: string }
 
@@ -114,7 +115,9 @@ export default function Decisions() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Décisions</h1>
+      <h1>
+        Décisions <Help section="decisions" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

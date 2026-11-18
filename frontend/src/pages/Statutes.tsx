@@ -17,6 +17,7 @@ import {
   formatValue,
   statuteLabel,
 } from '../labels'
+import Help from '../components/Help'
 
 // Paramètres statutaires (SPEC §7.1, circuit 5.5) : Jini applique les mécanismes, la société
 // en définit les valeurs. Une valeur se propose avec la décision qui l'a adoptée (finance),
@@ -72,7 +73,9 @@ export default function Statutes() {
 
   return (
     <main className="page">
-      <h1>Paramètres statutaires</h1>
+      <h1>
+        Paramètres statutaires <Help section="statuts" />
+      </h1>
       <p className="subtitle">
         Jini applique les règles ; les valeurs sont celles que vous adoptez (statuts, pacte,
         décisions). Une valeur entre en vigueur après validation et délai d'opposition.

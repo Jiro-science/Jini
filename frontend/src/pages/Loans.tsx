@@ -12,6 +12,7 @@ import {
   type LoanView,
 } from '../api'
 import { INTEREST_LABELS } from '../labels'
+import Help from '../components/Help'
 
 // Prêts à l'entreprise (SPEC §6.B) : par un associé (compte courant) ou un tiers. La finance
 // enregistre prêts et remboursements ; le capital restant dû se calcule à partir des
@@ -76,7 +77,9 @@ export default function Loans() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Prêts à l'entreprise</h1>
+      <h1>
+        Prêts à l'entreprise <Help section="prets" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les prêts ne vous sont pas ouverts.</p>}

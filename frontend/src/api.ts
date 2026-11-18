@@ -1388,3 +1388,25 @@ export async function changeObjectiveItemStatus(
 ): Promise<void> {
   await sendJson('POST', `/api/objectives/items/${encodeURIComponent(id)}/status`, body)
 }
+
+// Mode d'emploi (SPEC §4.9, #23) : sections permises, visite guidée et notice d'information.
+export type GuideSection = { id: string; title: string; path: string; body: string[] }
+export type TourStep = { id: string; title: string; path: string; text: string }
+export type Notice = {
+  version: string
+  provisional: boolean
+  parts: { title: string; text: string }[]
+  acknowledged: boolean
+}
+export type GuideView = { sections: GuideSection[]; tour: TourStep[]; notice: Notice }
+
+export async function fetchGuide(signal?: AbortSignal): Promise<GuideView> {
+  const body = await getJson('/api/guide', signal)
+  if (!isObject(body) || !Array.isArray(body.sections) || !isObject(body.notice))
+    throw new Error('Réponse inattendue')
+  return body as unknown as GuideView
+}
+
+export async function acknowledgeNotice(): Promise<void> {
+  await sendJson('POST', '/api/guide/notice', {})
+}

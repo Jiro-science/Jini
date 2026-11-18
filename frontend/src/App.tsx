@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { fetchAccount, fetchTodo, type Todo } from './api'
 import { visibleEntries } from './menu'
 import TodoList from './pages/Todo'
+import Welcome from './components/Welcome'
 
 import Account from './pages/Account'
 import Assets from './pages/Assets'
@@ -16,6 +17,7 @@ import Dividends from './pages/Dividends'
 import Directory from './pages/Directory'
 import Expenses from './pages/Expenses'
 import Files from './pages/Files'
+import Guide from './pages/Guide'
 import Loans from './pages/Loans'
 import MonthlyReportPage from './pages/MonthlyReport'
 import Objectives from './pages/Objectives'
@@ -53,6 +55,7 @@ export default function App() {
   return (
     <>
       {path !== '/sign-in' && <TopBar path={path} />}
+      {path !== '/sign-in' && <Welcome />}
       <Page path={path} />
     </>
   )
@@ -144,6 +147,8 @@ function Page({ path }: { path: string }) {
       return <Assets />
     case '/objectifs':
       return <Objectives />
+    case '/guide':
+      return <Guide />
     case '/initialisation':
       return <BootstrapReview />
     default:

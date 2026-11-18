@@ -9,6 +9,7 @@ import {
   uploadFile,
   type StoredFile,
 } from '../api'
+import Help from '../components/Help'
 
 // Mes justificatifs (#21, SPEC §4.7) : téléverser depuis l'ordinateur ou le téléphone (photo),
 // voir ses fichiers, les ouvrir par un lien temporaire à usage unique. Le serveur vérifie le type
@@ -99,7 +100,9 @@ export default function Files() {
       <p>
         <a href="/account">← Mon compte</a>
       </p>
-      <h1>Mes justificatifs</h1>
+      <h1>
+        Mes justificatifs <Help section="justificatifs" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

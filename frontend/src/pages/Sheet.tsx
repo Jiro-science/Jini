@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { ApiError, fetchSheet, NotSignedInError, type ShareholderSheet } from '../api'
+import Help from '../components/Help'
 
 // Fiche par actionnaire (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 // échéance, part actuelle, mouvements, programmes financés et prêts. Sa propre fiche par
@@ -66,7 +67,9 @@ export default function Sheet() {
       <p>
         <a href="/capital">← Capital</a>
       </p>
-      <h1>Fiche d'actionnaire</h1>
+      <h1>
+        Fiche d'actionnaire <Help section="capital" />
+      </h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'missing' && (
