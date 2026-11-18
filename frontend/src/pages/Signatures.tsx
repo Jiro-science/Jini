@@ -12,6 +12,8 @@ import {
   type SignatureList,
   type SignatureRequestItem,
 } from '../api'
+import FieldInputs from '../components/FieldInputs'
+import { missing } from '../signatureFields'
 import Help from '../components/Help'
 import { SIGNATURE_LABELS } from '../labels'
 
@@ -159,6 +161,7 @@ function Item({
 }) {
   const [mode, setMode] = useState<'sign' | 'decline' | 'cancel' | null>(null)
   const [agreed, setAgreed] = useState(false)
+  const [values, setValues] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
   const signed = item.signers.filter((s) => s.status === 'signed').length
   return (
@@ -222,6 +225,7 @@ function Item({
       </div>
       {mode === 'sign' && (
         <div className="form" data-testid="signature-consent">
+          <FieldInputs fields={item.my_fields} values={values} onChange={setValues} />
           <p>{item.consent}</p>
           <label className="check">
             <input
@@ -236,13 +240,14 @@ function Item({
             <button
               type="button"
               className="button"
-              disabled={!agreed}
+              disabled={!agreed || missing(item.my_fields, values)}
               data-testid="signature-confirm"
               onClick={() =>
                 void run(() =>
                   signatureAction(item.id, 'sign', {
                     consent: true,
                     document_sha256: item.document_sha256,
+                    values,
                   }),
                 ).then((ok) => ok && setMode(null))
               }
@@ -283,7 +288,21 @@ function Item({
   )
 }
 
-type SignerDraft = { kind: 'internal' | 'external'; user_id: string; email: string; name: string }
+type FieldDraft = { label: string; kind: string; required: boolean; expected: string }
+type SignerDraft = {
+  kind: 'internal' | 'external'
+  user_id: string
+  email: string
+  name: string
+  fields: FieldDraft[]
+}
+const EMPTY_SIGNER: SignerDraft = { kind: 'internal', user_id: '', email: '', name: '', fields: [] }
+const FIELD_KINDS: Record<string, string> = {
+  text: 'Texte',
+  date: 'Date',
+  checkbox: 'Case à cocher',
+  mention: 'Mention à recopier',
+}
 
 function SendForm({
   people,
@@ -295,14 +314,29 @@ function SendForm({
   onError: (error: unknown) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const [signers, setSigners] = useState<SignerDraft[]>([
-    { kind: 'internal', user_id: '', email: '', name: '' },
-  ])
+  const [signers, setSigners] = useState<SignerDraft[]>([{ ...EMPTY_SIGNER }])
   const [sequential, setSequential] = useState(true)
   // Échéance proposée : dans deux semaines (calculée une fois).
   const [inTwoWeeks] = useState(() =>
     new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
   )
+
+  function fieldsOf(s: SignerDraft) {
+    return s.fields
+      .filter((f) => f.label.trim())
+      .map((f) => ({
+        label: f.label.trim(),
+        kind: f.kind,
+        required: f.required,
+        expected: f.kind === 'mention' ? f.expected.trim() : null,
+      }))
+  }
+
+  function changeField(index: number, at: number, patch: Partial<FieldDraft>) {
+    const signer = signers[index]
+    if (!signer) return
+    change(index, { fields: signer.fields.map((f, i) => (i === at ? { ...f, ...patch } : f)) })
+  }
 
   function change(index: number, patch: Partial<SignerDraft>) {
     setSigners(signers.map((s, i) => (i === index ? { ...s, ...patch } : s)))
@@ -325,13 +359,13 @@ function SendForm({
         expires_at: new Date(`${String(data.get('expires_on'))}T23:59:00`).toISOString(),
         signers: signers.map((s) =>
           s.kind === 'internal'
-            ? { user_id: s.user_id }
-            : { email: s.email.trim(), name: s.name.trim() },
+            ? { user_id: s.user_id, fields: fieldsOf(s) }
+            : { email: s.email.trim(), name: s.name.trim(), fields: fieldsOf(s) },
         ),
       })
       if (done) {
         form.reset()
-        setSigners([{ kind: 'internal', user_id: '', email: '', name: '' }])
+        setSigners([{ ...EMPTY_SIGNER }])
       }
     } catch (error) {
       onError(error)
@@ -412,15 +446,71 @@ function SendForm({
                 Retirer
               </button>
             )}
+            {s.fields.map((f, at) => (
+              <div key={at} className="actions" data-testid="signature-field">
+                <input
+                  placeholder="Intitulé du champ"
+                  value={f.label}
+                  maxLength={80}
+                  onChange={(e) => changeField(index, at, { label: e.target.value })}
+                />
+                <select
+                  value={f.kind}
+                  onChange={(e) => changeField(index, at, { kind: e.target.value })}
+                >
+                  {Object.entries(FIELD_KINDS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {f.kind === 'mention' && (
+                  <input
+                    placeholder="Texte exact (ex. Lu et approuvé)"
+                    value={f.expected}
+                    maxLength={120}
+                    onChange={(e) => changeField(index, at, { expected: e.target.value })}
+                  />
+                )}
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={f.required}
+                    onChange={(e) => changeField(index, at, { required: e.target.checked })}
+                  />{' '}
+                  Obligatoire
+                </label>
+                <button
+                  type="button"
+                  onClick={() => change(index, { fields: s.fields.filter((_, i) => i !== at) })}
+                >
+                  Retirer le champ
+                </button>
+              </div>
+            ))}
+            {s.fields.length < 10 && (
+              <button
+                type="button"
+                data-testid="signature-add-field"
+                onClick={() =>
+                  change(index, {
+                    fields: [
+                      ...s.fields,
+                      { label: '', kind: 'text', required: true, expected: '' },
+                    ],
+                  })
+                }
+              >
+                Ajouter un champ à remplir
+              </button>
+            )}
           </div>
         ))}
         {signers.length < 20 && (
           <button
             type="button"
             data-testid="signature-add-signer"
-            onClick={() =>
-              setSigners([...signers, { kind: 'internal', user_id: '', email: '', name: '' }])
-            }
+            onClick={() => setSigners([...signers, { ...EMPTY_SIGNER }])}
           >
             Ajouter un signataire
           </button>

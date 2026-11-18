@@ -1495,6 +1495,13 @@ export async function changeCircuit(body: Record<string, unknown>): Promise<void
 }
 
 // Signature électronique (SPEC §6.H).
+export type SignatureField = {
+  id: string
+  label: string
+  kind: 'text' | 'date' | 'checkbox' | 'mention'
+  required: boolean
+  expected: string | null
+}
 export type SignatureSigner = {
   name: string
   external: boolean
@@ -1514,6 +1521,7 @@ export type SignatureRequestItem = {
   document_sha256: string
   signers: SignatureSigner[]
   my_status: string | null
+  my_fields: SignatureField[]
   can_sign: boolean
   can_cancel: boolean
   consent: string
@@ -1533,6 +1541,7 @@ export type ExternalSignature = {
   my_status: string
   document_sha256: string
   consent: string
+  fields: SignatureField[]
 }
 export type SignatureVerification = {
   title: string

@@ -22,6 +22,15 @@ const REQUEST = {
   document_sha256: DIGEST,
   signers: [{ name: 'Eli Fictif', external: false, status: 'to_sign', signed_at: null }],
   my_status: 'to_sign',
+  my_fields: [
+    {
+      id: 'f-1',
+      label: 'Mention',
+      kind: 'mention',
+      required: true,
+      expected: 'Lu et approuvé',
+    },
+  ],
   can_sign: true,
   can_cancel: false,
   consent: `Je reconnais avoir lu le document identifié par l'empreinte ${DIGEST} et je le signe.`,
@@ -57,10 +66,17 @@ test('an employee signs after an explicit consent', async ({ page }) => {
   await expect(page.getByTestId('signature-consent')).toContainText(DIGEST)
   await expect(page.getByTestId('signature-confirm')).toBeDisabled()
   await page.getByTestId('signature-agree').check()
+  // Le champ à remplir est obligatoire : on ne signe qu'une fois la mention recopiée.
+  await expect(page.getByTestId('signature-confirm')).toBeDisabled()
+  await page.getByTestId('signature-field-input').fill('Lu et approuvé')
   await page.getByTestId('signature-confirm').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]?.url).toContain('/api/signatures/r-1/sign')
-  expect(calls[0]?.body).toEqual({ consent: true, document_sha256: DIGEST })
+  expect(calls[0]?.body).toEqual({
+    consent: true,
+    document_sha256: DIGEST,
+    values: { 'f-1': 'Lu et approuvé' },
+  })
   await noOverflow(page)
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({
@@ -86,6 +102,7 @@ test('an external signer gets a code and signs from the personal link', async ({
       my_status: 'to_sign',
       document_sha256: DIGEST,
       consent: REQUEST.consent,
+      fields: [],
     })
   })
   await page.goto(`/signer/${token}`)
@@ -96,7 +113,12 @@ test('an external signer gets a code and signs from the personal link', async ({
   await page.getByTestId('external-sign').click()
   await expect.poll(() => calls.length).toBe(2)
   expect(calls[1]?.url).toContain(`/api/sign/${token}/sign`)
-  expect(calls[1]?.body).toEqual({ code: '123456', consent: true, document_sha256: DIGEST })
+  expect(calls[1]?.body).toEqual({
+    code: '123456',
+    consent: true,
+    document_sha256: DIGEST,
+    values: {},
+  })
   await noOverflow(page)
 })
 
@@ -115,4 +137,57 @@ test('a third party verifies a signed document by its code', async ({ page }) =>
   await page.getByRole('button', { name: 'Vérifier' }).click()
   await expect(page.getByTestId('verify-result')).toContainText('Signé et scellé')
   await expect(page.getByTestId('verify-result')).toContainText('b'.repeat(64))
+})
+
+test('the sender defines a field for a signer', async ({ page }) => {
+  await session(page)
+  const calls: unknown[] = []
+  await page.route('**/api/directory', (route) =>
+    json(route, 200, {
+      people: [{ user_id: 'u-2', given_name: 'Eli', family_name: 'Fictif', functions: [] }],
+    }),
+  )
+  await page.route('**/api/files', (route) =>
+    json(route, 201, {
+      id: 'file-1',
+      name: 'contrat.pdf',
+      kind: 'pdf',
+      size_bytes: 10,
+      uploaded_at: '2026-11-18T10:00:00Z',
+    }),
+  )
+  await page.route('**/api/signatures**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push(route.request().postDataJSON())
+      return json(route, 201, REQUEST)
+    }
+    return json(route, 200, { sent: [], to_sign: [], can_send: true })
+  })
+  await page.goto('/signatures')
+  const form = page.getByTestId('signature-send')
+  await form.locator('input[name=title]').fill('Contrat de prestation')
+  await page.getByTestId('signature-file').setInputFiles({
+    name: 'contrat.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4'),
+  })
+  await page.getByTestId('signature-person').selectOption('u-2')
+  await page.getByTestId('signature-add-field').click()
+  const field = page.getByTestId('signature-field')
+  await field.locator('input').first().fill('Mention')
+  await field.locator('select').selectOption('mention')
+  await field.getByPlaceholder('Texte exact (ex. Lu et approuvé)').fill('Lu et approuvé')
+  await page.getByTestId('signature-send-submit').click()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]).toMatchObject({
+    title: 'Contrat de prestation',
+    file_id: 'file-1',
+    signers: [
+      {
+        user_id: 'u-2',
+        fields: [{ label: 'Mention', kind: 'mention', required: true, expected: 'Lu et approuvé' }],
+      },
+    ],
+  })
+  await noOverflow(page)
 })

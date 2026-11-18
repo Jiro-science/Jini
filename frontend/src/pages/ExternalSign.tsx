@@ -7,6 +7,8 @@ import {
   type ExternalSignature,
 } from '../api'
 import { SIGNATURE_LABELS } from '../labels'
+import FieldInputs from '../components/FieldInputs'
+import { missing } from '../signatureFields'
 
 // Signataire externe (SPEC §6.H), sans compte : son lien personnel ouvre cette page. Il lit le
 // document, reçoit un code à usage unique par mail, consent au texte exact, puis signe ou refuse
@@ -32,6 +34,7 @@ export default function ExternalSign({ token }: { token: string }) {
   const [codeSent, setCodeSent] = useState(false)
   const [code, setCode] = useState('')
   const [agreed, setAgreed] = useState(false)
+  const [values, setValues] = useState<Record<string, string>>({})
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
   const [done, setDone] = useState<string | null>(null)
@@ -125,6 +128,7 @@ export default function ExternalSign({ token }: { token: string }) {
               </label>
               {!declining ? (
                 <>
+                  <FieldInputs fields={view.fields} values={values} onChange={setValues} />
                   <p>{view.consent}</p>
                   <label className="check">
                     <input
@@ -139,7 +143,7 @@ export default function ExternalSign({ token }: { token: string }) {
                     <button
                       type="button"
                       className="button"
-                      disabled={!agreed || code.length !== 6}
+                      disabled={!agreed || code.length !== 6 || missing(view.fields, values)}
                       data-testid="external-sign"
                       onClick={() =>
                         void act(
@@ -148,6 +152,7 @@ export default function ExternalSign({ token }: { token: string }) {
                               code,
                               consent: true,
                               document_sha256: view.document_sha256,
+                              values,
                             }),
                           () =>
                             setDone(
