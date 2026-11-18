@@ -11,6 +11,7 @@ dependencies = [
     "fastapi>=0.162.2",
     "httpx2>=2.16.0",
     "joserfc>=1.8.0",
+    "msoffcrypto-tool>=6.1.0",
     "openpyxl>=3.1.5",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
@@ -40,6 +41,11 @@ strict = true
 python_version = "3.13"
 packages = ["jini"]
 mypy_path = "src"
+
+# msoffcrypto-tool ne publie pas de types (export chiffré du registre).
+[[tool.mypy.overrides]]
+module = ["msoffcrypto", "msoffcrypto.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

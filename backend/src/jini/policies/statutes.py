@@ -1,0 +1,108 @@
+"""Paramètres statutaires (SPEC §7.1, §5.5, D31, D37) : catalogue et validation des valeurs.
+
+Les **mécanismes** sont codés ici et dans les autres politiques ; les **valeurs** sont des données
+saisies par la société (circuit 5.5 : décision liée, finance propose, Président valide, délai
+d'opposition des fondateurs, ancrage immédiat). Aucune valeur n'est imposée par le code : la
+colonne « SPEC » n'est qu'une suggestion provisoire affichée à la saisie, jamais appliquée.
+
+Interface pure ; tests/test_policies_statutes.py en est la spécification (D24).
+"""
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from enum import StrEnum
+
+
+class ValueKind(StrEnum):
+    PERCENT = "percent"  # 0 à 100, deux décimales au plus
+    DAYS = "days"  # nombre entier de jours
+    YEARS = "years"
+    DATE = "date"
+    CHOICE = "choice"
+    TEXT = "text"
+
+
+@dataclass(frozen=True)
+class Parameter:
+    key: str
+    kind: ValueKind
+    choices: tuple[str, ...] = ()
+    # Valeur de la SPEC §7.1 (provisoire, à revoir avec les nouveaux statuts) : suggestion.
+    suggestion: str | None = None
+
+
+# Règles de répartition des dividendes connues du mécanisme (`policies.dividends`).
+DIVIDEND_RULES = ("pro_rata_shares", "pro_rata_paid_capital")
+
+CATALOG: tuple[Parameter, ...] = (
+    Parameter("principal_founder_status", ValueKind.TEXT),
+    Parameter("share_categories", ValueKind.TEXT, suggestion="Actions non diluables"),
+    Parameter("inalienability_end", ValueKind.DATE, suggestion="2030-10-28"),
+    Parameter("transfer_between_shareholders", ValueKind.CHOICE, ("free", "approval")),
+    Parameter("third_party_approval_majority", ValueKind.PERCENT),
+    Parameter("buyer_joins_pact", ValueKind.CHOICE, ("required", "optional"), "required"),
+    Parameter(
+        "preemption_order", ValueKind.TEXT, suggestion="Fondateurs, puis autres actionnaires"
+    ),
+    Parameter("preemption_days", ValueKind.DAYS),
+    Parameter("tag_along", ValueKind.CHOICE, ("total", "proportional")),
+    Parameter("drag_along_threshold", ValueKind.PERCENT, suggestion="80"),
+    Parameter(
+        "capital_increase_rule",
+        ValueKind.CHOICE,
+        ("unanimity", "two_thirds", "simple_majority"),
+        "unanimity",
+    ),
+    Parameter("legal_reserve_rate", ValueKind.PERCENT),
+    # Plafond de la réserve légale, en pourcentage du capital social.
+    Parameter("legal_reserve_cap", ValueKind.PERCENT),
+    Parameter("dividend_rule", ValueKind.CHOICE, DIVIDEND_RULES, "pro_rata_shares"),
+    Parameter("written_consultation_min_days", ValueKind.DAYS, suggestion="15"),
+    Parameter(
+        "written_consultation_no_answer", ValueKind.CHOICE, ("abstention", "against"), "abstention"
+    ),
+    Parameter(
+        "president_election",
+        ValueKind.TEXT,
+        suggestion="Par les cofondateurs, pondérée par les actions non diluables",
+    ),
+    Parameter("president_term_years", ValueKind.YEARS, suggestion="4"),
+    Parameter("founders_objection_days", ValueKind.DAYS, suggestion="7"),
+)
+BY_KEY = {parameter.key: parameter for parameter in CATALOG}
+MAX_TEXT = 500
+_PERCENT = re.compile(r"^\d{1,3}(\.\d{1,2})?$")
+_COUNT = re.compile(r"^\d{1,4}$")
+
+
+def normalize(key: str, raw: str) -> str | None:
+    """Valeur canonique à enregistrer, ou None si elle ne convient pas au paramètre."""
+    parameter = BY_KEY.get(key)
+    if parameter is None:
+        return None
+    value = " ".join(raw.split())
+    match parameter.kind:
+        case ValueKind.PERCENT:
+            value = value.replace(",", ".")
+            if not _PERCENT.match(value):
+                return None
+            try:
+                number = Decimal(value)
+            except InvalidOperation:
+                return None
+            return format(number.normalize(), "f") if 0 <= number <= 100 else None
+        case ValueKind.DAYS | ValueKind.YEARS:
+            if not _COUNT.match(value) or int(value) == 0:
+                return None
+            return str(int(value))
+        case ValueKind.DATE:
+            try:
+                return date.fromisoformat(value).isoformat()
+            except ValueError:
+                return None
+        case ValueKind.CHOICE:
+            return value if value in parameter.choices else None
+        case ValueKind.TEXT:
+            return value if 2 <= len(value) <= MAX_TEXT else None

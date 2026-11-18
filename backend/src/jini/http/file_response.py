@@ -10,3 +10,9 @@ from fastapi import Response
 
 class VerifiedFileResponse(Response):
     """Contenu d'un fichier de la liste blanche, servi par un lien temporaire (RG-19)."""
+
+
+class EncryptedWorkbookResponse(Response):
+    """Classeur Excel chiffré par mot de passe (export du registre, SPEC §6.B), jamais en cache."""
+
+    media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
