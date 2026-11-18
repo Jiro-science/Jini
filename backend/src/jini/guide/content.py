@@ -256,8 +256,8 @@ GUIDE: tuple[Section, ...] = (
         "Coffre-fort documentaire",
         "/coffre-fort",
         (
-            "Statuts, pacte, RCCM, contrats, assurances : chaque document a un niveau de "
-            "confidentialité, et vous ne voyez que ceux de vos droits.",
+            "Statuts, pacte, RCCM, contrats, assurances : chaque document a son public (des "
+            "rôles, des pôles, des personnes), et vous ne voyez que ceux qui vous concernent.",
             "La finance et le Président ajoutent les documents ; une nouvelle version remplace "
             "l'ancienne, qui reste consultable. Chaque consultation est journalisée.",
             "Une échéance déclenche une alerte avant la date. Jini n'est jamais la seule copie "
@@ -289,6 +289,10 @@ GUIDE: tuple[Section, ...] = (
         (
             "Seuils et délais courants. Seul le Président les change, avec un pourquoi ; chaque "
             "changement est tracé.",
+            "Circuits de validation : pour les dépenses et le capital, qui valide à chaque étape "
+            "et combien de personnes. Par défaut, les circuits de départ ; personne ne valide sa "
+            "propre opération, et une opération sans valideur possible est bloquée avec une "
+            "alerte.",
         ),
     ),
     Section(
@@ -320,6 +324,11 @@ TOUR_LENGTH = 4
 _BY_ID = {section.id: section for section in GUIDE}
 
 
+def notice(contact: str | None) -> list[tuple[str, str]]:
+    """La notice, avec l'adresse dédiée réglée par le Président (porteur, 18/11/2026)."""
+    return [(title, text.replace("{contact}", contact or CONTACT_UNSET)) for title, text in NOTICE]
+
+
 def sections_for(permissions: Iterable[str]) -> list[Section]:
     """Sections permises, dans l'ordre du guide, chacune une seule fois."""
     granted = set(permissions)
@@ -334,7 +343,9 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
-NOTICE_VERSION = "2026-11-18"
+# Version : changée à chaque modification du texte (chacun relit la notice).
+NOTICE_VERSION = "2026-11-18.2"
+CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
     (
@@ -366,8 +377,8 @@ NOTICE: tuple[tuple[str, str], ...] = (
     ),
     (
         "Vos droits",
-        "Vous pouvez demander l'accès à vos données et leur rectification au Président de "
-        "TaxiPay. Rien ne s'efface dans Jini : une correction est une écriture liée, avec son "
+        "Vous pouvez demander l'accès à vos données et leur rectification en écrivant à "
+        "{contact}. Rien ne s'efface dans Jini : une correction est une écriture liée, avec son "
         "pourquoi.",
     ),
 )

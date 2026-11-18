@@ -13,8 +13,8 @@ import {
 import Help from '../components/Help'
 import { VAULT_LABELS } from '../labels'
 
-// Coffre-fort documentaire (SPEC §6.F) : chacun ne voit que les documents de son niveau ; la
-// finance et le Président ajoutent ; une nouvelle version remplace l'ancienne, qui reste
+// Coffre-fort documentaire (SPEC §6.F) : chaque document a son public (rôles, pôles,
+// personnes), pré-rempli selon la catégorie ; la finance et le Président ajoutent ; une nouvelle version remplace l'ancienne, qui reste
 // consultable ; échéances en orange puis en rouge. Chaque ouverture est journalisée.
 
 const TONE: Record<string, string> = { expiring: 'attente', expired: 'ko', valid: 'ok' }
@@ -22,9 +22,10 @@ const TONE: Record<string, string> = { expiring: 'attente', expired: 'ko', valid
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'vault_add_refused')
-      return 'Ajout refusé : la finance et le Président ajoutent, à un niveau qu’ils voient ; une pièce d’identité est réservée aux fondateurs.'
+      return 'Ajout refusé : la finance et le Président ajoutent les documents.'
     if (error.code === 'vault_version_refused')
       return 'Ce document a déjà une version plus récente, ou la catégorie diffère.'
+    if (error.code === 'vault_audience_unknown') return 'Un pôle ou une personne n’existe plus.'
     if (error.status === 422) return 'Vérifiez les champs : intitulé et fichier.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -107,13 +108,27 @@ export default function Vault() {
   )
 }
 
+// Les fondateurs voient toujours tout ; une pièce d'identité leur est réservée.
+function audienceText(doc: VaultDocument): string {
+  const audience = doc.audience
+  if (!audience) return ''
+  const parts = [
+    ...audience.roles.map((r) => VAULT_LABELS[r] ?? r),
+    ...audience.departments.map((d) => `pôle ${d}`),
+    ...audience.people,
+  ]
+  return parts.length ? `${parts.join(', ')} et les fondateurs` : 'les fondateurs seulement'
+}
+
 function Document({ doc, onOpen }: { doc: VaultDocument; onOpen: (id: string) => void }) {
   const tone = TONE[doc.expiry]
   return (
     <li data-testid="vault-document" className={tone ? `etat-${tone}` : undefined}>
       <div>
         <strong>{doc.title}</strong> · {VAULT_LABELS[doc.category] ?? doc.category}{' '}
-        <span className="pill">{VAULT_LABELS[doc.confidentiality] ?? doc.confidentiality}</span>{' '}
+        {doc.confidentiality !== 'audience' && (
+          <span className="pill">{VAULT_LABELS[doc.confidentiality] ?? doc.confidentiality}</span>
+        )}{' '}
         {doc.expires_on && (
           <span className={`pill ${tone ?? ''}`} data-testid="vault-expiry">
             {VAULT_LABELS[doc.expiry]} · {doc.expires_on}
@@ -123,6 +138,12 @@ function Document({ doc, onOpen }: { doc: VaultDocument; onOpen: (id: string) =>
           <>
             <br />
             <small>{doc.note}</small>
+          </>
+        )}
+        {doc.audience && (
+          <>
+            <br />
+            <small data-testid="vault-audience">Visible par : {audienceText(doc)}</small>
           </>
         )}
       </div>
@@ -160,7 +181,21 @@ function AddForm({
   onError: (error: unknown) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const [category, setCategory] = useState(view.categories[0] ?? 'other')
+  const first = view.categories[0] ?? 'other'
+  const [category, setCategory] = useState(first)
+  // Public pré-rempli selon la catégorie : un clic suffit pour le garder (porteur, 18/11).
+  const [roles, setRoles] = useState<string[]>(view.suggested[first] ?? [])
+  const [departments, setDepartments] = useState<string[]>([])
+  const [people, setPeople] = useState<string[]>([])
+
+  function choose(next: string) {
+    setCategory(next)
+    setRoles(view.suggested[next] ?? [])
+  }
+
+  function toggle(list: string[], value: string): string[] {
+    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -174,13 +209,20 @@ function AddForm({
       const done = await onSubmit({
         title: String(data.get('title') ?? ''),
         category,
-        confidentiality: category === 'official_id' ? 'founders' : data.get('confidentiality'),
+        roles: category === 'official_id' ? [] : roles,
+        department_ids: category === 'official_id' ? [] : departments,
+        person_ids: category === 'official_id' ? [] : people,
         file_id: stored.id,
         expires_on: data.get('expires_on') || null,
         note: data.get('note') || null,
         replaces_id: data.get('replaces_id') || null,
       })
-      if (done) form.reset()
+      if (done) {
+        form.reset()
+        choose(first)
+        setDepartments([])
+        setPeople([])
+      }
     } catch (error) {
       // Téléversement refusé (format, taille) : le dire, jamais en silence.
       onError(error)
@@ -198,7 +240,7 @@ function AddForm({
       </label>
       <label>
         Catégorie
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+        <select value={category} onChange={(e) => choose(e.target.value)}>
           {view.categories.map((c) => (
             <option key={c} value={c}>
               {VAULT_LABELS[c] ?? c}
@@ -206,17 +248,52 @@ function AddForm({
           ))}
         </select>
       </label>
-      {category !== 'official_id' && (
-        <label>
-          Qui le voit
-          <select name="confidentiality" defaultValue="management">
-            {view.levels.map((level) => (
-              <option key={level} value={level}>
-                {VAULT_LABELS[level] ?? level}
-              </option>
-            ))}
-          </select>
-        </label>
+      {category === 'official_id' ? (
+        <p className="notice">Une pièce d’identité n’est visible que par les fondateurs.</p>
+      ) : (
+        <fieldset className="card" data-testid="vault-audience-form">
+          <legend>Qui le voit (les fondateurs voient toujours tout)</legend>
+          {view.roles.map((role) => (
+            <label key={role} className="check">
+              <input
+                type="checkbox"
+                checked={roles.includes(role)}
+                onChange={() => setRoles(toggle(roles, role))}
+              />{' '}
+              {role === 'all' ? 'Tout le monde' : (VAULT_LABELS[role] ?? role)}
+            </label>
+          ))}
+          {view.departments.length > 0 && (
+            <details>
+              <summary>Des pôles ({departments.length})</summary>
+              {view.departments.map((d) => (
+                <label key={d.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={departments.includes(d.id)}
+                    onChange={() => setDepartments(toggle(departments, d.id))}
+                  />{' '}
+                  {d.name}
+                </label>
+              ))}
+            </details>
+          )}
+          {view.people.length > 0 && (
+            <details>
+              <summary>Des personnes ({people.length})</summary>
+              {view.people.map((person) => (
+                <label key={person.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={people.includes(person.id)}
+                    onChange={() => setPeople(toggle(people, person.id))}
+                  />{' '}
+                  {person.name}
+                </label>
+              ))}
+            </details>
+          )}
+        </fieldset>
       )}
       <label>
         Échéance (facultative)

@@ -175,3 +175,52 @@ test('finance proposes an interest method, the President validates it', async ({
   expect(calls.at(-1)?.body).toEqual({ outcome: 'approved', reason: null })
   await noOverflow(page)
 })
+
+test('the President sets a circuit: two finance members validate every expense', async ({
+  page,
+}) => {
+  await base(page, ['settings.read', 'settings.manage'])
+  await page.route('**/api/settings', (route) => json(route, 200, { settings: [], history: [] }))
+  const saved: unknown[] = []
+  const expense = {
+    circuit: 'expense',
+    steps: [
+      { pools: ['department_head', 'finance'], count: 1, above_threshold: false },
+      { pools: ['president', 'finance'], count: 1, above_threshold: true },
+    ],
+    pools: ['department_head', 'finance', 'president', 'general_manager', 'founder'],
+    is_default: true,
+    has_threshold: true,
+  }
+  await page.route('**/api/settings/circuits', (route) => {
+    if (route.request().method() === 'POST') {
+      saved.push(route.request().postDataJSON())
+      return json(route, 200, expense)
+    }
+    return json(route, 200, {
+      circuits: [expense],
+      pools: expense.pools,
+      max_count: 3,
+      max_steps: 4,
+    })
+  })
+  await page.goto('/reglages')
+  const circuit = page.getByTestId('circuit')
+  await expect(circuit.getByTestId('circuit-step')).toHaveCount(2)
+  await circuit.getByTestId('circuit-edit').click()
+  const form = circuit.getByTestId('circuit-form')
+  // Étape 1 : la finance seule, deux personnes ; on retire la seconde étape.
+  const first = form.locator('fieldset').first()
+  await first.getByLabel('Responsable du pôle').uncheck()
+  await first.getByTestId('circuit-count').selectOption('2')
+  await form.getByRole('button', { name: "Retirer l'étape" }).last().click()
+  await form.locator('input[name=rationale]').fill('Deux regards sur chaque dépense')
+  await form.getByTestId('circuit-save').click()
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({
+    circuit: 'expense',
+    steps: [{ pools: ['finance'], count: 2 }],
+    rationale: 'Deux regards sur chaque dépense',
+  })
+  await noOverflow(page)
+})

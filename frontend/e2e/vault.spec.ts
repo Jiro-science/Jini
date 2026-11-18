@@ -1,7 +1,7 @@
-// Coffre-fort (SPEC §6.F), API simulée : la finance ajoute un document (fichier téléversé puis
-// rangé), l'échéance proche ressort en orange ; une pièce d'identité part au niveau fondateurs ;
-// un lecteur sans droit d'ajout ne voit pas le formulaire. Les règles (niveaux, versions, lien
-// à usage unique, audit) sont vérifiées par test_vault.py.
+// Coffre-fort (SPEC §6.F), API simulée : la finance ajoute un contrat avec le public proposé
+// pour sa catégorie, complété d'une personne ; une pièce d'identité reste aux fondateurs ;
+// l'échéance proche ressort en orange ; un lecteur sans droit d'ajout ne voit pas le formulaire.
+// Les règles (public, versions, lien à usage unique, audit) sont vérifiées par test_vault.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 function json(route: Route, status: number, body: unknown) {
@@ -12,7 +12,8 @@ const DOCUMENT = {
   id: 'v-1',
   title: 'Assurance flotte',
   category: 'insurance',
-  confidentiality: 'all',
+  audience: { roles: ['all'], departments: [], people: [] },
+  confidentiality: 'audience',
   expires_on: '2026-12-01',
   expiry: 'expiring',
   note: null,
@@ -40,35 +41,47 @@ async function mock(page: Page, canAdd: boolean) {
       return json(route, 201, DOCUMENT)
     }
     return json(route, 200, {
-      documents: [DOCUMENT],
+      documents: [canAdd ? DOCUMENT : { ...DOCUMENT, audience: null }],
       can_add: canAdd,
-      levels: canAdd ? ['all', 'management_and_shareholders', 'management'] : [],
-      categories: canAdd ? ['statutes', 'insurance', 'official_id'] : [],
+      categories: canAdd ? ['contract', 'insurance', 'official_id'] : [],
+      roles: canAdd ? ['all', 'president', 'finance', 'founder'] : [],
+      departments: canAdd ? [{ id: 'd-1', name: 'Opérations' }] : [],
+      people: canAdd ? [{ id: 'u-1', name: 'Eli Fictif' }] : [],
+      suggested: canAdd ? { contract: ['president', 'finance'], insurance: ['all'] } : {},
       alert_days: 30,
     })
   })
   return added
 }
 
-test('finance files an identity document at the founders level', async ({ page }) => {
-  const added = await mock(page, true)
-  await page.goto('/coffre-fort')
-  await expect(page.getByTestId('vault-expiry')).toHaveClass(/attente/)
-  const form = page.getByTestId('vault-add')
-  await form.locator('input[name=title]').fill('Pièce du gérant')
-  await form.getByRole('combobox').first().selectOption('official_id')
-  await expect(form.locator('select[name=confidentiality]')).toHaveCount(0)
+async function attach(page: Page) {
   await page.getByTestId('vault-file').setInputFiles({
     name: 'piece.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.4'),
   })
+}
+
+test('finance files a contract for the suggested people plus one person', async ({ page }) => {
+  const added = await mock(page, true)
+  await page.goto('/coffre-fort')
+  await expect(page.getByTestId('vault-expiry')).toHaveClass(/attente/)
+  await expect(page.getByTestId('vault-audience')).toContainText('Tout le monde')
+  const form = page.getByTestId('vault-add')
+  await form.locator('input[name=title]').fill('Contrat du chauffeur')
+  // Public proposé pour un contrat : Président et finance, déjà cochés.
+  const audience = page.getByTestId('vault-audience-form')
+  await expect(audience.getByLabel('Président')).toBeChecked()
+  await audience.getByText('Des personnes').click()
+  await audience.getByLabel('Eli Fictif').check()
+  await attach(page)
   await page.getByTestId('vault-add-submit').click()
   await expect.poll(() => added.length).toBe(1)
   expect(added[0]).toMatchObject({
-    title: 'Pièce du gérant',
-    category: 'official_id',
-    confidentiality: 'founders',
+    title: 'Contrat du chauffeur',
+    category: 'contract',
+    roles: ['president', 'finance'],
+    person_ids: ['u-1'],
     file_id: 'f-1',
   })
   const overflow = await page.evaluate(
@@ -82,9 +95,23 @@ test('finance files an identity document at the founders level', async ({ page }
     })
 })
 
+test('an identity document goes to founders only', async ({ page }) => {
+  const added = await mock(page, true)
+  await page.goto('/coffre-fort')
+  const form = page.getByTestId('vault-add')
+  await form.locator('input[name=title]').fill('Pièce du gérant')
+  await form.getByRole('combobox').first().selectOption('official_id')
+  await expect(page.getByTestId('vault-audience-form')).toHaveCount(0)
+  await attach(page)
+  await page.getByTestId('vault-add-submit').click()
+  await expect.poll(() => added.length).toBe(1)
+  expect(added[0]).toMatchObject({ category: 'official_id', roles: [], person_ids: [] })
+})
+
 test('a reader sees the documents but not the form', async ({ page }) => {
   await mock(page, false)
   await page.goto('/coffre-fort')
   await expect(page.getByTestId('vault-document')).toHaveCount(1)
   await expect(page.getByTestId('vault-add')).toHaveCount(0)
+  await expect(page.getByTestId('vault-audience')).toHaveCount(0)
 })

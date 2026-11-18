@@ -60,6 +60,7 @@ from jini.policies import rounds as round_policy
 from jini.policies import transfers as transfer_policy
 from jini.policies.capital import (
     EventKind,
+    completes,
     eligible_validators,
     may_oppose,
     may_propose,
@@ -687,6 +688,9 @@ def _act(
     decision = check(session.user_id, policy, role_holders, instant, period)
     if not decision.allowed:
         raise _refused(403, f"capital_{kind.value}_refused", decision.reason or "Refusé.")
+    # Circuit réglable : une validation qui n'est pas la dernière exigée est un visa.
+    if kind is EventKind.VALIDATED and not completes(policy, role_holders, session.user_id):
+        kind = EventKind.ENDORSED
     record(
         db, row, kind, actor=session.user_id, at=instant, reason=reason, context=_context(request)
     )

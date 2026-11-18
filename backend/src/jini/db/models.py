@@ -20,6 +20,7 @@ from jini.capital.models import (
     Shareholder,
 )
 from jini.capital.program_models import FundingRound, InvestmentProgram, ProgramPhase
+from jini.circuits.models import CircuitRuleChange
 from jini.commitments.models import (
     Commitment,
     CommitmentAmount,
@@ -68,7 +69,7 @@ from jini.organisation.models import Department, PersonProfile
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
 from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
-from jini.vault.models import VaultDocument, VaultExpiryNotice
+from jini.vault.models import VaultAudience, VaultDocument, VaultExpiryNotice
 
 __all__ = [
     "AnchorRequest",
@@ -90,6 +91,7 @@ __all__ = [
     "CapitalMovement",
     "CapitalMovementEvent",
     "CapitalMovementFile",
+    "CircuitRuleChange",
     "Commitment",
     "CommitmentAmount",
     "CommitmentEvent",
@@ -144,6 +146,7 @@ __all__ = [
     "TransferApproval",
     "User",
     "UserSession",
+    "VaultAudience",
     "VaultDocument",
     "VaultExpiryNotice",
 ]

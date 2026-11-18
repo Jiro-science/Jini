@@ -10,6 +10,11 @@ Un seul circuit pour tous les mouvements (souscription, libération, cession, ap
    une décision du registre ;
 4. **effectif** à l'issue du délai, sans suspension.
 
+Réglable (porteur, 18/11/2026) : qui valide et combien de personnes (`policies.circuits`,
+réglage `capital`). Tant que toutes les validations exigées ne sont pas réunies, chacune est
+un **visa** (`endorsed`) ; la dernière valide le mouvement et ouvre le délai d'opposition.
+Par défaut : une validation, comme ci-dessus.
+
 Un refus de validation et une opposition exigent un motif (RG-11). Interface pure ; les tableaux de
 cas de tests/test_policies_capital.py en sont la spécification (D24).
 """
@@ -20,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+from jini.policies import circuits
 from jini.policies.common import PolicyDecision, allow, block
 
 
@@ -35,6 +41,8 @@ class MovementStatus(StrEnum):
 
 
 class EventKind(StrEnum):
+    # Visa : une validation exigée parmi plusieurs, avant la dernière (circuit réglable).
+    ENDORSED = "endorsed"
     VALIDATED = "validated"
     REJECTED = "rejected"
     OPPOSED = "opposed"
@@ -51,6 +59,23 @@ class Holders:
     presidents: frozenset[uuid.UUID]
     finance: frozenset[uuid.UUID]
     founders: frozenset[uuid.UUID]
+    general_managers: frozenset[uuid.UUID] = frozenset()
+    rules: circuits.Rules | None = None
+
+    def pools(self) -> dict[str, frozenset[uuid.UUID]]:
+        return {
+            "president": self.presidents,
+            "finance": self.finance,
+            "founder": self.founders,
+            "general_manager": self.general_managers,
+        }
+
+
+# Circuit de la SPEC (§5.2) : un Président ni auteur ni partie, sinon une autre personne de la
+# finance ; seule la personne impliquée est écartée (D30).
+DEFAULT_RULES = circuits.Rules(
+    (circuits.make_step(("president", "finance")),), skip_conflicted_pool=False
+)
 
 
 @dataclass(frozen=True)
@@ -83,10 +108,27 @@ def may_propose(actor: uuid.UUID, parties: Iterable[uuid.UUID], holders: Holders
     return allow(eligible)
 
 
+def _progress(movement: Movement, holders: Holders) -> circuits.Progress:
+    endorsements = tuple(
+        e.actor for e in movement.events if e.kind is EventKind.ENDORSED and e.actor is not None
+    )
+    return circuits.progress(
+        holders.rules or DEFAULT_RULES,
+        holders.pools(),
+        movement.parties | {movement.proposer},
+        endorsements,
+        False,
+    )
+
+
 def eligible_validators(movement: Movement, holders: Holders) -> frozenset[uuid.UUID]:
-    excluded = movement.parties | {movement.proposer}
-    presidents = holders.presidents - excluded
-    return presidents if presidents else holders.finance - excluded
+    return _progress(movement, holders).waiting
+
+
+def completes(movement: Movement, holders: Holders, actor: uuid.UUID) -> bool:
+    """La validation de `actor` est-elle la dernière exigée (sinon : un visa) ?"""
+    events = (*movement.events, MovementEvent(EventKind.ENDORSED, actor, datetime.min))
+    return _progress(Movement(movement.proposer, movement.parties, events), holders).done
 
 
 def status(movement: Movement, now: datetime, objection_period: timedelta) -> MovementStatus:

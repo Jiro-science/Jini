@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from jini.bootstrap.status import confirmed_runs
 from jini.capital.notify import notify
 from jini.capital.service import holders
+from jini.circuits.service import rules_for
 from jini.expenses.models import (
     Expense,
     ExpenseEvent,
@@ -77,6 +78,9 @@ def circuit_for(db: Session, department_id: uuid.UUID, at: datetime) -> policy.C
         department_heads=heads_of(db, department_id, at),
         finance=role_holders.finance,
         presidents=role_holders.presidents,
+        general_managers=role_holders.general_managers,
+        founders=role_holders.founders,
+        rules=rules_for(db, "expense"),
     )
 
 

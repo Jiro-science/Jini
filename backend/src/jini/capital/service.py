@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.models import CapitalMovement, CapitalMovementEvent, Shareholder
+from jini.circuits.service import rules_for
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.permissions import roles_of
 from jini.identity.roles import Capacity, Function
@@ -43,7 +44,9 @@ def holders(db: Session, at: datetime) -> Holders:
     candidates = db.scalars(
         union(
             select(FunctionAssignment.user_id).where(
-                FunctionAssignment.function.in_([Function.PRESIDENT, Function.FINANCE])
+                FunctionAssignment.function.in_(
+                    [Function.PRESIDENT, Function.FINANCE, Function.GENERAL_MANAGER]
+                )
             ),
             select(CapacityAssignment.user_id).where(
                 CapacityAssignment.capacity == Capacity.FOUNDER
@@ -53,7 +56,7 @@ def holders(db: Session, at: datetime) -> Holders:
     active = set(
         db.scalars(select(User.id).where(User.id.in_(candidates), User.status == "active"))
     )
-    presidents, finance, founders = set(), set(), set()
+    presidents, finance, founders, managers = set(), set(), set(), set()
     for user_id in active:
         roles = roles_of(db, user_id, at)
         if Function.PRESIDENT in roles.functions:
@@ -62,7 +65,15 @@ def holders(db: Session, at: datetime) -> Holders:
             finance.add(user_id)
         if Capacity.FOUNDER in roles.capacities:
             founders.add(user_id)
-    return Holders(frozenset(presidents), frozenset(finance), frozenset(founders))
+        if Function.GENERAL_MANAGER in roles.functions:
+            managers.add(user_id)
+    return Holders(
+        frozenset(presidents),
+        frozenset(finance),
+        frozenset(founders),
+        frozenset(managers),
+        rules_for(db, "capital"),
+    )
 
 
 def shareholder_users(db: Session) -> dict[uuid.UUID, uuid.UUID]:
