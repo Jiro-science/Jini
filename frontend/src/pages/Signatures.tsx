@@ -340,8 +340,8 @@ const DEFAULT_LABELS: Record<string, string> = {
   mention: 'Mention',
 }
 const FIELD_KINDS: Record<string, string> = {
-  full_name: 'Nom et prénom (automatique)',
-  email: 'Adresse mail (automatique)',
+  full_name: 'Nom et prénom (pré-rempli)',
+  email: 'Adresse mail (pré-remplie)',
   signing_date: 'Date du jour (automatique)',
   text: 'Texte libre',
   address: 'Adresse',
@@ -430,15 +430,22 @@ function SendForm({
       key: `s${s.id}`,
       label: `Signature de ${signerName(s, index)}`,
       signature: true,
+      tone: index + 1,
     })),
     ...filled
       .filter((f) => f.owner === 'me')
-      .map((f) => ({ key: `f${f.id}:me`, label: `${f.label} (vous)`, signature: false })),
+      .map((f) => ({
+        key: `f${f.id}:me`,
+        label: `${f.label} (vous)`,
+        signature: false,
+        tone: 0,
+      })),
     ...signers.flatMap((s, index) =>
       forSigner(s).map((f) => ({
         key: `f${f.id}:${s.id}`,
         label: `${f.label} (${signerName(s, index)})`,
         signature: false,
+        tone: index + 1,
       })),
     ),
   ]
@@ -689,7 +696,9 @@ function SendForm({
       <fieldset className="card" data-testid="signature-fields-editor">
         <legend>Champs à remplir (facultatif)</legend>
         <small>
-          Nom, mail et date sont écrits par Jini. Un champ « pour moi » se remplit maintenant et
+          La date est écrite par Jini. Le nom et le mail viennent du compte Jini ; pour une personne
+          extérieure, de ce que vous avez saisi : elle confirme ou corrige son nom en signant, et
+          son adresse est prouvée par le code reçu. Un champ « pour moi » se remplit maintenant et
           figure dans le document avant toute signature.
         </small>
         {fields.map((f) => {

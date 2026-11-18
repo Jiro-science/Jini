@@ -418,12 +418,14 @@ def _store_values(
 ) -> None:
     """Valeurs des champs du signataire, vérifiées puis enregistrées avec sa signature."""
     fields = service.as_policy_fields(service.fields_of(db, [signer.id])[signer.id])
-    checked, problem = policy.check_values(fields, values)
+    external = signer.user_id is None
+    checked, problem = policy.check_values(fields, values, declared_name=external)
     if problem:
         raise _refused(422, "signature_values_invalid", problem)
     name, email = service.identity_of(db, signer)
     signed_on = at.astimezone(service.LIBREVILLE).strftime("%d/%m/%Y")
-    checked |= policy.auto_values(fields, name, email, signed_on)
+    # Le nom déclaré par un extérieur l'emporte sur celui saisi par l'émetteur.
+    checked = policy.auto_values(fields, name, email, signed_on) | checked
     service.store_values(db, checked, at)
 
 
@@ -991,7 +993,7 @@ def external_sign(request: Request, token: str, body: ExternalSignIn, db: DB) ->
     if not _digest_matches(body.document_sha256, row):
         raise _refused(409, "signature_document_changed", "Le document n'est plus le même.")
     fields = service.as_policy_fields(service.fields_of(db, [signer.id])[signer.id])
-    _, problem = policy.check_values(fields, body.values)
+    _, problem = policy.check_values(fields, body.values, declared_name=True)
     if problem:
         raise _refused(422, "signature_values_invalid", problem)
     if body.drawing is not None and policy.valid_drawing(body.drawing):

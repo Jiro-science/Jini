@@ -208,15 +208,23 @@ def valid_field(label: str, kind: str, expected: str | None) -> str | None:
 
 
 def check_values(
-    fields: list[Field], values: dict[str, str]
+    fields: list[Field], values: dict[str, str], declared_name: bool = False
 ) -> tuple[dict[uuid.UUID, str], str | None]:
-    """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée."""
-    known = {str(f.id) for f in fields if f.kind not in AUTO_KINDS}
+    """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée.
+
+    `declared_name` : signataire extérieur. Jini ne connaît pas son identité (seule son adresse
+    est prouvée par le code reçu) : son nom, pré-rempli avec celui saisi par l'émetteur, est
+    confirmé ou corrigé par lui, donc saisi comme un champ ordinaire."""
+
+    def typed(field: Field) -> bool:
+        return field.kind not in AUTO_KINDS or (declared_name and field.kind == "full_name")
+
+    known = {str(f.id) for f in fields if typed(f)}
     if set(values) - known:
         return {}, "Champ inconnu"
     result: dict[uuid.UUID, str] = {}
     for field in fields:
-        if field.kind in AUTO_KINDS:
+        if not typed(field):
             continue
         raw = (values.get(str(field.id)) or "").strip()
         if not raw:
@@ -232,6 +240,8 @@ def check_values(
                 return {}, f"Date invalide : {field.label}"
         if field.kind == "number" and not _NUMBER.match(raw):
             return {}, f"Nombre invalide : {field.label}"
+        if field.kind == "full_name" and not 2 <= len(raw) <= 120:
+            return {}, f"Nom invalide : {field.label}"
         if field.kind == "amount":
             # Montant en FCFA, entier (le franc CFA n'a pas de centimes) : écrit en chiffres
             # et en lettres dans le document, comme dans un acte.

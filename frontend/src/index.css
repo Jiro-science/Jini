@@ -810,10 +810,10 @@ input[type='radio'] {
   align-items: center;
   gap: 0.25rem;
   padding: 0 0.25rem;
-  border: 1.5px solid var(--primaire);
+  border: 1.5px solid var(--tone, var(--primaire));
   border-radius: 4px;
-  background: color-mix(in srgb, var(--primaire-doux) 85%, transparent);
-  color: var(--primaire-fonce);
+  background: color-mix(in srgb, var(--tone, var(--primaire)) 14%, rgb(255 255 255 / 85%));
+  color: var(--texte);
   font-size: clamp(0.55rem, 1.6vw, 0.75rem);
   line-height: 1.2;
   cursor: move;
@@ -855,16 +855,13 @@ input[type='radio'] {
   height: 14px;
   border: 2px solid var(--surface);
   border-radius: 50%;
-  background: var(--primaire);
+  background: var(--tone, var(--primaire));
   cursor: nwse-resize;
   touch-action: none;
 }
 
 .pdf-box.signature {
   border-style: dashed;
-  border-color: var(--marque);
-  color: var(--ok);
-  background: color-mix(in srgb, var(--ok-doux) 85%, transparent);
 }
 
 /* Ajouts rapides : petits boutons arrondis, faciles à toucher. */

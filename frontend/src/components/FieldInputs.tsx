@@ -22,13 +22,18 @@ export default function FieldInputs({
   fields,
   values,
   onChange,
+  declaredName = false,
 }: {
   fields: SignatureField[]
   values: Record<string, string>
   onChange: (values: Record<string, string>) => void
+  // Signataire extérieur : son nom, pré-rempli, est à confirmer ou corriger par lui.
+  declaredName?: boolean
 }) {
   // Nom, mail et date de signature : écrits par Jini, rien à saisir.
-  const shown = fields.filter((f) => !AUTO_KINDS.includes(f.kind))
+  const shown = fields.filter(
+    (f) => !AUTO_KINDS.includes(f.kind) || (declaredName && f.kind === 'full_name'),
+  )
   if (shown.length === 0) return null
   const set = (id: string, value: string) => onChange({ ...values, [id]: value })
   return (
@@ -50,6 +55,7 @@ export default function FieldInputs({
             {field.label}
             {field.required && ' *'}
             {field.kind === 'mention' && <small> (recopiez : « {field.expected} »)</small>}
+            {field.kind === 'full_name' && <small> (vérifiez ou corrigez votre nom)</small>}
             <input
               type={field.kind === 'date' ? 'date' : field.kind === 'phone' ? 'tel' : 'text'}
               inputMode={

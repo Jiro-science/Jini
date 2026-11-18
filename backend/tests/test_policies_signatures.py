@@ -244,3 +244,22 @@ def test_an_amount_is_written_in_figures_and_words() -> None:
     assert checked[price] == "1 500 000 FCFA (un million cinq cent mille francs CFA)"
     assert check_values(fields, {str(price): "12,50"})[1]  # pas de centimes en FCFA
     assert check_values(fields, {str(price): "0"})[1]
+
+
+def test_an_external_declares_its_name_an_account_holder_cannot_type_it() -> None:
+    """Porteur, 18/11/2026 : Jini ne connaît pas l'identité d'un extérieur ; il confirme son nom."""
+    import uuid as _uuid
+
+    from jini.policies.signatures import Field, auto_values, check_values
+
+    name = _uuid.uuid4()
+    fields = [Field(name, "Nom", "full_name")]
+    # Personne de Jini : le nom vient du profil, toute saisie est refusée.
+    assert check_values(fields, {str(name): "Autre"})[1] == "Champ inconnu"
+    # Extérieur : nom déclaré (pré-rempli, corrigé au besoin), obligatoire et contrôlé.
+    checked, problem = check_values(fields, {str(name): "Awa M. Test"}, declared_name=True)
+    assert problem is None and checked == {name: "Awa M. Test"}
+    assert check_values(fields, {}, declared_name=True)[1]
+    # Le nom déclaré l'emporte sur celui saisi par l'émetteur.
+    merged = auto_values(fields, "Awa Test", "", "18/11/2026") | checked
+    assert merged[name] == "Awa M. Test"

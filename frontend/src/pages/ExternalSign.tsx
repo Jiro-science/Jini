@@ -43,7 +43,14 @@ export default function ExternalSign({ token }: { token: string }) {
 
   async function load() {
     try {
-      setView(await fetchExternalSignature(token))
+      const found = await fetchExternalSignature(token)
+      setView(found)
+      // Nom pré-rempli avec celui saisi par l'émetteur : la personne le confirme ou le corrige.
+      setValues(
+        Object.fromEntries(
+          found.fields.filter((f) => f.kind === 'full_name').map((f) => [f.id, found.signer]),
+        ),
+      )
     } catch (error) {
       setFailure(message(error))
     }
@@ -130,7 +137,12 @@ export default function ExternalSign({ token }: { token: string }) {
               </label>
               {!declining ? (
                 <>
-                  <FieldInputs fields={view.fields} values={values} onChange={setValues} />
+                  <FieldInputs
+                    fields={view.fields}
+                    values={values}
+                    onChange={setValues}
+                    declaredName
+                  />
                   <SignaturePad onChange={setStrokes} />
                   <p>{view.consent}</p>
                   <label className="check">
@@ -146,7 +158,7 @@ export default function ExternalSign({ token }: { token: string }) {
                     <button
                       type="button"
                       className="button"
-                      disabled={!agreed || code.length !== 6 || missing(view.fields, values)}
+                      disabled={!agreed || code.length !== 6 || missing(view.fields, values, true)}
                       data-testid="external-sign"
                       onClick={() =>
                         void act(

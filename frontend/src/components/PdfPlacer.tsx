@@ -11,7 +11,10 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 export type Placement = { page: number; x: number; y: number; width: number; height: number }
-export type PlaceItem = { key: string; label: string; signature: boolean }
+// `tone` : une couleur par personne (0 : l'émetteur), le nom restant toujours écrit.
+export type PlaceItem = { key: string; label: string; signature: boolean; tone: number }
+const TONES = ['var(--primaire)', '#2a78d6', '#eb6834', '#1f9d6b', '#7a5af8', '#c11574', '#0e9384']
+const toneOf = (n: number) => TONES[n === 0 ? 0 : ((n - 1) % (TONES.length - 1)) + 1]
 
 const MAX_PAGES = 30
 const MIN_SIZE = 0.02
@@ -201,6 +204,7 @@ export default function PdfPlacer({
                       selected?.key === i.key ? ' active' : ''
                     }`}
                     style={{
+                      ['--tone' as string]: toneOf(i.tone),
                       left: `${p.x * 100}%`,
                       top: `${p.y * 100}%`,
                       width: `${p.width * 100}%`,
