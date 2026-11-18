@@ -430,8 +430,13 @@ export async function registerShareholder(userId: string, kind: string): Promise
   await sendJson('POST', '/api/capital/shareholders', { user_id: userId, kind })
 }
 
-export async function proposeMovement(movement: Record<string, unknown>): Promise<void> {
-  await sendJson('POST', '/api/capital/movements', movement)
+export async function proposeMovement(
+  movement: Record<string, unknown>,
+): Promise<{ id: string; blocked: boolean }> {
+  return (await sendJson('POST', '/api/capital/movements', movement)) as {
+    id: string
+    blocked: boolean
+  }
 }
 
 export async function actOnMovement(

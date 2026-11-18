@@ -33,6 +33,7 @@ import CapitalCharts from '../components/CapitalCharts'
 import RegisterExport from '../components/RegisterExport'
 import WorkbookPreview from '../components/WorkbookPreview'
 import Help from '../components/Help'
+import TransferWizard from '../components/TransferWizard'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -327,6 +328,9 @@ export default function Capital() {
           positions={view.positions}
           onSubmit={(movement) => run(() => proposeMovement(movement))}
         />
+      )}
+      {permissions.includes('capital.propose') && permissions.includes('signatures.send') && (
+        <TransferWizard positions={view.positions} onDone={() => void load()} />
       )}
       {permissions.includes('shareholders.register') && (
         <RegisterForm onSubmit={(id, kind) => run(() => registerShareholder(id, kind))} />
