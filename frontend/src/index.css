@@ -732,6 +732,14 @@ input[type='radio'] {
   background: var(--serie-1);
 }
 
+.meter-fill.attente {
+  background: var(--attente);
+}
+
+.meter-fill.ko {
+  background: var(--ko);
+}
+
 .meter-value {
   min-width: 3rem;
   font-variant-numeric: tabular-nums;

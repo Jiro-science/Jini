@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { OBJECTIVE_LABELS } from '../labels'
 import Help from '../components/Help'
+import Meter from '../components/Meter'
 
 // Objectifs (SPEC §6.G) : statut et priorité affichés, pôles concernés, déclinaisons et
 // avancement, confidentialité, historique de chaque modification. L'objectif global est vu de
@@ -105,29 +106,6 @@ export default function Objectives() {
   )
 }
 
-// Avancement (indicateur visuel, porteur 18/11/2026) : une jauge sobre, la valeur toujours
-// écrite à côté (jamais la couleur seule).
-function Progress({ value }: { value: number }) {
-  const clamped = Math.max(0, Math.min(100, value))
-  return (
-    <div className="meter" title={`Avancement : ${clamped} %`}>
-      <div
-        className="meter-track"
-        role="progressbar"
-        aria-label="Avancement"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={clamped}
-      >
-        <div className="meter-fill" style={{ width: `${clamped}%` }} />
-      </div>
-      <span className="meter-value" data-testid="objective-progress">
-        {clamped} %
-      </span>
-    </div>
-  )
-}
-
 function Objective({
   objective,
   run,
@@ -156,7 +134,13 @@ function Objective({
           Porteur : {objective.owner} · {OBJECTIVE_LABELS[objective.confidentiality]}
           {objective.details && objective.rationale && ` · pourquoi : ${objective.rationale}`}
         </small>
-        {objective.progress !== null && <Progress value={Number(objective.progress)} />}
+        {objective.progress !== null && (
+          <Meter
+            value={Number(objective.progress)}
+            label="Avancement"
+            testId="objective-progress"
+          />
+        )}
       </div>
       {objective.items.length > 0 && (
         <ul className="items">
