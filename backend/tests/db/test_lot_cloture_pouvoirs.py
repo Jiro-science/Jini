@@ -289,3 +289,48 @@ def test_a_decision_ends_a_capacity(team: Team, app_engine: Engine) -> None:
     assert recorded.json()["effective"] is True
     team.clock.advance(seconds=1)
     assert "capital.oppose" not in _permissions(team, team.founder)
+
+
+def test_a_recorded_decision_is_anchored_and_announced(
+    team: Team, application: Any, app_engine: Engine, migrator_engine: Engine
+) -> None:
+    """#18 : l'inscription est ancrée tout de suite ; les personnes qui peuvent confirmer sont
+    prévenues ; sans personne d'éligible, les fondateurs sont alertés (jamais d'effet seul)."""
+    from jini.mail import MemorySender, NotificationTitle
+
+    sender = MemorySender(application.state.settings)
+    application.state.mail_sender = sender
+    with migrator_engine.begin() as c:
+        for sub, name, email in (
+            (team.president, "Pia", "presidente@example.org"),
+            (team.founder, "Fio", "fondateur@example.org"),
+        ):
+            c.execute(
+                text(
+                    "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                    "SELECT id, :n, 'Fictif', :e FROM jini.users WHERE idp_subject = :s"
+                ),
+                {"s": sub, "n": name, "e": email},
+            )
+    employee = team.user_id(app_engine, team.employee)
+    appoint = {"kind": "appoint", "person_id": employee, "function": "finance"}
+    assert _decision(team, team.finance, appointments=[appoint]).status_code == 201
+    to_confirm = [
+        m for m in sender.sent if m.subject.endswith(NotificationTitle.DECISION_TO_CONFIRM.value)
+    ]
+    assert [m.recipients for m in to_confirm] == [("presidente@example.org",)]
+    with app_engine.connect() as c:
+        reasons = c.execute(text("SELECT reason FROM jini.anchor_requests")).scalars().all()
+    assert "decision.recorded" in reasons
+
+    # Une décision qui nomme le seul Président : lui ne confirme pas, personne d'autre ne le peut.
+    sender.sent.clear()
+    president = team.user_id(app_engine, team.president)
+    named = {"kind": "appoint", "person_id": president, "function": "general_manager"}
+    blocked = _decision(team, team.finance, appointments=[named])
+    assert blocked.status_code == 201 and blocked.json()["effective"] is False
+    alerts = [
+        m for m in sender.sent if m.subject.endswith(NotificationTitle.DECISION_BLOCKED.value)
+    ]
+    assert len(alerts) == 1 and "fondateur@example.org" in alerts[0].recipients
+    assert all("Fictif" not in m.text for m in sender.sent)  # aucune donnée dans le mail

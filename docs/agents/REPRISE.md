@@ -51,13 +51,12 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 - **Ne pas pousser #23 seul (porteur, 18/11 : « pr avec plusieurs tickets construits »)** : développer d'abord sur la même branche d'autres tickets du cœur (#18 effets des décisions sur les rôles, #27 passe d'attaque, début du lot 6), puis lancer la suite backend complète, Bandit et Semgrep, et seulement ensuite pousser une seule fois, ouvrir la PR prête et la fusionner quand « Passage complet » est vert.
 - Point à faire valider : la notice nomme le Président comme contact pour les droits d'accès et de rectification.
 
-### Prochaines étapes
-1. Fusionner la PR groupée quand « Passage complet » est vert.
-2. Suite : lever par une décision une valeur statutaire ou une distribution suspendue ; lire `founders_objection_days` à la place du réglage ; lot 3 : clôture calendaire, graphiques, lien levée dans le formulaire de proposition du capital. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
-3. Rattacher plus tard les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes d'investissement et au module des prêts.
-4. **Capital, tranches 2b à 2d** (SPEC §13) : corrections, paramètres statutaires (§7.1), droits de vote, programmes, levées et prix, fiche par actionnaire, export chiffré, prêts, dividendes.
-5. Puis patrimoine (lot 4), objectifs, signature.
-6. Restes de 2a : #23 (guide et notice), #18 (effets des décisions sur les rôles). Lot 1 : #27 (passe d'attaque).
+### Prochaines étapes (ordre de la branche `feat/guide`)
+1. **#18** (décisions et rôles) : presque livré par #102. Restent l'ancrage immédiat dès l'inscription et l'alerte par mail quand personne ne peut confirmer (aujourd'hui un simple log) ; un mail aux personnes qui peuvent confirmer.
+2. **#27** (passe d'attaque du socle, en local, jamais la production) : rapport dans `docs/security/`, chaque faille devient un test.
+3. **Début du lot 6** (signature, en dernier dans le cœur).
+4. Puis suite complète, Bandit, Semgrep, un seul push, PR prête, fusion quand « Passage complet » est vert ; fermer #23 et #18.
+5. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
 
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.
@@ -66,7 +65,7 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 
 **Moyen de remboursement : décidé le 17/11 (ADR-0034)** : saisi par l'employé, RIB ou Airtel Money / Moov Money.
 
-**Le porteur ne sait pas encore** : valorisation des apports en nature ; format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
+**Valorisation des apports en nature : paramétrée** (ADR-0038). **Le porteur ne sait pas encore** : format du relevé BGFI ; règle « pas de paiement sans saisie » (pas encore discutée avec la direction).
 
 **Autres points ouverts** (SPEC §7 et §15) :
 - Durée de conservation des sauvegardes (registre des traitements, [À DÉFINIR]).
