@@ -14,6 +14,8 @@ const DOCUMENT = {
   category: 'insurance',
   audience: { roles: ['all'], departments: [], people: [] },
   confidentiality: 'audience',
+  concerns: null,
+  sensitive: false,
   expires_on: '2026-12-01',
   expiry: 'expiring',
   note: null,
@@ -44,10 +46,11 @@ async function mock(page: Page, canAdd: boolean) {
       documents: [canAdd ? DOCUMENT : { ...DOCUMENT, audience: null }],
       can_add: canAdd,
       categories: canAdd ? ['contract', 'insurance', 'official_id'] : [],
-      roles: canAdd ? ['all', 'president', 'finance', 'founder'] : [],
+      roles: canAdd ? ['all', 'employee', 'president', 'finance', 'founder'] : [],
       departments: canAdd ? [{ id: 'd-1', name: 'Opérations' }] : [],
       people: canAdd ? [{ id: 'u-1', name: 'Eli Fictif' }] : [],
       suggested: canAdd ? { contract: ['president', 'finance'], insurance: ['all'] } : {},
+      sensitive_by_default: canAdd ? ['contract', 'official_id'] : [],
       alert_days: 30,
     })
   })
@@ -82,8 +85,11 @@ test('finance files a contract for the suggested people plus one person', async 
     category: 'contract',
     roles: ['president', 'finance'],
     person_ids: ['u-1'],
+    sensitive: true,
     file_id: 'f-1',
   })
+  // Sensible : « Tout le monde » et « Employés » ne sont pas proposés.
+  await expect(page.getByTestId('vault-audience-form').getByLabel('Tout le monde')).toHaveCount(0)
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
@@ -95,17 +101,23 @@ test('finance files a contract for the suggested people plus one person', async 
     })
 })
 
-test('an identity document goes to founders only', async ({ page }) => {
+test('an identity document concerns one person, never everyone', async ({ page }) => {
   const added = await mock(page, true)
   await page.goto('/coffre-fort')
   const form = page.getByTestId('vault-add')
   await form.locator('input[name=title]').fill('Pièce du gérant')
   await form.getByRole('combobox').first().selectOption('official_id')
-  await expect(page.getByTestId('vault-audience-form')).toHaveCount(0)
+  await page.getByTestId('vault-concerns').selectOption('u-1')
+  await expect(page.getByTestId('vault-sensitive')).toHaveCount(0) // toujours sensible
+  await expect(page.getByTestId('vault-audience-form').getByLabel('Tout le monde')).toHaveCount(0)
   await attach(page)
   await page.getByTestId('vault-add-submit').click()
   await expect.poll(() => added.length).toBe(1)
-  expect(added[0]).toMatchObject({ category: 'official_id', roles: [], person_ids: [] })
+  expect(added[0]).toMatchObject({
+    category: 'official_id',
+    concerns_user_id: 'u-1',
+    sensitive: true,
+  })
 })
 
 test('a reader sees the documents but not the form', async ({ page }) => {

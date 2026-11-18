@@ -107,6 +107,39 @@ test('a decision appoints a person to the finance function', async ({ page }) =>
   await noOverflow(page)
 })
 
+test('a decision gives a right to a role, pending a founder', async ({ page }) => {
+  await base(page, ['decisions.read', 'decisions.record'])
+  const calls: unknown[] = []
+  await page.route('**/api/decisions**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push(route.request().postDataJSON())
+      return json(route, 201, {})
+    }
+    return json(route, 200, {
+      decisions: [],
+      right_roles: ['general_manager', 'founder'],
+      right_permissions: ['capital.read', 'loans.read'],
+    })
+  })
+  await page.route('**/api/directory', (route) => json(route, 200, { people: [] }))
+  await page.route('**/api/departments', (route) => json(route, 200, { departments: [] }))
+  await page.goto('/decisions')
+  const form = page.getByTestId('decision-record')
+  await form.locator('input[name=title]').fill('Droits du directeur général')
+  await form
+    .locator('textarea[name=summary]')
+    .fill('Assemblée : le directeur général voit le capital')
+  await page.getByTestId('decision-add-right').click()
+  await page.getByTestId('decision-right-permission').selectOption('capital.read')
+  await page.getByTestId('decision-right-role').selectOption('general_manager')
+  await form.getByRole('button', { name: 'Inscrire' }).click()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]).toMatchObject({
+    rights: [{ role: 'general_manager', permission: 'capital.read', granted: true }],
+  })
+  await noOverflow(page)
+})
+
 test('the President lists what to reassign, then closes an account', async ({ page }) => {
   await base(page, ['directory.read', 'people.offboard'])
   await page.route('**/api/directory', (route) =>

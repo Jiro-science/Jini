@@ -1,18 +1,20 @@
 :root {
   /* Interface sobre : le blanc est la couleur primaire, les autres couleurs sont secondaires et
-     servent d'accents discrets (liens, focus, état actif) (porteur, 18/11/2026). */
+     servent d'accents (porteur, 18/11/2026). Identité TaxiPay, sans abuser : vert de la marque
+     (taxipay-gabon.ga) pour la marque et « en vigueur », bleu du site pour les actions. */
+  --marque: #009e60;
   --fond: #ffffff;
   --surface: #ffffff;
   --surface-douce: #f6f7f9;
   --ligne: #e4e7ec;
   --texte: #101828;
   --discret: #5d6676;
-  --primaire: #2457e6;
-  --primaire-fonce: #1a44b8;
-  --primaire-doux: #eef3ff;
+  --primaire: #2f64ad;
+  --primaire-fonce: #234f8c;
+  --primaire-doux: #edf3fb;
   --sur-primaire: #ffffff;
-  --ok: #157f4a;
-  --ok-doux: #e8f6ee;
+  --ok: #007a4a;
+  --ok-doux: #e6f5ee;
   --attente: #b54708;
   --attente-doux: #fef4e6;
   --ko: #b42318;
@@ -42,12 +44,13 @@
     --ligne: #2a313c;
     --texte: #eef0f3;
     --discret: #a1a9b6;
-    --primaire: #6d95ff;
-    --primaire-fonce: #8eadff;
-    --primaire-doux: #1a2440;
+    --marque: #2fc27f;
+    --primaire: #7aa6e6;
+    --primaire-fonce: #9dbdf0;
+    --primaire-doux: #182638;
     --sur-primaire: #0b1020;
-    --ok: #4fc283;
-    --ok-doux: #12301f;
+    --ok: #3fcf8a;
+    --ok-doux: #0f2e20;
     --attente: #f5a54a;
     --attente-doux: #33240f;
     --ko: #f2836f;
@@ -89,6 +92,8 @@ a:hover {
   top: 0;
   z-index: 10;
   background: var(--surface);
+  /* Filet vert TaxiPay : la marque, sans charger la page. */
+  border-top: 3px solid var(--marque);
   border-bottom: 1px solid var(--ligne);
 }
 
@@ -102,17 +107,27 @@ a:hover {
 }
 
 .brand {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 0.55rem;
   font-weight: 700;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   letter-spacing: -0.01em;
   color: var(--texte);
   text-decoration: none;
 }
 
-.brand::after {
-  content: '.';
-  color: var(--primaire);
+.brand img {
+  display: block;
+  height: 2.25rem;
+  width: auto;
+}
+
+/* Séparateur discret entre le logo TaxiPay et le nom de l'outil. */
+.brand span {
+  padding-left: 0.55rem;
+  border-left: 1px solid var(--ligne);
 }
 
 .topbar nav {
@@ -691,4 +706,43 @@ input[type='radio'] {
 .form fieldset legend {
   font-weight: 600;
   font-size: 0.92rem;
+}
+
+/* Jauge d'avancement : une piste neutre, un remplissage d'une seule teinte, la valeur écrite. */
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 22rem;
+  margin-top: 0.45rem;
+}
+
+.meter-track {
+  flex: 1;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-douce);
+  box-shadow: inset 0 0 0 1px var(--ligne);
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--serie-1);
+}
+
+.meter-fill.attente {
+  background: var(--attente);
+}
+
+.meter-fill.ko {
+  background: var(--ko);
+}
+
+.meter-value {
+  min-width: 3rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: var(--texte);
 }

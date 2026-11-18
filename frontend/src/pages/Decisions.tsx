@@ -5,6 +5,7 @@ import {
   confirmDecision,
   fetchCapital,
   fetchDecisions,
+  fetchRightOptions,
   fetchDepartments,
   fetchDirectory,
   fetchDividends,
@@ -16,7 +17,7 @@ import {
   type Department,
   type Person,
 } from '../api'
-import { capacityLabel, functionLabel, statuteLabel } from '../labels'
+import { capacityLabel, functionLabel, PERMISSION_LABELS, statuteLabel } from '../labels'
 import Help from '../components/Help'
 
 type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; label: string }
@@ -153,6 +154,12 @@ export default function Decisions() {
                         `${a.person} : fin de la qualité ${capacityLabel(a.capacity ?? '')}`}
                     </span>
                   ))}
+                  {(d.rights ?? []).map((r, index) => (
+                    <span key={`r-${index}`} className="pill info" data-testid="decision-right">
+                      {r.granted ? 'Donne' : 'Retire'} à {roleLabel(r.role)} :{' '}
+                      {PERMISSION_LABELS[r.permission] ?? r.permission}
+                    </span>
+                  ))}
                   <br />
                   <small>{d.summary}</small>
                 </div>
@@ -195,6 +202,13 @@ const CAPACITIES = [
   { value: 'external_shareholder', label: 'Associé extérieur' },
 ]
 
+// Un rôle : une fonction ou une qualité.
+function roleLabel(role: string): string {
+  return role === 'founder' || role === 'external_shareholder'
+    ? capacityLabel(role)
+    : functionLabel(role)
+}
+
 function RecordForm({
   suspended,
   targets,
@@ -211,6 +225,19 @@ function RecordForm({
   const [target, setTarget] = useState('')
   const [targetOutcome, setTargetOutcome] = useState('lift')
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  // Droits d'un rôle : la décision attend toujours la confirmation d'un fondateur.
+  const [rights, setRights] = useState<{ role: string; permission: string; granted: boolean }[]>([])
+  const [options, setOptions] = useState<{ roles: string[]; permissions: string[] }>({
+    roles: [],
+    permissions: [],
+  })
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchRightOptions(controller.signal)
+      .then(setOptions)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
   const change = (index: number, patch: Partial<Appointment>) =>
     setAppointments(appointments.map((a, i) => (i === index ? { ...a, ...patch } : a)))
   const [form, setForm] = useState(() => ({
@@ -239,6 +266,7 @@ function RecordForm({
       body.target_id = chosen.id
       body.target_outcome = targetOutcome
     }
+    body.rights = rights.filter((r) => r.role && r.permission)
     body.appointments = appointments
       .filter((a) => a.person_id && a.role)
       .map((a) =>
@@ -433,6 +461,70 @@ function RecordForm({
           Ajouter une nomination ou une qualité
         </button>
       </fieldset>
+      {options.roles.length > 0 && (
+        <fieldset className="appointments" data-testid="decision-rights">
+          <legend>Droits d'un rôle (confirmation d'un fondateur exigée)</legend>
+          {rights.map((r, index) => (
+            <div key={index} className="actions">
+              <select
+                value={r.granted ? 'grant' : 'remove'}
+                onChange={(e) =>
+                  setRights(
+                    rights.map((x, i) =>
+                      i === index ? { ...x, granted: e.target.value === 'grant' } : x,
+                    ),
+                  )
+                }
+              >
+                <option value="grant">Donner</option>
+                <option value="remove">Retirer</option>
+              </select>
+              <select
+                value={r.permission}
+                data-testid="decision-right-permission"
+                onChange={(e) =>
+                  setRights(
+                    rights.map((x, i) => (i === index ? { ...x, permission: e.target.value } : x)),
+                  )
+                }
+              >
+                <option value="">Droit…</option>
+                {options.permissions.map((p) => (
+                  <option key={p} value={p}>
+                    {PERMISSION_LABELS[p] ?? p}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={r.role}
+                data-testid="decision-right-role"
+                onChange={(e) =>
+                  setRights(
+                    rights.map((x, i) => (i === index ? { ...x, role: e.target.value } : x)),
+                  )
+                }
+              >
+                <option value="">au rôle…</option>
+                {options.roles.map((role) => (
+                  <option key={role} value={role}>
+                    {roleLabel(role)}
+                  </option>
+                ))}
+              </select>
+              <button type="button" onClick={() => setRights(rights.filter((_, i) => i !== index))}>
+                Retirer
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            data-testid="decision-add-right"
+            onClick={() => setRights([...rights, { role: '', permission: '', granted: true }])}
+          >
+            Ajouter un droit
+          </button>
+        </fieldset>
+      )}
       <button type="submit" className="button">
         Inscrire
       </button>

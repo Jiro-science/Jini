@@ -17,6 +17,8 @@ Règles :
 - Inscrire : `president` ou `finance` (un fondateur pour la présidence) ; confirmer :
   `president` (un autre fondateur pour la présidence) ; jamais l'administrateur technique, même
   s'il cumule une de ces fonctions ou qualités (aucun rôle dans les pouvoirs).
+- **Droits d'un rôle** (porteur, 18/11/2026) : inscrits par le Président, la finance ou un
+  fondateur, et **toujours confirmés par un autre fondateur**, jamais par le Président seul.
 - Personne ne confirme sa propre inscription, ni une décision qui le nomme ou met fin à sa
   fonction (§5.1).
 - Personne d'éligible → blocage et alerte, jamais de confirmation automatique.
@@ -61,6 +63,9 @@ class Effect:
 @dataclass(frozen=True)
 class DecisionRecord:
     effects: tuple[Effect, ...] = ()
+    # Accorde ou retire des droits à un rôle (porteur, 18/11/2026) : toujours confirmée par un
+    # fondateur, jamais par le Président seul (`policies.role_rights`).
+    changes_rights: bool = False
 
     @property
     def beneficiaries(self) -> frozenset[uuid.UUID]:
@@ -123,7 +128,7 @@ def may_record(author: Person, record: DecisionRecord) -> PolicyDecision:
     if record.concerns_presidency:
         if not author.is_founder:
             return block("seul un fondateur inscrit la nomination ou la fin de la présidence")
-    elif not author.records_decisions:
+    elif not author.records_decisions and not (record.changes_rights and author.is_founder):
         return block("seuls le Président et la finance inscrivent une décision")
     malformed = _malformed(record)
     if malformed:
@@ -134,9 +139,10 @@ def may_record(author: Person, record: DecisionRecord) -> PolicyDecision:
 def confirmation_required(
     organisation: Organisation, recorder_id: uuid.UUID, record: DecisionRecord
 ) -> bool:
-    """La présidence est toujours confirmée par un autre fondateur ; une autre décision inscrite
-    par le Président prend effet tout de suite ; celle de la finance attend le Président."""
-    if record.concerns_presidency:
+    """La présidence et les droits des rôles sont toujours confirmés par un fondateur (un autre
+    que l'auteur) ; une autre décision inscrite par le Président prend effet tout de suite ;
+    celle de la finance attend le Président."""
+    if record.concerns_presidency or record.changes_rights:
         return True
     return recorder_id not in organisation.presidents()
 
@@ -144,7 +150,7 @@ def confirmation_required(
 def eligible_confirmers(
     organisation: Organisation, recorder_id: uuid.UUID, record: DecisionRecord
 ) -> PolicyDecision:
-    if record.concerns_presidency:
+    if record.concerns_presidency or record.changes_rights:
         candidates, who = organisation.founders(), "fondateur"
     else:
         candidates, who = organisation.presidents(), "Président"

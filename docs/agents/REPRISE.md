@@ -47,26 +47,32 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 ### Livré par #104 (fusionnée le 18/11)
 Guide filtré et notice (#23, ADR-0041), décisions ancrées et annoncées (#18), passe d'attaque sur toutes les routes (#27), coffre-fort (ADR-0042). Migrations 0030 et 0031.
 
-### PR groupée en cours : `feat/parametrable` (ADR-0043), pas encore poussée
-Réponses du porteur du 18/11 : adresse dédiée ; coffre-fort « aux personnes appropriées » ; « beaucoup plus de choses paramétrables », surtout le mode de validation et le nombre de personnes, sans rendre Jini long ou pénible.
-- **Circuits réglables** :
-  - `policies/circuits.py` (étapes : rôles par ordre de recours, nombre de personnes, au-dessus du seuil) ;
-  - `jini/circuits` (table `circuit_rule_changes`, `GET/POST /api/settings/circuits`) ;
-  - dépenses et capital ; un visa `endorsed` tant que toutes les validations du capital ne sont pas réunies ;
-  - valeurs par défaut = SPEC ; éditeur dans Réglages (`components/Circuits.tsx`).
-- **Coffre-fort** : public par document (`vault_audiences` : rôles, pôles, personnes), pré-rempli selon la catégorie. Les documents déjà rangés gardent leur niveau.
-- **Notice** : réglage `privacy_contact_email` (type « email »), version `2026-11-18.2`.
-- Migration 0032 (testée dans les deux sens), SPEC §5.1 point 6 et §6.F, registre.
+### Livré par #105 (fusionnée le 18/11) : ADR-0043
+Circuits de validation réglables (dépenses, capital ; défauts = SPEC ; visa `endorsed`), public par document au coffre-fort, adresse dédiée de la notice (`privacy_contact_email`). Migration 0032.
 
-Reste avant l'unique push :
-1. Suite backend complète, Bandit et Semgrep.
-2. Commit, description de PR, push, PR prête.
-3. Fusion quand « Passage complet » est vert.
+### Branche en cours : `feat/droits-roles` (ADR-0044), en cours de push
+Fait, commité et testé :
+- coffre-fort : documents personnels et sensibles ;
+- identité TaxiPay : logo, icône, couleurs ;
+- objectifs : global visible, détails réservés, sans pôles ;
+- jauges : objectifs, budgets, prêts, capital libéré ;
+- droits des rôles par décision confirmée par un fondateur, avec leur formulaire dans les décisions ;
+- valeurs des statuts et du pacte du 28/10/2025 en suggestions ;
+- revue de confidentialité tranchée ;
+- migration 0033, testée dans les deux sens.
+
+Restés pour plus tard : le circuit des nominations réglable (avec les nouveaux statuts). Les divergences statuts/pacte (agrément d'un tiers, inaliénabilité) sont signalées au porteur.
 
 ### Prochaines étapes après cette PR
-1. Suite du lot 6 : moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison, puis cession complète. Chaque nouvelle dépendance est justifiée dans la PR.
-2. Étendre les circuits réglables quand un nouveau circuit arrive (signature, cession), avec les valeurs de la SPEC par défaut.
-3. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts (porteur, 18/11).
+1. **Signature** (porteur, 18/11 : « fais quelque chose de très bien comme les meilleures applications du marché, et juridiquement ça va passer ») : suite du lot 6 dans sa propre PR. Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.
+2. Étendre les circuits réglables à chaque nouveau circuit (signature, cession), avec les valeurs de la SPEC par défaut.
+3. Plus tard : rattacher les promesses et prêts gardés par l'import (`capital_import_lines`) aux programmes et aux prêts. **Droits de vote : hors du cœur**, à reprendre avec les nouveaux statuts.
+
+**Principes du porteur à respecter partout** :
+- les infos personnelles restent personnelles : d'abord la personne concernée et le strict nécessaire, jamais un rôle qui voit tout par défaut ;
+- les documents sensibles ne sont jamais ouverts à tous ;
+- beaucoup de réglages, avec des défauts sensés, sans rendre Jini long ou pénible ;
+- de grosses PR groupées, un seul push.
 
 ### Questions en attente du porteur (ne rien supposer)
 **Décidé le 17/11 (ADR-0032), codé dans la PR des délais** : visibilité des dépenses pour les associés extérieurs à partir de 5 000 000 XAF ; signalements : rappel à 7 jours, remontée au registre des décisions à 14 jours ; investissements : 30 jours pour signaler.

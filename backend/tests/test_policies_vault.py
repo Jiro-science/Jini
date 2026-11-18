@@ -9,7 +9,6 @@ from jini.policies.vault import (
     Audience,
     Document,
     Viewer,
-    audience_for,
     expiry_status,
     may_add,
     may_see,
@@ -29,14 +28,33 @@ def doc(
     deps: frozenset[uuid.UUID] = frozenset(),
     people: frozenset[uuid.UUID] = frozenset(),
     category: str = "contract",
+    sensitive: bool = True,
 ) -> Document:
-    return Document(category, ADDER, Audience(frozenset(roles), frozenset(deps), frozenset(people)))
+    audience = Audience(frozenset(roles), frozenset(deps), frozenset(people))
+    return Document(category, ADDER, audience, sensitive=sensitive)
 
 
 @pytest.mark.parametrize(
     ("case", "viewer", "document", "seen"),
     [
-        ("tout le monde", EMPLOYEE, doc(frozenset({"all"})), True),
+        (
+            "document courant ouvert à tous",
+            EMPLOYEE,
+            doc(frozenset({"all"}), category="rccm", sensitive=False),
+            True,
+        ),
+        (
+            "document sensible : « tout le monde » n'ouvre rien",
+            EMPLOYEE,
+            doc(frozenset({"all"})),
+            False,
+        ),
+        (
+            "document sensible : « tous les employés » n'ouvre rien",
+            EMPLOYEE,
+            doc(frozenset({"employee"})),
+            False,
+        ),
         ("rôle coché", FINANCE, doc(frozenset({"finance"})), True),
         ("rôle non coché", ASSOCIATE, doc(frozenset({"finance"})), False),
         ("pôle coché", EMPLOYEE, doc(deps=frozenset({OPS})), True),
@@ -44,13 +62,7 @@ def doc(
         ("personne nommée", NAMED, doc(people=frozenset({NAMED.id})), True),
         ("personne non nommée", EMPLOYEE, doc(people=frozenset({NAMED.id})), False),
         ("les fondateurs voient tout", FOUNDER, doc(people=frozenset({NAMED.id})), True),
-        (
-            "pièce d'identité : pas même avec tout le monde coché",
-            FINANCE,
-            doc(frozenset({"all"}), category="official_id"),
-            False,
-        ),
-        ("pièce d'identité : fondateurs", FOUNDER, doc(category="official_id"), True),
+        ("document de l'entreprise : fondateurs", FOUNDER, doc(), True),
         (
             "ancien document, niveau direction",
             FINANCE,
@@ -69,10 +81,38 @@ def test_who_sees(case: str, viewer: Viewer, document: Document, seen: bool) -> 
     assert may_see(viewer, document) is seen, case
 
 
-def test_the_person_who_added_sees_it_except_an_identity_document() -> None:
-    adder = Viewer(id=ADDER, roles=frozenset({"finance"}))
-    assert may_see(adder, doc(people=frozenset({NAMED.id})))
-    assert not may_see(adder, doc(category="official_id"))
+CONCERNED = Viewer(roles=frozenset({"employee"}))
+
+
+def personal(
+    people: frozenset[uuid.UUID] = frozenset(), roles: frozenset[str] = frozenset()
+) -> Document:
+    return Document(
+        "employment_contract", ADDER, Audience(roles, frozenset(), people), concerns=CONCERNED.id
+    )
+
+
+@pytest.mark.parametrize(
+    ("case", "viewer", "document", "seen"),
+    [
+        ("la personne concernée", CONCERNED, personal(), True),
+        ("un fondateur non choisi ne voit pas", FOUNDER, personal(), False),
+        ("un fondateur choisi voit", FOUNDER, personal(people=frozenset({FOUNDER.id})), True),
+        ("la finance cochée voit", FINANCE, personal(roles=frozenset({"finance"})), True),
+        (
+            "« tout le monde » n'ouvre jamais un document personnel",
+            EMPLOYEE,
+            personal(roles=frozenset({"all"})),
+            False,
+        ),
+        ("qui l'a ajouté", Viewer(id=ADDER, roles=frozenset({"finance"})), personal(), True),
+    ],
+)
+def test_personal_documents_stay_personal(
+    case: str, viewer: Viewer, document: Document, seen: bool
+) -> None:
+    """Porteur, 18/11/2026 : « les infos personnelles doivent le rester »."""
+    assert may_see(viewer, document) is seen, case
 
 
 @pytest.mark.parametrize(
@@ -83,6 +123,7 @@ def test_the_person_who_added_sees_it_except_an_identity_document() -> None:
         ("un fondateur seul n'ajoute pas", FOUNDER, "statutes", [], False),
         ("rôle inconnu", FINANCE, "contract", ["ami"], False),
         ("catégorie inconnue", FINANCE, "secret", [], False),
+        ("pièce d'identité sans personne concernée", FINANCE, "official_id", [], False),
     ],
 )
 def test_who_adds(
@@ -91,10 +132,10 @@ def test_who_adds(
     assert may_add(viewer, category, roles).allowed is allowed, case
 
 
-def test_an_identity_document_drops_its_audience() -> None:
-    wide = Audience(frozenset({"all"}), frozenset({OPS}), frozenset({NAMED.id}))
-    assert audience_for("official_id", wide) == Audience()
-    assert audience_for("contract", wide) == wide
+def test_a_personal_document_is_never_for_everyone() -> None:
+    who = uuid.uuid4()
+    assert not may_add(FINANCE, "contract", ["all"], who).allowed
+    assert may_add(FINANCE, "official_id", ["finance"], who).allowed
 
 
 @pytest.mark.parametrize(

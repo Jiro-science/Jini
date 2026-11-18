@@ -13,6 +13,7 @@ import {
 } from '../api'
 import { INTEREST_LABELS } from '../labels'
 import Help from '../components/Help'
+import Meter from '../components/Meter'
 
 // Prêts à l'entreprise (SPEC §6.B) : par un associé (compte courant) ou un tiers. La finance
 // enregistre prêts et remboursements ; le capital restant dû se calcule à partir des
@@ -134,6 +135,16 @@ function Loan({
             ` · taux convenu : ${loan.monthly_interest_rate} % par mois`}
           {loan.maturity_on && ` · échéance le ${loan.maturity_on}`}
         </small>
+        {Number(loan.amount_xaf) > 0 && (
+          <Meter
+            value={
+              ((Number(loan.amount_xaf) - Number(loan.outstanding_xaf)) / Number(loan.amount_xaf)) *
+              100
+            }
+            label="Capital du prêt remboursé"
+            testId="loan-repaid"
+          />
+        )}
         <br />
         <small>Pourquoi : {loan.rationale}</small>
         {loan.conditions && (

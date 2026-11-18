@@ -10,6 +10,7 @@ function json(route: Route, status: number, body: unknown) {
 const OBJECTIVE = {
   id: 'o-1',
   title: 'Lancer le paiement mobile',
+  details: true,
   rationale: 'Toucher les chauffeurs sans banque',
   confidentiality: 'all',
   owner: 'Eli Fictif',
@@ -52,13 +53,11 @@ test('management creates an objective; a member moves it forward', async ({ page
   const form = page.getByTestId('objective-create')
   await form.locator('input[name=title]').fill('Ouvrir Port-Gentil')
   await form.locator('input[name=rationale]').fill('Deuxième ville du pays')
-  await form.getByRole('checkbox').check()
   await form.locator('textarea[name=items]').fill('Recruter un responsable\nTrouver un local')
   await page.getByTestId('objective-create-submit').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]?.body).toMatchObject({
     title: 'Ouvrir Port-Gentil',
-    department_ids: ['d-1'],
     items: ['Recruter un responsable', 'Trouver un local'],
   })
   await page.getByTestId('objective-item-done').click()
@@ -74,10 +73,18 @@ test('management creates an objective; a member moves it forward', async ({ page
     })
 })
 
-test('a reader without rights sees no edit controls', async ({ page }) => {
-  await mock(page, [{ ...OBJECTIVE, can_edit: false }], false)
+test('a reader sees the global objective, not its details', async ({ page }) => {
+  await mock(
+    page,
+    [{ ...OBJECTIVE, can_edit: false, details: false, rationale: null, items: [], history: [] }],
+    false,
+  )
   await page.goto('/objectifs')
   await expect(page.getByTestId('objective')).toHaveCount(1)
+  await expect(page.getByTestId('objective-progress')).toHaveText('50 %')
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+  await expect(page.getByTestId('objective-item')).toHaveCount(0)
+  await expect(page.getByText('Toucher les chauffeurs')).toHaveCount(0)
   await expect(page.getByTestId('objective-edit')).toHaveCount(0)
   await expect(page.getByTestId('objective-create')).toHaveCount(0)
 })

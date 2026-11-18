@@ -41,7 +41,8 @@ def test_catalog_keys_are_unique_and_suggestions_valid() -> None:
         assert (parameter.kind is ValueKind.CHOICE) == bool(parameter.choices)
 
 
-def test_legal_reserve_has_no_imposed_value() -> None:
-    # Taux et plafond [À DÉFINIR] : aucune suggestion, la société les saisit.
-    assert BY_KEY["legal_reserve_rate"].suggestion is None
-    assert BY_KEY["legal_reserve_cap"].suggestion is None
+def test_legal_reserve_is_only_suggested_from_the_statutes() -> None:
+    # Statuts du 28/10/2025, art. 27 : 5 % jusqu'au dixième du capital. Une suggestion affichée à
+    # la saisie, jamais appliquée : la société saisit la valeur (les statuts vont changer).
+    assert BY_KEY["legal_reserve_rate"].suggestion == "5"
+    assert BY_KEY["legal_reserve_cap"].suggestion == "10"

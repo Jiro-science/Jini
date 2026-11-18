@@ -14,9 +14,12 @@ from typing import Literal, get_args
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     LargeBinary,
     SmallInteger,
     String,
@@ -160,3 +163,22 @@ class CapacityAssignment(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RoleRightChange(Base):
+    """Droit accordé ou retiré à un rôle par une décision du registre, à son effet (porteur,
+    18/11/2026). En ajout seul : la dernière ligne d'un couple (rôle, droit) fait foi. La
+    décision qui l'a prévu porte la confirmation d'un fondateur (`policies.decisions`)."""
+
+    __tablename__ = "role_right_changes"
+    __table_args__ = (CheckConstraint("role <> 'tech_admin'", name="never_tech_admin"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
+    role: Mapped[str] = mapped_column(String(32))
+    permission: Mapped[str] = mapped_column(String(64))
+    granted: Mapped[bool] = mapped_column(Boolean)
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jini.decisions.id"), index=True)
+    effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

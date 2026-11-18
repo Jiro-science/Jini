@@ -40,10 +40,11 @@ from jini.decisions.models import (
     DecisionAppointment,
     DecisionConfirmation,
     DecisionEffect,
+    DecisionRoleRight,
 )
 from jini.dividends.service import CIRCUIT as DIVIDENDS
 from jini.files.models import StoredFile
-from jini.identity.models import CapacityAssignment, FunctionAssignment, User
+from jini.identity.models import CapacityAssignment, FunctionAssignment, RoleRightChange, User
 from jini.identity.permissions import Permission, requires, roles_of
 from jini.identity.roles import Capacity, Function
 from jini.identity.sessions import CurrentSession, now
@@ -51,6 +52,7 @@ from jini.integrity.anchoring import founder_emails, request_anchor
 from jini.mail import JiniPath, MailSendError, NotificationAction, NotificationTitle
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import decisions as decision_policy
+from jini.policies import role_rights
 from jini.policies.capital import EventKind, may_resolve
 from jini.statutes.service import CIRCUIT as STATUTES
 from jini.statutes.service import objection_days
@@ -95,6 +97,20 @@ class AppointmentOut(BaseModel):
     capacity: str | None
 
 
+class RightIn(BaseModel):
+    """Droit accordé (`granted`) ou retiré à un rôle (porteur, 18/11/2026)."""
+
+    role: str = Field(max_length=32)
+    permission: str = Field(max_length=64)
+    granted: bool
+
+
+class RightOut(BaseModel):
+    role: str
+    permission: str
+    granted: bool
+
+
 class DecisionIn(BaseModel):
     decided_on: date
     title: str = Field(max_length=200)
@@ -108,6 +124,8 @@ class DecisionIn(BaseModel):
     target_outcome: Literal["lift", "cancel"] | None = None
     # Nominations, fins de fonction et qualités prévues par la décision (§5.4, #18).
     appointments: list[AppointmentIn] = Field(default_factory=list, max_length=10)
+    # Droits des rôles (porteur, 18/11/2026) : toujours confirmés par un fondateur.
+    rights: list[RightIn] = Field(default_factory=list, max_length=20)
 
     @field_validator("title", "summary")
     @classmethod
@@ -137,6 +155,7 @@ class DecisionOut(BaseModel):
     target_type: str | None = None
     target_outcome: str | None = None
     appointments: list[AppointmentOut] = Field(default_factory=list)
+    rights: list[RightOut] = Field(default_factory=list)
     recorded_by: str
     recorded_at: datetime
     effective: bool
@@ -145,6 +164,9 @@ class DecisionOut(BaseModel):
 
 class DecisionList(BaseModel):
     decisions: list[DecisionOut]
+    # Pour inscrire un changement de droits : les rôles et les droits possibles.
+    right_roles: list[str] = Field(default_factory=list)
+    right_permissions: list[str] = Field(default_factory=list)
 
 
 def _confirmed(db: Session, decision_id: uuid.UUID) -> bool:
@@ -179,7 +201,15 @@ def _appointments(db: Session, decision_id: uuid.UUID) -> list[DecisionAppointme
     )
 
 
-def _record_of(rows: list[DecisionAppointment]) -> decision_policy.DecisionRecord:
+def _rights(db: Session, decision_id: uuid.UUID) -> list[DecisionRoleRight]:
+    return list(
+        db.scalars(select(DecisionRoleRight).where(DecisionRoleRight.decision_id == decision_id))
+    )
+
+
+def _record_of(
+    rows: list[DecisionAppointment], changes_rights: bool = False
+) -> decision_policy.DecisionRecord:
     return decision_policy.DecisionRecord(
         tuple(
             decision_policy.Effect(
@@ -189,7 +219,8 @@ def _record_of(rows: list[DecisionAppointment]) -> decision_policy.DecisionRecor
                 Capacity(a.capacity) if a.capacity else None,
             )
             for a in rows
-        )
+        ),
+        changes_rights,
     )
 
 
@@ -213,7 +244,8 @@ def _out(
         )
     ).first()
     appointed = _appointments(db, row.id)
-    record = _record_of(appointed)
+    planned = _rights(db, row.id)
+    record = _record_of(appointed, bool(planned))
     organisation = _organisation(db, datetime.now(UTC), {viewer})
     confirmed = _confirmed(db, row.id)
     effective = confirmed or not decision_policy.confirmation_required(
@@ -245,6 +277,7 @@ def _out(
             )
             for a in appointed
         ],
+        rights=[RightOut(role=r.role, permission=r.permission, granted=r.granted) for r in planned],
     )
 
 
@@ -254,6 +287,7 @@ def _apply(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> No
     request_anchor(db, "decision.effective", instant)
     _apply_effect(request, db, row, actor)
     _apply_appointments(request, db, row, actor)
+    _apply_rights(request, db, row, actor)
     if row.capital_movement_id is None:
         return
     movement = db.get(CapitalMovement, row.capital_movement_id)
@@ -332,6 +366,32 @@ def _apply_appointments(request: Request, db: Session, row: Decision, actor: uui
         )
 
 
+def _apply_rights(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
+    """Les droits prévus s'appliquent aux rôles, datés de l'effet de la décision."""
+    instant = now(request)
+    for planned in _rights(db, row.id):
+        change = RoleRightChange(
+            role=planned.role,
+            permission=planned.permission,
+            granted=planned.granted,
+            decision_id=row.id,
+            effective_at=instant,
+        )
+        db.add(change)
+        db.flush()
+        record_event(
+            db,
+            category=Category.SECURITY,
+            action="role.right_granted" if planned.granted else "role.right_removed",
+            actor_id=actor,
+            resource_type="role_right",
+            resource_id=change.id,
+            occurred_at=instant,
+            after={"decision_id": row.id, "role": planned.role, "permission": planned.permission},
+            chain=CHAIN,
+        )
+
+
 def _apply_effect(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
     """Levée ou annulation d'une valeur statutaire ou d'une distribution suspendue."""
     effect = db.scalar(select(DecisionEffect).where(DecisionEffect.decision_id == row.id))
@@ -365,7 +425,13 @@ def decisions(
 ) -> DecisionList:
     presidents = holders(db, now(request)).presidents
     rows = db.scalars(select(Decision).order_by(Decision.decided_on.desc()).limit(500))
-    return DecisionList(decisions=[_out(db, r, session.user_id, presidents) for r in rows])
+    from jini.policies import role_rights
+
+    return DecisionList(
+        decisions=[_out(db, r, session.user_id, presidents) for r in rows],
+        right_roles=list(role_rights.ROLES),
+        right_permissions=[p.value for p in role_rights.GRANTABLE],
+    )
 
 
 @router.post("/decisions", response_model=DecisionOut, status_code=201)
@@ -385,8 +451,15 @@ def record_decision(
                 decision_policy.EffectKind(a.kind), a.person_id, a.function, a.capacity
             )
             for a in body.appointments
-        )
+        ),
+        bool(body.rights),
     )
+    for right in body.rights:
+        valid = role_rights.may_change(
+            role_rights.RightChange(right.role, right.permission, right.granted)
+        )
+        if not valid.allowed:
+            raise _refused(422, "decision_rights_invalid", valid.reason or "Droit refusé.")
     # ADR-0017, §5.4 : le Président ou la finance inscrivent ; la présidence, un fondateur.
     allowed = decision_policy.may_record(_person(db, session.user_id, instant), record)
     if not allowed.allowed:
@@ -434,6 +507,15 @@ def record_decision(
                 function=item.function.value if item.function else None,
                 capacity=item.capacity.value if item.capacity else None,
                 department_id=item.department_id,
+            )
+        )
+    for right in body.rights:
+        db.add(
+            DecisionRoleRight(
+                decision_id=row.id,
+                role=right.role,
+                permission=right.permission,
+                granted=right.granted,
             )
         )
     if body.target_type is not None and body.target_id and body.target_outcome:
@@ -511,7 +593,7 @@ def confirm(
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     instant = now(request)
     presidents = holders(db, instant).presidents
-    record = _record_of(_appointments(db, row.id))
+    record = _record_of(_appointments(db, row.id), bool(_rights(db, row.id)))
     organisation = _organisation(db, instant, {session.user_id, row.recorded_by})
     if _confirmed(db, row.id) or not decision_policy.confirmation_required(
         organisation, row.recorded_by, record

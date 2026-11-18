@@ -9,6 +9,7 @@ import {
   type BudgetView,
 } from '../api'
 import Help from '../components/Help'
+import Meter from '../components/Meter'
 
 // Budgets mensuels par pôle (SPEC §6.C) : budget du mois et dépenses approuvées du mois, avec
 // une alerte à 80 % puis au dépassement. La finance et le Président fixent les budgets ; un
@@ -124,7 +125,24 @@ export default function Budgets() {
                         {line.budget_xaf ? `${XAF.format(Number(line.budget_xaf))} XAF` : '—'}
                       </td>
                       <td>{XAF.format(Number(line.spent_xaf))} XAF</td>
-                      <td>{percent(line)}</td>
+                      <td>
+                        {line.budget_xaf && Number(line.budget_xaf) > 0 ? (
+                          <Meter
+                            value={(Number(line.spent_xaf) / Number(line.budget_xaf)) * 100}
+                            label={`Budget consommé, ${line.department}`}
+                            tone={
+                              line.level === 'over'
+                                ? 'ko'
+                                : line.level === 'warning'
+                                  ? 'attente'
+                                  : undefined
+                            }
+                            testId="budget-percent"
+                          />
+                        ) : (
+                          percent(line)
+                        )}
+                      </td>
                       <td>{LEVEL[line.level]}</td>
                     </tr>
                   ))}

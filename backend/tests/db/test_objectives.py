@@ -41,34 +41,37 @@ def test_the_lifecycle_of_an_objective(office: Office, migrator_engine: Engine) 
     objective = created.json()
     assert objective["status"] == "to_do" and objective["priority"] == "high"
     assert objective["progress"] == "0"
-    # Un membre du pôle concerné modifie ; un employé d'un autre pôle consulte seulement.
+    # Porteur, 18/11/2026 : l'objectif global est visible de tous, pas ses détails ; le porteur
+    # et la direction modifient (pas d'objectifs par pôle pour l'instant).
     seen = _list(office, team.employee)[0]
-    assert seen["can_edit"] is True
-    other = _list(office, office.other)[0]
-    assert other["can_edit"] is False
+    assert seen["can_edit"] is False and seen["details"] is False
+    assert seen["title"] == "Lancer le paiement mobile" and seen["progress"] == "0"
+    assert seen["rationale"] is None and seen["items"] == [] and seen["history"] == []
+    assert seen["departments"] == []
     path = f"/api/objectives/{objective['id']}"
     assert (
-        _post(office, office.other, f"{path}/status", {"status": "in_progress"}).status_code == 403
+        _post(office, team.employee, f"{path}/status", {"status": "in_progress"}).status_code == 403
     )
     assert (
-        _post(office, team.employee, f"{path}/status", {"status": "in_progress"}).status_code == 200
+        _post(office, office.head, f"{path}/status", {"status": "in_progress"}).status_code == 200
     )
     item = objective["items"][0]["id"]
     done = _post(
-        office, team.employee, f"/api/objectives/items/{item}/status", {"status": "achieved"}
+        office, office.head, f"/api/objectives/items/{item}/status", {"status": "achieved"}
     )
     assert done.json()["progress"] == "50"
-    refused = _post(office, team.employee, f"{path}/status", {"status": "abandoned"})
+    assert _list(office, team.employee)[0]["progress"] == "50"  # l'avancement reste visible
+    refused = _post(office, office.head, f"{path}/status", {"status": "abandoned"})
     assert _code(refused) == "objective_status_refused"  # pourquoi obligatoire
     abandoned = _post(
         office,
-        team.employee,
+        office.head,
         f"{path}/status",
         {"status": "abandoned", "reason": "Partenaire perdu"},
     )
     assert abandoned.json()["status"] == "abandoned"
     assert len(abandoned.json()["history"]) >= 4
-    again = _post(office, team.employee, f"{path}/status", {"status": "in_progress"})
+    again = _post(office, office.head, f"{path}/status", {"status": "in_progress"})
     assert _code(again) == "objective_status_refused"  # figé
     with migrator_engine.begin() as c:
         for table in ("objective_events", "objective_items", "objective_departments", "objectives"):

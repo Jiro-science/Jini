@@ -29,7 +29,8 @@ class Parameter:
     key: str
     kind: ValueKind
     choices: tuple[str, ...] = ()
-    # Valeur de la SPEC §7.1 (provisoire, à revoir avec les nouveaux statuts) : suggestion.
+    # Suggestion affichée à la saisie, jamais appliquée : valeur relevée dans les statuts et le
+    # pacte du 28/10/2025 (porteur, 18/11/2026 : « les statuts seront modifiés et améliorés »).
     suggestion: str | None = None
 
 
@@ -42,13 +43,21 @@ CATALOG: tuple[Parameter, ...] = (
     Parameter("inalienability_end", ValueKind.DATE, suggestion="2030-10-28"),
     # Porteur, 18/11/2026 : « cession libre ».
     Parameter("transfer_between_shareholders", ValueKind.CHOICE, ("free", "approval"), "free"),
-    Parameter("third_party_approval_majority", ValueKind.PERCENT),
+    # Statuts art. 11 : deux tiers du capital ; le pacte art. 2.1 exige l'unanimité (divergence
+    # signalée au porteur, SPEC §15).
+    Parameter("third_party_approval_majority", ValueKind.PERCENT, suggestion="66.67"),
     Parameter("buyer_joins_pact", ValueKind.CHOICE, ("required", "optional"), "required"),
     Parameter(
         "preemption_order", ValueKind.TEXT, suggestion="Fondateurs, puis autres actionnaires"
     ),
     Parameter("preemption_days", ValueKind.DAYS),
-    Parameter("tag_along", ValueKind.CHOICE, ("total", "proportional")),
+    # Pacte art. 4.1 et 4.2 : sortie totale si un majoritaire cède tout, proportionnelle sinon.
+    Parameter(
+        "tag_along",
+        ValueKind.CHOICE,
+        ("total", "proportional", "total_and_proportional"),
+        "total_and_proportional",
+    ),
     Parameter("drag_along_threshold", ValueKind.PERCENT, suggestion="80"),
     Parameter(
         "capital_increase_rule",
@@ -56,9 +65,9 @@ CATALOG: tuple[Parameter, ...] = (
         ("unanimity", "two_thirds", "simple_majority"),
         "unanimity",
     ),
-    Parameter("legal_reserve_rate", ValueKind.PERCENT),
+    Parameter("legal_reserve_rate", ValueKind.PERCENT, suggestion="5"),
     # Plafond de la réserve légale, en pourcentage du capital social.
-    Parameter("legal_reserve_cap", ValueKind.PERCENT),
+    Parameter("legal_reserve_cap", ValueKind.PERCENT, suggestion="10"),
     Parameter("dividend_rule", ValueKind.CHOICE, DIVIDEND_RULES, "pro_rata_shares"),
     Parameter("written_consultation_min_days", ValueKind.DAYS, suggestion="15"),
     Parameter(
@@ -71,6 +80,18 @@ CATALOG: tuple[Parameter, ...] = (
     ),
     Parameter("president_term_years", ValueKind.YEARS, suggestion="4"),
     Parameter("founders_objection_days", ValueKind.DAYS, suggestion="7"),
+    # Statuts du 28/10/2025, relevés pour la saisie (porteur, 18/11/2026).
+    Parameter("ordinary_decision_majority", ValueKind.PERCENT, suggestion="50"),  # art. 24
+    Parameter("extraordinary_decision_majority", ValueKind.PERCENT, suggestion="66.67"),  # 25
+    Parameter("extraordinary_quorum_first_call", ValueKind.PERCENT, suggestion="25"),  # art. 25
+    Parameter("extraordinary_quorum_second_call", ValueKind.PERCENT, suggestion="20"),  # 25
+    Parameter("initial_payment_minimum", ValueKind.PERCENT, suggestion="25"),  # art. 9
+    Parameter("payment_deadline_years", ValueKind.YEARS, suggestion="3"),  # art. 9
+    Parameter("guarantee_approval_majority", ValueKind.PERCENT, suggestion="50"),  # art. 16
+    Parameter("heirs_opposition_days", ValueKind.DAYS, suggestion="30"),  # art. 11.4
+    # Pacte du 28/10/2025.
+    Parameter("non_compete_years", ValueKind.YEARS, suggestion="2"),  # art. 5.1
+    Parameter("pact_duration_years", ValueKind.YEARS, suggestion="7"),  # art. 6.1
     # Porteur, 18/11/2026 : accord unanime suggéré, méthode à confirmer (policies.in_kind).
     Parameter(
         "in_kind_valuation",

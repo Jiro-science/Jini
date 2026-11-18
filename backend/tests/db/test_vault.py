@@ -45,7 +45,7 @@ def test_each_document_reaches_the_appropriate_people(
     """« Les personnes appropriées » : rôles, personnes précises ; les fondateurs voient tout."""
     employee = team.user_id(app_engine, team.employee)
     for title, extra in (
-        ("Assurance flotte", {"roles": ["all"]}),
+        ("Assurance flotte", {"roles": ["all"], "category": "insurance"}),
         ("Contrat de bail", {"roles": ["president", "finance"]}),
         ("Contrat du chauffeur", {"person_ids": [employee]}),
         ("Note interne", {}),
@@ -54,9 +54,8 @@ def test_each_document_reaches_the_appropriate_people(
             team,
             team.finance,
             title=title,
-            category="contract",
             file_id=_file(team, team.finance),
-            **extra,
+            **{"category": "contract", **extra},
         )
         assert added.status_code == 201, added.text
     assert _titles(team, team.employee) == {"Assurance flotte", "Contrat du chauffeur"}
@@ -96,26 +95,46 @@ def test_each_document_reaches_the_appropriate_people(
     assert _code(ghost) == "vault_audience_unknown"
 
 
-def test_identity_documents_stay_with_founders(
-    team: Team, store: Any, assign: Any, migrator_engine: Engine
+def test_personal_documents_stay_personal(
+    team: Team, store: Any, app_engine: Engine, migrator_engine: Engine
 ) -> None:
-    from jini.identity.roles import Capacity
-
-    assign(team.president, capacity=Capacity.FOUNDER)
-    # Même avec « tout le monde » coché, une pièce d'identité reste aux fondateurs.
-    ok = _add(
+    """Porteur, 18/11/2026 : « les infos personnelles doivent le rester ». Une pièce d'identité
+    n'est vue que par la personne concernée et les personnes choisies, pas d'office par les
+    fondateurs, jamais par « tout le monde »."""
+    employee = team.user_id(app_engine, team.employee)
+    missing = _add(
         team,
-        team.president,
-        title="Pièce du Président",
+        team.finance,
+        title="Pièce d'Eli",
+        category="official_id",
+        file_id=_file(team, team.finance),
+    )
+    assert _code(missing) == "vault_add_refused"  # personne concernée exigée
+    everyone = _add(
+        team,
+        team.finance,
+        title="Pièce d'Eli",
         category="official_id",
         roles=["all"],
-        file_id=_file(team, team.president),
+        concerns_user_id=employee,
+        file_id=_file(team, team.finance),
+    )
+    assert _code(everyone) == "vault_add_refused"
+    ok = _add(
+        team,
+        team.finance,
+        title="Pièce d'Eli",
+        category="official_id",
+        roles=["president"],
+        concerns_user_id=employee,
+        file_id=_file(team, team.finance),
     )
     assert ok.status_code == 201, ok.text
-    assert ok.json()["audience"] == {"roles": [], "departments": [], "people": []}
-    assert "Pièce du Président" not in _titles(team, team.finance)
-    assert "Pièce du Président" in _titles(team, team.founder)
-    # La base refuse aussi, même si le code se trompait.
+    assert "Pièce d'Eli" in _titles(team, team.employee)  # la personne concernée
+    assert "Pièce d'Eli" in _titles(team, team.president)  # choisi
+    assert "Pièce d'Eli" not in _titles(team, team.founder)  # pas d'office
+    assert "Pièce d'Eli" not in _titles(team, team.associate)
+    # La base refuse toujours d'ouvrir le niveau d'une pièce d'identité.
     with migrator_engine.connect() as c:
         try:
             c.execute(
@@ -139,7 +158,7 @@ def test_someone_elses_file_and_versions(team: Team, store: Any) -> None:
                 team.finance,
                 title="Vol",
                 category="other",
-                roles=["all"],
+                roles=["finance"],
                 file_id=theirs,
             )
         )
@@ -250,13 +269,49 @@ def test_expiries_are_announced_once(
     assert all("Assurance" not in m.text for m in sender.sent)  # aucune donnée dans le mail
 
 
+def test_sensitive_company_documents_are_never_open_to_all(team: Team, store: Any) -> None:
+    """Porteur, 18/11/2026 : « les documents sensibles à l'entreprise ne doivent pas être
+    accessibles à tout le monde »."""
+    for roles in (["all"], ["employee"]):
+        refused = _add(
+            team,
+            team.finance,
+            title="Pacte",
+            category="shareholders_agreement",
+            roles=roles,
+            file_id=_file(team, team.finance),
+        )
+        assert _code(refused) == "vault_add_refused"
+    # Un document courant peut s'ouvrir à tous ; marqué sensible, plus jamais.
+    opened = _add(
+        team,
+        team.finance,
+        title="RCCM",
+        category="rccm",
+        roles=["all"],
+        file_id=_file(team, team.finance),
+    )
+    assert opened.status_code == 201 and opened.json()["sensitive"] is False
+    closed = _add(
+        team,
+        team.finance,
+        title="RCCM confidentiel",
+        category="rccm",
+        roles=["all"],
+        sensitive=True,
+        file_id=_file(team, team.finance),
+    )
+    assert _code(closed) == "vault_add_refused"
+    assert "RCCM" in _titles(team, team.employee)
+
+
 def test_the_vault_is_append_only(team: Team, store: Any, app_engine: Engine) -> None:
     _add(
         team,
         team.finance,
         title="Statuts",
         category="statutes",
-        roles=["all"],
+        roles=["president"],
         file_id=_file(team, team.finance),
     )
     with app_engine.connect() as c:

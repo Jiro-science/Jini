@@ -14,10 +14,13 @@ import {
 } from '../api'
 import { OBJECTIVE_LABELS } from '../labels'
 import Help from '../components/Help'
+import Meter from '../components/Meter'
 
 // Objectifs (SPEC §6.G) : statut et priorité affichés, pôles concernés, déclinaisons et
-// avancement, confidentialité, historique de chaque modification. Seuls le porteur et les pôles
-// concernés modifient ; les autres consultent. L'abandon exige un pourquoi.
+// avancement, confidentialité, historique de chaque modification. L'objectif global est vu de
+// tous, ses détails par le porteur, la direction et les fondateurs ; le porteur et la direction
+// modifient ; pas d'objectifs par pôle pour l'instant (porteur, 18/11/2026). L'abandon exige un
+// pourquoi.
 
 const STATUSES = ['to_do', 'in_progress', 'blocked', 'achieved', 'abandoned']
 const PRIORITIES = ['low', 'medium', 'high', 'urgent']
@@ -126,18 +129,18 @@ function Objective({
           {OBJECTIVE_LABELS[objective.status]}
         </span>{' '}
         <span className="pill">{OBJECTIVE_LABELS[objective.priority]}</span>
-        {objective.progress !== null && (
-          <span className="pill info" data-testid="objective-progress">
-            {objective.progress} %
-          </span>
-        )}
         <br />
         <small>
-          Porteur : {objective.owner}
-          {objective.departments.length > 0 &&
-            ` · pôles : ${objective.departments.join(', ')}`} ·{' '}
-          {OBJECTIVE_LABELS[objective.confidentiality]} · pourquoi : {objective.rationale}
+          Porteur : {objective.owner} · {OBJECTIVE_LABELS[objective.confidentiality]}
+          {objective.details && objective.rationale && ` · pourquoi : ${objective.rationale}`}
         </small>
+        {objective.progress !== null && (
+          <Meter
+            value={Number(objective.progress)}
+            label="Avancement"
+            testId="objective-progress"
+          />
+        )}
       </div>
       {objective.items.length > 0 && (
         <ul className="items">
@@ -368,26 +371,6 @@ function CreateForm({
           ))}
         </select>
       </label>
-      <fieldset>
-        <legend>Pôles concernés</legend>
-        {view.departments.map((d) => (
-          <label key={d.id} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-            <input
-              type="checkbox"
-              checked={form.department_ids.includes(d.id)}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  department_ids: e.target.checked
-                    ? [...form.department_ids, d.id]
-                    : form.department_ids.filter((x) => x !== d.id),
-                })
-              }
-            />
-            {d.name}
-          </label>
-        ))}
-      </fieldset>
       <label>
         Déclinaisons (une par ligne, facultatif)
         <textarea
