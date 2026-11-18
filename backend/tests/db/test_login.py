@@ -126,6 +126,7 @@ def test_full_flow_opens_session_without_exposing_tokens(
         "objectives.use",
         "own_account.read",
         "own_session.manage",
+        "signatures.use",
         "vault.use",
     ]
     assert user.json()["previous_login_at"] is None
