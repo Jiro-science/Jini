@@ -43,6 +43,7 @@ from jini.monthly.routes import router as monthly_router
 from jini.objectives.routes import router as objectives_router
 from jini.organisation.routes import router as organisation_router
 from jini.people.routes import router as people_router
+from jini.people.signup_routes import router as signup_router
 from jini.revenues.routes import router as revenues_router
 from jini.signatures.routes import router as signatures_router
 from jini.statutes.routes import router as statutes_router
@@ -121,6 +122,7 @@ def create_app(
     app.include_router(vault_router, prefix=API_PREFIX)
     app.include_router(circuits_router, prefix=API_PREFIX)
     app.include_router(signatures_router, prefix=API_PREFIX)
+    app.include_router(signup_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

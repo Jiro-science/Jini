@@ -68,6 +68,7 @@ from jini.objectives.models import (
     ObjectiveItem,
 )
 from jini.organisation.models import Department, PersonProfile
+from jini.people.models import SignupLink, SignupUse
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
 from jini.signatures.models import (
@@ -162,6 +163,8 @@ __all__ = [
     "SignatureRequest",
     "SignatureResult",
     "SignatureSigner",
+    "SignupLink",
+    "SignupUse",
     "StatutoryChange",
     "StatutoryChangeEvent",
     "StoredFile",

@@ -306,9 +306,17 @@ CIRCUITS = {"statutory_change": STATUTES, "dividend_distribution": DIVIDENDS}
 
 
 def _apply_appointments(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
-    """Les fonctions et qualités prévues découlent de la décision, datées de son effet (#18)."""
+    """Les fonctions et qualités prévues découlent de la décision, datées de son effet (#18).
+    Un compte en attente (#19) devient actif à ce moment."""
     instant = now(request)
     for item in _appointments(db, row.id):
+        person = db.get(User, item.person_id)
+        if (
+            person is not None
+            and person.status == "pending"
+            and item.kind in ("appoint", "grant_capacity")
+        ):
+            person.status = "active"
         if item.kind == "appoint" and item.function:
             db.add(
                 FunctionAssignment(
@@ -466,7 +474,14 @@ def record_decision(
         raise _refused(403, "decision_record_refused", allowed.reason or "Refusé.")
     for item in body.appointments:
         person = db.get(User, item.person_id)
-        if person is None or person.status != "active":
+        # Un compte en attente (lien d'inscription, #19) reçoit sa première qualité ou fonction
+        # par une décision ; un compte désactivé, jamais.
+        pending_ok = (
+            person is not None
+            and person.status == "pending"
+            and item.kind in ("appoint", "grant_capacity")
+        )
+        if person is None or (person.status != "active" and not pending_ok):
             raise _refused(422, "person_not_found", "Personne introuvable ou inactive.")
         head = item.function is Function.DEPARTMENT_HEAD and item.kind == "appoint"
         if head and (item.department_id is None or db.get(Department, item.department_id) is None):

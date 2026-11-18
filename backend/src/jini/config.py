@@ -120,6 +120,8 @@ class Settings(BaseSettings):
     # Notice d'information : adresse dédiée aux demandes d'accès et de rectification ; vide tant
     # que le Président ne l'a pas saisie (la notice affiche alors « adresse à définir »).
     privacy_contact_email: str | None = None
+    # Lien d'inscription d'une personne non listée (§3.4, #19) : durée de validité, en jours.
+    signup_link_days: int = Field(default=7, ge=1, le=60)
     # Signature (§6.H) : code à usage unique des signataires externes, échéance maximale d'une
     # demande (réglages courants, porteur 18/11/2026 : « paramétrable »).
     signature_otp_minutes: int = Field(default=10, ge=2, le=60)

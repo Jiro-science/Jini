@@ -26,6 +26,8 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
             # Cycle mouvements → levées → décisions → mouvements : détacher d'abord.
             c.execute(text("UPDATE jini.capital_movements SET funding_round_id = NULL"))
             for table in (
+                "signup_uses",
+                "signup_links",
                 "signature_results",
                 "signature_code_attempts",
                 "signature_codes",
@@ -83,6 +85,14 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
             # Fonctions et qualités nées d'une décision (#18), puis comptes invités.
             c.execute(text("DELETE FROM jini.function_assignments WHERE decision_id IS NOT NULL"))
             c.execute(text("DELETE FROM jini.capacity_assignments WHERE decision_id IS NOT NULL"))
+            # Comptes créés par l'API (inscription, invitation) : leurs fonctions et qualités.
+            for table in ("function_assignments", "capacity_assignments"):
+                c.execute(
+                    text(
+                        f"DELETE FROM jini.{table} WHERE user_id IN "  # noqa: S608 (nom fixe)
+                        "(SELECT id FROM jini.users WHERE idp_subject ~ '^[0-9]+$')"
+                    )
+                )
             c.execute(
                 text(
                     "DELETE FROM jini.person_profiles WHERE email LIKE '%@example.org' "
