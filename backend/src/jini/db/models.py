@@ -41,6 +41,7 @@ from jini.decisions.models import (
 )
 from jini.demo.models import DemoNote
 from jini.dividends.models import DividendDistribution, DividendEvent, DividendLine
+from jini.documents.models import DocumentTemplateVersion
 from jini.expenses.models import (
     Expense,
     ExpenseCategory,
@@ -128,6 +129,7 @@ __all__ = [
     "DividendDistribution",
     "DividendEvent",
     "DividendLine",
+    "DocumentTemplateVersion",
     "Expense",
     "ExpenseCategory",
     "ExpenseEvent",

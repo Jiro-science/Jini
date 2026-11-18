@@ -19,6 +19,8 @@ class SettingKind(StrEnum):
     MONTHS = "months"
     CHOICE = "choice"
     MINUTES = "minutes"
+    # Texte court (raison sociale, siège, RCCM) ; `maximum` : longueur maximale.
+    TEXT = "text"
     COUNT = "count"  # nombre entier (essais, personnes…)
     # Adresse mail (contact de la notice d'information) ; `maximum` : longueur maximale.
     EMAIL = "email"
@@ -58,6 +60,10 @@ CATALOG: tuple[Setting, ...] = (
     # Notice d'information (§11.2) : adresse dédiée aux droits d'accès et de rectification
     # (porteur, 18/11/2026).
     Setting("privacy_contact_email", SettingKind.EMAIL, 6, 120),
+    # Identité de la société, reprise dans les documents remplis par Jini (§6.H).
+    Setting("company_name", SettingKind.TEXT, 2, 120),
+    Setting("company_address", SettingKind.TEXT, 2, 120),
+    Setting("company_rccm", SettingKind.TEXT, 2, 60),
     # « Pas de paiement sans saisie » (SPEC lot 3) : justificatif obligatoire avant paiement.
     Setting("payment_requires_receipt", SettingKind.YES_NO, 0, 1),
     # Lien d'inscription (§3.4, #19) : durée de validité.
@@ -85,6 +91,10 @@ def normalize(key: str, raw: str) -> str | None:
     if setting.kind is SettingKind.CHOICE:
         value = raw.strip()
         return value if value in setting.choices else None
+    if setting.kind is SettingKind.TEXT:
+        value = " ".join(raw.split())
+        printable = value.isprintable()
+        return value if printable and setting.minimum <= len(value) <= setting.maximum else None
     if setting.kind is SettingKind.EMAIL:
         value = raw.strip().lower()
         fits = setting.minimum <= len(value) <= setting.maximum
@@ -103,7 +113,7 @@ def typed(key: str, value: str) -> int | bool | Decimal | str:
     kind = BY_KEY[key].kind
     if kind is SettingKind.XAF:
         return Decimal(value)
-    if kind in (SettingKind.CHOICE, SettingKind.EMAIL):
+    if kind in (SettingKind.CHOICE, SettingKind.EMAIL, SettingKind.TEXT):
         return value
     if kind is SettingKind.YES_NO:
         return value == "1"

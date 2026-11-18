@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     # Notice d'information : adresse dédiée aux demandes d'accès et de rectification ; vide tant
     # que le Président ne l'a pas saisie (la notice affiche alors « adresse à définir »).
     privacy_contact_email: str | None = None
+    # Identité de la société dans les documents remplis par Jini (réglages du Président).
+    company_name: str = "TaxiPay SAS"
+    company_address: str | None = None
+    company_rccm: str | None = None
     # « Pas de paiement sans saisie » (SPEC lot 3) : une dépense ne se paie qu'avec un
     # justificatif joint. Désactivé par défaut ; le Président l'active dans Réglages.
     payment_requires_receipt: bool = False

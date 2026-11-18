@@ -1180,7 +1180,16 @@ export async function exportRegister(password: string): Promise<Blob> {
 export type SettingItem = {
   key: string
   kind:
-    'xaf' | 'days' | 'megabytes' | 'yes_no' | 'months' | 'choice' | 'email' | 'minutes' | 'count'
+    | 'xaf'
+    | 'days'
+    | 'megabytes'
+    | 'yes_no'
+    | 'months'
+    | 'choice'
+    | 'email'
+    | 'minutes'
+    | 'count'
+    | 'text'
   minimum: number
   maximum: number
   choices?: string[]

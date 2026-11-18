@@ -29,8 +29,9 @@ def _wrap(lines: Iterable[str], width: int = 92) -> list[str]:
     return result
 
 
-def render(lines: Iterable[str]) -> bytes:
-    """PDF des lignes données (titre en première ligne, en gras)."""
+def render(lines: Iterable[str], watermark: str | None = None) -> bytes:
+    """PDF des lignes données (titre en première ligne, en gras). `watermark` : texte gris
+    en diagonale sur chaque page (« PROVISOIRE, à valider », RG-28)."""
     wrapped = _wrap(lines)
     pages = [wrapped[i : i + PAGE_LINES] for i in range(0, len(wrapped), PAGE_LINES)] or [[]]
     objects: list[bytes] = [
@@ -41,7 +42,15 @@ def render(lines: Iterable[str]) -> bytes:
     ]
     kids = []
     for number, page in enumerate(pages):
-        content = [b"BT", b"14 TL", b"50 790 Td"]
+        content = []
+        if watermark:
+            # Filigrane en diagonale (45°), gris clair, sous le texte.
+            content += [
+                b"q 0.82 g BT /F2 54 Tf 0.7071 0.7071 -0.7071 0.7071 120 230 Tm ("
+                + _escape(watermark)
+                + b") Tj ET Q"
+            ]
+        content += [b"BT", b"14 TL", b"50 790 Td"]
         for index, line in enumerate(page):
             font = b"/F2 13" if number == 0 and index == 0 else b"/F1 10"
             content.append(font + b" Tf (" + _escape(line) + b") Tj T*")
