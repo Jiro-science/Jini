@@ -125,6 +125,13 @@ class Settings(BaseSettings):
     signature_otp_minutes: int = Field(default=10, ge=2, le=60)
     signature_otp_attempts: int = Field(default=5, ge=1, le=10)
     signature_max_days: int = Field(default=90, ge=1, le=365)
+    # Scellement des documents signés (§6.H, PAdES) : certificat et clé de l'entreprise (PEM),
+    # secrets en variables d'environnement. Sans eux, en local et en CI, un certificat de test
+    # éphémère ; sur un serveur, le scellement est refusé (le document reste signé, non scellé).
+    signature_seal_cert_pem: SecretStr | None = None
+    signature_seal_key_pem: SecretStr | None = None
+    # Horodatage RFC 3161 par une autorité tierce (https) ; vide : sans horodatage tiers.
+    signature_tsa_url: str | None = None
     # Coffre-fort (§6.F) : alerte avant l'échéance d'un document (choix prudent, journal #83).
     vault_expiry_alert_days: int = Field(default=30, ge=1, le=180)
 
@@ -144,6 +151,8 @@ class Settings(BaseSettings):
                 raise ValueError("SMTP sans chiffrement interdit sur un serveur")
             if not self.app_url.startswith("https://"):
                 raise ValueError("JINI_APP_URL doit être en https sur un serveur")
+            if self.signature_tsa_url and not self.signature_tsa_url.startswith("https://"):
+                raise ValueError("JINI_SIGNATURE_TSA_URL doit être en https sur un serveur")
         return self
 
     def require_file_storage(self) -> None:

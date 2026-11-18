@@ -15,6 +15,7 @@ dependencies = [
     "openpyxl>=3.1.5",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
+    "pyhanko>=0.29",
     "sqlalchemy>=2.1.8",
     "uvicorn>=0.54.0",
 ]
@@ -45,6 +46,11 @@ mypy_path = "src"
 # msoffcrypto-tool ne publie pas de types (export chiffré du registre).
 [[tool.mypy.overrides]]
 module = ["msoffcrypto", "msoffcrypto.*"]
+ignore_missing_imports = true
+
+# asn1crypto (dépendance de pyHanko, scellement des documents signés) ne publie pas de types.
+[[tool.mypy.overrides]]
+module = ["asn1crypto", "asn1crypto.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
