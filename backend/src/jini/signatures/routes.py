@@ -28,7 +28,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
@@ -112,6 +112,12 @@ class PlacementIn(BaseModel):
     width: float = Field(gt=0, le=1)
     height: float = Field(gt=0, le=1)
 
+    @field_validator("x", "y", "width", "height")
+    @classmethod
+    def _four_decimals(cls, value: float) -> float:
+        # Arrondi à l'entrée (précision enregistrée), donc vérifié tel qu'il sera écrit.
+        return round(value, 4)
+
 
 class FieldIn(BaseModel):
     label: str = Field(max_length=80)
@@ -139,6 +145,17 @@ class SignerIn(BaseModel):
     signature_box: PlacementIn | None = None
 
 
+class SenderFieldIn(BaseModel):
+    """Champ que l'émetteur remplit lui-même à l'envoi (porteur, 18/11/2026) : sa valeur est
+    écrite dans le document avant que quiconque signe."""
+
+    label: str = Field(max_length=80)
+    kind: str = Field(max_length=16)
+    value: str = Field(default="", max_length=policy.MAX_VALUE)
+    expected: str | None = Field(default=None, max_length=120)
+    placement: PlacementIn | None = None
+
+
 class RequestIn(BaseModel):
     title: str = Field(min_length=2, max_length=160)
     message: str | None = Field(default=None, max_length=2000)
@@ -146,6 +163,7 @@ class RequestIn(BaseModel):
     sequential: bool = True
     expires_at: datetime
     signers: list[SignerIn] = Field(min_length=1, max_length=20)
+    sender_fields: list[SenderFieldIn] = Field(default_factory=list, max_length=policy.MAX_FIELDS)
 
 
 class SignerOut(BaseModel):
@@ -403,6 +421,9 @@ def _store_values(
     checked, problem = policy.check_values(fields, values)
     if problem:
         raise _refused(422, "signature_values_invalid", problem)
+    name, email = service.identity_of(db, signer)
+    signed_on = at.astimezone(service.LIBREVILLE).strftime("%d/%m/%Y")
+    checked |= policy.auto_values(fields, name, email, signed_on)
     service.store_values(db, checked, at)
 
 
@@ -423,6 +444,86 @@ def _digest_matches(given: str, row: SignatureRequest) -> bool:
 
 
 # --- Dans Jini ---
+
+
+def _fill_as_sender(
+    request: Request,
+    db: Session,
+    sender_id: uuid.UUID,
+    stored: StoredFile,
+    data: bytes,
+    body: RequestIn,
+    pages: int,
+    at: datetime,
+) -> StoredFile:
+    """Écrit les valeurs de l'émetteur dans le document (à leur emplacement, sinon sur une page
+    ajoutée), puis enregistre ce nouveau PDF : c'est lui que les signataires lisent et signent."""
+    fields = []
+    for item in body.sender_fields:
+        problem = policy.valid_field(item.label, item.kind, item.expected)
+        if problem:
+            raise _refused(422, "signature_field_invalid", problem)
+        if item.placement:
+            problem = policy.valid_placement(policy.Placement(**item.placement.model_dump()), pages)
+            if problem:
+                raise _refused(422, "signature_placement_invalid", problem)
+        fields.append(
+            policy.Field(
+                id=uuid.uuid4(),
+                label=item.label.strip(),
+                kind=item.kind,
+                required=item.kind != "checkbox",
+                expected=(item.expected or "").strip() or None,
+            )
+        )
+    # Les champs automatiques (nom, mail, date) n'ont pas de saisie : Jini les écrit.
+    values = {
+        str(f.id): item.value
+        for f, item in zip(fields, body.sender_fields, strict=True)
+        if f.kind not in policy.AUTO_KINDS
+    }
+    checked, problem = policy.check_values(fields, values)
+    if problem:
+        raise _refused(422, "signature_values_invalid", problem)
+    name, email = service.profile_identity(db, sender_id)
+    today = at.astimezone(service.LIBREVILLE).strftime("%d/%m/%Y")
+    checked |= policy.auto_values(fields, name, email, today)
+    stamps, lines = [], []
+    for field, item in zip(fields, body.sender_fields, strict=True):
+        value = checked.get(field.id, "")
+        if field.kind == "checkbox":
+            value = "X" if value == "oui" else ""
+        if item.placement:
+            stamps.append(certificate.Stamp(**item.placement.model_dump(), text=value))
+        else:
+            lines.append(f"  {field.label} : {value}")
+    filled = certificate.stamp_pages(data, stamps)
+    if lines:
+        filled = certificate.append_page(filled, [f"Informations de l'émetteur ({name})", *lines])
+    key = f"signatures/{at:%Y/%m}/{uuid.uuid4()}"
+    _store(request).put(key, filled, "application/pdf")
+    row = StoredFile(
+        storage_key=key,
+        original_name=stored.original_name,
+        kind="pdf",
+        size_bytes=len(filled),
+        sha256=hashlib.sha256(filled).digest(),
+        uploaded_by=sender_id,
+        uploaded_at=at,
+    )
+    db.add(row)
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="document.filled_by_sender",
+        actor_id=sender_id,
+        resource_type="file",
+        resource_id=row.id,
+        occurred_at=at,
+        after={"source_file_id": str(stored.id), "fields": len(fields)},
+    )
+    return row
 
 
 @router.post("/signatures", response_model=RequestOut, status_code=201)
@@ -455,6 +556,8 @@ def send_request(
             problem = policy.valid_placement(policy.Placement(**box.model_dump()), pages)
             if problem:
                 raise _refused(422, "signature_placement_invalid", problem)
+    if body.sender_fields:
+        stored = _fill_as_sender(request, db, session.user_id, stored, data, body, pages, at)
     names = _names(db, {s.user_id for s in body.signers if s.user_id})
     for item in body.signers:
         if item.user_id is not None:

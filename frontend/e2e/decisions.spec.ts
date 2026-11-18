@@ -42,7 +42,7 @@ test('the President records a decision lifting a suspended movement', async ({ p
   await form
     .locator('textarea[name=summary]')
     .fill("L'opposition est examinée, le mouvement reprend")
-  await form.getByRole('combobox').first().selectOption('m-1')
+  await form.getByLabel('Mouvement suspendu concerné').selectOption('m-1')
   await form.getByRole('button', { name: 'Inscrire' }).click()
   await expect.poll(() => recorded).not.toBeNull()
   expect(recorded).toMatchObject({ capital_movement_id: 'm-1', capital_outcome: 'lift' })

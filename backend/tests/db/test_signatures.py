@@ -1,15 +1,20 @@
 """Signature électronique (§6.H) : parcours complet interne puis externe, scellement, copies,
 vérification publique ; refus, annulation, ordre, périmètre, ajout seul. Noms inventés."""
 
+import hashlib
 import re
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
 
+from jini.files.models import StoredFile
 from jini.mail import MemorySender
 from jini.signatures import certificate
+from jini.signatures.models import SignatureRequest
 
 from .capital_support import Team, _code
 from .test_files import _upload
@@ -286,7 +291,14 @@ def test_values_and_drawing_are_written_where_the_sender_placed_them(
         [
             {
                 "user_id": employee,
-                "fields": [{"label": "Fait à", "kind": "text", "placement": box}],
+                "fields": [
+                    {"label": "Fait à", "kind": "text", "placement": box},
+                    {
+                        "label": "Date",
+                        "kind": "signing_date",
+                        "placement": {**box, "y": 0.5},
+                    },
+                ],
                 "signature_box": {**box, "y": 0.3, "height": 0.1},
             }
         ],
@@ -310,3 +322,46 @@ def test_values_and_drawing_are_written_where_the_sender_placed_them(
     pages = int(PdfFileReader(BytesIO(sealed)).root["/Pages"]["/Count"])
     assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"])
     assert b"Libreville" in sealed
+    # La date de signature est écrite par Jini, sans saisie (format jj/mm/aaaa).
+    assert re.search(rb"\(\d{2}/\d{2}/\d{4}\) Tj", sealed)
+
+
+def test_sender_fields_are_written_before_anyone_signs(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    """Porteur, 18/11/2026 : des champs que l'émetteur remplit lui-même, si besoin."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    _sender(application)
+    employee = team.user_id(app_engine, team.employee)
+    signer = [{"user_id": employee}]
+    box = {"page": 0, "x": 0.1, "y": 0.6, "width": 0.4, "height": 0.04}
+    wrong = [{"label": "Téléphone", "kind": "phone", "value": "pas un numéro"}]
+    assert _code(_send(team, team.finance, signer, sender_fields=wrong)) == (
+        "signature_values_invalid"
+    )
+    fields = [
+        {
+            "label": "Adresse",
+            "kind": "address",
+            "value": "Quartier Louis, Libreville",
+            "placement": box,
+        },
+        {"label": "Référence", "kind": "id_number", "value": "BAIL-2026/07"},
+        {"label": "Date", "kind": "signing_date", "placement": {**box, "y": 0.7}},
+    ]
+    sent = _send(team, team.finance, signer, sender_fields=fields)
+    assert sent.status_code == 201, sent.text
+    with Session(app_engine) as db:
+        row = db.get(SignatureRequest, uuid.UUID(sent.json()["id"]))
+        assert row is not None
+        stored = db.get(StoredFile, row.file_id)
+        assert stored is not None
+        filled = store.get(stored.storage_key)
+    # Le document à signer contient déjà les valeurs : placées, ou sur une page ajoutée.
+    assert hashlib.sha256(filled).hexdigest() == sent.json()["document_sha256"]
+    assert b"Quartier Louis, Libreville" in filled and b"BAIL-2026/07" in filled
+    pages = int(PdfFileReader(BytesIO(filled)).root["/Pages"]["/Count"])
+    assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"]) + 1

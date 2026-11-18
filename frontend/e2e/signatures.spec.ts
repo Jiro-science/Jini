@@ -188,7 +188,7 @@ test('the sender defines a field for a signer', async ({ page }) => {
   await page.getByTestId('signature-add-field').click()
   const field = page.getByTestId('signature-field')
   await field.locator('input').first().fill('Mention')
-  await field.locator('select').selectOption('mention')
+  await field.getByTestId('signature-field-kind').selectOption('mention')
   await field.getByPlaceholder('Texte exact (ex. Lu et approuvé)').fill('Lu et approuvé')
   await page.getByTestId('signature-send-submit').click()
   await expect.poll(() => calls.length).toBe(1)
@@ -269,4 +269,164 @@ test('the sender has Jini fill a template instead of uploading a PDF', async ({ 
   await expect.poll(() => calls.length).toBe(2)
   expect(calls[0]?.body).toEqual({ key: 'decision_minutes', source_id: 'd-1' })
   expect(calls[1]?.body).toMatchObject({ file_id: 'gen-1', title: 'PV de l’assemblée' })
+})
+
+// PDF d'une page, minimal mais valide (table des objets comprise), pour l'aperçu.
+function onePagePdf(): Buffer {
+  const objects = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<<>>/Contents 4 0 R>>',
+    '<</Length 0>>stream\n\nendstream',
+  ]
+  let out = '%PDF-1.4\n'
+  const offsets = objects.map((body, i) => {
+    const at = out.length
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`
+    return at
+  })
+  const xref = out.length
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  out += offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
+  out += `trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, 'latin1')
+}
+
+test('the sender places a field and the signature on the PDF page', async ({ page }) => {
+  await session(page)
+  const calls: Record<string, unknown>[] = []
+  await page.route('**/api/directory', (route) =>
+    json(route, 200, {
+      people: [{ user_id: 'u-2', given_name: 'Eli', family_name: 'Fictif', functions: [] }],
+    }),
+  )
+  await page.route('**/api/files', (route) =>
+    json(route, 201, {
+      id: 'file-1',
+      name: 'contrat.pdf',
+      kind: 'pdf',
+      size_bytes: 10,
+      uploaded_at: '2026-11-18T10:00:00Z',
+    }),
+  )
+  await page.route('**/api/signatures**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push(route.request().postDataJSON())
+      return json(route, 201, REQUEST)
+    }
+    return json(route, 200, { sent: [], to_sign: [], can_send: true })
+  })
+  await page.goto('/signatures')
+  await page.getByTestId('signature-send').locator('input[name=title]').fill('Bail')
+  await page.getByTestId('signature-file').setInputFiles({
+    name: 'contrat.pdf',
+    mimeType: 'application/pdf',
+    buffer: onePagePdf(),
+  })
+  await page.getByTestId('signature-person').selectOption('u-2')
+  await page.getByTestId('signature-add-field').click()
+  // Le type propose l'intitulé : rien à taper pour un champ courant.
+  await page.getByTestId('signature-field-kind').selectOption('address')
+  await expect(page.getByTestId('signature-field').locator('input').first()).toHaveValue('Adresse')
+
+  await page.getByTestId('signature-placement').locator('summary').click()
+  const sheet = page.getByTestId('pdf-page')
+  await expect(sheet).toHaveCount(1)
+  await sheet.click({ position: { x: 100, y: 100 } })
+  await page.getByTestId('pdf-placer-item').selectOption({ index: 1 })
+  await sheet.click({ position: { x: 150, y: 300 } })
+  await expect(page.getByTestId('pdf-box')).toHaveCount(2)
+
+  await page.getByTestId('signature-send-submit').click()
+  await expect.poll(() => calls.length).toBe(1)
+  const [signer] = calls[0].signers as Record<string, unknown>[]
+  expect(signer.signature_box).toMatchObject({ page: 0, width: 0.3, height: 0.08 })
+  expect(signer.fields).toMatchObject([
+    { label: 'Adresse', kind: 'address', placement: { page: 0, width: 0.28 } },
+  ])
+  await noOverflow(page)
+})
+
+test('fields for the sender and for every signer; zones dragged and resized', async ({ page }) => {
+  await session(page)
+  const calls: Record<string, unknown>[] = []
+  await page.route('**/api/directory', (route) =>
+    json(route, 200, {
+      people: [
+        { user_id: 'u-2', given_name: 'Eli', family_name: 'Fictif', functions: [] },
+        { user_id: 'u-3', given_name: 'Noa', family_name: 'Exemple', functions: [] },
+      ],
+    }),
+  )
+  await page.route('**/api/files', (route) =>
+    json(route, 201, {
+      id: 'file-1',
+      name: 'bail.pdf',
+      kind: 'pdf',
+      size_bytes: 10,
+      uploaded_at: '2026-11-18T10:00:00Z',
+    }),
+  )
+  await page.route('**/api/signatures**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push(route.request().postDataJSON())
+      return json(route, 201, REQUEST)
+    }
+    return json(route, 200, { sent: [], to_sign: [], can_send: true })
+  })
+  await page.goto('/signatures')
+  await page.getByTestId('signature-send').locator('input[name=title]').fill('Bail')
+  await page.getByTestId('signature-file').setInputFiles({
+    name: 'bail.pdf',
+    mimeType: 'application/pdf',
+    buffer: onePagePdf(),
+  })
+  await page.getByTestId('signature-person').selectOption('u-2')
+  await page.getByTestId('signature-add-signer').click()
+  await page.getByTestId('signature-person').nth(1).selectOption('u-3')
+  // Un montant que l'émetteur remplit lui-même, et un nom écrit par Jini pour chaque signataire.
+  const editor = page.getByTestId('signature-fields-editor')
+  await editor.getByRole('button', { name: '+ Montant' }).click()
+  await editor.getByRole('button', { name: '+ Nom' }).click()
+  await page.getByTestId('signature-field-owner').first().selectOption('me')
+  await page.getByTestId('signature-field-value').fill('1500000')
+
+  await page.getByTestId('signature-placement').locator('summary').click()
+  const sheet = page.getByTestId('pdf-page')
+  await expect(sheet).toHaveCount(1)
+  await sheet.click({ position: { x: 60, y: 60 } })
+  const box = page.getByTestId('pdf-box').first()
+  const before = await box.boundingBox()
+  if (!before) throw new Error('zone absente')
+  // Glisser la zone, puis l'agrandir par son coin.
+  await page.mouse.move(before.x + 10, before.y + before.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(before.x + 70, before.y + before.height / 2 + 40, { steps: 5 })
+  await page.mouse.up()
+  const handle = await page.getByTestId('pdf-box-resize').first().boundingBox()
+  if (!handle) throw new Error('poignée absente')
+  await page.mouse.move(handle.x + 7, handle.y + 7)
+  await page.mouse.down()
+  await page.mouse.move(handle.x + 40, handle.y + 30, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.getByTestId('pdf-box')).toHaveCount(1)
+
+  await page.getByTestId('signature-send-submit').click()
+  await expect.poll(() => calls.length).toBe(1)
+  const body = calls[0] as {
+    sender_fields: unknown[]
+    signers: { fields: unknown[]; signature_box: { x: number; width: number } | null }[]
+  }
+  expect(body.sender_fields).toMatchObject([
+    { label: 'Montant', kind: 'amount', value: '1500000', placement: null },
+  ])
+  // « Pour tous les signataires » : chacun reçoit son champ nom.
+  expect(body.signers.map((s) => s.fields)).toMatchObject([
+    [{ label: 'Nom et prénom', kind: 'full_name' }],
+    [{ label: 'Nom et prénom', kind: 'full_name' }],
+  ])
+  const placed = body.signers[0]?.signature_box
+  expect(placed?.x).toBeGreaterThan(0.05)
+  expect(placed?.width).toBeGreaterThan(0.3)
+  await noOverflow(page)
 })

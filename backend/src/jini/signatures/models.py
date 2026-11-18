@@ -14,17 +14,18 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
-    Float,
     ForeignKey,
     Identity,
     Integer,
     LargeBinary,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -159,7 +160,11 @@ class SignatureField(Base):
 
     __tablename__ = "signature_fields"
     __table_args__ = (
-        CheckConstraint("kind IN ('text', 'date', 'checkbox', 'mention')", name="kind_known"),
+        CheckConstraint(
+            "kind IN ('text', 'date', 'checkbox', 'mention', 'address', 'number', 'phone', "
+            "'id_number', 'full_name', 'email', 'signing_date', 'amount')",
+            name="kind_known",
+        ),
         CheckConstraint("char_length(label) BETWEEN 2 AND 80", name="label_length"),
         CheckConstraint("kind <> 'mention' OR expected IS NOT NULL", name="mention_text"),
         UniqueConstraint("signer_id", "position"),
@@ -243,7 +248,7 @@ class SignaturePlacement(Base):
     signer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureSigner.id), index=True)
     field_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(SignatureField.id))
     page: Mapped[int] = mapped_column(Integer)
-    x: Mapped[float] = mapped_column(Float)
-    y: Mapped[float] = mapped_column(Float)
-    width: Mapped[float] = mapped_column(Float)
-    height: Mapped[float] = mapped_column(Float)
+    x: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    y: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    width: Mapped[Decimal] = mapped_column(Numeric(5, 4))
+    height: Mapped[Decimal] = mapped_column(Numeric(5, 4))

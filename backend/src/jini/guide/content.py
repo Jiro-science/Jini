@@ -288,6 +288,10 @@ GUIDE: tuple[Section, ...] = (
             "adresse), l'ordre (chacun son tour ou en parallèle) et l'échéance.",
             "Un signataire extérieur reçoit un lien personnel, puis un code à usage unique par "
             "mail au moment de signer. Vous pouvez annuler une demande en cours, avec un motif.",
+            "Champs à remplir : pour un signataire, pour tous, ou pour vous (rempli à l'envoi). "
+            "Nom, mail et date sont écrits par Jini ; un montant l'est en chiffres et en lettres.",
+            "« Placer sur le document » : touchez la page pour poser chaque élément, glissez pour "
+            "le déplacer, tirez le coin pour l'agrandir. Sans placement, il va en fin de document.",
         ),
     ),
     Section(

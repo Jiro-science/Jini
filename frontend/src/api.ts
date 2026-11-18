@@ -1516,7 +1516,19 @@ export async function changeCircuit(body: Record<string, unknown>): Promise<void
 export type SignatureField = {
   id: string
   label: string
-  kind: 'text' | 'date' | 'checkbox' | 'mention'
+  kind:
+    | 'text'
+    | 'date'
+    | 'checkbox'
+    | 'mention'
+    | 'address'
+    | 'number'
+    | 'amount'
+    | 'phone'
+    | 'id_number'
+    | 'full_name'
+    | 'email'
+    | 'signing_date'
   required: boolean
   expected: string | null
 }

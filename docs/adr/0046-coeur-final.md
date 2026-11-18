@@ -26,7 +26,15 @@ Porteur, 18/11/2026 : « fini le cœur de Jini à 100 % sur la partie développe
   - calcul du total, de la part du capital, et plafond des actions du cédant ;
   - la cession est libre aujourd'hui : agrément, préemption et inaliénabilité ne s'appliquent que si les paramètres statutaires les prévoient.
 
+- **Champs et signatures placés sur le document** (porteur, 18/11/2026 : « placer des champs dans un endroit précis sur le PDF », « pense à tous les cas », « ça ne doit pas être long »). Les pratiques de référence du marché, adaptées :
+  - l'émetteur voit les pages du PDF et **touche** l'endroit voulu : l'élément choisi s'y pose, puis le suivant encore à placer est sélectionné tout seul ; une zone se **glisse** pour la déplacer, s'**agrandit** par son coin, s'ajuste aux flèches du clavier, se retire par × ; même geste au doigt sur téléphone ;
+  - à la fin, les valeurs et la signature dessinée sont **écrites à leur emplacement sur les pages d'origine** (écriture incrémentale avant le scellement, coordonnées vérifiées contre les pages réelles) ; un élément non placé va, comme avant, sur une page ajoutée ; le placement reste facultatif ;
+  - **pour qui** : chaque champ est pour un signataire, pour **tous les signataires** (chacun le sien), ou **pour l'émetteur** ; les valeurs de l'émetteur sont saisies à l'envoi et écrites dans le document **avant** toute signature : les signataires signent un document qui les contient déjà (nouveau fichier, empreinte de la demande, événement d'audit `document.filled_by_sender`) ;
+  - **types** : nom et prénom, adresse mail et date du jour **écrits par Jini** (identité vérifiée, aucune saisie) ; adresse, téléphone, numéro (pièce, contrat), nombre, **montant en FCFA** (entier, écrit en chiffres et en toutes lettres comme dans un acte, orthographe traditionnelle : « deux cents millions », « quatre-vingt mille »), date, case à cocher, mention à recopier, texte libre ; chacun contrôlé côté serveur et doté du bon clavier sur téléphone ;
+  - ajouts en un geste (Nom, Date, Adresse, Montant, Téléphone, « Lu et approuvé ») ; l'intitulé se remplit selon le type ;
+  - les coordonnées sont des décimaux exacts (`NUMERIC(5,4)`, aucune colonne flottante dans Jini), arrondies à l'entrée puis vérifiées ;
+  - **dépendance** : `pdfjs-dist` 6.5.438 (visionneuse PDF de Mozilla, la référence, maintenue ; version corrigeant GHSA-hq66-cqwq-w95j), chargée seulement à l'ouverture du placement (le paquet principal ne grossit pas ; utile sur les connexions lentes) ; elle n'exécute pas de script du PDF et ne sert qu'à afficher les pages.
+
 ## Plus tard
 
-- Placement des champs et de la signature à un endroit précis de la page, avec un aperçu du PDF : il demande une visionneuse PDF dans le navigateur (dépendance lourde). Aujourd'hui, les valeurs et la signature dessinée sont sur des pages ajoutées au document.
 - Import de modèles Word.

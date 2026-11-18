@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import {
   ApiError,
@@ -18,10 +18,14 @@ import {
   type SignatureRequestItem,
 } from '../api'
 import FieldInputs from '../components/FieldInputs'
+import type { Placement, PlaceItem } from '../components/PdfPlacer'
 import SignaturePad, { type Strokes } from '../components/SignaturePad'
 import { missing } from '../signatureFields'
 import Help from '../components/Help'
 import { SIGNATURE_LABELS } from '../labels'
+
+// Aperçu du PDF (pdf.js, lourd) : chargé seulement quand on ouvre le placement.
+const PdfPlacer = lazy(() => import('../components/PdfPlacer'))
 
 // Signature électronique (SPEC §6.H) : à signer, envoyées, et l'envoi d'un PDF à signer.
 // Signer exige une connexion récente (passkey) et le consentement au texte exact ; chaque étape
@@ -297,21 +301,69 @@ function Item({
   )
 }
 
-type FieldDraft = { label: string; kind: string; required: boolean; expected: string }
+// Champs à remplir (porteur, 18/11/2026) : pour l'émetteur lui-même (rempli maintenant, écrit
+// dans le document avant toute signature), pour un signataire, ou pour tous. Les champs
+// automatiques (nom, mail, date) sont écrits par Jini, sans saisie.
+type Owner = 'me' | 'all' | number
+type FieldDraft = {
+  id: number
+  owner: Owner
+  label: string
+  kind: string
+  required: boolean
+  expected: string
+  value: string
+}
 type SignerDraft = {
+  id: number
   kind: 'internal' | 'external'
   user_id: string
   email: string
   name: string
-  fields: FieldDraft[]
 }
-const EMPTY_SIGNER: SignerDraft = { kind: 'internal', user_id: '', email: '', name: '', fields: [] }
-const FIELD_KINDS: Record<string, string> = {
-  text: 'Texte',
+const EMPTY_SIGNER: Omit<SignerDraft, 'id'> = {
+  kind: 'internal',
+  user_id: '',
+  email: '',
+  name: '',
+}
+const DEFAULT_LABELS: Record<string, string> = {
+  full_name: 'Nom et prénom',
+  email: 'Adresse mail',
+  signing_date: 'Date',
+  address: 'Adresse',
+  number: 'Nombre',
+  amount: 'Montant',
+  phone: 'Téléphone',
+  id_number: 'N° de pièce d’identité',
   date: 'Date',
+  mention: 'Mention',
+}
+const FIELD_KINDS: Record<string, string> = {
+  full_name: 'Nom et prénom (automatique)',
+  email: 'Adresse mail (automatique)',
+  signing_date: 'Date du jour (automatique)',
+  text: 'Texte libre',
+  address: 'Adresse',
+  amount: 'Montant en FCFA (chiffres et lettres)',
+  number: 'Nombre',
+  phone: 'Téléphone',
+  id_number: 'Numéro (pièce, contrat…)',
+  date: 'Date à saisir',
   checkbox: 'Case à cocher',
   mention: 'Mention à recopier',
 }
+// Ajouts en un geste : les champs les plus courants, déjà réglés.
+const QUICK_FIELDS: { text: string; kind: string; expected?: string }[] = [
+  { text: 'Nom', kind: 'full_name' },
+  { text: 'Date', kind: 'signing_date' },
+  { text: 'Adresse', kind: 'address' },
+  { text: 'Montant', kind: 'amount' },
+  { text: 'Téléphone', kind: 'phone' },
+  { text: '« Lu et approuvé »', kind: 'mention', expected: 'Lu et approuvé' },
+]
+const AUTOMATIC = ['full_name', 'email', 'signing_date']
+const MAX_FIELDS = 10
 
 function SendForm({
   people,
@@ -323,10 +375,14 @@ function SendForm({
   onError: (error: unknown) => void
 }) {
   const [busy, setBusy] = useState(false)
-  const [signers, setSigners] = useState<SignerDraft[]>([{ ...EMPTY_SIGNER }])
+  const ids = useRef(1)
+  const [signers, setSigners] = useState<SignerDraft[]>([{ ...EMPTY_SIGNER, id: 0 }])
+  const [fields, setFields] = useState<FieldDraft[]>([])
   const [sequential, setSequential] = useState(true)
   // Document déposé, ou rempli par Jini depuis un modèle.
   const [mode, setMode] = useState<'upload' | 'template'>('upload')
+  const [file, setFile] = useState<File | null>(null)
+  const [placements, setPlacements] = useState<Record<string, Placement>>({})
   const [templates, setTemplates] = useState<DocumentTemplate[]>([])
   const [templateKey, setTemplateKey] = useState('')
   const [sourceId, setSourceId] = useState('')
@@ -358,33 +414,73 @@ function SendForm({
     new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
   )
 
-  function fieldsOf(s: SignerDraft) {
-    return s.fields
-      .filter((f) => f.label.trim())
-      .map((f) => ({
-        label: f.label.trim(),
-        kind: f.kind,
-        required: f.required,
-        expected: f.kind === 'mention' ? f.expected.trim() : null,
-      }))
+  const signerName = (s: SignerDraft, index: number) => {
+    if (s.kind === 'external') return s.name.trim() || `Signataire ${index + 1}`
+    const person = people.find((p) => p.user_id === s.user_id)
+    return person ? `${person.given_name} ${person.family_name}` : `Signataire ${index + 1}`
+  }
+  const filled = fields.filter((f) => f.label.trim())
+  const forSigner = (signer: SignerDraft) =>
+    filled.filter((f) => f.owner === 'all' || f.owner === signer.id)
+  const where = (key: string) => (mode === 'upload' ? (placements[key] ?? null) : null)
+
+  // Éléments à placer : la signature de chacun, puis chaque champ, pour chacun de ses titulaires.
+  const placeItems: PlaceItem[] = [
+    ...signers.map((s, index) => ({
+      key: `s${s.id}`,
+      label: `Signature de ${signerName(s, index)}`,
+      signature: true,
+    })),
+    ...filled
+      .filter((f) => f.owner === 'me')
+      .map((f) => ({ key: `f${f.id}:me`, label: `${f.label} (vous)`, signature: false })),
+    ...signers.flatMap((s, index) =>
+      forSigner(s).map((f) => ({
+        key: `f${f.id}:${s.id}`,
+        label: `${f.label} (${signerName(s, index)})`,
+        signature: false,
+      })),
+    ),
+  ]
+
+  function changeSigner(id: number, patch: Partial<SignerDraft>) {
+    setSigners(signers.map((s) => (s.id === id ? { ...s, ...patch } : s)))
   }
 
-  function changeField(index: number, at: number, patch: Partial<FieldDraft>) {
-    const signer = signers[index]
-    if (!signer) return
-    change(index, { fields: signer.fields.map((f, i) => (i === at ? { ...f, ...patch } : f)) })
+  function changeField(id: number, patch: Partial<FieldDraft>) {
+    setFields(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)))
   }
 
-  function change(index: number, patch: Partial<SignerDraft>) {
-    setSigners(signers.map((s, i) => (i === index ? { ...s, ...patch } : s)))
+  function addField(kind: string, expected = '') {
+    if (fields.length >= MAX_FIELDS) return
+    // Par défaut, le champ est pour tous les signataires (ou le seul).
+    const id = ids.current++
+    setFields([
+      ...fields,
+      {
+        id,
+        owner: 'all',
+        label: DEFAULT_LABELS[kind] ?? '',
+        kind,
+        required: true,
+        expected,
+        value: '',
+      },
+    ])
+  }
+
+  function removeSigner(id: number) {
+    setSigners(signers.filter((s) => s.id !== id))
+    // Ses champs à lui passent à « tous », plutôt que de disparaître sans prévenir.
+    setFields(fields.map((f) => (f.owner === id ? { ...f, owner: 'all' } : f)))
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    const file = data.get('file')
-    if (mode === 'upload' && (!(file instanceof File) || file.size === 0)) return
+    const upload = data.get('file')
+    if (mode === 'upload' && (!(upload instanceof File) || upload.size === 0)) return
     if (mode === 'template' && !(templateKey && sourceId)) return
     setBusy(true)
     try {
@@ -392,22 +488,44 @@ function SendForm({
       const stored =
         mode === 'template'
           ? { id: (await generateDocument(templateKey, sourceId)).file_id }
-          : await uploadFile(file as File)
+          : await uploadFile(upload as File)
+      const fieldsFor = (s: SignerDraft) =>
+        forSigner(s).map((f) => ({
+          label: f.label.trim(),
+          kind: f.kind,
+          required: f.required,
+          expected: f.kind === 'mention' ? f.expected.trim() : null,
+          placement: where(`f${f.id}:${s.id}`),
+        }))
       const done = await onSubmit({
         title: String(data.get('title') ?? ''),
         message: data.get('message') || null,
         file_id: stored.id,
         sequential,
         expires_at: new Date(`${String(data.get('expires_on'))}T23:59:00`).toISOString(),
-        signers: signers.map((s) =>
-          s.kind === 'internal'
-            ? { user_id: s.user_id, fields: fieldsOf(s) }
-            : { email: s.email.trim(), name: s.name.trim(), fields: fieldsOf(s) },
-        ),
+        signers: signers.map((s) => ({
+          ...(s.kind === 'internal'
+            ? { user_id: s.user_id }
+            : { email: s.email.trim(), name: s.name.trim() }),
+          fields: fieldsFor(s),
+          signature_box: where(`s${s.id}`),
+        })),
+        sender_fields: filled
+          .filter((f) => f.owner === 'me')
+          .map((f) => ({
+            label: f.label.trim(),
+            kind: f.kind,
+            value: AUTOMATIC.includes(f.kind) ? '' : f.value,
+            expected: f.kind === 'mention' ? f.expected.trim() : null,
+            placement: where(`f${f.id}:me`),
+          })),
       })
       if (done) {
         form.reset()
-        setSigners([{ ...EMPTY_SIGNER }])
+        setSigners([{ ...EMPTY_SIGNER, id: ids.current++ }])
+        setFields([])
+        setPlacements({})
+        setFile(null)
       }
     } catch (error) {
       onError(error)
@@ -455,6 +573,10 @@ function SendForm({
             accept="application/pdf"
             required
             data-testid="signature-file"
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null)
+              setPlacements({})
+            }}
           />
         ) : (
           <>
@@ -499,11 +621,11 @@ function SendForm({
       <fieldset className="card">
         <legend>Signataires</legend>
         {signers.map((s, index) => (
-          <div key={index} className="actions" data-testid="signature-signer">
+          <div key={s.id} className="actions" data-testid="signature-signer">
             <span>{index + 1}.</span>
             <select
               value={s.kind}
-              onChange={(e) => change(index, { kind: e.target.value as SignerDraft['kind'] })}
+              onChange={(e) => changeSigner(s.id, { kind: e.target.value as SignerDraft['kind'] })}
             >
               <option value="internal">Personne de Jini</option>
               <option value="external">Personne extérieure</option>
@@ -513,7 +635,7 @@ function SendForm({
                 value={s.user_id}
                 required
                 data-testid="signature-person"
-                onChange={(e) => change(index, { user_id: e.target.value })}
+                onChange={(e) => changeSigner(s.id, { user_id: e.target.value })}
               >
                 <option value="">Choisir…</option>
                 {people.map((p) => (
@@ -528,81 +650,20 @@ function SendForm({
                   placeholder="Nom"
                   value={s.name}
                   required
-                  onChange={(e) => change(index, { name: e.target.value })}
+                  onChange={(e) => changeSigner(s.id, { name: e.target.value })}
                 />
                 <input
                   type="email"
                   placeholder="Adresse mail"
                   value={s.email}
                   required
-                  onChange={(e) => change(index, { email: e.target.value })}
+                  onChange={(e) => changeSigner(s.id, { email: e.target.value })}
                 />
               </>
             )}
             {signers.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setSigners(signers.filter((_, i) => i !== index))}
-              >
+              <button type="button" onClick={() => removeSigner(s.id)}>
                 Retirer
-              </button>
-            )}
-            {s.fields.map((f, at) => (
-              <div key={at} className="actions" data-testid="signature-field">
-                <input
-                  placeholder="Intitulé du champ"
-                  value={f.label}
-                  maxLength={80}
-                  onChange={(e) => changeField(index, at, { label: e.target.value })}
-                />
-                <select
-                  value={f.kind}
-                  onChange={(e) => changeField(index, at, { kind: e.target.value })}
-                >
-                  {Object.entries(FIELD_KINDS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                {f.kind === 'mention' && (
-                  <input
-                    placeholder="Texte exact (ex. Lu et approuvé)"
-                    value={f.expected}
-                    maxLength={120}
-                    onChange={(e) => changeField(index, at, { expected: e.target.value })}
-                  />
-                )}
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={f.required}
-                    onChange={(e) => changeField(index, at, { required: e.target.checked })}
-                  />{' '}
-                  Obligatoire
-                </label>
-                <button
-                  type="button"
-                  onClick={() => change(index, { fields: s.fields.filter((_, i) => i !== at) })}
-                >
-                  Retirer le champ
-                </button>
-              </div>
-            ))}
-            {s.fields.length < 10 && (
-              <button
-                type="button"
-                data-testid="signature-add-field"
-                onClick={() =>
-                  change(index, {
-                    fields: [
-                      ...s.fields,
-                      { label: '', kind: 'text', required: true, expected: '' },
-                    ],
-                  })
-                }
-              >
-                Ajouter un champ à remplir
               </button>
             )}
           </div>
@@ -611,7 +672,7 @@ function SendForm({
           <button
             type="button"
             data-testid="signature-add-signer"
-            onClick={() => setSigners([...signers, { ...EMPTY_SIGNER }])}
+            onClick={() => setSigners([...signers, { ...EMPTY_SIGNER, id: ids.current++ }])}
           >
             Ajouter un signataire
           </button>
@@ -625,6 +686,149 @@ function SendForm({
           Chacun son tour, dans cet ordre
         </label>
       </fieldset>
+      <fieldset className="card" data-testid="signature-fields-editor">
+        <legend>Champs à remplir (facultatif)</legend>
+        <small>
+          Nom, mail et date sont écrits par Jini. Un champ « pour moi » se remplit maintenant et
+          figure dans le document avant toute signature.
+        </small>
+        {fields.map((f) => {
+          const automatic = AUTOMATIC.includes(f.kind)
+          return (
+            <div key={f.id} className="actions" data-testid="signature-field">
+              <select
+                aria-label="Pour qui"
+                value={String(f.owner)}
+                data-testid="signature-field-owner"
+                onChange={(e) => {
+                  const v = e.target.value
+                  changeField(f.id, { owner: v === 'me' || v === 'all' ? v : Number(v) })
+                }}
+              >
+                <option value="all">
+                  {signers.length > 1 ? 'Pour tous les signataires' : 'Pour le signataire'}
+                </option>
+                {signers.length > 1 &&
+                  signers.map((s, index) => (
+                    <option key={s.id} value={s.id}>
+                      Pour {signerName(s, index)}
+                    </option>
+                  ))}
+                <option value="me">Pour moi (émetteur)</option>
+              </select>
+              <select
+                aria-label="Type"
+                value={f.kind}
+                data-testid="signature-field-kind"
+                onChange={(e) => {
+                  // Intitulé proposé selon le type, sans écraser un intitulé personnalisé.
+                  const kind = e.target.value
+                  const generic = !f.label.trim() || Object.values(DEFAULT_LABELS).includes(f.label)
+                  changeField(
+                    f.id,
+                    generic ? { kind, label: DEFAULT_LABELS[kind] ?? '' } : { kind },
+                  )
+                }}
+              >
+                {Object.entries(FIELD_KINDS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <input
+                aria-label="Intitulé"
+                placeholder="Intitulé du champ"
+                value={f.label}
+                maxLength={80}
+                data-testid="signature-field-label"
+                onChange={(e) => changeField(f.id, { label: e.target.value })}
+              />
+              {f.kind === 'mention' && (
+                <input
+                  placeholder="Texte exact (ex. Lu et approuvé)"
+                  value={f.expected}
+                  maxLength={120}
+                  onChange={(e) => changeField(f.id, { expected: e.target.value })}
+                />
+              )}
+              {f.owner === 'me' && !automatic && f.kind !== 'mention' && (
+                <input
+                  aria-label="Valeur"
+                  placeholder="Votre valeur"
+                  type={f.kind === 'date' ? 'date' : f.kind === 'phone' ? 'tel' : 'text'}
+                  inputMode={
+                    f.kind === 'amount' ? 'numeric' : f.kind === 'number' ? 'decimal' : undefined
+                  }
+                  value={f.value}
+                  maxLength={200}
+                  required
+                  data-testid="signature-field-value"
+                  onChange={(e) => changeField(f.id, { value: e.target.value })}
+                />
+              )}
+              {f.owner !== 'me' && !automatic && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={f.required}
+                    onChange={(e) => changeField(f.id, { required: e.target.checked })}
+                  />{' '}
+                  Obligatoire
+                </label>
+              )}
+              <button
+                type="button"
+                aria-label={`Retirer ${f.label || 'le champ'}`}
+                onClick={() => setFields(fields.filter((x) => x.id !== f.id))}
+              >
+                Retirer
+              </button>
+            </div>
+          )
+        })}
+        {fields.length < MAX_FIELDS && (
+          <div className="actions">
+            {QUICK_FIELDS.map((q) => (
+              <button
+                key={q.text}
+                type="button"
+                className="chip"
+                onClick={() => addField(q.kind, q.expected)}
+              >
+                + {q.text}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="chip"
+              data-testid="signature-add-field"
+              onClick={() => addField('text')}
+            >
+              + Autre champ
+            </button>
+          </div>
+        )}
+      </fieldset>
+      {mode === 'upload' && file && (
+        <details className="card" data-testid="signature-placement">
+          <summary>Placer les champs et les signatures sur le document (facultatif)</summary>
+          <Suspense fallback={<p role="status">Chargement de l’aperçu…</p>}>
+            <PdfPlacer
+              key={`${file.name}-${file.size}-${file.lastModified}`}
+              file={file}
+              items={placeItems}
+              placements={placements}
+              onChange={(key, placement) => {
+                const next = { ...placements }
+                if (placement) next[key] = placement
+                else delete next[key]
+                setPlacements(next)
+              }}
+            />
+          </Suspense>
+        </details>
+      )}
       <label>
         Échéance
         <input type="date" name="expires_on" defaultValue={inTwoWeeks} required />

@@ -254,7 +254,7 @@ def placed_stamps(
     }
     stamps = []
     for (signer_id, field_id), p in placed.items():
-        box = (p.page, p.x, p.y, p.width, p.height)
+        box = (p.page, float(p.x), float(p.y), float(p.width), float(p.height))
         if field_id is None:
             if signer_id in drawn:
                 stamps.append(certificate.Stamp(*box, strokes=drawn[signer_id]))
@@ -292,6 +292,20 @@ def drawing_entries(
         when = signed[signer.id].astimezone(LIBREVILLE).strftime("signé le %d/%m/%Y à %H:%M")
         entries.append((who, when, drawn[signer.id], signer.id))
     return entries
+
+
+def identity_of(db: Session, signer: SignatureSigner) -> tuple[str, str]:
+    """Nom et adresse du signataire : son profil pour un compte Jini, sinon ceux de l'envoi."""
+    if signer.user_id is None:
+        return signer.name or "", signer.email or ""
+    return profile_identity(db, signer.user_id)
+
+
+def profile_identity(db: Session, user_id: uuid.UUID) -> tuple[str, str]:
+    profile = db.scalar(select(PersonProfile).where(PersonProfile.user_id == user_id))
+    if profile is None:
+        return "", ""
+    return f"{profile.given_name} {profile.family_name}", profile.email or ""
 
 
 def _names(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:

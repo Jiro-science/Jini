@@ -18,12 +18,14 @@ Preuves exigées au moment de signer (vérifiées par la route, rappelées ici) 
 Interface pure ; tests/test_policies_signatures.py en est la spécification (D24).
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
 from jini.policies.common import PolicyDecision, allow, block
+from jini.policies.templates import in_words, xaf
 
 # Valeurs par défaut ; les réglages courants les remplacent (porteur, 18/11/2026).
 OTP_ATTEMPTS = 5
@@ -162,7 +164,26 @@ def consent(digest: str) -> str:
 # mention à recopier à l'identique (« Lu et approuvé »). Chacun remplit les siens au moment de
 # signer ; les valeurs sont gravées dans le document scellé et reprises dans le certificat.
 
-FIELD_KINDS = ("text", "date", "checkbox", "mention")
+# Remplis automatiquement par Jini au moment de la signature (porteur, 18/11/2026 : nom,
+# adresse, numéro, date… « la meilleure logique ») : identité vérifiée, jamais tapée à la main.
+AUTO_KINDS = ("full_name", "email", "signing_date")
+# Remplis par le signataire, contrôlés selon leur type.
+INPUT_KINDS = (
+    "text",
+    "date",
+    "checkbox",
+    "mention",
+    "address",
+    "number",
+    "amount",
+    "phone",
+    "id_number",
+)
+MAX_AMOUNT = 999_999_999_999
+FIELD_KINDS = INPUT_KINDS + AUTO_KINDS
+_NUMBER = re.compile(r"^-?\d[\d \u00a0]*([.,]\d+)?$")
+_PHONE = re.compile(r"^\+?[\d ]{6,20}$")
+_ID_NUMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 /.\-]{1,39}$")
 MAX_FIELDS = 10
 MAX_VALUE = 200
 
@@ -190,11 +211,13 @@ def check_values(
     fields: list[Field], values: dict[str, str]
 ) -> tuple[dict[uuid.UUID, str], str | None]:
     """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée."""
-    known = {str(f.id) for f in fields}
+    known = {str(f.id) for f in fields if f.kind not in AUTO_KINDS}
     if set(values) - known:
         return {}, "Champ inconnu"
     result: dict[uuid.UUID, str] = {}
     for field in fields:
+        if field.kind in AUTO_KINDS:
+            continue
         raw = (values.get(str(field.id)) or "").strip()
         if not raw:
             if field.required:
@@ -207,6 +230,20 @@ def check_values(
                 datetime.strptime(raw, "%Y-%m-%d")
             except ValueError:
                 return {}, f"Date invalide : {field.label}"
+        if field.kind == "number" and not _NUMBER.match(raw):
+            return {}, f"Nombre invalide : {field.label}"
+        if field.kind == "amount":
+            # Montant en FCFA, entier (le franc CFA n'a pas de centimes) : écrit en chiffres
+            # et en lettres dans le document, comme dans un acte.
+            digits = re.sub(r"[ \u00a0.]", "", raw.removesuffix("FCFA").removesuffix("XAF"))
+            if not digits.isdigit() or not 0 < int(digits) <= MAX_AMOUNT:
+                return {}, f"Montant invalide (en FCFA, sans centimes) : {field.label}"
+            amount = int(digits)
+            raw = f"{xaf(amount)} FCFA ({in_words(amount)} francs CFA)"
+        if field.kind == "phone" and not _PHONE.match(raw):
+            return {}, f"Numéro de téléphone invalide : {field.label}"
+        if field.kind == "id_number" and not _ID_NUMBER.match(raw):
+            return {}, f"Numéro invalide : {field.label}"
         if field.kind == "checkbox":
             if raw not in ("oui", "non"):
                 return {}, f"Case à cocher invalide : {field.label}"
@@ -218,6 +255,12 @@ def check_values(
             return {}, f"Recopiez exactement la mention : {field.expected}"
         result[field.id] = raw
     return result, None
+
+
+def auto_values(fields: list[Field], name: str, email: str, signed_on: str) -> dict[uuid.UUID, str]:
+    """Valeurs que Jini écrit lui-même : nom et adresse du signataire, date de signature."""
+    source = {"full_name": name, "email": email, "signing_date": signed_on}
+    return {f.id: source[f.kind] for f in fields if f.kind in AUTO_KINDS and source[f.kind]}
 
 
 # --- Signature dessinée (SPEC §6.H : « purement visuelle ») ---
