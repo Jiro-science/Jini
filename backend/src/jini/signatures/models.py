@@ -20,6 +20,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Integer,
@@ -219,3 +220,30 @@ class SignatureDrawing(Base):
     signer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureSigner.id), unique=True)
     strokes: Mapped[str] = mapped_column(Text)
     drawn_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SignaturePlacement(Base):
+    """Emplacement choisi par l'émetteur sur une page du PDF (porteur, 18/11/2026 : « placer des
+    champs dans un endroit précis ») : un champ à remplir, ou la zone de signature dessinée d'un
+    signataire (`field_id` vide). Coordonnées normalisées (0 à 1), origine en haut à gauche."""
+
+    __tablename__ = "signature_placements"
+    __table_args__ = (
+        CheckConstraint("page >= 0", name="page_positive"),
+        CheckConstraint(
+            "x >= 0 AND y >= 0 AND width > 0 AND height > 0 AND x + width <= 1 AND y + height <= 1",
+            name="inside_page",
+        ),
+        UniqueConstraint("signer_id", "field_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=sql_text("gen_random_uuid()")
+    )
+    signer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureSigner.id), index=True)
+    field_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(SignatureField.id))
+    page: Mapped[int] = mapped_column(Integer)
+    x: Mapped[float] = mapped_column(Float)
+    y: Mapped[float] = mapped_column(Float)
+    width: Mapped[float] = mapped_column(Float)
+    height: Mapped[float] = mapped_column(Float)

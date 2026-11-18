@@ -54,13 +54,14 @@ from jini.mail import (
 )
 from jini.organisation.models import PersonProfile
 from jini.policies import signatures as policy
-from jini.signatures import service
+from jini.signatures import certificate, service
 from jini.signatures.models import (
     SignatureCode,
     SignatureCodeAttempt,
     SignatureDrawing,
     SignatureEvent,
     SignatureField,
+    SignaturePlacement,
     SignatureRequest,
     SignatureResult,
     SignatureSigner,
@@ -102,11 +103,22 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
 # --- Modèles ---
 
 
+class PlacementIn(BaseModel):
+    """Emplacement sur une page (coordonnées de 0 à 1, origine en haut à gauche)."""
+
+    page: int = Field(ge=0, le=999)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
+
+
 class FieldIn(BaseModel):
     label: str = Field(max_length=80)
     kind: str = Field(max_length=16)
     required: bool = True
     expected: str | None = Field(default=None, max_length=120)
+    placement: PlacementIn | None = None
 
 
 class FieldOut(BaseModel):
@@ -123,6 +135,8 @@ class SignerIn(BaseModel):
     name: str | None = Field(default=None, max_length=160)
     # Champs que ce signataire remplira en signant (porteur, 18/11/2026).
     fields: list[FieldIn] = Field(default_factory=list, max_length=policy.MAX_FIELDS)
+    # Zone de sa signature dessinée sur une page ; vide : page des signatures en fin de document.
+    signature_box: PlacementIn | None = None
 
 
 class RequestIn(BaseModel):
@@ -432,6 +446,15 @@ def send_request(
     data = _store(request).get(stored.storage_key)
     if hashlib.sha256(data).digest() != stored.sha256 or not readable(data):
         raise _refused(422, "signature_pdf_unreadable", "Ce PDF ne peut pas être signé.")
+    pages = certificate.page_count(data)
+    for item in body.signers:
+        boxes = [f.placement for f in item.fields if f.placement] + (
+            [item.signature_box] if item.signature_box else []
+        )
+        for box in boxes:
+            problem = policy.valid_placement(policy.Placement(**box.model_dump()), pages)
+            if problem:
+                raise _refused(422, "signature_placement_invalid", problem)
     names = _names(db, {s.user_id for s in body.signers if s.user_id})
     for item in body.signers:
         if item.user_id is not None:
@@ -480,16 +503,24 @@ def send_request(
         db.add(signer)
         db.flush()
         for index, field in enumerate(item.fields, start=1):
-            db.add(
-                SignatureField(
-                    signer_id=signer.id,
-                    position=index,
-                    label=field.label.strip(),
-                    kind=field.kind,
-                    required=field.required,
-                    expected=(field.expected or "").strip() or None,
-                )
+            row_field = SignatureField(
+                signer_id=signer.id,
+                position=index,
+                label=field.label.strip(),
+                kind=field.kind,
+                required=field.required,
+                expected=(field.expected or "").strip() or None,
             )
+            db.add(row_field)
+            db.flush()
+            if field.placement:
+                db.add(
+                    SignaturePlacement(
+                        signer_id=signer.id, field_id=row_field.id, **field.placement.model_dump()
+                    )
+                )
+        if item.signature_box:
+            db.add(SignaturePlacement(signer_id=signer.id, **item.signature_box.model_dump()))
     db.flush()
     _event(db, request, row, "sent", at, actor=session.user_id)
     state = service.state_of(db, row)

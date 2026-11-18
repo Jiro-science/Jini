@@ -7,6 +7,7 @@ contient ni adresse IP ni appareil (au journal d'audit seulement).
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 PAGE_LINES = 48
 _WIDTH, _HEIGHT = 595, 842  # A4 en points
@@ -179,3 +180,89 @@ def append_signatures_page(
     out = BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+@dataclass(frozen=True)
+class Stamp:
+    """Ce qu'on écrit à un emplacement : un texte (valeur saisie) ou des tracés (signature)."""
+
+    page: int
+    x: float
+    y: float
+    width: float
+    height: float
+    text: str | None = None
+    strokes: list[list[list[float]]] | None = None
+
+
+def stamp_pages(pdf: bytes, stamps: list[Stamp]) -> bytes:
+    """Écrit valeurs et signatures dessinées aux emplacements choisis, sur les pages d'origine
+    (écriture incrémentale : le contenu d'origine n'est pas modifié, il est complété)."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+
+    if not stamps:
+        return pdf
+    name = generic.NameObject
+    writer = IncrementalPdfFileWriter(BytesIO(pdf), strict=False)
+    font = writer.add_object(
+        generic.DictionaryObject(
+            {
+                name("/Type"): name("/Font"),
+                name("/Subtype"): name("/Type1"),
+                name("/BaseFont"): name("/Helvetica"),
+                name("/Encoding"): name("/WinAnsiEncoding"),
+            }
+        )
+    )
+    by_page: dict[int, list[Stamp]] = {}
+    for item in stamps:
+        by_page.setdefault(item.page, []).append(item)
+    for page_ix, items in sorted(by_page.items()):
+        page_ref, _ = writer.find_page_for_modification(page_ix)
+        page = page_ref.get_object()
+        try:
+            llx, lly, urx, ury = (float(v) for v in page["/MediaBox"])
+        except (KeyError, TypeError, ValueError):
+            llx, lly, urx, ury = 0.0, 0.0, float(_WIDTH), float(_HEIGHT)
+        width, height = urx - llx, ury - lly
+        ops = [b"q"]
+        for item in items:
+            left = llx + item.x * width
+            top = lly + height - item.y * height
+            box_w, box_h = item.width * width, item.height * height
+            if item.text is not None:
+                size = max(6.0, min(11.0, box_h * 0.7))
+                baseline = top - box_h + (box_h - size) / 2 + 1
+                ops.append(
+                    b"BT /JiniF1 %.1f Tf 0 g %.2f %.2f Td (" % (size, left + 2, baseline)
+                    + _escape(item.text)
+                    + b") Tj ET"
+                )
+            for stroke in item.strokes or []:
+                points = [(left + px * box_w, top - py * box_h) for px, py in stroke]
+                first, *rest = points
+                path = [b"%.2f %.2f m" % first] + [b"%.2f %.2f l" % p for p in rest or [first]]
+                ops.append(b"0 G 1 w 1 J 1 j " + b" ".join(path) + b" S")
+        ops.append(b"Q")
+        stream = writer.add_object(generic.StreamObject(stream_data=b"\n".join(ops)))
+        writer.add_stream_to_page(
+            page_ix,
+            stream,
+            resources=generic.DictionaryObject(
+                {name("/Font"): generic.DictionaryObject({name("/JiniF1"): font})}
+            ),
+        )
+    out = BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def page_count(pdf: bytes) -> int:
+    from io import BytesIO
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    return int(PdfFileReader(BytesIO(pdf), strict=False).root["/Pages"]["/Count"])

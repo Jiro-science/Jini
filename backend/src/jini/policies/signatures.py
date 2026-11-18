@@ -244,3 +244,30 @@ def valid_drawing(strokes: list[list[list[float]]]) -> str | None:
     if total > MAX_POINTS:
         return "Signature dessinée trop complexe"
     return None
+
+
+# --- Emplacements sur les pages (porteur, 18/11/2026 : « placer des champs à un endroit
+# précis ») : coordonnées normalisées, origine en haut à gauche de la page. ---
+
+
+@dataclass(frozen=True)
+class Placement:
+    page: int
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+def valid_placement(placement: Placement, pages: int) -> str | None:
+    if not 0 <= placement.page < pages:
+        return "Page inexistante dans le document"
+    if not (0 < placement.width <= 1 and 0 < placement.height <= 1):
+        return "Taille de zone invalide"
+    inside = (
+        placement.x >= 0
+        and placement.y >= 0
+        and placement.x + placement.width <= 1
+        and placement.y + placement.height <= 1
+    )
+    return None if inside else "Zone hors de la page"

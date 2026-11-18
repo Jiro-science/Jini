@@ -43,6 +43,7 @@ from jini.signatures.models import (
     SignatureEvent,
     SignatureField,
     SignatureFieldValue,
+    SignaturePlacement,
     SignatureRequest,
     SignatureResult,
     SignatureSigner,
@@ -182,7 +183,7 @@ def store_values(db: Session, values: dict[uuid.UUID, str], at: datetime) -> Non
         db.add(SignatureFieldValue(field_id=field_id, value=value, filled_at=at))
 
 
-def value_lines(db: Session, state: "State") -> list[str]:
+def value_lines(db: Session, state: "State", skip: set[uuid.UUID] | None = None) -> list[str]:
     """Valeurs saisies, par signataire, pour la page gravée et le certificat."""
     fields = fields_of(db, [s.id for s in state.signers])
     ids = [f.id for group in fields.values() for f in group]
@@ -197,7 +198,8 @@ def value_lines(db: Session, state: "State") -> list[str]:
     names = _names(db, {s.user_id for s in state.signers if s.user_id})
     lines: list[str] = []
     for signer in state.signers:
-        group = fields.get(signer.id, [])
+        # Les champs déjà écrits à leur emplacement ne sont pas répétés.
+        group = [f for f in fields.get(signer.id, []) if not (skip and f.id in skip)]
         if not group:
             continue
         who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
@@ -211,10 +213,67 @@ def value_lines(db: Session, state: "State") -> list[str]:
 
 
 # Heure de Libreville : UTC+1 toute l'année (pas d'heure d'été au Gabon).
+def placements_of(
+    db: Session, signer_ids: list[uuid.UUID]
+) -> dict[tuple[uuid.UUID, uuid.UUID | None], SignaturePlacement]:
+    """Emplacements par (signataire, champ) ; champ vide : zone de la signature dessinée."""
+    if not signer_ids:
+        return {}
+    return {
+        (p.signer_id, p.field_id): p
+        for p in db.scalars(
+            select(SignaturePlacement).where(SignaturePlacement.signer_id.in_(signer_ids))
+        )
+    }
+
+
+def placed_stamps(
+    db: Session,
+    state: "State",
+    placed: dict[tuple[uuid.UUID, uuid.UUID | None], SignaturePlacement],
+) -> list[certificate.Stamp]:
+    """Valeurs et signatures dessinées à écrire aux emplacements choisis par l'émetteur."""
+    if not placed:
+        return []
+    fields = {
+        f.id: f for group in fields_of(db, [s.id for s in state.signers]).values() for f in group
+    }
+    values = {
+        v.field_id: v.value
+        for v in db.scalars(
+            select(SignatureFieldValue).where(SignatureFieldValue.field_id.in_(list(fields)))
+        )
+    }
+    drawn = {
+        d.signer_id: json.loads(d.strokes)
+        for d in db.scalars(
+            select(SignatureDrawing).where(
+                SignatureDrawing.signer_id.in_([s.id for s in state.signers])
+            )
+        )
+    }
+    stamps = []
+    for (signer_id, field_id), p in placed.items():
+        box = (p.page, p.x, p.y, p.width, p.height)
+        if field_id is None:
+            if signer_id in drawn:
+                stamps.append(certificate.Stamp(*box, strokes=drawn[signer_id]))
+            continue
+        value = values.get(field_id)
+        if value is None:
+            continue
+        if fields[field_id].kind == "checkbox":
+            value = "X" if value == "oui" else ""
+        stamps.append(certificate.Stamp(*box, text=value))
+    return stamps
+
+
 LIBREVILLE = timezone(timedelta(hours=1), "WAT")
 
 
-def drawing_entries(db: Session, state: "State") -> list[tuple[str, str, list[list[list[float]]]]]:
+def drawing_entries(
+    db: Session, state: "State"
+) -> list[tuple[str, str, list[list[list[float]]], uuid.UUID]]:
     """(nom, date à l'heure de Libreville, tracés) de chaque signataire qui a dessiné."""
     ids = [s.id for s in state.signers]
     drawn = {
@@ -231,7 +290,7 @@ def drawing_entries(db: Session, state: "State") -> list[tuple[str, str, list[li
             continue
         who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
         when = signed[signer.id].astimezone(LIBREVILLE).strftime("signé le %d/%m/%Y à %H:%M")
-        entries.append((who, when, drawn[signer.id]))
+        entries.append((who, when, drawn[signer.id], signer.id))
     return entries
 
 
@@ -305,11 +364,15 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
     if hashlib.sha256(data).digest() != row.document_sha256:
         logger.error("Document à sceller altéré dans le stockage : %s", row.id)
         return False
-    drawings = drawing_entries(db, state)
+    placed = placements_of(db, [s.id for s in state.signers])
+    data = certificate.stamp_pages(data, placed_stamps(db, state, placed))
+    drawings = [d for d in drawing_entries(db, state) if (d[3], None) not in placed]
     if drawings:
         # Signatures dessinées (visuelles), redessinées en vecteurs, avant le scellement.
-        data = certificate.append_signatures_page(data, f"Signatures - {row.title}", drawings)
-    filled = value_lines(db, state)
+        data = certificate.append_signatures_page(
+            data, f"Signatures - {row.title}", [d[:3] for d in drawings]
+        )
+    filled = value_lines(db, state, skip={k[1] for k in placed if k[1] is not None})
     if filled:
         # Les valeurs saisies sont gravées sur une page ajoutée, avant le scellement.
         title = f"Informations saisies par les signataires - {row.title}"

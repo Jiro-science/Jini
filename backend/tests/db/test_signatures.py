@@ -264,3 +264,49 @@ def test_daily_follow_up_reminds_then_reports_expiry(
     assert any("eli@example.org" in m.recipients for m in mails.sent)
     assert follow_up(app_engine, settings, mails, expires + timedelta(hours=1), 2) == 1  # expirée
     assert follow_up(app_engine, settings, mails, expires + timedelta(days=1), 2) == 0
+
+
+def test_values_and_drawing_are_written_where_the_sender_placed_them(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    """Porteur, 18/11/2026 : « placer des champs dans un endroit précis sur le PDF »."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    _sender(application)
+    employee = team.user_id(app_engine, team.employee)
+    box = {"page": 0, "x": 0.1, "y": 0.2, "width": 0.4, "height": 0.04}
+    outside = {**box, "page": 7}
+    bad = _send(team, team.finance, [{"user_id": employee, "signature_box": outside}])
+    assert _code(bad) == "signature_placement_invalid"
+    sent = _send(
+        team,
+        team.finance,
+        [
+            {
+                "user_id": employee,
+                "fields": [{"label": "Fait à", "kind": "text", "placement": box}],
+                "signature_box": {**box, "y": 0.3, "height": 0.1},
+            }
+        ],
+    ).json()
+    client, csrf = team.as_(team.employee)
+    mine = client.get("/api/signatures").json()["to_sign"][0]
+    done = client.post(
+        f"/api/signatures/{sent['id']}/sign",
+        json={
+            "consent": True,
+            "document_sha256": sent["document_sha256"],
+            "values": {mine["my_fields"][0]["id"]: "Libreville"},
+            "drawing": [[[0.1, 0.5], [0.9, 0.5]]],
+        },
+        headers=csrf,
+    )
+    assert done.json()["status"] == "completed", done.text
+    links = client.post(f"/api/signatures/{sent['id']}/result", headers=csrf).json()
+    sealed = client.get(links["document_url"]).content
+    # Tout est placé : aucune page ajoutée, la valeur est écrite sur la page d'origine.
+    pages = int(PdfFileReader(BytesIO(sealed)).root["/Pages"]["/Count"])
+    assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"])
+    assert b"Libreville" in sealed
