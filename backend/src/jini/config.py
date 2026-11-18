@@ -130,6 +130,8 @@ class Settings(BaseSettings):
     signature_otp_minutes: int = Field(default=10, ge=2, le=60)
     signature_otp_attempts: int = Field(default=5, ge=1, le=10)
     signature_max_days: int = Field(default=90, ge=1, le=365)
+    # Relance des signataires, en jours avant l'échéance.
+    signature_reminder_days: int = Field(default=2, ge=1, le=30)
     # Scellement des documents signés (§6.H, PAdES) : certificat et clé de l'entreprise (PEM),
     # secrets en variables d'environnement. Sans eux, en local et en CI, un certificat de test
     # éphémère ; sur un serveur, le scellement est refusé (le document reste signé, non scellé).

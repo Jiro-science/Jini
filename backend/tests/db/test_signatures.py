@@ -229,3 +229,31 @@ def test_signers_fill_fields_engraved_before_the_seal(
     sealed = client.get(links["document_url"]).content
     pages = int(PdfFileReader(BytesIO(sealed)).root["/Pages"]["/Count"])
     assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"]) + 1
+
+
+def test_daily_follow_up_reminds_then_reports_expiry(
+    team: Team, store: Any, application: Any, app_engine: Engine, migrator_engine: Engine
+) -> None:
+    from jini.signatures.jobs import follow_up
+
+    mails = _sender(application)
+    employee = team.user_id(app_engine, team.employee)
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "SELECT id, 'Eli', 'Fictif', 'eli@example.org' FROM jini.users "
+                "WHERE idp_subject = :s"
+            ),
+            {"s": team.employee},
+        )
+    sent = _send(team, team.finance, [{"user_id": employee}]).json()
+    expires = datetime.fromisoformat(sent["expires_at"])
+    settings = application.state.settings
+    mails.sent.clear()
+    assert follow_up(app_engine, settings, mails, expires - timedelta(days=5), 2) == 0  # trop tôt
+    assert follow_up(app_engine, settings, mails, expires - timedelta(days=1), 2) == 1  # relance
+    assert follow_up(app_engine, settings, mails, expires - timedelta(hours=12), 2) == 0  # une fois
+    assert any("eli@example.org" in m.recipients for m in mails.sent)
+    assert follow_up(app_engine, settings, mails, expires + timedelta(hours=1), 2) == 1  # expirée
+    assert follow_up(app_engine, settings, mails, expires + timedelta(days=1), 2) == 0

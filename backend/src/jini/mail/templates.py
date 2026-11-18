@@ -72,6 +72,8 @@ class NotificationTitle(StrEnum):
     SIGNATURE_TO_SIGN = "Un document vous attend pour signature dans Jini"
     SIGNATURE_DECLINED = "Une demande de signature a été refusée"
     SIGNATURE_COMPLETED = "Un document a été signé par tous ses signataires"
+    SIGNATURE_REMINDER = "Rappel : un document attend une signature avant son échéance"
+    SIGNATURE_EXPIRED = "Une demande de signature est arrivée à échéance sans être terminée"
     # Inscription (#19) : un compte attend une décision pour recevoir une qualité.
     SIGNUP_PENDING = "Une personne s'est inscrite et attend une décision"
 

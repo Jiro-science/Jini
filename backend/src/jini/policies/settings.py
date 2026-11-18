@@ -66,6 +66,7 @@ CATALOG: tuple[Setting, ...] = (
     Setting("signature_otp_minutes", SettingKind.MINUTES, 2, 60),
     Setting("signature_otp_attempts", SettingKind.COUNT, 1, 10),
     Setting("signature_max_days", SettingKind.DAYS, 1, 365),
+    Setting("signature_reminder_days", SettingKind.DAYS, 1, 30),
     # Coffre-fort (§6.F) : délai d'alerte avant l'échéance d'un document.
     Setting("vault_expiry_alert_days", SettingKind.DAYS, 1, 180),
 )

@@ -99,6 +99,7 @@ export const SETTING_LABELS: Record<string, string> = {
   signup_link_days: 'Lien d’inscription : durée de validité',
   signature_otp_minutes: 'Signature : validité du code envoyé par mail',
   signature_otp_attempts: 'Signature : nombre d’essais du code',
+  signature_reminder_days: 'Signature : relance avant l’échéance (jours)',
   signature_max_days: 'Signature : échéance maximale d’une demande (jours)',
   privacy_contact_email: 'Adresse pour les demandes sur les données personnelles',
   vault_expiry_alert_days: "Alerte avant l'échéance d'un document du coffre-fort",
