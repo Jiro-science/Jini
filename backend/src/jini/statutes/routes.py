@@ -36,7 +36,7 @@ from jini.policies.capital import (
 )
 from jini.policies.statutes import CATALOG, normalize
 from jini.statutes.models import StatutoryChange
-from jini.statutes.service import CIRCUIT, in_force
+from jini.statutes.service import CIRCUIT, in_force, objection_days
 
 router = APIRouter(tags=["statutes"])
 DB = Annotated[Session, Depends(db_session)]
@@ -53,8 +53,8 @@ def _context(request: Request) -> Context:
     )
 
 
-def _period(request: Request) -> timedelta:
-    return objection_period(request.app.state.settings.capital_objection_days)
+def _period(request: Request, db: Session) -> timedelta:
+    return objection_period(objection_days(db, request.app.state.settings))
 
 
 def _text(value: str) -> str:
@@ -113,7 +113,7 @@ def statutes(
     session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ)],
     db: DB,
 ) -> StatutesView:
-    instant, period = now(request), _period(request)
+    instant, period = now(request), _period(request, db)
     values = in_force(db, instant, period)
     role_holders = holders(db, instant)
     rows = db.scalars(select(StatutoryChange).order_by(StatutoryChange.proposed_at.desc())).all()
@@ -235,7 +235,7 @@ def _act(
         change_id,
         kind,
         reason,
-        _period(request),
+        _period(request, db),
         _context(request),
     )
     return ActionOut(id=change_id, status=status)

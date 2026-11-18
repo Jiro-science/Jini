@@ -305,7 +305,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Types : `subscription`, `capital_payment` (rattachée à une souscription, avec justificatif bancaire), `share_transfer`, `cash_contribution`, `in_kind_contribution` (technologique ou matériel), `correction`.
 - Chaque mouvement : actionnaire(s), nombre d'actions, catégorie d'actions éventuelle, **prix unitaire figé**, montant d'origine, devise, montant XAF, levée et programme liés, justificatifs, pourquoi.
 - Circuit : section 5.2. La répartition ne change que quand le mouvement devient **effectif**.
-- Un apport en nature **matériel** crée la fiche du bien dans le patrimoine. Valorisation des apports en nature : **[À DÉFINIR]**.
+- Un apport en nature **matériel** crée la fiche du bien dans le patrimoine. Valorisation des apports en nature : **paramètre statutaire** (accord unanime des associés suggéré ; rapport du commissaire aux apports, expertise indépendante, facture ou devis) ; l'apport porte la décision ou le justificatif exigé par la méthode en vigueur, et sans méthode aucun apport en nature n'est proposé (porteur, 18/11/2026, ADR-0038).
 - **Alerte** à l'associé (et à la finance) avant chaque échéance de libération.
 - Registre **chaîné et ancré** (section 10.4).
 
@@ -319,7 +319,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 **Prêts à l'entreprise** (comptes courants d'associés et prêts de tiers, porteur 17/11/2026, ADR-0036)
 - Uniquement dans le sens **prêteur → entreprise** (RG-38). Prêteur : un associé (compte courant) ou un tiers sans compte Jini (son nom). Montant, date, échéance, taux convenu, conditions, remboursements (capital, intérêts), pourquoi. **Distincts du capital.**
-- Le capital restant dû se calcule sur les remboursements de capital ; un remboursement au-delà est refusé. Le taux convenu est gardé ; **aucun intérêt n'est calculé** tant que la règle n'est pas fixée **[À DÉFINIR]**.
+- Le capital restant dû se calcule sur les remboursements de capital ; un remboursement au-delà est refusé. Le taux convenu est gardé ; la **méthode d'intérêts se choisit par prêt** (aucune par défaut, simples ou composés mensuels ; base 30/360 ou jours réels) : la finance la propose, le Président la valide si le réglage l'exige ; le montant affiché est indicatif (porteur, 18/11/2026, ADR-0038).
 
 **Dividendes**
 - Saisis en **choisissant la décision** d'assemblée (procès-verbal joint).
@@ -496,10 +496,11 @@ Les **mécanismes** sont codés dans le module de politiques et testés. Les **v
 | Consultation écrite : règle de non-réponse | Abstention |
 | Élection du Président | Par les cofondateurs, pondérée par les actions non diluables |
 | Durée du mandat du Président | 4 ans |
-| Délai d'opposition des fondateurs | 7 jours |
+| Délai d'opposition des fondateurs | 7 jours (remplace le réglage dès qu'il est en vigueur, ADR-0038) |
+| Valorisation des apports en nature | Accord unanime des associés (suggestion, à confirmer, ADR-0038) |
 
 ### 7.2 Réglages courants [À DÉFINIR sauf mention]
-Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
+Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquoi, audités et ancrés (RG-18) ; sans valeur saisie, la configuration s'applique ; ce qui n'est pas encore décidé reste réglable (porteur, 18/11/2026, ADR-0038).
 
 | Réglage | Valeur |
 |---|---|
@@ -508,6 +509,8 @@ Modifiables par le Président, avec pourquoi, audités et ancrés (RG-18).
 | Rappels de justificatif manquant | **J+3** : l'auteur ; **J+7** : l'auteur et le valideur attendu (la finance si approuvée) ; un mail par étape (ADR-0031) |
 | Délai de réponse aux signalements | Rappel à **7 jours**, remontée au registre des décisions à **14 jours** (ADR-0032) |
 | Délai de signalement sur les investissements | **30 jours** après l'effet de la ligne (ADR-0032) |
+| Engagements : dépense créée avant l'échéance | **15 jours** (porteur, 18/11/2026) |
+| Intérêts d'un prêt : validation du Président | **Oui** (porteur, 18/11/2026 ; réglable) |
 | Délai de clôture | Fin du mois M+1 |
 | Taille maximale des fichiers | **20 Mo** (porteur, 15 novembre 2026) |
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |

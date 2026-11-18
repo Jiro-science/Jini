@@ -33,6 +33,7 @@ from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import request_anchor
 from jini.organisation.models import PersonProfile
+from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["capital"])
 DB = Annotated[Session, Depends(db_session)]
@@ -165,7 +166,7 @@ def export(
         )
     ).first()
     author = f"{profile[0]} {profile[1]}" if profile else ""
-    plain = build_workbook(db, author, instant, request.app.state.settings.capital_objection_days)
+    plain = build_workbook(db, author, instant, objection_days(db, request.app.state.settings))
     content = encrypt(plain, body.password)
     record_event(
         db,

@@ -18,6 +18,7 @@ import Files from './pages/Files'
 import Loans from './pages/Loans'
 import Programs from './pages/Programs'
 import Revenues from './pages/Revenues'
+import SettingsPage from './pages/Settings'
 import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
 import Statutes from './pages/Statutes'
@@ -132,6 +133,8 @@ function Page({ path }: { path: string }) {
       return <Statutes />
     case '/dividendes':
       return <Dividends />
+    case '/reglages':
+      return <SettingsPage />
     case '/initialisation':
       return <BootstrapReview />
     default:

@@ -26,6 +26,10 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
             # Cycle mouvements → levées → décisions → mouvements : détacher d'abord.
             c.execute(text("UPDATE jini.capital_movements SET funding_round_id = NULL"))
             for table in (
+                "setting_changes",
+                "in_kind_valuations",
+                "loan_interest_reviews",
+                "loan_interest_terms",
                 "dividend_events",
                 "dividend_lines",
                 "dividend_distributions",

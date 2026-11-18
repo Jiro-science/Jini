@@ -3,17 +3,19 @@
 import logging
 import signal
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import FrameType
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
 
 from jini.budgets.service import alert_budgets
 from jini.capital.circuit import make_effective as circuit_effective
 from jini.capital.service import make_effective, objection_period, remind_unverified
 from jini.commitments.service import ask_still_useful, generate_expenses
-from jini.config import get_settings
+from jini.company_settings.service import tuned_from
+from jini.config import Settings, get_settings
 from jini.dividends.service import CIRCUIT as DIVIDENDS
 from jini.expenses.service import remind_missing_receipts
 from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
@@ -23,6 +25,7 @@ from jini.mail import make_sender
 from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
 from jini.statutes.service import CIRCUIT as STATUTES
+from jini.statutes.service import objection_days
 from jini.worker import Job, daily, next_hour, next_minute, run_schedule
 
 logger = logging.getLogger("jini.worker")
@@ -56,21 +59,29 @@ def main() -> None:
     def retention(_slot: datetime) -> None:
         run_retention(app_engine, purge_engine, settings, datetime.now(UTC))
 
-    period = objection_period(settings.capital_objection_days)
+    def period() -> timedelta:
+        # Délai statutaire s'il est en vigueur, lu à chaque passage (§5.2, ADR-0037).
+        with Session(app_engine) as db:
+            return objection_period(objection_days(db, settings))
+
+    def tuned() -> Settings:
+        # Réglages courants saisis dans Jini (§7.2), lus à chaque passage.
+        return tuned_from(app_engine, settings)
+
     jobs = [
         Job("retention", retention, daily(settings.retention_hour_utc)),
         # Mouvements de capital : effectifs à la fin du délai d'opposition (RG-05), ancrés.
         Job(
             "capital_effects",
-            lambda _slot: make_effective(app_engine, datetime.now(UTC), period),
+            lambda _slot: make_effective(app_engine, datetime.now(UTC), period()),
             next_hour,
         ),
         # Paramètres statutaires (§5.5) et dividendes : même circuit, même délai.
         Job(
             "statutes_and_dividends_effects",
             lambda _slot: (
-                circuit_effective(app_engine, STATUTES, datetime.now(UTC), period),
-                circuit_effective(app_engine, DIVIDENDS, datetime.now(UTC), period),
+                circuit_effective(app_engine, STATUTES, datetime.now(UTC), period()),
+                circuit_effective(app_engine, DIVIDENDS, datetime.now(UTC), period()),
             ),
             next_hour,
         ),
@@ -97,9 +108,9 @@ def main() -> None:
                     app_engine,
                     sender,
                     datetime.now(UTC),
-                    author_days=settings.expense_receipt_author_days,
-                    validator_days=settings.expense_receipt_validator_days,
-                    limit=settings.expense_double_validation_xaf,
+                    author_days=tuned().expense_receipt_author_days,
+                    validator_days=tuned().expense_receipt_validator_days,
+                    limit=tuned().expense_double_validation_xaf,
                 ),
                 daily(7),
             ),
@@ -112,8 +123,8 @@ def main() -> None:
                         app_engine,
                         sender,
                         datetime.now(UTC),
-                        lead_days=settings.commitment_lead_days,
-                        settings=settings,
+                        lead_days=tuned().commitment_lead_days,
+                        settings=tuned(),
                     ),
                     ask_still_useful(app_engine, sender, datetime.now(UTC)),
                 ),
@@ -122,7 +133,7 @@ def main() -> None:
             # Budgets mensuels (§6.C) : alerte à 80 % puis au dépassement, chaque heure.
             Job(
                 "budget_alerts",
-                lambda _slot: alert_budgets(app_engine, sender, datetime.now(UTC), settings),
+                lambda _slot: alert_budgets(app_engine, sender, datetime.now(UTC), tuned()),
                 next_hour,
             ),
             # Signalements sans réponse (ADR-0032) : rappel, puis remontée, à 7 h UTC.
@@ -132,8 +143,8 @@ def main() -> None:
                     app_engine,
                     sender,
                     datetime.now(UTC),
-                    reminder_days=settings.report_reminder_days,
-                    escalation_days=settings.report_escalation_days,
+                    reminder_days=tuned().report_reminder_days,
+                    escalation_days=tuned().report_escalation_days,
                 ),
                 daily(7),
             ),

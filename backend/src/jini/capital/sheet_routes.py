@@ -27,6 +27,7 @@ from jini.loans.models import CompanyLoan, LoanRepayment
 from jini.organisation.models import PersonProfile
 from jini.policies import loans as loan_policy
 from jini.policies.capital import MovementStatus
+from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["capital"])
 DB = Annotated[Session, Depends(db_session)]
@@ -96,7 +97,7 @@ def sheet(
     shareholder_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> Sheet:
     instant = now(request)
-    period = objection_period(request.app.state.settings.capital_objection_days)
+    period = objection_period(objection_days(db, request.app.state.settings))
     everything = Permission.CAPITAL_READ in effective_permissions(
         roles_of(db, session.user_id, instant), session.amr, session.passkey_count
     )

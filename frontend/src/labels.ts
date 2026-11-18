@@ -45,6 +45,7 @@ export const STATUTE_LABELS: Record<string, string> = {
   president_election: 'Élection du Président',
   president_term_years: 'Durée du mandat du Président (années)',
   founders_objection_days: "Délai d'opposition des fondateurs (jours)",
+  in_kind_valuation: 'Valorisation des apports en nature',
 }
 
 export const CHOICE_LABELS: Record<string, string> = {
@@ -61,6 +62,45 @@ export const CHOICE_LABELS: Record<string, string> = {
   pro_rata_paid_capital: 'Au prorata du capital libéré',
   abstention: 'Abstention',
   against: 'Vote contre',
+  unanimous_agreement: 'Accord unanime des associés',
+  contribution_auditor: 'Rapport du commissaire aux apports',
+  independent_expert: 'Expertise indépendante',
+  invoice_or_quote: 'Facture ou devis',
+}
+
+// Réglages courants (SPEC §7.2) : libellés et unités.
+export const SETTING_LABELS: Record<string, string> = {
+  expense_double_validation_xaf: 'Seuil de double validation des dépenses',
+  expense_shareholder_detail_xaf: 'Détail des dépenses montré aux associés au-dessus de',
+  expense_receipt_author_days: "Rappel de justificatif à l'auteur après",
+  expense_receipt_validator_days: 'Rappel de justificatif au valideur après',
+  commitment_lead_days: "Dépense d'un engagement créée avant l'échéance de",
+  report_reminder_days: "Rappel d'un signalement sans réponse après",
+  report_escalation_days: "Remontée d'un signalement au registre des décisions après",
+  capital_report_window_days: 'Délai pour signaler une ligne du capital',
+  file_max_mb: 'Taille maximale des fichiers',
+  loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
+}
+
+export function settingLabel(key: string): string {
+  return SETTING_LABELS[key] ?? key
+}
+
+export function settingValue(kind: string, value: string | null): string {
+  if (value === null) return 'À définir'
+  if (kind === 'xaf') return `${new Intl.NumberFormat('fr-FR').format(Number(value))} XAF`
+  if (kind === 'days') return `${value} jours`
+  if (kind === 'megabytes') return `${value} Mo`
+  if (kind === 'yes_no') return value === '1' ? 'Oui' : 'Non'
+  return value
+}
+
+export const INTEREST_LABELS: Record<string, string> = {
+  none: 'Aucun intérêt calculé',
+  simple: 'Intérêts simples',
+  compound: 'Intérêts composés (capitalisés chaque mois)',
+  '30_360': 'mois de 30 jours',
+  actual_365: 'jours réels sur 365',
 }
 
 export const CIRCUIT_STATUS_LABELS: Record<string, string> = {

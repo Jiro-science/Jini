@@ -5,10 +5,13 @@ import {
   fetchLoans,
   NotSignedInError,
   recordLoan,
+  proposeInterest,
   recordRepayment,
+  reviewInterest,
   type LoanItem,
   type LoanView,
 } from '../api'
+import { INTEREST_LABELS } from '../labels'
 
 // Prêts à l'entreprise (SPEC §6.B) : par un associé (compte courant) ou un tiers. La finance
 // enregistre prêts et remboursements ; le capital restant dû se calcule à partir des
@@ -149,6 +152,7 @@ function Loan({
           ))}
         </ul>
       )}
+      <Interest loan={loan} canManage={canManage} run={run} />
       {canManage && !open && (
         <button
           type="button"
@@ -222,6 +226,139 @@ function Loan({
         </form>
       )}
     </li>
+  )
+}
+
+// Méthode d'intérêts paramétrable (porteur, 18/11/2026) : la finance la choisit ; le Président
+// la valide si le réglage l'exige. Le montant affiché est un calcul indicatif.
+function Interest({
+  loan,
+  canManage,
+  run,
+}: {
+  loan: LoanItem
+  canManage: boolean
+  run: (action: () => Promise<unknown>) => Promise<boolean>
+}) {
+  const [open, setOpen] = useState(false)
+  const [method, setMethod] = useState<'none' | 'simple' | 'compound'>('simple')
+  const [dayCount, setDayCount] = useState('30_360')
+  const [rationale, setRationale] = useState('')
+  const [refusing, setRefusing] = useState(false)
+  const [reason, setReason] = useState('')
+  const pending = loan.pending_terms
+  return (
+    <div className="interest" data-testid="loan-interest">
+      <small>
+        Intérêts : {INTEREST_LABELS[loan.interest_method]}
+        {loan.day_count && ` (${INTEREST_LABELS[loan.day_count]})`}
+        {loan.interest_due_xaf !== null && (
+          <>
+            {' '}
+            · courus non versés (indicatif) :{' '}
+            <strong data-testid="loan-interest-due">{xaf(loan.interest_due_xaf)}</strong>
+          </>
+        )}
+      </small>
+      {pending && (
+        <div className="notice attente" data-testid="loan-interest-pending">
+          <p>
+            Proposé : {INTEREST_LABELS[pending.method]} ({INTEREST_LABELS[pending.day_count]}) ·{' '}
+            {pending.rationale} · attend le Président.
+          </p>
+          {loan.can_review && !refusing && (
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                data-testid="loan-interest-approve"
+                onClick={() => void run(() => reviewInterest(pending.id, 'approved'))}
+              >
+                Valider
+              </button>
+              <button type="button" className="button secondary" onClick={() => setRefusing(true)}>
+                Refuser
+              </button>
+            </div>
+          )}
+          {refusing && (
+            <form
+              className="actions"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void run(() => reviewInterest(pending.id, 'rejected', reason))
+              }}
+            >
+              <input
+                name="reason"
+                placeholder="Motif"
+                required
+                minLength={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <button type="submit" className="button">
+                Confirmer
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+      {canManage && !pending && !open && (
+        <button
+          type="button"
+          className="button secondary"
+          data-testid="loan-interest-change"
+          onClick={() => setOpen(true)}
+        >
+          Choisir la méthode d'intérêts
+        </button>
+      )}
+      {canManage && open && (
+        <form
+          className="form"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault()
+            void run(() =>
+              proposeInterest(loan.id, { method, day_count: dayCount, rationale }),
+            ).then((ok) => ok && setOpen(false))
+          }}
+        >
+          <label>
+            Méthode
+            <select
+              name="method"
+              value={method}
+              onChange={(e) => setMethod(e.target.value as 'none' | 'simple' | 'compound')}
+            >
+              <option value="none">{INTEREST_LABELS.none}</option>
+              <option value="simple">{INTEREST_LABELS.simple}</option>
+              <option value="compound">{INTEREST_LABELS.compound}</option>
+            </select>
+          </label>
+          <label>
+            Base de jours
+            <select name="day_count" value={dayCount} onChange={(e) => setDayCount(e.target.value)}>
+              <option value="30_360">Mois de 30 jours</option>
+              <option value="actual_365">Jours réels sur 365</option>
+            </select>
+          </label>
+          <label>
+            Pourquoi
+            <input
+              name="rationale"
+              required
+              minLength={3}
+              value={rationale}
+              onChange={(e) => setRationale(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="button" data-testid="loan-interest-submit">
+            Proposer
+          </button>
+        </form>
+      )}
+    </div>
   )
 }
 

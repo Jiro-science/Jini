@@ -25,6 +25,7 @@ from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
 from jini.capital.notify import notify
 from jini.capital.service import holders
+from jini.company_settings.service import current as current_settings
 from jini.db.session import db_session
 from jini.expenses.models import (
     Expense,
@@ -267,7 +268,7 @@ def expenses(
         query = query.where(scope)
     rows = list(db.scalars(query))
     return ExpenseView(
-        expenses=_out(db, rows, session.user_id, instant, threshold(request.app.state.settings)),
+        expenses=_out(db, rows, session.user_id, instant, threshold(current_settings(request, db))),
         categories=[
             CategoryOut(id=c.id, name=c.name)
             for c in db.scalars(select(ExpenseCategory).order_by(ExpenseCategory.name))
@@ -400,7 +401,7 @@ def submit(
         context=_context(request),
     )
     db.flush()
-    limit = threshold(request.app.state.settings)
+    limit = threshold(current_settings(request, db))
     db.commit()
     _notify_expected(request, db, row, instant, limit)
     return _out(db, [row], session.user_id, instant, limit)[0]
@@ -415,7 +416,7 @@ def _decide(
     reason: str | None,
 ) -> ExpenseOut:
     instant = now(request)
-    limit = threshold(request.app.state.settings)
+    limit = threshold(current_settings(request, db))
     # Verrou consultatif : deux décisions simultanées sur la même dépense se suivent (ajout seul).
     # Seul le valideur attendu agit (la règle du circuit décide) ; pour tout autre, la dépense
     # hors de son périmètre reste introuvable.
@@ -507,7 +508,7 @@ def add_files(
         context=_context(request),
     )
     db.flush()
-    return _out(db, [row], session.user_id, instant, threshold(request.app.state.settings))[0]
+    return _out(db, [row], session.user_id, instant, threshold(current_settings(request, db)))[0]
 
 
 @router.post("/expenses/{expense_id}/approve", response_model=ExpenseOut)
@@ -554,7 +555,7 @@ def _settle(
 ) -> ExpenseOut:
     """Marquer payée ou annuler : la finance, jamais l'auteur, une seule fois (policies)."""
     instant = now(request)
-    limit = threshold(request.app.state.settings)
+    limit = threshold(current_settings(request, db))
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
         {"key": f"jini.expense.{expense_id}"},
@@ -665,7 +666,7 @@ def summary(
     """RG-17 (ADR-0032) : dépenses **approuvées** seulement, totaux par mois, pôle et catégorie,
     et détail au-dessus du seuil."""
     instant = now(request)
-    settings = request.app.state.settings
+    settings = current_settings(request, db)
     limit = threshold(settings)
     detail_from: Decimal = settings.expense_shareholder_detail_xaf
     rows = list(db.scalars(select(Expense).order_by(Expense.spent_on.desc())))

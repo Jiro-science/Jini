@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
+from jini.company_settings.service import current
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.files.models import FileLink, StoredFile
@@ -148,7 +149,7 @@ async def upload(
     session: Annotated[CurrentSession, requires(Permission.FILES_UPLOAD, csrf=True)],
     db: DB,
 ) -> FileOut:
-    settings: Settings = request.app.state.settings
+    settings: Settings = current(request, db)
     name, announced = clean_name(request.headers.get("x-file-name"))
     data = await _read_body(request, settings.file_max_mb * 1024 * 1024)
     if not data:

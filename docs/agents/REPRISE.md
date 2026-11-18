@@ -28,13 +28,16 @@ CI après fusion (ADR-0033), import du classeur avec paramètres (ADR-0035), pai
 ### Livré par #99 (fusionnée le 18/11)
 Dépenses à venir, engagements récurrents (0022), budgets mensuels (0023), prêts associés et tiers (0024), programmes et levées (0025), fiche par actionnaire, `--founder` du compte de démonstration, ADR-0036.
 
-### PR groupée en cours : `feat/lot2-statuts-dividendes` (un seul push, prête d'emblée)
-- Paramètres statutaires (§7.1, circuit 5.5) : catalogue `policies/statutes.py`, `jini/statutes`, page `/statuts` ; aucune valeur imposée.
-- Circuit 5.2 réutilisable : `capital/circuit.py` (paramètres et dividendes).
-- Dividendes : `policies/dividends.py` (réserve légale, distribuable, règle de répartition en paramètre, parts exactes sans arrondi), `jini/dividends`, page `/dividendes` (migration 0026).
-- Export Excel chiffré du registre (fondateurs) : `capital/export_routes.py`, dépendance `msoffcrypto-tool`.
-- Interface sobre, blanche, une couleur primaire ; barre de navigation commune (`App.tsx`).
-- SPEC, ADR-0037, registre des traitements.
+### Livré par #100 (fusionnée le 18/11)
+Paramètres statutaires (circuit 5.5, aucune valeur imposée), dividendes paramétrés, export Excel chiffré, interface sobre (blanc dominant, couleurs secondaires en accents), ADR-0037.
+
+### PR groupée en cours : `feat/parametrables` (un seul push, prête d'emblée)
+Porteur, 18/11 : « ce qui bloque faute d'information, mets-le paramétrable » (ADR-0038).
+- Réglages courants en données : `jini/company_settings`, `policies/settings.py`, page `/reglages` ; `current(request, db)` et `tuned_from(engine, settings)` remplacent la lecture directe de la configuration.
+- Intérêts des prêts : `policies/interest.py`, tables `loan_interest_terms` et `loan_interest_reviews`.
+- Apports en nature : `policies/in_kind.py`, `in_kind_valuations`, paramètre `in_kind_valuation`.
+- Délai d'opposition statutaire : `statutes.service.objection_days`.
+- Migration 0027.
 
 Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas les fusionner sans les tester sur la pile locale.
 

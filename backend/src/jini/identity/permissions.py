@@ -107,10 +107,15 @@ class Permission(StrEnum):
     # Prêts à l'entreprise (§6.B) : tous les voir ; les enregistrer (finance).
     LOANS_READ = "loans.read"
     LOANS_MANAGE = "loans.manage"
+    # Valider la méthode d'intérêts d'un prêt (Président ; la règle décide qui).
+    LOANS_INTEREST_REVIEW = "loans.interest_review"
     # Programmes d'investissement et levées (§6.B) : les créer.
     CAPITAL_PROGRAMS_MANAGE = "capital.programs_manage"
     # Export Excel chiffré du registre (§6.B) : fondateurs seulement.
     CAPITAL_EXPORT = "capital.export"
+    # Réglages courants (§7.2, RG-18) : les voir ; les changer (Président seul).
+    SETTINGS_READ = "settings.read"
+    SETTINGS_MANAGE = "settings.manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -157,6 +162,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.LOANS_READ,
             Permission.CAPITAL_PROGRAMS_MANAGE,
             Permission.REVENUES_READ,
+            Permission.SETTINGS_READ,
+            Permission.SETTINGS_MANAGE,
+            Permission.LOANS_INTEREST_REVIEW,
         }
     ),
     Function.FINANCE: frozenset(
@@ -187,6 +195,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.PAYOUT_READ,
             Permission.REVENUES_READ,
             Permission.REVENUES_RECORD,
+            Permission.SETTINGS_READ,
         }
     ),
     # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
@@ -244,6 +253,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.BUDGETS_READ_ALL,
             Permission.LOANS_READ,
             Permission.REVENUES_READ,
+            Permission.SETTINGS_READ,
         }
     ),
     # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital

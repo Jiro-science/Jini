@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import {
+  fetchDecisions,
+  type DecisionItem,
   actOnMovement,
   ApiError,
   changeReport,
@@ -400,7 +402,9 @@ function ProposeForm({
   onSubmit: (movement: Record<string, unknown>) => Promise<boolean>
 }) {
   const [people, setPeople] = useState<CapitalPerson[]>([])
+  const [decisions, setDecisions] = useState<DecisionItem[]>([])
   const [form, setForm] = useState(() => ({
+    valuation_decision_id: '',
     type: 'subscription',
     shareholder_id: '',
     from_shareholder_id: '',
@@ -417,6 +421,10 @@ function ProposeForm({
     fetchCapitalPeople()
       .then(setPeople)
       .catch(() => setPeople([]))
+    // Apport en nature : la décision qui constate l'accord sur la valeur (§6.B).
+    fetchDecisions()
+      .then((all) => setDecisions(all.filter((d) => d.effective)))
+      .catch(() => setDecisions([]))
   }, [])
 
   const shareholders = people.filter((p) => p.shareholder_id)
@@ -436,6 +444,8 @@ function ProposeForm({
     if (form.unit_price) body.unit_price = form.unit_price
     if (form.type === 'subscription' && form.due_date) body.due_date = form.due_date
     if (form.type === 'share_transfer') body.from_shareholder_id = form.from_shareholder_id
+    if (form.type === 'in_kind_contribution' && form.valuation_decision_id)
+      body.valuation_decision_id = form.valuation_decision_id
     if (await onSubmit(body)) setForm({ ...form, shares: '', amount_original: '', rationale: '' })
   }
 
@@ -485,6 +495,27 @@ function ProposeForm({
               </option>
             ))}
           </select>
+        </label>
+      )}
+      {form.type === 'in_kind_contribution' && (
+        <label>
+          Décision qui fixe la valeur de l'apport
+          <select
+            value={form.valuation_decision_id}
+            onChange={(e) => set('valuation_decision_id')(e.target.value)}
+            name="valuation_decision_id"
+          >
+            <option value="">— (rapport, facture ou devis en justificatif)</option>
+            {decisions.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title} ({d.decided_on})
+              </option>
+            ))}
+          </select>
+          <small>
+            La méthode de valorisation est un paramètre statutaire : accord unanime (décision liée)
+            ou rapport, facture ou devis.
+          </small>
         </label>
       )}
       <label>

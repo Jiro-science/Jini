@@ -109,6 +109,8 @@ class Settings(BaseSettings):
     report_escalation_days: int = Field(default=14, ge=2, le=90)
     # Délai pour signaler une erreur sur une ligne effective du capital (ADR-0032).
     capital_report_window_days: int = Field(default=30, ge=1, le=365)
+    # Méthode d'intérêts d'un prêt : validée par le Président (porteur, 18/11/2026), réglable.
+    loan_interest_needs_president: bool = True
 
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)

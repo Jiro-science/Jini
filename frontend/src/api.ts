@@ -884,6 +884,17 @@ export type LoanItem = {
   outstanding_xaf: string
   interest_paid_xaf: string
   repayments: { kind: 'principal' | 'interest'; amount_xaf: string; paid_on: string }[]
+  interest_method: 'none' | 'simple' | 'compound'
+  day_count: string | null
+  interest_due_xaf: string | null
+  pending_terms: {
+    id: string
+    method: string
+    day_count: string
+    rationale: string
+    proposed_at: string
+  } | null
+  can_review: boolean
 }
 export type LoanView = {
   loans: LoanItem[]
@@ -1139,4 +1150,55 @@ export async function exportRegister(password: string): Promise<Blob> {
     throw new ApiError(response.status, code)
   }
   return response.blob()
+}
+
+// --- Réglages courants (SPEC §7.2, RG-18) ---
+
+export type SettingItem = {
+  key: string
+  kind: 'xaf' | 'days' | 'megabytes' | 'yes_no'
+  minimum: number
+  maximum: number
+  value: string | null
+  source: 'jini' | 'config'
+}
+export type SettingsView = {
+  settings: SettingItem[]
+  history: {
+    key: string
+    value: string
+    rationale: string
+    changed_by: string
+    changed_at: string
+  }[]
+}
+
+export async function fetchSettings(signal?: AbortSignal): Promise<SettingsView> {
+  const body = await getJson('/api/settings', signal)
+  if (!isObject(body) || !Array.isArray(body.settings)) throw new Error('Réponse inattendue')
+  return body as unknown as SettingsView
+}
+
+export async function changeSetting(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/settings', body)
+}
+
+// --- Intérêts des prêts (méthode paramétrable) ---
+
+export async function proposeInterest(
+  loanId: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/loans/${encodeURIComponent(loanId)}/interest`, body)
+}
+
+export async function reviewInterest(
+  termsId: string,
+  outcome: 'approved' | 'rejected',
+  reason?: string,
+): Promise<void> {
+  await sendJson('POST', `/api/loans/interest/${encodeURIComponent(termsId)}/review`, {
+    outcome,
+    reason: reason ?? null,
+  })
 }

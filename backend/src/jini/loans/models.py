@@ -8,7 +8,17 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, Text, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.capital.models import Shareholder
@@ -75,3 +85,48 @@ class LoanRepayment(Base):
     rationale: Mapped[str] = mapped_column(Text)
     recorded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LoanInterestTerms(Base):
+    """Méthode de calcul des intérêts d'un prêt (policies.interest), proposée par la finance.
+
+    Sans validation exigée au moment de la proposition (réglage), elle s'applique tout de suite ;
+    sinon elle attend la validation du Président. La dernière méthode appliquée fait foi.
+    """
+
+    __tablename__ = "loan_interest_terms"
+    __table_args__ = (
+        CheckConstraint("method IN ('none', 'simple', 'compound')", name="method_known"),
+        CheckConstraint("day_count IN ('30_360', 'actual_365')", name="day_count_known"),
+        CheckConstraint("char_length(rationale) >= 3", name="rationale_required"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    loan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(CompanyLoan.id), index=True)
+    method: Mapped[str] = mapped_column(String(16))
+    day_count: Mapped[str] = mapped_column(String(16))
+    rationale: Mapped[str] = mapped_column(Text)
+    needs_approval: Mapped[bool] = mapped_column(Boolean)
+    proposed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LoanInterestReview(Base):
+    """Validation ou refus (motivé) d'une méthode d'intérêts par le Président, une seule fois."""
+
+    __tablename__ = "loan_interest_reviews"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('approved', 'rejected')", name="outcome_known"),
+        CheckConstraint("outcome = 'approved' OR char_length(reason) >= 3", name="reason_required"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    terms_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(LoanInterestTerms.id), unique=True)
+    outcome: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(Text)
+    reviewed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

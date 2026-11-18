@@ -39,7 +39,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.policies import dividends as policy
 from jini.policies.capital import EventKind, MovementStatus, may_oppose, may_propose, may_validate
 from jini.statutes.routes import DecisionRef, effective_decisions
-from jini.statutes.service import dividend_statutes
+from jini.statutes.service import dividend_statutes, objection_days
 
 router = APIRouter(tags=["dividends"])
 DB = Annotated[Session, Depends(db_session)]
@@ -57,8 +57,8 @@ def _context(request: Request) -> Context:
     )
 
 
-def _period(request: Request) -> timedelta:
-    return objection_period(request.app.state.settings.capital_objection_days)
+def _period(request: Request, db: Session) -> timedelta:
+    return objection_period(objection_days(db, request.app.state.settings))
 
 
 class LineOut(BaseModel):
@@ -105,7 +105,7 @@ def dividends(
     session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ_OWN)],
     db: DB,
 ) -> DividendView:
-    instant, period = now(request), _period(request)
+    instant, period = now(request), _period(request, db)
     detail = Permission.CAPITAL_READ in effective_permissions(
         roles_of(db, session.user_id, instant), session.amr, session.passkey_count
     )
@@ -287,7 +287,7 @@ def preview(
 ) -> PreviewOut:
     instant = now(request)
     _may_propose(db, session, instant)
-    return _compute(db, body, instant, _period(request))[0]
+    return _compute(db, body, instant, _period(request, db))[0]
 
 
 class ActionOut(BaseModel):
@@ -304,7 +304,7 @@ def propose(
 ) -> ActionOut:
     instant = now(request)
     _may_propose(db, session, instant)
-    result, decision, statutes, weights = _compute(db, body, instant, _period(request))
+    result, decision, statutes, weights = _compute(db, body, instant, _period(request, db))
     if not result.allowed or statutes.reserve_rate is None or statutes.reserve_cap is None:
         raise _refused(422, "dividend_blocked", result.reason or "Distribution impossible.")
     row = DividendDistribution(
@@ -374,7 +374,7 @@ def _act(
         distribution_id,
         kind,
         reason,
-        _period(request),
+        _period(request, db),
         _context(request),
     )
     return ActionOut(id=distribution_id, status=status)
