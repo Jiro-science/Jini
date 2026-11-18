@@ -47,7 +47,8 @@ Les PR Dependabot #73 et #74 (Zitadel 4.20.3) ne sont pas dans le cœur : ne pas
 ### PR groupée en cours : `feat/guide` (#23, ADR-0041), pas encore poussée
 - Backend fait et testé : `jini/guide` (`content.py` : sections liées à une permission, `tour_for`, notice provisoire versionnée ; `routes.py` : `GET /api/guide`, `POST /api/guide/notice`), table en ajout seul `notice_acknowledgements`, migration 0030 testée dans les deux sens ; tests `tests/test_guide_content.py`, `tests/db/test_guide.py` verts.
 - Frontend fait : page `/guide`, `components/Help.tsx` (« ? » dans le titre de chaque page), `components/Welcome.tsx` (notice puis visite de 4 étapes), entrée de menu ; `e2e/zitadel.ts` parcourt la visite après la connexion réelle ; `e2e/guide.spec.ts`.
-- Reste avant le push : vérifier le résultat des specs Playwright, lancer la suite backend complète, Bandit et Semgrep, puis commit (fichiers un par un), push unique, PR prête, fusion quand « Passage complet » est vert.
+- Specs Playwright liées vertes (48/48), commit `85f72b9`.
+- **Ne pas pousser #23 seul (porteur, 18/11 : « pr avec plusieurs tickets construits »)** : développer d'abord sur la même branche d'autres tickets du cœur (#18 effets des décisions sur les rôles, #27 passe d'attaque, début du lot 6), puis lancer la suite backend complète, Bandit et Semgrep, et seulement ensuite pousser une seule fois, ouvrir la PR prête et la fusionner quand « Passage complet » est vert.
 - Point à faire valider : la notice nomme le Président comme contact pour les droits d'accès et de rectification.
 
 ### Prochaines étapes
