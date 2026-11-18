@@ -291,6 +291,30 @@ GUIDE: tuple[Section, ...] = (
         ),
     ),
     Section(
+        "inscription",
+        P.SHAREHOLDERS_REGISTER,
+        "Inviter une personne non listée",
+        "/directory",
+        (
+            "Depuis l'annuaire, créez un lien d'inscription (usage unique, durée réglable) et "
+            "envoyez-le à la personne : elle crée son compte avec sa passkey.",
+            "Son compte reste en attente, sans accès, jusqu'à une décision qui lui donne son rôle "
+            "(associé, fonction) : elle apparaît alors dans la page Décisions.",
+        ),
+    ),
+    Section(
+        "cession",
+        P.CAPITAL_PROPOSE,
+        "Céder des actions",
+        "/capital",
+        (
+            "« Céder des actions » propose le mouvement au registre, fait remplir l'acte de "
+            "cession par Jini (prix total calculé) et l'envoie à la signature des deux parties.",
+            "La cession est libre ; agrément ou préemption ne s'appliquent que si les paramètres "
+            "statutaires les prévoient.",
+        ),
+    ),
+    Section(
         "decisions",
         P.DECISIONS_READ,
         "Registre des décisions",

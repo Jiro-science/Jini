@@ -409,7 +409,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 ### H. Documents, signature et cession [VALIDÉ]
 **Documents et modèles**
 - Import **Word ou PDF** ; Word converti en PDF pour signature (Gotenberg, D45).
-- **Modèles DOCX** remplis avec `docxtpl`, versionnés, statut `provisional` / `validated` ; filigrane **« PROVISOIRE, à valider »** ajouté après conversion tant que le modèle n'est pas validé (RG-28). L'outil remplit des modèles, il ne rédige pas le droit.
+- **Modèles** versionnés remplis par Jini (ADR-0046 : modèles texte rendus en PDF par Jini, à la place de DOCX et Gotenberg), statut `provisional` / `validated` (validé seulement par une décision du registre) ; filigrane **« PROVISOIRE, à valider »** tant que le modèle n'est pas validé (RG-28). L'outil remplit des modèles, il ne rédige pas le droit.
 
 **Signature électronique maison** (D8, D15, D46 ; réalisée selon ADR-0045 : PAdES par pyHanko, code par mail réglable, vérification publique par code)
 - Signataires **internes** (comptes) ou **externes** (mail, sans compte). Invitation par mail et dans l'outil ; une seule signature suffit.

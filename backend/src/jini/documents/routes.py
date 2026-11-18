@@ -92,12 +92,12 @@ def _current(db: Session, key: str) -> tuple[str, bool, int]:
     )
     if row is None:
         return policy.DEFAULTS[key].body, False, 0
-    count = len(
-        db.scalars(
-            select(DocumentTemplateVersion.id).where(DocumentTemplateVersion.template_key == key)
-        ).all()
+    count = db.scalar(
+        select(func.count(DocumentTemplateVersion.id)).where(
+            DocumentTemplateVersion.template_key == key
+        )
     )
-    return row.body, row.decision_id is not None, count
+    return row.body, row.decision_id is not None, int(count or 0)
 
 
 @router.get("/documents/templates", response_model=TemplateList)

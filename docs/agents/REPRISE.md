@@ -76,27 +76,18 @@ Confidentialité (documents personnels et sensibles), objectifs (global visible,
 
 ### Livré par #107 (fusionnée le 18/11) : signature électronique (ADR-0045)
 
-### Branche en cours : `feat/coeur-final`, pas encore poussée
-Porteur, 18/11 : « fini le cœur de Jini à 100 % sur la partie développement », puis récapitulatif et design. Principes : simple, agréable, pro, calculs automatiques, évolutif, visuel quand c'est utile, contexte gabonais.
-Commité et testé :
-- **#19 inscription** :
-  - lien à durée limitée (`signup_link_days`), compte `pending` sans accès, activé par une décision ;
-  - employé inscrit par l'administrateur technique ;
-  - pages `/inscription/<jeton>`, lien depuis l'annuaire ; migration 0035.
-- **#17 registre complet** : forme, motifs, participants, liens (objectif, bien, signature, document) ; migration 0036.
-- **Dépenses** : « pas de paiement sans justificatif » réglable (`payment_requires_receipt`).
-- **Signature** :
-  - suivi horaire : relance avant échéance (`signature_reminder_days`), avis d'expiration, reprise du scellement ; migration 0037 ;
-  - signature dessinée (vecteurs, heure de Libreville) ; migration 0038.
+### Branche en cours : `feat/coeur-final` (ADR-0046), en cours de push
+Cœur de Jini terminé côté développement (porteur, 18/11) :
+- inscription par lien (#19) ;
+- registre des décisions complet (#17) ;
+- « pas de paiement sans justificatif » réglable ;
+- signature : suivi (relances, expiration, reprise du scellement) et signature dessinée ;
+- modèles remplis par Jini avec filigrane PROVISOIRE ;
+- cession d'actions de bout en bout.
 
-Reste avant le push :
-1. Modèles remplis par Jini (moteur de documents).
-2. Cession complète.
-3. Placement des champs sur la page.
-4. Docs : ADR, SPEC, registre (inscription, dessin), guide.
-5. Suite complète, analyses, push, PR.
+Migrations 0035 à 0039.
 
-Ensuite : **s'arrêter** pour le récapitulatif et le design avec le porteur.
+Ensuite : **s'arrêter** pour le récapitulatif et le design de l'interface avec le porteur.
 
 ### Prochaines étapes après cette PR
 1. **Suite du lot 6** après la signature : Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.
