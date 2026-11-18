@@ -1608,3 +1608,52 @@ export async function verifySignature(code: string): Promise<SignatureVerificati
     `/api/verify/${encodeURIComponent(code)}`,
   )) as SignatureVerification
 }
+
+// Inscription (#19) : lien à durée limitée, comptes en attente, employés.
+export type PendingPerson = {
+  user_id: string
+  name: string
+  purpose: string | null
+  signed_up_at: string
+}
+
+export async function createSignupLink(
+  purpose: 'shareholder' | 'employee',
+  note: string,
+): Promise<{ url: string; expires_at: string }> {
+  return (await sendJson('POST', '/api/people/signup-links', {
+    purpose,
+    note: note || null,
+  })) as { url: string; expires_at: string }
+}
+
+export async function fetchPendingPeople(signal?: AbortSignal): Promise<PendingPerson[]> {
+  const body = await getJson('/api/people/pending', signal)
+  if (!isObject(body) || !Array.isArray(body.people)) throw new Error('Réponse inattendue')
+  return body.people as PendingPerson[]
+}
+
+export async function registerEmployee(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/people/employees', body)
+}
+
+export async function fetchSignup(token: string): Promise<{ purpose: string; expires_at: string }> {
+  const response = await fetch(`/api/signup/${encodeURIComponent(token)}`, { credentials: 'omit' })
+  if (!response.ok) throw new ApiError(response.status, null)
+  return (await response.json()) as { purpose: string; expires_at: string }
+}
+
+export async function submitSignup(token: string, body: Record<string, unknown>): Promise<void> {
+  const response = await fetch(`/api/signup/${encodeURIComponent(token)}`, {
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null)
+    const detail = isObject(payload) ? payload.detail : null
+    const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
+    throw new ApiError(response.status, code)
+  }
+}

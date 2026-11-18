@@ -8,6 +8,7 @@ import {
   fetchRightOptions,
   fetchDepartments,
   fetchDirectory,
+  fetchPendingPeople,
   fetchDividends,
   fetchStatutes,
   NotSignedInError,
@@ -60,7 +61,18 @@ async function load(signal?: AbortSignal) {
     fetchCapital(signal).catch(() => null),
     fetchStatutes(signal).catch(() => null),
     fetchDividends(signal).catch(() => null),
-    fetchDirectory(signal).catch(() => []),
+    Promise.all([
+      fetchDirectory(signal).catch(() => []),
+      fetchPendingPeople(signal).catch(() => []),
+    ]).then(([active, pending]) => [
+      ...active,
+      ...pending.map((p) => ({
+        user_id: p.user_id,
+        given_name: p.name,
+        family_name: '(inscription en attente)',
+        functions: [],
+      })),
+    ]),
     fetchDepartments(signal).catch(() => []),
   ])
   const suspended = capital?.movements.filter((m) => m.status === 'suspended') ?? []

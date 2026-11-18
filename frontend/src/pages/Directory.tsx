@@ -11,13 +11,21 @@ import {
 } from '../api'
 import { functionLabel as label } from '../labels'
 import Help from '../components/Help'
+import { EmployeeForm, SignupLinkCard } from '../components/PeopleAdmin'
 
 // Fonctions de direction, en tête de l'organigramme, dans cet ordre.
 const LEADERSHIP = ['president', 'general_manager', 'finance']
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; people: Person[]; departments: Department[]; offboard: boolean }
+  | {
+      type: 'ready'
+      people: Person[]
+      departments: Department[]
+      offboard: boolean
+      invite: boolean
+      register: boolean
+    }
   | { type: 'signed-out' }
   | { type: 'error' }
 
@@ -41,6 +49,8 @@ export default function Directory() {
           people,
           departments,
           offboard: account?.permissions.includes('people.offboard') ?? false,
+          invite: account?.permissions.includes('shareholders.register') ?? false,
+          register: account?.permissions.includes('employees.register') ?? false,
         }),
       )
       .catch((error: unknown) => {
@@ -68,6 +78,8 @@ export default function Directory() {
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>
       )}
       {state.type === 'ready' && <Content people={state.people} departments={state.departments} />}
+      {state.type === 'ready' && state.invite && <SignupLinkCard />}
+      {state.type === 'ready' && state.register && <EmployeeForm departments={state.departments} />}
       {state.type === 'ready' && state.offboard && <DepartureForm people={state.people} />}
     </main>
   )

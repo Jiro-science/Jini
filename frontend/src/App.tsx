@@ -31,6 +31,7 @@ import Vault from './pages/Vault'
 import Signatures from './pages/Signatures'
 import ExternalSign from './pages/ExternalSign'
 import Verify from './pages/Verify'
+import Signup from './pages/Signup'
 
 type ApiStatus = 'checking' | 'up' | 'down'
 
@@ -114,6 +115,9 @@ function Page({ path }: { path: string }) {
   // Lien personnel d'un signataire externe (sans compte).
   const external = /^\/signer\/([A-Za-z0-9_-]{20,64})$/.exec(path)
   if (external?.[1]) return <ExternalSign token={external[1]} />
+  // Lien d'inscription d'une personne non listée (#19).
+  const signup = /^\/inscription\/([A-Za-z0-9_-]{20,64})$/.exec(path)
+  if (signup?.[1]) return <Signup token={signup[1]} />
   switch (path) {
     case '/account':
       return <Account />
