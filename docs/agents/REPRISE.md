@@ -65,6 +65,14 @@ Confidentialité (documents personnels et sensibles), objectifs (global visible,
   - pages `/signatures`, `/signer/<jeton>`, `/verifier` ;
   - limites réglables (`signature_otp_minutes`, `signature_otp_attempts`, `signature_max_days`).
 - **Valeur juridique** : à confirmer par un avocat avant tout usage réel (dit au porteur).
+- **Champs à remplir** (porteur, 18/11 : « déposer des documents, les remplir et les signer ») :
+  - fait et commité : la règle (`valid_field`, `check_values` : texte, date, case à cocher, mention à recopier), les tables `signature_fields` et `signature_field_values` (dans la migration 0034), les routes (champs définis par signataire à l'envoi ; `values` à la signature, interne et externe), la page « Informations saisies » gravée avant le scellement (`certificate.append_page`) et les valeurs reprises dans le certificat ;
+  - **reste à faire avant le push** :
+    1. un test d'intégration du parcours avec champs dans `tests/db/test_signatures.py`, qui vérifie que le PDF scellé a une page de plus ;
+    2. l'interface : définir les champs par signataire dans `SendForm` (`Signatures.tsx`), et les remplir dans `Item` (signature interne) et dans `ExternalSign.tsx`, avec les types `my_fields` et `fields` ;
+    3. le spec e2e ;
+    4. la suite complète, Bandit, Semgrep, Playwright lié, puis un push et une PR prête.
+- **Ensuite** : le placement des champs sur la page avec un aperçu du PDF, puis les modèles remplis par Jini (moteur de documents).
 
 ### Prochaines étapes après cette PR
 1. **Suite du lot 6** après la signature : Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.

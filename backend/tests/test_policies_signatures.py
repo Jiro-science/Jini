@@ -6,16 +6,19 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from jini.policies.signatures import (
+    Field,
     Request,
     RequestStatus,
     Signer,
     SignerStatus,
+    check_values,
     consent,
     may_act,
     may_cancel,
     otp_usable,
     signer_status,
     status,
+    valid_field,
     valid_setup,
 )
 
@@ -117,3 +120,70 @@ def test_one_time_codes(attempts: int, used: bool, age: timedelta, usable: bool)
 
 def test_the_consent_names_the_exact_document() -> None:
     assert "abc123" in consent("abc123")
+
+
+FIELD_MENTION = uuid.uuid4()
+FIELD_DATE = uuid.uuid4()
+FIELD_BOX = uuid.uuid4()
+FIELDS = [
+    Field(FIELD_MENTION, "Mention", "mention", True, "Lu et approuvé"),
+    Field(FIELD_DATE, "Date", "date"),
+    Field(FIELD_BOX, "J'accepte les conditions", "checkbox"),
+]
+
+
+@pytest.mark.parametrize(
+    ("case", "values", "ok"),
+    [
+        (
+            "tout est rempli",
+            {
+                str(FIELD_MENTION): "Lu et  approuvé",
+                str(FIELD_DATE): "2026-11-18",
+                str(FIELD_BOX): "oui",
+            },
+            True,
+        ),
+        (
+            "mention différente",
+            {str(FIELD_MENTION): "Lu", str(FIELD_DATE): "2026-11-18", str(FIELD_BOX): "oui"},
+            False,
+        ),
+        (
+            "date invalide",
+            {
+                str(FIELD_MENTION): "Lu et approuvé",
+                str(FIELD_DATE): "18/11/2026",
+                str(FIELD_BOX): "oui",
+            },
+            False,
+        ),
+        (
+            "case obligatoire non cochée",
+            {
+                str(FIELD_MENTION): "Lu et approuvé",
+                str(FIELD_DATE): "2026-11-18",
+                str(FIELD_BOX): "non",
+            },
+            False,
+        ),
+        ("champ obligatoire vide", {str(FIELD_DATE): "2026-11-18", str(FIELD_BOX): "oui"}, False),
+        ("champ inconnu", {str(uuid.uuid4()): "x"}, False),
+    ],
+)
+def test_filled_values(case: str, values: dict[str, str], ok: bool) -> None:
+    _, problem = check_values(FIELDS, values)
+    assert (problem is None) is ok, case
+
+
+@pytest.mark.parametrize(
+    ("label", "kind", "expected", "ok"),
+    [
+        ("Ville", "text", None, True),
+        ("Mention", "mention", None, False),  # texte exact manquant
+        ("X", "text", None, False),
+        ("Signature dessinée", "drawing", None, False),
+    ],
+)
+def test_field_definition(label: str, kind: str, expected: str | None, ok: bool) -> None:
+    assert (valid_field(label, kind, expected) is None) is ok

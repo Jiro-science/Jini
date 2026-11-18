@@ -151,3 +151,39 @@ class SignatureResult(Base):
     certificate_file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(StoredFile.id))
     sha256: Mapped[bytes] = mapped_column(LargeBinary(32))
     sealed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SignatureField(Base):
+    """Champ à remplir par un signataire (porteur, 18/11/2026) ; défini à l'envoi."""
+
+    __tablename__ = "signature_fields"
+    __table_args__ = (
+        CheckConstraint("kind IN ('text', 'date', 'checkbox', 'mention')", name="kind_known"),
+        CheckConstraint("char_length(label) BETWEEN 2 AND 80", name="label_length"),
+        CheckConstraint("kind <> 'mention' OR expected IS NOT NULL", name="mention_text"),
+        UniqueConstraint("signer_id", "position"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=sql_text("gen_random_uuid()")
+    )
+    signer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureSigner.id), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(16))
+    required: Mapped[bool] = mapped_column(Boolean)
+    expected: Mapped[str | None] = mapped_column(String(120))
+
+
+class SignatureFieldValue(Base):
+    """Valeur saisie à la signature, en ajout seul ; une seule par champ."""
+
+    __tablename__ = "signature_field_values"
+    __table_args__ = (CheckConstraint("char_length(value) <= 200", name="value_length"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=sql_text("gen_random_uuid()")
+    )
+    field_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureField.id), unique=True)
+    value: Mapped[str] = mapped_column(Text)
+    filled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

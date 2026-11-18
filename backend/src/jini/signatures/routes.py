@@ -58,6 +58,7 @@ from jini.signatures.models import (
     SignatureCode,
     SignatureCodeAttempt,
     SignatureEvent,
+    SignatureField,
     SignatureRequest,
     SignatureResult,
     SignatureSigner,
@@ -99,10 +100,27 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
 # --- Modèles ---
 
 
+class FieldIn(BaseModel):
+    label: str = Field(max_length=80)
+    kind: str = Field(max_length=16)
+    required: bool = True
+    expected: str | None = Field(default=None, max_length=120)
+
+
+class FieldOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    kind: str
+    required: bool
+    expected: str | None
+
+
 class SignerIn(BaseModel):
     user_id: uuid.UUID | None = None
     email: str | None = Field(default=None, max_length=254)
     name: str | None = Field(default=None, max_length=160)
+    # Champs que ce signataire remplira en signant (porteur, 18/11/2026).
+    fields: list[FieldIn] = Field(default_factory=list, max_length=policy.MAX_FIELDS)
 
 
 class RequestIn(BaseModel):
@@ -135,6 +153,7 @@ class RequestOut(BaseModel):
     signers: list[SignerOut]
     # Pour la personne qui lit : son statut de signataire, et ce qu'elle peut faire.
     my_status: str | None
+    my_fields: list[FieldOut]
     can_sign: bool
     can_cancel: bool
     consent: str
@@ -154,6 +173,7 @@ class ReasonIn(BaseModel):
 class SignIn(BaseModel):
     consent: Literal[True]
     document_sha256: str = Field(max_length=64)
+    values: dict[str, str] = Field(default_factory=dict, max_length=policy.MAX_FIELDS)
 
 
 class LinkOut(BaseModel):
@@ -176,12 +196,14 @@ class ExternalOut(BaseModel):
     my_status: str
     document_sha256: str
     consent: str
+    fields: list[FieldOut]
 
 
 class ExternalSignIn(BaseModel):
     code: str = Field(max_length=6)
     consent: Literal[True]
     document_sha256: str = Field(max_length=64)
+    values: dict[str, str] = Field(default_factory=dict, max_length=policy.MAX_FIELDS)
 
 
 class ExternalDeclineIn(BaseModel):
@@ -229,6 +251,13 @@ def _signer_out(
     )
 
 
+def _fields_out(fields: list[SignatureField]) -> list[FieldOut]:
+    return [
+        FieldOut(id=f.id, label=f.label, kind=f.kind, required=f.required, expected=f.expected)
+        for f in fields
+    ]
+
+
 def _out(db: Session, state: service.State, viewer: uuid.UUID | None, at: datetime) -> RequestOut:
     row = state.row
     names = _names(db, {s.user_id for s in state.signers if s.user_id} | {row.created_by})
@@ -250,6 +279,7 @@ def _out(db: Session, state: service.State, viewer: uuid.UUID | None, at: dateti
         my_status=policy.signer_status(state.plan, state.signer_policy(mine.id), at).value
         if mine
         else None,
+        my_fields=_fields_out(service.fields_of(db, [mine.id])[mine.id]) if mine else [],
         can_sign=bool(mine) and policy.may_act(state.plan, mine.id, at).allowed if mine else False,
         can_cancel=viewer is not None
         and policy.may_cancel(state.plan, row.created_by, viewer, at).allowed,
@@ -343,6 +373,17 @@ def notify_sender(
     notify(db, request.app.state.mail_sender, {row.created_by}, title, path=service.SIGNATURES_PATH)
 
 
+def _store_values(
+    db: Session, signer: SignatureSigner, values: dict[str, str], at: datetime
+) -> None:
+    """Valeurs des champs du signataire, vérifiées puis enregistrées avec sa signature."""
+    fields = service.as_policy_fields(service.fields_of(db, [signer.id])[signer.id])
+    checked, problem = policy.check_values(fields, values)
+    if problem:
+        raise _refused(422, "signature_values_invalid", problem)
+    service.store_values(db, checked, at)
+
+
 def _digest_matches(given: str, row: SignatureRequest) -> bool:
     return bool(HEX64.match(given)) and hmac.compare_digest(given, row.document_sha256.hex())
 
@@ -379,6 +420,10 @@ def send_request(
                 raise _refused(422, "signer_not_found", "Signataire introuvable ou inactif.")
         elif not (item.email and EMAIL.match(item.email.strip()) and (item.name or "").strip()):
             raise _refused(422, "signer_invalid", "Un externe a une adresse valide et un nom.")
+        for field in item.fields:
+            problem = policy.valid_field(field.label, field.kind, field.expected)
+            if problem:
+                raise _refused(422, "signature_field_invalid", problem)
     row = SignatureRequest(
         title=body.title.strip(),
         message=(body.message or "").strip() or None,
@@ -395,27 +440,36 @@ def send_request(
     invitations: list[tuple[str, str]] = []
     for position, item in enumerate(body.signers, start=1):
         if item.user_id is not None:
-            db.add(
-                SignatureSigner(
-                    request_id=row.id,
-                    position=position,
-                    user_id=item.user_id,
-                    name=names.get(item.user_id, ""),
-                )
+            signer = SignatureSigner(
+                request_id=row.id,
+                position=position,
+                user_id=item.user_id,
+                name=names.get(item.user_id, ""),
             )
         else:
             token = secrets.token_urlsafe(32)
             email = (item.email or "").strip().lower()
-            db.add(
-                SignatureSigner(
-                    request_id=row.id,
-                    position=position,
-                    email=email,
-                    name=(item.name or "").strip(),
-                    token_hash=service.token_hash(token),
-                )
+            signer = SignatureSigner(
+                request_id=row.id,
+                position=position,
+                email=email,
+                name=(item.name or "").strip(),
+                token_hash=service.token_hash(token),
             )
             invitations.append((email, token))
+        db.add(signer)
+        db.flush()
+        for index, field in enumerate(item.fields, start=1):
+            db.add(
+                SignatureField(
+                    signer_id=signer.id,
+                    position=index,
+                    label=field.label.strip(),
+                    kind=field.kind,
+                    required=field.required,
+                    expected=(field.expected or "").strip() or None,
+                )
+            )
     db.flush()
     _event(db, request, row, "sent", at, actor=session.user_id)
     state = service.state_of(db, row)
@@ -578,6 +632,7 @@ def sign(
         raise _refused(403, "signature_refused", reason)
     if not _digest_matches(body.document_sha256, row):
         raise _refused(409, "signature_document_changed", "Le document n'est plus le même.")
+    _store_values(db, signer, body.values, at)
     _event(
         db,
         request,
@@ -671,6 +726,7 @@ def external_view(request: Request, token: str, db: DB) -> ExternalOut:
         my_status=policy.signer_status(state.plan, state.signer_policy(signer.id), at).value,
         document_sha256=row.document_sha256.hex(),
         consent=policy.consent(row.document_sha256.hex()),
+        fields=_fields_out(service.fields_of(db, [signer.id])[signer.id]),
     )
 
 
@@ -777,9 +833,14 @@ def external_sign(request: Request, token: str, body: ExternalSignIn, db: DB) ->
     state = service.state_of(db, row)
     if not policy.may_act(state.plan, signer.id, at).allowed:
         raise _refused(409, "signature_not_your_turn", "Signature impossible pour l'instant.")
-    _check_code(request, db, signer, body.code, at)
     if not _digest_matches(body.document_sha256, row):
         raise _refused(409, "signature_document_changed", "Le document n'est plus le même.")
+    fields = service.as_policy_fields(service.fields_of(db, [signer.id])[signer.id])
+    _, problem = policy.check_values(fields, body.values)
+    if problem:
+        raise _refused(422, "signature_values_invalid", problem)
+    _check_code(request, db, signer, body.code, at)
+    _store_values(db, signer, body.values, at)
     _event(db, request, row, "signed", at, signer=signer, method="email_code")
     return Done(status=_after_signature(request, db, row, at))
 

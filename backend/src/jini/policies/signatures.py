@@ -154,3 +154,67 @@ def otp_usable(
 
 def consent(digest: str) -> str:
     return CONSENT_TEXT.format(digest=digest)
+
+
+# --- Champs à remplir par les signataires (porteur, 18/11/2026 : « les remplir et les signer ») ---
+#
+# L'émetteur définit, pour chaque signataire, des champs : texte libre, date, case à cocher, ou
+# mention à recopier à l'identique (« Lu et approuvé »). Chacun remplit les siens au moment de
+# signer ; les valeurs sont gravées dans le document scellé et reprises dans le certificat.
+
+FIELD_KINDS = ("text", "date", "checkbox", "mention")
+MAX_FIELDS = 10
+MAX_VALUE = 200
+
+
+@dataclass(frozen=True)
+class Field:
+    id: uuid.UUID
+    label: str
+    kind: str
+    required: bool = True
+    expected: str | None = None  # mention exacte à recopier
+
+
+def valid_field(label: str, kind: str, expected: str | None) -> str | None:
+    if kind not in FIELD_KINDS:
+        return "Type de champ inconnu"
+    if not 2 <= len(label.strip()) <= 80:
+        return "Un champ a un intitulé de 2 à 80 caractères"
+    if kind == "mention" and not (expected and 2 <= len(expected.strip()) <= 120):
+        return "Une mention indique le texte exact à recopier"
+    return None
+
+
+def check_values(
+    fields: list[Field], values: dict[str, str]
+) -> tuple[dict[uuid.UUID, str], str | None]:
+    """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée."""
+    known = {str(f.id) for f in fields}
+    if set(values) - known:
+        return {}, "Champ inconnu"
+    result: dict[uuid.UUID, str] = {}
+    for field in fields:
+        raw = (values.get(str(field.id)) or "").strip()
+        if not raw:
+            if field.required:
+                return {}, f"Champ obligatoire : {field.label}"
+            continue
+        if len(raw) > MAX_VALUE:
+            return {}, f"Valeur trop longue : {field.label}"
+        if field.kind == "date":
+            try:
+                datetime.strptime(raw, "%Y-%m-%d")
+            except ValueError:
+                return {}, f"Date invalide : {field.label}"
+        if field.kind == "checkbox":
+            if raw not in ("oui", "non"):
+                return {}, f"Case à cocher invalide : {field.label}"
+            if field.required and raw != "oui":
+                return {}, f"Case à cocher obligatoire : {field.label}"
+        if field.kind == "mention" and " ".join(raw.split()) != " ".join(
+            (field.expected or "").split()
+        ):
+            return {}, f"Recopiez exactement la mention : {field.expected}"
+        result[field.id] = raw
+    return result, None

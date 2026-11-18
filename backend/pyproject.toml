@@ -53,6 +53,11 @@ ignore_missing_imports = true
 module = ["asn1crypto", "asn1crypto.*"]
 ignore_missing_imports = true
 
+# pyHanko déclare une partie de son API d'écriture PDF sans types (ajout d'une page de valeurs).
+[[tool.mypy.overrides]]
+module = ["jini.signatures.certificate"]
+disallow_untyped_calls = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"

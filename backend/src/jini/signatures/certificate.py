@@ -73,3 +73,47 @@ def render(lines: Iterable[str]) -> bytes:
         xref,
     )
     return bytes(out)
+
+
+def append_page(pdf: bytes, lines: Iterable[str]) -> bytes:
+    """Ajoute à un PDF existant une page de texte (valeurs saisies par les signataires), par
+    écriture incrémentale : les pages d'origine restent intactes. Le scellement vient ensuite."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+
+    name = generic.NameObject
+    writer = IncrementalPdfFileWriter(BytesIO(pdf), strict=False)
+    regular = writer.add_object(
+        generic.DictionaryObject(
+            {
+                name("/Type"): name("/Font"),
+                name("/Subtype"): name("/Type1"),
+                name("/BaseFont"): name("/Helvetica"),
+                name("/Encoding"): name("/WinAnsiEncoding"),
+            }
+        )
+    )
+    wrapped = _wrap(lines)[:PAGE_LINES]
+    content = [b"BT", b"14 TL", b"50 790 Td"]
+    for line in wrapped:
+        content.append(b"/F1 10 Tf (" + _escape(line) + b") Tj T*")
+    content.append(b"ET")
+    stream = writer.add_object(generic.StreamObject(stream_data=b"\n".join(content)))
+    page = generic.DictionaryObject(
+        {
+            name("/Type"): name("/Page"),
+            name("/MediaBox"): generic.ArrayObject(
+                [generic.NumberObject(v) for v in (0, 0, _WIDTH, _HEIGHT)]
+            ),
+            name("/Resources"): generic.DictionaryObject(
+                {name("/Font"): generic.DictionaryObject({name("/F1"): regular})}
+            ),
+            name("/Contents"): stream,
+        }
+    )
+    writer.insert_page(page)
+    out = BytesIO()
+    writer.write(out)
+    return out.getvalue()

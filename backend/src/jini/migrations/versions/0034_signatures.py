@@ -3,7 +3,8 @@
 Révision : 0034
 Précédente : 0033
 
-Six nouvelles tables en ajout seul. Compatible avec le code précédent (que des ajouts).
+Huit nouvelles tables en ajout seul, dont les champs à remplir et leurs valeurs.
+Compatible avec le code précédent (que des ajouts).
 """
 
 from collections.abc import Sequence
@@ -205,6 +206,62 @@ def upgrade() -> None:
         unique=False,
         schema="jini",
     )
+    op.create_table(
+        "signature_fields",
+        sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
+        sa.Column("signer_id", sa.Uuid(), nullable=False),
+        sa.Column("position", sa.Integer(), nullable=False),
+        sa.Column("label", sa.String(length=80), nullable=False),
+        sa.Column("kind", sa.String(length=16), nullable=False),
+        sa.Column("required", sa.Boolean(), nullable=False),
+        sa.Column("expected", sa.String(length=120), nullable=True),
+        sa.CheckConstraint(
+            "kind IN ('text', 'date', 'checkbox', 'mention')",
+            name=op.f("ck_signature_fields_kind_known"),
+        ),
+        sa.CheckConstraint(
+            "char_length(label) BETWEEN 2 AND 80", name=op.f("ck_signature_fields_label_length")
+        ),
+        sa.CheckConstraint(
+            "kind <> 'mention' OR expected IS NOT NULL",
+            name=op.f("ck_signature_fields_mention_text"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["signer_id"],
+            ["jini.signature_signers.id"],
+            name=op.f("fk_signature_fields_signer_id_signature_signers"),
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_signature_fields")),
+        sa.UniqueConstraint("signer_id", "position", name=op.f("uq_signature_fields_signer_id")),
+        schema="jini",
+    )
+    op.create_index(
+        op.f("ix_jini_signature_fields_signer_id"),
+        "signature_fields",
+        ["signer_id"],
+        unique=False,
+        schema="jini",
+    )
+    op.create_table(
+        "signature_field_values",
+        sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
+        sa.Column("field_id", sa.Uuid(), nullable=False),
+        sa.Column("value", sa.Text(), nullable=False),
+        sa.Column("filled_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "char_length(value) <= 200", name=op.f("ck_signature_field_values_value_length")
+        ),
+        sa.ForeignKeyConstraint(
+            ["field_id"],
+            ["jini.signature_fields.id"],
+            name=op.f("fk_signature_field_values_field_id_signature_fields"),
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_signature_field_values")),
+        sa.UniqueConstraint("field_id", name=op.f("uq_signature_field_values_field_id")),
+        schema="jini",
+    )
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.signature_fields FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.signature_field_values FROM jini_app")
     op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.signature_requests FROM jini_app")
     op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.signature_results FROM jini_app")
     op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.signature_signers FROM jini_app")
@@ -216,6 +273,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table("signature_field_values", schema="jini")
+    op.drop_table("signature_fields", schema="jini")
     op.drop_table("signature_code_attempts", schema="jini")
     op.drop_table("signature_events", schema="jini")
     op.drop_table("signature_codes", schema="jini")

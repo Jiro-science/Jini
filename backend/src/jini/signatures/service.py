@@ -39,6 +39,8 @@ from jini.policies import signatures as policy
 from jini.signatures import certificate
 from jini.signatures.models import (
     SignatureEvent,
+    SignatureField,
+    SignatureFieldValue,
     SignatureRequest,
     SignatureResult,
     SignatureSigner,
@@ -157,6 +159,55 @@ def _store_pdf(
     return row
 
 
+def fields_of(db: Session, signer_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[SignatureField]]:
+    found: dict[uuid.UUID, list[SignatureField]] = {i: [] for i in signer_ids}
+    if signer_ids:
+        for field in db.scalars(
+            select(SignatureField)
+            .where(SignatureField.signer_id.in_(signer_ids))
+            .order_by(SignatureField.position)
+        ):
+            found[field.signer_id].append(field)
+    return found
+
+
+def as_policy_fields(fields: list[SignatureField]) -> list[policy.Field]:
+    return [policy.Field(f.id, f.label, f.kind, f.required, f.expected) for f in fields]
+
+
+def store_values(db: Session, values: dict[uuid.UUID, str], at: datetime) -> None:
+    for field_id, value in values.items():
+        db.add(SignatureFieldValue(field_id=field_id, value=value, filled_at=at))
+
+
+def value_lines(db: Session, state: "State") -> list[str]:
+    """Valeurs saisies, par signataire, pour la page gravée et le certificat."""
+    fields = fields_of(db, [s.id for s in state.signers])
+    ids = [f.id for group in fields.values() for f in group]
+    if not ids:
+        return []
+    values = {
+        v.field_id: v.value
+        for v in db.scalars(
+            select(SignatureFieldValue).where(SignatureFieldValue.field_id.in_(ids))
+        )
+    }
+    names = _names(db, {s.user_id for s in state.signers if s.user_id})
+    lines: list[str] = []
+    for signer in state.signers:
+        group = fields.get(signer.id, [])
+        if not group:
+            continue
+        who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
+        lines.append(f"{who} :")
+        for field in group:
+            shown = values.get(field.id, "")
+            if field.kind == "checkbox":
+                shown = "coché" if shown == "oui" else "non coché"
+            lines.append(f"  {field.label} : {shown}")
+    return lines
+
+
 def _names(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     if not ids:
         return {}
@@ -198,6 +249,9 @@ def certificate_lines(db: Session, state: State, sealed_at: datetime) -> list[st
             f"identification : {METHODS.get(event.method or '', event.method or '')}",
             f"  consentement (SHA-256 du texte exact) : {(event.consent_sha256 or b'').hex()}",
         ]
+    filled = value_lines(db, state)
+    if filled:
+        lines += ["", "Informations saisies par les signataires :", *filled]
     lines += [
         "",
         "Texte du consentement accepté par chaque signataire :",
@@ -224,6 +278,11 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
     if hashlib.sha256(data).digest() != row.document_sha256:
         logger.error("Document à sceller altéré dans le stockage : %s", row.id)
         return False
+    filled = value_lines(db, state)
+    if filled:
+        # Les valeurs saisies sont gravées sur une page ajoutée, avant le scellement.
+        title = f"Informations saisies par les signataires - {row.title}"
+        data = certificate.append_page(data, [title, "", *filled])
     proof = certificate.render(certificate_lines(db, state, at))
     try:
         sealed_doc = seal(data, settings, f"Signé dans Jini, code {row.verification_code}")
