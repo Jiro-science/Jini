@@ -28,8 +28,8 @@ from jini.organisation.models import Department
 
 LEVELS_SQL = "('all', 'management_and_shareholders', 'management', 'founders')"
 CATEGORIES_SQL = (
-    "('statutes', 'shareholders_agreement', 'rccm', 'contract', 'insurance', 'official_id', "
-    "'other')"
+    "('statutes', 'shareholders_agreement', 'rccm', 'contract', 'insurance', "
+    "'employment_contract', 'official_id', 'other')"
 )
 
 
@@ -56,6 +56,8 @@ class VaultDocument(Base):
     note: Mapped[str | None] = mapped_column(Text)
     # Vrai : le public est dans `vault_audiences` (porteur, 18/11/2026) ; faux : le niveau.
     audience_set: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"))
+    # Document personnel (porteur, 18/11/2026) : la personne concernée.
+    concerns_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     replaces_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("jini.vault_documents.id"), unique=True
     )

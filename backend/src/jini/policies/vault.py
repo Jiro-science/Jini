@@ -1,16 +1,22 @@
 """Coffre-fort documentaire (SPEC §6.F, lot 6) : qui voit, qui ajoute, échéances.
 
-**Qui voit** (porteur, 18/11/2026 : « les personnes appropriées ») : chaque document a son
-public, choisi à l'ajout et pré-rempli selon la catégorie. Il mélange :
+**Qui voit** (porteur, 18/11/2026 : « les personnes appropriées » ; « les infos personnelles
+doivent le rester ») : chaque document a son public, choisi à l'ajout et pré-rempli selon la
+catégorie. Il mélange :
 - des **rôles** : `all` (toute personne connectée), `president`, `general_manager`, `finance`,
   `department_head`, `employee`, `founder`, `external_shareholder` ;
 - des **pôles** (les personnes qui y exercent une fonction) ;
 - des **personnes** précises.
-Les fondateurs voient toujours tout, et la personne qui a ajouté le document le voit aussi.
-Une **pièce d'identité** (`official_id`, D47) ne sort jamais du cercle des fondateurs, quel que
-soit le public coché.
 
-Les documents rangés avant ce réglage gardent leur niveau (`all`, `management_and_shareholders`,
+Deux sortes de documents :
+- **document de l'entreprise** (statuts, pacte, RCCM, assurance, contrat commercial…) : son
+  public, plus les fondateurs, qui voient toujours les documents de leur entreprise ;
+- **document personnel** : il concerne une personne précise (`concerns`). Il n'est vu que par
+  cette personne, par son public et par qui l'a ajouté ; **pas d'office par les fondateurs**, et
+  jamais par « tout le monde ». Une pièce d'identité et un contrat de travail sont toujours
+  personnels.
+
+Les documents rangés avant ces réglages gardent leur niveau (`all`, `management_and_shareholders`,
 `management`, `founders`, ADR-0042).
 
 **Ajouter** : la finance et le Président. Rien ne s'efface : un document en remplace un autre
@@ -42,10 +48,13 @@ CATEGORIES = (
     "rccm",
     "contract",
     "insurance",
+    "employment_contract",
     "official_id",
     "other",
 )
 IDENTITY = "official_id"
+# Catégories toujours personnelles : elles exigent la personne concernée.
+PERSONAL = frozenset({"official_id", "employment_contract"})
 MANAGEMENT_ROLES = ("president", "general_manager", "finance")
 # Public proposé à l'ajout, selon la catégorie : un clic suffit pour le garder.
 SUGGESTED: dict[str, tuple[str, ...]] = {
@@ -54,6 +63,8 @@ SUGGESTED: dict[str, tuple[str, ...]] = {
     "rccm": ("all",),
     "contract": MANAGEMENT_ROLES,
     "insurance": ("all",),
+    # Personnels : la personne concernée seulement, plus ce que l'on coche.
+    "employment_contract": (),
     "official_id": (),
     "other": ("president", "finance"),
 }
@@ -89,6 +100,8 @@ class Document:
     # Public choisi ; None : document rangé avant le réglage, vu selon son niveau.
     audience: Audience | None = None
     level: str = "founders"
+    # Personne concernée : document personnel.
+    concerns: uuid.UUID | None = None
 
 
 def _level_allows(viewer: Viewer, level: str) -> bool:
@@ -96,43 +109,53 @@ def _level_allows(viewer: Viewer, level: str) -> bool:
     if level == "all":
         return True
     if level == "management":
-        return management
+        return management or viewer.founder
     if level == "management_and_shareholders":
-        return management or "external_shareholder" in viewer.roles
-    return False  # `founders` ou niveau inconnu : les fondateurs seulement (vus plus haut)
+        return management or viewer.founder or "external_shareholder" in viewer.roles
+    return viewer.founder  # `founders` ou niveau inconnu : les fondateurs seulement
 
 
-def may_see(viewer: Viewer, document: Document) -> bool:
-    if viewer.founder:
-        return True
-    if document.category == IDENTITY:
-        return False  # D47 : fondateurs seulement, même pour qui l'a ajoutée
-    if viewer.id == document.added_by:
-        return True
-    if document.audience is None:
-        return _level_allows(viewer, document.level)
-    audience = document.audience
+def _in_audience(viewer: Viewer, audience: Audience, personal: bool) -> bool:
     return bool(
-        "all" in audience.roles
-        or viewer.roles & audience.roles
+        ("all" in audience.roles and not personal)
+        or viewer.roles & (audience.roles - {"all"})
         or viewer.departments & audience.departments
         or viewer.id in audience.people
     )
 
 
-def may_add(viewer: Viewer, category: str, roles: Iterable[str]) -> PolicyDecision:
+def may_see(viewer: Viewer, document: Document) -> bool:
+    if document.audience is None:
+        # Rangé avant les réglages par public (ADR-0042) : son niveau, ou qui l'a ajouté.
+        return viewer.id == document.added_by or _level_allows(viewer, document.level)
+    if document.concerns is not None:
+        # Personnel : la personne, son public, qui l'a ajouté ; les fondateurs seulement s'ils
+        # sont dans le public.
+        return viewer.id in (document.concerns, document.added_by) or _in_audience(
+            viewer, document.audience, personal=True
+        )
+    return (
+        viewer.founder
+        or viewer.id == document.added_by
+        or _in_audience(viewer, document.audience, personal=False)
+    )
+
+
+def may_add(
+    viewer: Viewer, category: str, roles: Iterable[str], concerns: uuid.UUID | None = None
+) -> PolicyDecision:
+    roles = set(roles)
     if not viewer.manager:
         return block("La finance et le Président ajoutent les documents")
     if category not in CATEGORIES:
         return block("Catégorie inconnue")
     if any(role not in ROLES for role in roles):
         return block("Rôle inconnu")
+    if category in PERSONAL and concerns is None:
+        return block("Un document personnel indique la personne concernée")
+    if concerns is not None and "all" in roles:
+        return block("Un document personnel n'est jamais visible par tout le monde")
     return allow()
-
-
-def audience_for(category: str, audience: Audience) -> Audience:
-    """Public enregistré : une pièce d'identité reste aux fondateurs (public vide)."""
-    return Audience() if category == IDENTITY else audience
 
 
 def expiry_status(expires_on: date | None, today: date, alert_days: int) -> str:

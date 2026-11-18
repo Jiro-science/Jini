@@ -96,26 +96,46 @@ def test_each_document_reaches_the_appropriate_people(
     assert _code(ghost) == "vault_audience_unknown"
 
 
-def test_identity_documents_stay_with_founders(
-    team: Team, store: Any, assign: Any, migrator_engine: Engine
+def test_personal_documents_stay_personal(
+    team: Team, store: Any, app_engine: Engine, migrator_engine: Engine
 ) -> None:
-    from jini.identity.roles import Capacity
-
-    assign(team.president, capacity=Capacity.FOUNDER)
-    # Même avec « tout le monde » coché, une pièce d'identité reste aux fondateurs.
-    ok = _add(
+    """Porteur, 18/11/2026 : « les infos personnelles doivent le rester ». Une pièce d'identité
+    n'est vue que par la personne concernée et les personnes choisies, pas d'office par les
+    fondateurs, jamais par « tout le monde »."""
+    employee = team.user_id(app_engine, team.employee)
+    missing = _add(
         team,
-        team.president,
-        title="Pièce du Président",
+        team.finance,
+        title="Pièce d'Eli",
+        category="official_id",
+        file_id=_file(team, team.finance),
+    )
+    assert _code(missing) == "vault_add_refused"  # personne concernée exigée
+    everyone = _add(
+        team,
+        team.finance,
+        title="Pièce d'Eli",
         category="official_id",
         roles=["all"],
-        file_id=_file(team, team.president),
+        concerns_user_id=employee,
+        file_id=_file(team, team.finance),
+    )
+    assert _code(everyone) == "vault_add_refused"
+    ok = _add(
+        team,
+        team.finance,
+        title="Pièce d'Eli",
+        category="official_id",
+        roles=["president"],
+        concerns_user_id=employee,
+        file_id=_file(team, team.finance),
     )
     assert ok.status_code == 201, ok.text
-    assert ok.json()["audience"] == {"roles": [], "departments": [], "people": []}
-    assert "Pièce du Président" not in _titles(team, team.finance)
-    assert "Pièce du Président" in _titles(team, team.founder)
-    # La base refuse aussi, même si le code se trompait.
+    assert "Pièce d'Eli" in _titles(team, team.employee)  # la personne concernée
+    assert "Pièce d'Eli" in _titles(team, team.president)  # choisi
+    assert "Pièce d'Eli" not in _titles(team, team.founder)  # pas d'office
+    assert "Pièce d'Eli" not in _titles(team, team.associate)
+    # La base refuse toujours d'ouvrir le niveau d'une pièce d'identité.
     with migrator_engine.connect() as c:
         try:
             c.execute(

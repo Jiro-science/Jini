@@ -95,7 +95,9 @@ def _audiences(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, policy.Audi
 
 
 def _policy_doc(row: VaultDocument, audience: policy.Audience | None) -> policy.Document:
-    return policy.Document(row.category, row.added_by, audience, row.confidentiality)
+    return policy.Document(
+        row.category, row.added_by, audience, row.confidentiality, row.concerns_user_id
+    )
 
 
 def _can_see(db: Session, viewer: policy.Viewer, row: VaultDocument) -> bool:
@@ -131,6 +133,8 @@ class DocumentOut(BaseModel):
     audience: AudienceOut | None
     # Documents rangés avant le réglage par public : leur niveau ; sinon « audience ».
     confidentiality: str
+    # Document personnel : la personne concernée (nom), visible de qui voit le document.
+    concerns: str | None
     expires_on: date | None
     expiry: str  # none, valid, expiring, expired
     note: str | None
@@ -155,6 +159,9 @@ class DocumentIn(BaseModel):
     roles: list[str] = Field(default_factory=list, max_length=len(policy.ROLES))
     department_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
     person_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    # Document personnel : la personne concernée (toujours exigée pour une pièce d'identité ou
+    # un contrat de travail).
+    concerns_user_id: uuid.UUID | None = None
     file_id: uuid.UUID
     expires_on: date | None = None
     note: str | None = Field(default=None, max_length=1000)
@@ -203,6 +210,7 @@ def _out(
         if shown and audience is not None
         else None,
         confidentiality="audience" if row.audience_set else row.confidentiality,
+        concerns=people.get(row.concerns_user_id) if row.concerns_user_id else None,
         expires_on=row.expires_on,
         expiry=expiry,
         note=row.note,
@@ -222,7 +230,7 @@ def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> V
     replaced = {row.replaces_id for row in rows if row.replaces_id is not None}
     by_id = {row.id: row for row in rows}
     shown = viewer.manager or viewer.founder
-    names = _names(db) if shown else ({}, {})
+    names = _names(db)
     documents = []
     for row in rows:
         if row.id in replaced:
@@ -269,7 +277,7 @@ def add_document(
 ) -> DocumentOut:
     instant = now(request)
     viewer = _viewer(db, session.user_id, instant)
-    decision = policy.may_add(viewer, body.category, body.roles)
+    decision = policy.may_add(viewer, body.category, body.roles, body.concerns_user_id)
     if not decision.allowed:
         raise _refused(403, "vault_add_refused", decision.reason or "Ajout refusé.")
     # Un seul ajout à la fois : la version remplacée se vérifie sur l'état le plus récent.
@@ -291,16 +299,12 @@ def add_document(
     known_departments = set(
         db.scalars(select(Department.id).where(Department.id.in_(body.department_ids)))
     )
-    known_people = set(
-        db.scalars(select(User.id).where(User.id.in_(body.person_ids), User.status == "active"))
-    )
-    if known_departments != set(body.department_ids) or known_people != set(body.person_ids):
+    wanted = set(body.person_ids) | ({body.concerns_user_id} if body.concerns_user_id else set())
+    known_people = set(db.scalars(select(User.id).where(User.id.in_(wanted))))
+    if known_departments != set(body.department_ids) or known_people != wanted:
         raise _refused(422, "vault_audience_unknown", "Pôle ou personne inconnu.")
-    audience = policy.audience_for(
-        body.category,
-        policy.Audience(
-            frozenset(body.roles), frozenset(known_departments), frozenset(known_people)
-        ),
+    audience = policy.Audience(
+        frozenset(body.roles), frozenset(known_departments), frozenset(body.person_ids)
     )
     row = VaultDocument(
         title=body.title.strip(),
@@ -309,6 +313,7 @@ def add_document(
         confidentiality="founders",
         audience_set=True,
         file_id=body.file_id,
+        concerns_user_id=body.concerns_user_id,
         expires_on=body.expires_on,
         note=(body.note or "").strip() or None,
         replaces_id=body.replaces_id,
@@ -337,6 +342,7 @@ def add_document(
             "everyone": "all" in audience.roles,
             "departments": len(audience.departments),
             "people": len(audience.people),
+            "personal": body.concerns_user_id is not None,
             "file_id": row.file_id,
             "replaces_id": row.replaces_id,
         },
