@@ -37,6 +37,18 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-loans',
   },
   {
+    path: '/dividendes',
+    label: 'Dividendes',
+    permission: 'capital.read_own',
+    testId: 'menu-dividends',
+  },
+  {
+    path: '/statuts',
+    label: 'Paramètres statutaires',
+    permission: 'capital.read',
+    testId: 'menu-statutes',
+  },
+  {
     path: '/expenses',
     label: 'Dépenses',
     permission: 'expenses.read',

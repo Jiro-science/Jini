@@ -1,9 +1,24 @@
 :root {
-  --fond: #f7f7f5;
-  --texte: #1c1c1a;
-  --discret: #5f5e5a;
-  --ok: #1d7a46;
+  /* Interface sobre : le blanc est la couleur primaire, les autres couleurs sont secondaires et
+     servent d'accents discrets (liens, focus, état actif) (porteur, 18/11/2026). */
+  --fond: #ffffff;
+  --surface: #ffffff;
+  --surface-douce: #f6f7f9;
+  --ligne: #e4e7ec;
+  --texte: #101828;
+  --discret: #5d6676;
+  --primaire: #2457e6;
+  --primaire-fonce: #1a44b8;
+  --primaire-doux: #eef3ff;
+  --sur-primaire: #ffffff;
+  --ok: #157f4a;
+  --ok-doux: #e8f6ee;
+  --attente: #b54708;
+  --attente-doux: #fef4e6;
   --ko: #b42318;
+  --ko-doux: #fdecea;
+  --ombre: 0 1px 2px rgb(16 24 40 / 5%);
+  --rayon: 0.625rem;
   /* Graphiques : palette validée (dataviz), clair. */
   --serie-1: #2a78d6;
   --serie-2: #eb6834;
@@ -13,21 +28,40 @@
     'Segoe UI',
     Roboto,
     sans-serif;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--texte);
   background: var(--fond);
+  -webkit-font-smoothing: antialiased;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fond: #161615;
-    --texte: #ecebe7;
-    --discret: #a3a29c;
+    --fond: #0f1115;
+    --surface: #161a20;
+    --surface-douce: #1b2028;
+    --ligne: #2a313c;
+    --texte: #eef0f3;
+    --discret: #a1a9b6;
+    --primaire: #6d95ff;
+    --primaire-fonce: #8eadff;
+    --primaire-doux: #1a2440;
+    --sur-primaire: #0b1020;
     --ok: #4fc283;
+    --ok-doux: #12301f;
+    --attente: #f5a54a;
+    --attente-doux: #33240f;
     --ko: #f2836f;
+    --ko-doux: #3a1714;
+    --ombre: none;
     --serie-1: #3987e5;
     --serie-2: #d95926;
   }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
@@ -35,15 +69,107 @@ body {
   background: var(--fond);
 }
 
-.page {
-  max-width: 40rem;
+a {
+  color: var(--primaire);
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--primaire-fonce);
+}
+
+:focus-visible {
+  outline: 2px solid var(--primaire);
+  outline-offset: 2px;
+}
+
+/* Barre du haut, commune aux pages connectées ; ses liens défilent dans la barre sur téléphone. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--surface);
+  border-bottom: 1px solid var(--ligne);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  max-width: 72rem;
   margin: 0 auto;
-  padding: 3rem 1rem;
+  padding: 0.6rem 1rem;
+}
+
+.brand {
+  flex: none;
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+  color: var(--texte);
+  text-decoration: none;
+}
+
+.brand::after {
+  content: '.';
+  color: var(--primaire);
+}
+
+.topbar nav {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  min-width: 0;
+  scrollbar-width: none;
+}
+
+.topbar nav a {
+  flex: none;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  color: var(--discret);
+  font-size: 0.92rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.topbar nav a:hover {
+  background: var(--surface-douce);
+  color: var(--texte);
+}
+
+.topbar nav a[aria-current='page'] {
+  background: var(--primaire-doux);
+  color: var(--primaire);
+  font-weight: 600;
+}
+
+.page {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 2rem 1rem 4rem;
 }
 
 h1 {
-  margin: 0;
-  font-size: 2rem;
+  margin: 0.25rem 0 1rem;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.15rem;
+  font-weight: 620;
+}
+
+h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+small {
+  color: var(--discret);
 }
 
 .subtitle {
@@ -60,21 +186,86 @@ h1 {
 }
 
 .button {
-  display: inline-block;
-  margin-top: 1.5rem;
-  padding: 0.6rem 1.1rem;
-  border: 1px solid var(--texte);
-  border-radius: 0.4rem;
-  background: var(--texte);
-  color: var(--fond);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-top: 1rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--primaire);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--primaire);
   font: inherit;
+  font-weight: 560;
   text-decoration: none;
   cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.button:hover {
+  border-color: var(--primaire);
+  color: var(--primaire);
+  background: var(--primaire-doux);
 }
 
 .button:disabled {
   opacity: 0.6;
   cursor: wait;
+}
+
+.button.secondary {
+  background: var(--surface);
+  color: var(--discret);
+  border: 1px solid var(--ligne);
+}
+
+.button.secondary:hover {
+  border-color: var(--primaire);
+  color: var(--primaire);
+}
+
+button:not(.button) {
+  font: inherit;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--ligne);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--texte);
+  cursor: pointer;
+}
+
+button:not(.button):hover {
+  border-color: var(--primaire);
+  color: var(--primaire);
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--texte);
+  background: var(--surface);
+  border: 1px solid var(--ligne);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--primaire);
+  box-shadow: 0 0 0 3px var(--primaire-doux);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--primaire);
 }
 
 .details {
@@ -92,34 +283,70 @@ h1 {
   margin: 0;
 }
 
+/* Menu de « Mon compte » : des tuiles. */
 .menu {
-  display: flex;
-  gap: 1rem;
-  margin: 1rem 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.menu a {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--texte);
+  text-decoration: none;
+  box-shadow: var(--ombre);
+}
+
+.menu a:hover {
+  border-color: var(--primaire);
+  color: var(--primaire);
 }
 
 .table {
   border-collapse: collapse;
   width: 100%;
+  background: var(--surface);
 }
 
 .table th,
 .table td {
   text-align: left;
-  padding: 0.4rem 0.5rem;
-  border-bottom: 1px solid var(--discret);
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--ligne);
+}
+
+.table th {
+  background: var(--surface-douce);
+  color: var(--discret);
+  font-weight: 560;
+  font-size: 0.9rem;
 }
 
 .form {
   display: grid;
-  gap: 0.5rem;
-  max-width: 28rem;
-  margin: 1rem 0;
+  gap: 0.75rem;
+  max-width: 32rem;
+  margin: 1.25rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre);
 }
 
 .form label {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.3rem;
+  font-size: 0.92rem;
+  color: var(--discret);
+}
+
+.form .button {
+  justify-self: start;
 }
 
 /* Un enfant de grille ne rétrécit pas sous son contenu : sans cela, un tableau large (dans son
@@ -131,24 +358,118 @@ h1 {
 .list {
   list-style: none;
   padding: 0;
+  display: grid;
+  gap: 0.6rem;
 }
 
-.list li {
+.list > li {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.5rem 1rem;
   align-items: center;
-  margin: 0.5rem 0;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+}
+
+.list > li > * {
+  min-width: 0;
 }
 
 .notice {
+  border: 1px solid var(--ligne);
   border-left: 4px solid var(--ko);
-  padding: 0.75rem 1rem;
+  border-radius: var(--rayon);
+  background: var(--surface-douce);
+  padding: 0.9rem 1rem;
   margin: 1rem 0;
+}
+
+.notice.info {
+  border-left-color: var(--primaire);
+  background: var(--primaire-doux);
+}
+
+.notice.attente {
+  border-left-color: var(--attente);
+  background: var(--attente-doux);
 }
 
 .notice p {
   margin: 0 0 0.75rem;
+}
+
+/* Chiffres clés : libellé discret, valeur en avant. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+
+.stat {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--ligne);
+  border-top: 3px solid var(--primaire);
+  border-radius: var(--rayon);
+  background: var(--surface);
+}
+
+.stat span {
+  display: block;
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.stat strong {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
+  border-radius: 999px;
+  background: var(--surface-douce);
+  color: var(--discret);
+  font-size: 0.82rem;
+}
+
+.pill.info {
+  background: var(--primaire-doux);
+  color: var(--primaire);
+}
+
+.pill.ok {
+  background: var(--ok-doux);
+  color: var(--ok);
+}
+
+.pill.attente {
+  background: var(--attente-doux);
+  color: var(--attente);
+}
+
+.pill.ko {
+  background: var(--ko-doux);
+  color: var(--ko);
+}
+
+/* Carte d'une liste marquée par son état : un liseré de couleur à gauche. */
+.list > li.etat-ok {
+  border-left: 3px solid var(--ok);
+}
+
+.list > li.etat-attente {
+  border-left: 3px solid var(--attente);
+}
+
+.list > li.etat-ko {
+  border-left: 3px solid var(--ko);
 }
 
 /* Empreinte SHA-256 : 64 caractères, coupés à la largeur d'un téléphone. */
@@ -184,9 +505,10 @@ h1 {
 /* Badge « contestée » d'une ligne du capital (§4.4). */
 .badge {
   border: 1px solid var(--ko);
-  border-radius: 0.25rem;
-  padding: 0 0.4rem;
-  font-size: 0.85em;
+  border-radius: 999px;
+  color: var(--ko);
+  padding: 0 0.5rem;
+  font-size: 0.82em;
 }
 
 /* Graphiques du capital (#92). Textes dans les couleurs du texte, marques fines. */
@@ -258,17 +580,26 @@ h1 {
 .table-wrap {
   overflow-x: auto;
   max-width: 100%;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
 }
 
-/* Dépenses (lot 3) : actions côte à côte, bouton secondaire discret. */
+.table-wrap .table th,
+.table-wrap .table td {
+  white-space: nowrap;
+}
+
+.table-wrap .table tr:last-child td {
+  border-bottom: none;
+}
+
+/* Actions côte à côte. */
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.button.secondary {
-  background: transparent;
-  color: var(--texte);
-  border: 1px solid var(--discret);
+.actions .button {
+  margin-top: 0;
 }

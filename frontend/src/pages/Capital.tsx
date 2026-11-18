@@ -25,6 +25,7 @@ import {
   type CapitalView,
 } from '../api'
 import CapitalCharts from '../components/CapitalCharts'
+import RegisterExport from '../components/RegisterExport'
 import WorkbookPreview from '../components/WorkbookPreview'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
@@ -320,6 +321,7 @@ export default function Capital() {
       {permissions.includes('shareholders.register') && (
         <RegisterForm onSubmit={(id, kind) => run(() => registerShareholder(id, kind))} />
       )}
+      {permissions.includes('capital.export') && <RegisterExport />}
     </main>
   )
 }

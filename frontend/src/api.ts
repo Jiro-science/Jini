@@ -1002,3 +1002,141 @@ export async function fetchSheet(
   if (!isObject(body) || typeof body.shares !== 'number') throw new Error('Réponse inattendue')
   return body as unknown as ShareholderSheet
 }
+
+// --- Paramètres statutaires (SPEC §7.1, circuit 5.5) ---
+
+export type StatutoryParameter = {
+  key: string
+  kind: 'percent' | 'days' | 'years' | 'date' | 'choice' | 'text'
+  choices: string[]
+  suggestion: string | null
+  value: string | null
+  since: string | null
+}
+export type StatutoryChange = {
+  id: string
+  key: string
+  value: string
+  decision_title: string
+  rationale: string
+  proposed_at: string
+  status: string
+  can_validate: boolean
+  can_oppose: boolean
+}
+export type DecisionRef = { id: string; title: string; decided_on: string }
+export type StatutesView = {
+  parameters: StatutoryParameter[]
+  changes: StatutoryChange[]
+  can_propose: boolean
+  decisions: DecisionRef[]
+}
+
+export async function fetchStatutes(signal?: AbortSignal): Promise<StatutesView> {
+  const body = await getJson('/api/statutes', signal)
+  if (!isObject(body) || !Array.isArray(body.parameters)) throw new Error('Réponse inattendue')
+  return body as unknown as StatutesView
+}
+
+export async function proposeStatutoryChange(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/statutes/changes', body)
+}
+
+export async function actOnStatutoryChange(
+  id: string,
+  action: 'validate' | 'reject' | 'oppose',
+  reason?: string,
+): Promise<void> {
+  const path = `/api/statutes/changes/${encodeURIComponent(id)}/${action}`
+  await sendJson('POST', path, reason === undefined ? null : { reason })
+}
+
+// --- Dividendes (SPEC §6.B, RG-09) ---
+
+export type DividendLine = {
+  shareholder_id: string
+  name: string
+  weight: number
+  amount_xaf: string
+}
+export type Distribution = {
+  id: string
+  decision_title: string
+  decided_on: string | null
+  fiscal_year: number
+  profit_xaf: string
+  reserve_allocation_xaf: string
+  amount_xaf: string
+  rule: string
+  status: string
+  lines: DividendLine[]
+  can_validate: boolean
+  can_oppose: boolean
+}
+export type DividendView = {
+  distributions: Distribution[]
+  detail: boolean
+  can_propose: boolean
+  statutes: {
+    reserve_rate: string | null
+    reserve_cap: string | null
+    rule: string | null
+    missing: string[]
+  } | null
+  decisions: DecisionRef[]
+  reserve_before_xaf: string | null
+}
+export type DividendPreview = {
+  allowed: boolean
+  reason: string | null
+  missing: string[]
+  share_capital_xaf: string
+  reserve_before_xaf: string
+  minimum_reserve_xaf: string | null
+  distributable_xaf: string
+  nearest_exact_xaf: string | null
+  lines: DividendLine[]
+}
+
+export async function fetchDividends(signal?: AbortSignal): Promise<DividendView> {
+  const body = await getJson('/api/dividends', signal)
+  if (!isObject(body) || !Array.isArray(body.distributions)) throw new Error('Réponse inattendue')
+  return body as unknown as DividendView
+}
+
+export async function previewDividend(body: Record<string, unknown>): Promise<DividendPreview> {
+  return (await sendJson('POST', '/api/dividends/preview', body)) as DividendPreview
+}
+
+export async function proposeDividend(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/dividends', body)
+}
+
+export async function actOnDividend(
+  id: string,
+  action: 'validate' | 'reject' | 'oppose',
+  reason?: string,
+): Promise<void> {
+  const path = `/api/dividends/${encodeURIComponent(id)}/${action}`
+  await sendJson('POST', path, reason === undefined ? null : { reason })
+}
+
+// --- Export chiffré du registre (fondateurs, SPEC §6.B) ---
+
+/** Télécharge le classeur chiffré ; le mot de passe n'est envoyé qu'une fois, jamais gardé. */
+export async function exportRegister(password: string): Promise<Blob> {
+  const response = await fetch('/api/capital/export', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
+    body: JSON.stringify({ password }),
+  })
+  if (response.status === 401) throw new NotSignedInError()
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null)
+    const detail = isObject(payload) ? payload.detail : null
+    const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
+    throw new ApiError(response.status, code)
+  }
+  return response.blob()
+}

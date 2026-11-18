@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
-import { fetchTodo, type Todo } from './api'
+import { fetchAccount, fetchTodo, type Todo } from './api'
+import { visibleEntries } from './menu'
 import TodoList from './pages/Todo'
 
 import Account from './pages/Account'
@@ -10,6 +11,7 @@ import Capital from './pages/Capital'
 import Commitments from './pages/Commitments'
 import Decisions from './pages/Decisions'
 import Departments from './pages/Departments'
+import Dividends from './pages/Dividends'
 import Directory from './pages/Directory'
 import Expenses from './pages/Expenses'
 import Files from './pages/Files'
@@ -18,6 +20,7 @@ import Programs from './pages/Programs'
 import Revenues from './pages/Revenues'
 import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
+import Statutes from './pages/Statutes'
 
 type ApiStatus = 'checking' | 'up' | 'down'
 
@@ -42,7 +45,61 @@ async function fetchApiStatus(signal: AbortSignal): Promise<ApiStatus> {
 // Aiguillage minimal sur le chemin (sans dépendance) : Caddy renvoie l'application pour toute
 // route inconnue, la page est choisie ici.
 export default function App() {
-  switch (window.location.pathname) {
+  const path = window.location.pathname
+  return (
+    <>
+      {path !== '/sign-in' && <TopBar path={path} />}
+      <Page path={path} />
+    </>
+  )
+}
+
+// Barre du haut : la marque et les entrées permises (le serveur reste seul juge). Hors session,
+// seule la marque s'affiche.
+function TopBar({ path }: { path: string }) {
+  const [permissions, setPermissions] = useState<readonly string[]>([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchAccount(controller.signal)
+      .then((account) => setPermissions(account.permissions))
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
+
+  const seen = new Set<string>()
+  const entries = visibleEntries(permissions).filter((entry) => {
+    if (seen.has(entry.path)) return false
+    seen.add(entry.path)
+    return true
+  })
+  return (
+    <header className="topbar">
+      <div className="topbar-inner">
+        <a className="brand" href="/">
+          Jini
+        </a>
+        {entries.length > 0 && (
+          <nav aria-label="Navigation">
+            {entries.map((entry) => (
+              <a
+                key={entry.path}
+                href={entry.path}
+                data-testid={`nav-${entry.testId}`}
+                aria-current={entry.path === path ? 'page' : undefined}
+              >
+                {entry.label}
+              </a>
+            ))}
+          </nav>
+        )}
+      </div>
+    </header>
+  )
+}
+
+function Page({ path }: { path: string }) {
+  switch (path) {
     case '/account':
       return <Account />
     case '/sign-in':
@@ -71,6 +128,10 @@ export default function App() {
       return <Decisions />
     case '/files':
       return <Files />
+    case '/statuts':
+      return <Statutes />
+    case '/dividendes':
+      return <Dividends />
     case '/initialisation':
       return <BootstrapReview />
     default:
