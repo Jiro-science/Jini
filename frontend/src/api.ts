@@ -610,6 +610,14 @@ export type DecisionItem = {
   summary: string
   capital_movement_id: string | null
   capital_outcome: string | null
+  target_type?: string | null
+  target_outcome?: string | null
+  appointments?: {
+    kind: string
+    person: string
+    function: string | null
+    capacity: string | null
+  }[]
   recorded_by: string
   effective: boolean
   can_confirm: boolean
@@ -1201,4 +1209,59 @@ export async function reviewInterest(
     outcome,
     reason: reason ?? null,
   })
+}
+
+// --- Rapport mensuel (SPEC §6.C, §4.5) ---
+
+export type MonthlyAmount = { label: string; amount_xaf: string }
+export type MonthlyReport = {
+  month: string
+  status: 'provisional' | 'final'
+  closes_on: string
+  first_open: string
+  expenses_xaf: string
+  revenues_xaf: string
+  expenses_by_category: MonthlyAmount[]
+  revenues_by_category: MonthlyAmount[]
+  expenses_by_department: MonthlyAmount[]
+  decisions: string[]
+  series: { month: string; expenses_xaf: string; revenues_xaf: string }[]
+  detail: boolean
+}
+
+export async function fetchMonthlyReport(
+  month: string | null,
+  signal?: AbortSignal,
+): Promise<MonthlyReport> {
+  const query = month ? `?month=${encodeURIComponent(month)}` : ''
+  const body = await getJson(`/api/monthly-report${query}`, signal)
+  if (!isObject(body) || !Array.isArray(body.series)) throw new Error('Réponse inattendue')
+  return body as unknown as MonthlyReport
+}
+
+// --- Arrivées et départs (#19, #24) ---
+
+export async function inviteShareholder(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/capital/shareholders/invite', body)
+}
+
+export type DepartureChecklist = {
+  user_id: string
+  name: string
+  active: boolean
+  direction_functions: { label: string }[]
+  other_functions: { label: string }[]
+  capacities: { label: string }[]
+  commitments: { label: string }[]
+  can_close: boolean
+}
+
+export async function fetchDeparture(userId: string): Promise<DepartureChecklist> {
+  const body = await getJson(`/api/people/${encodeURIComponent(userId)}/departure`)
+  if (!isObject(body) || typeof body.can_close !== 'boolean') throw new Error('Réponse inattendue')
+  return body as unknown as DepartureChecklist
+}
+
+export async function closeAccount(userId: string, rationale: string): Promise<void> {
+  await sendJson('POST', `/api/people/${encodeURIComponent(userId)}/departure`, { rationale })
 }

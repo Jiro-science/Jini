@@ -5,11 +5,20 @@ import {
   confirmDecision,
   fetchCapital,
   fetchDecisions,
+  fetchDepartments,
+  fetchDirectory,
+  fetchDividends,
+  fetchStatutes,
   NotSignedInError,
   recordDecision,
   type CapitalMovement,
   type DecisionItem,
+  type Department,
+  type Person,
 } from '../api'
+import { capacityLabel, functionLabel, statuteLabel } from '../labels'
+
+type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; label: string }
 
 // Registre des décisions, version minimale (#17, ADR-0017) : les décisions sont prises hors de
 // Jini, qui les inscrit. Inscrite par le Président, une décision prend effet tout de suite ; par la
@@ -22,24 +31,55 @@ function message(error: unknown): string {
       return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
     if (error.code === 'decision_in_future') return 'Une décision ne peut pas être datée du futur.'
     if (error.code === 'movement_not_suspended') return "Ce mouvement n'est pas suspendu."
-    if (error.status === 403) return 'Le Président ou la finance inscrivent une décision.'
+    if (error.code === 'target_not_suspended') return "Cet élément n'est pas suspendu."
+    if (error.code === 'department_required') return 'Un responsable de pôle a un pôle.'
+    if (error.status === 403)
+      return 'Le Président ou la finance inscrivent (la présidence : un fondateur).'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; decisions: DecisionItem[]; suspended: CapitalMovement[] }
+  | {
+      type: 'ready'
+      decisions: DecisionItem[]
+      suspended: CapitalMovement[]
+      targets: Target[]
+      people: Person[]
+      departments: Department[]
+    }
   | { type: 'signed-out' }
   | { type: 'error' }
 
 async function load(signal?: AbortSignal) {
-  const [decisions, capital] = await Promise.all([
+  const [decisions, capital, statutes, dividends, people, departments] = await Promise.all([
     fetchDecisions(signal),
     fetchCapital(signal).catch(() => null),
+    fetchStatutes(signal).catch(() => null),
+    fetchDividends(signal).catch(() => null),
+    fetchDirectory(signal).catch(() => []),
+    fetchDepartments(signal).catch(() => []),
   ])
   const suspended = capital?.movements.filter((m) => m.status === 'suspended') ?? []
-  return { decisions, suspended }
+  // Valeurs statutaires et distributions suspendues : une décision les lève ou les annule.
+  const targets: Target[] = [
+    ...(statutes?.changes ?? [])
+      .filter((c) => c.status === 'suspended')
+      .map((c) => ({
+        type: 'statutory_change' as const,
+        id: c.id,
+        label: `${statuteLabel(c.key)} : ${c.value}`,
+      })),
+    ...(dividends?.distributions ?? [])
+      .filter((d) => d.status === 'suspended')
+      .map((d) => ({
+        type: 'dividend_distribution' as const,
+        id: d.id,
+        label: `Dividendes ${d.fiscal_year} : ${d.amount_xaf} XAF`,
+      })),
+  ]
+  return { decisions, suspended, targets, people, departments }
 }
 
 export default function Decisions() {
@@ -90,9 +130,24 @@ export default function Decisions() {
               <li key={d.id} data-testid="decision" data-effective={d.effective}>
                 <div>
                   <strong>{d.title}</strong> · {d.decided_on} · inscrite par {d.recorded_by}
-                  {!d.effective && ' · en attente de la confirmation du Président'}
+                  {!d.effective && ' · en attente de confirmation'}
                   {d.capital_outcome &&
                     ` · ${d.capital_outcome === 'lift' ? 'lève' : 'annule'} un mouvement suspendu`}
+                  {d.target_outcome &&
+                    ` · ${d.target_outcome === 'lift' ? 'lève' : 'annule'} ${
+                      d.target_type === 'statutory_change'
+                        ? 'une valeur statutaire suspendue'
+                        : 'une distribution suspendue'
+                    }`}
+                  {(d.appointments ?? []).map((a, index) => (
+                    <span key={index} className="pill info" data-testid="decision-appointment">
+                      {a.kind === 'appoint' && `${a.person} : ${functionLabel(a.function ?? '')}`}
+                      {a.kind === 'end_function' &&
+                        `${a.person} : fin de ${functionLabel(a.function ?? '')}`}
+                      {a.kind === 'grant_capacity' &&
+                        `${a.person} : ${capacityLabel(a.capacity ?? '')}`}
+                    </span>
+                  ))}
                   <br />
                   <small>{d.summary}</small>
                 </div>
@@ -111,6 +166,9 @@ export default function Decisions() {
           </ul>
           <RecordForm
             suspended={state.suspended}
+            targets={state.targets}
+            people={state.people}
+            departments={state.departments}
             onSubmit={(body) => run(() => recordDecision(body))}
           />
         </>
@@ -119,13 +177,37 @@ export default function Decisions() {
   )
 }
 
+type Appointment = { kind: string; person_id: string; role: string; department_id: string }
+
+const ROLES = [
+  { value: 'president', label: 'Président' },
+  { value: 'finance', label: 'Finance' },
+  { value: 'department_head', label: 'Responsable de pôle' },
+  { value: 'general_manager', label: 'Directeur général' },
+]
+const CAPACITIES = [
+  { value: 'founder', label: 'Fondateur' },
+  { value: 'external_shareholder', label: 'Associé extérieur' },
+]
+
 function RecordForm({
   suspended,
+  targets,
+  people,
+  departments,
   onSubmit,
 }: {
   suspended: CapitalMovement[]
+  targets: Target[]
+  people: Person[]
+  departments: Department[]
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
+  const [target, setTarget] = useState('')
+  const [targetOutcome, setTargetOutcome] = useState('lift')
+  const [appointments, setAppointments] = useState<Appointment[]>([])
+  const change = (index: number, patch: Partial<Appointment>) =>
+    setAppointments(appointments.map((a, i) => (i === index ? { ...a, ...patch } : a)))
   const [form, setForm] = useState(() => ({
     decided_on: new Date().toISOString().slice(0, 10),
     title: '',
@@ -146,7 +228,29 @@ function RecordForm({
       body.capital_movement_id = form.capital_movement_id
       body.capital_outcome = form.capital_outcome
     }
-    if (await onSubmit(body)) setForm({ ...form, title: '', summary: '', capital_movement_id: '' })
+    const chosen = targets.find((t) => t.id === target)
+    if (chosen) {
+      body.target_type = chosen.type
+      body.target_id = chosen.id
+      body.target_outcome = targetOutcome
+    }
+    body.appointments = appointments
+      .filter((a) => a.person_id && a.role)
+      .map((a) =>
+        a.kind === 'grant_capacity'
+          ? { kind: a.kind, person_id: a.person_id, capacity: a.role }
+          : {
+              kind: a.kind,
+              person_id: a.person_id,
+              function: a.role,
+              department_id: a.department_id || null,
+            },
+      )
+    if (await onSubmit(body)) {
+      setForm({ ...form, title: '', summary: '', capital_movement_id: '' })
+      setAppointments([])
+      setTarget('')
+    }
   }
 
   return (
@@ -216,6 +320,113 @@ function RecordForm({
           )}
         </>
       )}
+      {targets.length > 0 && (
+        <>
+          <label>
+            Valeur statutaire ou distribution suspendue
+            <select
+              name="target"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              data-testid="decision-target"
+            >
+              <option value="">Aucune</option>
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {target && (
+            <label>
+              Issue
+              <select value={targetOutcome} onChange={(e) => setTargetOutcome(e.target.value)}>
+                <option value="lift">Lever la suspension (le délai reprend)</option>
+                <option value="cancel">Annuler</option>
+              </select>
+            </label>
+          )}
+        </>
+      )}
+      <fieldset className="appointments" data-testid="decision-appointments">
+        <legend>Fonctions et qualités prévues par la décision</legend>
+        <small>
+          La présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les
+          autres décisions inscrites par la finance attendent le Président.
+        </small>
+        {appointments.map((a, index) => (
+          <div key={index} className="actions">
+            <select
+              aria-label="Nature"
+              value={a.kind}
+              onChange={(e) => change(index, { kind: e.target.value, role: '' })}
+            >
+              <option value="appoint">Nomme</option>
+              <option value="end_function">Met fin à la fonction</option>
+              <option value="grant_capacity">Donne la qualité</option>
+            </select>
+            <select
+              aria-label="Personne"
+              name="person"
+              value={a.person_id}
+              onChange={(e) => change(index, { person_id: e.target.value })}
+            >
+              <option value="">Personne</option>
+              {people.map((p) => (
+                <option key={p.user_id} value={p.user_id}>
+                  {p.given_name} {p.family_name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Fonction ou qualité"
+              name="role"
+              value={a.role}
+              onChange={(e) => change(index, { role: e.target.value })}
+            >
+              <option value="">{a.kind === 'grant_capacity' ? 'Qualité' : 'Fonction'}</option>
+              {(a.kind === 'grant_capacity' ? CAPACITIES : ROLES).map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            {a.role === 'department_head' && (
+              <select
+                aria-label="Pôle"
+                value={a.department_id}
+                onChange={(e) => change(index, { department_id: e.target.value })}
+              >
+                <option value="">Pôle</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={() => setAppointments(appointments.filter((_, i) => i !== index))}
+            >
+              Retirer
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          data-testid="decision-add-appointment"
+          onClick={() =>
+            setAppointments([
+              ...appointments,
+              { kind: 'appoint', person_id: '', role: '', department_id: '' },
+            ])
+          }
+        >
+          Ajouter une nomination ou une qualité
+        </button>
+      </fieldset>
       <button type="submit" className="button">
         Inscrire
       </button>
