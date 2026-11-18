@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
+from jini.assets.routes import assigned_to
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.models import Shareholder
 from jini.capital.service import CHAIN
@@ -200,6 +201,7 @@ class Departure(BaseModel):
     other_functions: list[Item]
     capacities: list[Item]
     commitments: list[Item]
+    assets: list[Item]
     can_close: bool
 
 
@@ -241,6 +243,7 @@ def _departure(db: Session, user_id: uuid.UUID, at: datetime) -> Departure:
         other_functions=[Item(label=f.function) for f in functions if f.function not in DIRECTION],
         capacities=[Item(label=c.capacity) for c in capacities],
         commitments=[Item(label=c.name) for c in commitments],
+        assets=[Item(label=name) for name in assigned_to(db, user_id)],
         can_close=user.status == "active" and not direction,
     )
 

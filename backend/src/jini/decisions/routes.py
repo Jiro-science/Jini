@@ -78,7 +78,7 @@ def _clean(value: str) -> str:
 
 
 class AppointmentIn(BaseModel):
-    kind: Literal["appoint", "end_function", "grant_capacity"]
+    kind: Literal["appoint", "end_function", "grant_capacity", "end_capacity"]
     person_id: uuid.UUID
     function: Function | None = None
     capacity: Capacity | None = None
@@ -291,6 +291,16 @@ def _apply_appointments(request: Request, db: Session, row: Decision, actor: uui
                     started_at=instant,
                 )
             )
+        elif item.kind == "end_capacity" and item.capacity:
+            for held in db.scalars(
+                select(CapacityAssignment).where(
+                    CapacityAssignment.user_id == item.person_id,
+                    CapacityAssignment.capacity == item.capacity,
+                    CapacityAssignment.ended_at.is_(None),
+                    CapacityAssignment.started_at < instant,
+                )
+            ):
+                held.ended_at = instant
         elif item.kind == "end_function" and item.function:
             query = select(FunctionAssignment).where(
                 FunctionAssignment.user_id == item.person_id,

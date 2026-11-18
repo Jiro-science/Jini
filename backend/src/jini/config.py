@@ -113,6 +113,10 @@ class Settings(BaseSettings):
     loan_interest_needs_president: bool = True
     # Clôture calendaire (§4.5, D17) : le mois M est figé à la fin du mois M + ce délai.
     closing_lag_months: int = Field(default=1, ge=0, le=3)
+    # Qui gère le patrimoine (§6.E) : réglage du Président (porteur, 18/11/2026).
+    asset_managers: Literal["finance_president", "department_heads", "everyone_declares"] = (
+        "finance_president"
+    )
 
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)

@@ -18,10 +18,12 @@ from .login_support import FakePasskeys, _signed_in
 
 PASSKEY = {"amr": ["user", "mfa"]}
 BASE = [
+    "assets.use",
     "bootstrap.review",
     "directory.read",
     "files.read_own",
     "files.upload",
+    "objectives.use",
     "own_account.read",
     "own_session.manage",
 ]

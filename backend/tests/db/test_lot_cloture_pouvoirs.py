@@ -279,3 +279,13 @@ def test_transfers_are_free_unless_the_statutes_say_otherwise(
     assert _code(_propose(team, transfer)) == "transfer_refused"
     approved = _propose(team, {**transfer, "approval_decision_id": adopted})
     assert approved.status_code == 201, approved.text
+
+
+def test_a_decision_ends_a_capacity(team: Team, app_engine: Engine) -> None:
+    founder = team.user_id(app_engine, team.founder)
+    end = {"kind": "end_capacity", "person_id": founder, "capacity": "founder"}
+    recorded = _decision(team, team.president, appointments=[end])
+    assert recorded.status_code == 201, recorded.text
+    assert recorded.json()["effective"] is True
+    team.clock.advance(seconds=1)
+    assert "capital.oppose" not in _permissions(team, team.founder)

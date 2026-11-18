@@ -42,6 +42,7 @@ def test_the_president_changes_a_setting_with_a_reason(team: Team, app_engine: E
         "kind": "days",
         "minimum": 1,
         "maximum": 90,
+        "choices": [],
         "value": "15",
         "source": "config",
     }

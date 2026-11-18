@@ -89,8 +89,8 @@ class DecisionAppointment(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('appoint', 'end_function', 'grant_capacity')", name="kind_known"),
         CheckConstraint(
-            "(kind = 'grant_capacity') = (capacity IS NOT NULL) "
-            "AND (kind = 'grant_capacity') = (function IS NULL)",
+            "(kind IN ('grant_capacity', 'end_capacity')) = (capacity IS NOT NULL) "
+            "AND (kind IN ('grant_capacity', 'end_capacity')) = (function IS NULL)",
             name="target_once",
         ),
     )

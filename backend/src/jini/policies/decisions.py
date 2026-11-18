@@ -44,6 +44,8 @@ class EffectKind(StrEnum):
     APPOINT = "appoint"
     END_FUNCTION = "end_function"
     GRANT_CAPACITY = "grant_capacity"
+    # Fin d'une qualité (un associé sort du capital, un fondateur part), par décision.
+    END_CAPACITY = "end_capacity"
 
 
 @dataclass(frozen=True)

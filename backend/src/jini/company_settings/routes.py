@@ -35,6 +35,7 @@ class SettingOut(BaseModel):
     kind: str
     minimum: int
     maximum: int
+    choices: list[str]
     value: str | None
     # « jini » si saisi dans Jini, « config » si la valeur vient de la configuration.
     source: str
@@ -81,6 +82,7 @@ def settings_view(
                 kind=s.kind.value,
                 minimum=s.minimum,
                 maximum=s.maximum,
+                choices=list(s.choices),
                 value=_plain(saved.get(s.key, getattr(config, s.key))),
                 source="jini" if s.key in saved else "config",
             )
