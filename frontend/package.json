@@ -26,7 +26,7 @@
     "oxlint": "1.92.0",
     "prettier": "3.9.10",
     "typescript": "7.0.2",
-    "vite": "8.3.6"
+    "vite": "8.3.8"
   },
   "engines": {
     "node": ">=22.12"
