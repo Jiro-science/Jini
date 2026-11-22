@@ -5,6 +5,6 @@
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS dossiers
 RUN mkdir -p /zitadel/bootstrap && chmod 0750 /zitadel/bootstrap
 
-FROM ghcr.io/zitadel/zitadel:v4.20.2@sha256:d7ffdecfe037940beeae24c8bb32a420b2adc67fab7bc51554bdae58f9624ef3
+FROM ghcr.io/zitadel/zitadel:v4.20.5@sha256:cb21fe73badfe44972bb24a66cf0ebce6a8dc63ab8ed24567af6b731bd8bbf45
 COPY --from=dossiers --chown=1000:1000 /zitadel /zitadel
 USER 1000:1000
