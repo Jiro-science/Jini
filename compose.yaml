@@ -281,7 +281,7 @@ services:
   # objets en mode conformité. En production : R2 (juridiction UE), verrou posé chez Cloudflare.
   # Console d'administration désactivée ; joignable seulement depuis le réseau des données.
   storage:
-    image: rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74
+    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
     environment:
       RUSTFS_ACCESS_KEY: ${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_ANCHOR_S3_ACCESS_KEY_ID dans .env}
       RUSTFS_SECRET_KEY: ${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_ANCHOR_S3_SECRET_ACCESS_KEY dans .env}
