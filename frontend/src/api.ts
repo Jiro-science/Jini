@@ -1676,7 +1676,7 @@ export async function verifySignature(code: string): Promise<SignatureVerificati
   )) as SignatureVerification
 }
 
-// --- Modèles de documents (SPEC §6.H, ADR-0047) ---
+// --- Modèles de documents (SPEC §6.H, ADR-0048) ---
 
 export type TemplateField = {
   name: string
@@ -1732,7 +1732,7 @@ export async function createFromTemplate(
   return (await sendJson('POST', path, { title, values })) as StoredFile
 }
 
-// --- Paie (SPEC §6.J, ADR-0047) ---
+// --- Paie (SPEC §6.J, ADR-0048) ---
 
 export type PayrollItemKind = 'bonus' | 'overtime' | 'absence' | 'leave' | 'advance'
 export type PayslipItem = {

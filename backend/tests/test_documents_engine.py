@@ -1,4 +1,4 @@
-"""Modèles Word (§6.H, ADR-0047) : champs lus, remplis, et tout le reste refusé."""
+"""Modèles Word (§6.H, ADR-0048) : champs lus, remplis, et tout le reste refusé."""
 
 import io
 

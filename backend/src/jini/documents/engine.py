@@ -1,4 +1,4 @@
-"""Remplissage d'un modèle Word (SPEC §6.H, D45, ADR-0047).
+"""Remplissage d'un modèle Word (SPEC §6.H, D45, ADR-0048).
 
 Un modèle est un DOCX avec des champs « {{ nom_employe }} ». Jini en lit les champs, en fait un
 formulaire, puis les remplit (docxtpl). Un modèle vient d'un utilisateur : avant de l'accepter,
@@ -50,6 +50,22 @@ LABELS = {
     "adresse_prestataire": "Adresse du prestataire",
     "nom_payeur": "Nom du payeur",
     "periode": "Période",
+    "societe": "Société",
+    "siege": "Siège de la société",
+    "rccm": "Numéro RCCM",
+    "capital_social": "Capital de la société",
+    "nom_cedant": "Cédant",
+    "nom_cessionnaire": "Cessionnaire",
+    "nombre_actions": "Nombre d'actions",
+    "prix_par_action": "Prix par action",
+    "prix_total": "Prix total",
+    "date_cession": "Date de la cession",
+    "decision": "Décision",
+    "date_decision": "Date de la décision",
+    "forme_decision": "Forme de la décision",
+    "participants": "Participants",
+    "decision_prise": "Décision prise",
+    "motifs": "Motifs",
 }
 
 

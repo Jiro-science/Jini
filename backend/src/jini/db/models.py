@@ -35,6 +35,8 @@ from jini.decisions.models import (
     DecisionAppointment,
     DecisionConfirmation,
     DecisionEffect,
+    DecisionLink,
+    DecisionParticipant,
     DecisionRoleRight,
 )
 from jini.demo.models import DemoNote
@@ -75,6 +77,7 @@ from jini.payroll.models import (
     PayrollItemCancellation,
     Payslip,
 )
+from jini.people.models import SignupLink, SignupUse
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
 from jini.signatures.models import (
@@ -83,6 +86,7 @@ from jini.signatures.models import (
     SignatureEvent,
     SignatureField,
     SignatureFieldValue,
+    SignatureReminder,
     SignatureRequest,
     SignatureResult,
     SignatureSigner,
@@ -121,6 +125,8 @@ __all__ = [
     "DecisionAppointment",
     "DecisionConfirmation",
     "DecisionEffect",
+    "DecisionLink",
+    "DecisionParticipant",
     "DecisionRoleRight",
     "DemoNote",
     "Department",
@@ -172,9 +178,12 @@ __all__ = [
     "SignatureEvent",
     "SignatureField",
     "SignatureFieldValue",
+    "SignatureReminder",
     "SignatureRequest",
     "SignatureResult",
     "SignatureSigner",
+    "SignupLink",
+    "SignupUse",
     "StatutoryChange",
     "StatutoryChangeEvent",
     "StoredFile",

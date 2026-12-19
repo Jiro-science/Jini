@@ -187,3 +187,63 @@ def test_filled_values(case: str, values: dict[str, str], ok: bool) -> None:
 )
 def test_field_definition(label: str, kind: str, expected: str | None, ok: bool) -> None:
     assert (valid_field(label, kind, expected) is None) is ok
+
+
+def test_typed_fields_are_checked_and_automatic_ones_are_filled_by_jini() -> None:
+    """Porteur, 18/11/2026 : noms, adresses, numéros, dates… « la meilleure logique »."""
+    import uuid as _uuid
+
+    from jini.policies.signatures import Field, auto_values, check_values
+
+    phone, amount, card, name, day = (_uuid.uuid4() for _ in range(5))
+    fields = [
+        Field(phone, "Téléphone", "phone"),
+        Field(amount, "Montant", "number"),
+        Field(card, "N° de pièce", "id_number"),
+        Field(name, "Nom", "full_name"),
+        Field(day, "Date", "signing_date"),
+    ]
+    good = {str(phone): "+241 77 12 34 56", str(amount): "1 500 000", str(card): "GA-123/45"}
+    checked, problem = check_values(fields, good)
+    assert problem is None and set(checked) == {phone, amount, card}
+    for key, bad in ((phone, "appelez-moi"), (amount, "douze"), (card, "<script>")):
+        assert check_values(fields, {**good, str(key): bad})[1]
+    # Un champ automatique ne se saisit pas : Jini l'écrit lui-même.
+    assert check_values(fields, {**good, str(name): "Quelqu'un d'autre"})[1] == "Champ inconnu"
+    assert auto_values(fields, "Awa Test", "awa@example.ga", "18/11/2026") == {
+        name: "Awa Test",
+        day: "18/11/2026",
+    }
+
+
+def test_an_amount_is_written_in_figures_and_words() -> None:
+    import uuid as _uuid
+
+    from jini.policies.signatures import Field, check_values
+
+    price = _uuid.uuid4()
+    fields = [Field(price, "Prix", "amount")]
+    checked, problem = check_values(fields, {str(price): "1 500 000"})
+    assert problem is None
+    assert checked[price] == "1 500 000 FCFA (un million cinq cent mille francs CFA)"
+    assert check_values(fields, {str(price): "12,50"})[1]  # pas de centimes en FCFA
+    assert check_values(fields, {str(price): "0"})[1]
+
+
+def test_an_external_declares_its_name_an_account_holder_cannot_type_it() -> None:
+    """Porteur, 18/11/2026 : Jini ne connaît pas l'identité d'un extérieur ; il confirme son nom."""
+    import uuid as _uuid
+
+    from jini.policies.signatures import Field, auto_values, check_values
+
+    name = _uuid.uuid4()
+    fields = [Field(name, "Nom", "full_name")]
+    # Personne de Jini : le nom vient du profil, toute saisie est refusée.
+    assert check_values(fields, {str(name): "Autre"})[1] == "Champ inconnu"
+    # Extérieur : nom déclaré (pré-rempli, corrigé au besoin), obligatoire et contrôlé.
+    checked, problem = check_values(fields, {str(name): "Awa M. Test"}, declared_name=True)
+    assert problem is None and checked == {name: "Awa M. Test"}
+    assert check_values(fields, {}, declared_name=True)[1]
+    # Le nom déclaré l'emporte sur celui saisi par l'émetteur.
+    merged = auto_values(fields, "Awa Test", "", "18/11/2026") | checked
+    assert merged[name] == "Awa M. Test"

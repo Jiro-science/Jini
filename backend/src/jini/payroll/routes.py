@@ -1,4 +1,4 @@
-"""Paie : routes (SPEC §6.J, RG-25 à RG-27, ADR-0047).
+"""Paie : routes (SPEC §6.J, RG-25 à RG-27, ADR-0048).
 
 Président et finance (`payroll.manage`) :
 - `GET /api/payroll?period=AAAA-MM` : les personnes du mois, leurs éléments et leur fiche ;

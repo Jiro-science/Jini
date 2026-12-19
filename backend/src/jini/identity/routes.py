@@ -198,6 +198,8 @@ def callback(
     user = db.execute(select(User).where(User.idp_subject == identity.sub)).scalar_one_or_none()
     if user is None:
         return _failure("compte inconnu de Jini")
+    if user.status == "pending":
+        return _failure("compte en attente d'une décision")
     if user.status != "active":
         return _failure("compte désactivé")
 

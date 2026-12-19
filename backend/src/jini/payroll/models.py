@@ -1,4 +1,4 @@
-"""Paie (SPEC §6.J, §8.3, ADR-0047) : tout en ajout seul.
+"""Paie (SPEC §6.J, §8.3, ADR-0048) : tout en ajout seul.
 
 - `employment_contracts` : fiche contrat ; la dernière ligne d'une personne vaut.
 - `payroll_items` : éléments variables du mois ; une erreur s'annule par une ligne liée.

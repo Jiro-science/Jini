@@ -1,12 +1,13 @@
-"""Champs posés sur le document et signature dessinée (SPEC §6.H, ADR-0046).
+"""Champs posés sur le document et signature dessinée (SPEC §6.H, ADR-0047).
 
-Révision : 0036
-Précédente : 0035
+Révision : 0039
+Précédente : 0038
 
-`signature_fields` reçoit une place facultative (page et rectangle en fractions de la page) et le
-type « signature » ; une valeur peut porter le tracé d'une signature (8 000 caractères au lieu de
-200 ; la limite de 200 reste vérifiée par `policies` pour les autres champs). Compatible avec le
-code précédent : il n'écrit ni place ni tracé.
+`signature_fields` reçoit une place facultative (page et rectangle en fractions de la page), le
+type « signature », des types contrôlés (montant, téléphone, adresse…) et ceux que Jini écrit
+(nom, mail, date). Une valeur peut porter le tracé d'une signature : 8 000 caractères au lieu de
+200 ; `policies` garde la limite de 200 pour les autres champs. Compatible avec le code précédent.
+Le retour arrière n'est possible que sans champ des nouveaux types (rien ne s'efface).
 """
 
 from collections.abc import Sequence
@@ -14,8 +15,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0036"
-down_revision: str | None = "0035"
+revision: str = "0039"
+down_revision: str | None = "0038"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -43,7 +44,8 @@ def upgrade() -> None:
     _check(
         "signature_fields",
         "kind_known",
-        "kind IN ('text', 'date', 'checkbox', 'mention', 'signature')",
+        "kind IN ('text', 'date', 'checkbox', 'mention', 'signature', 'address', 'number', "
+        "'amount', 'phone', 'id_number', 'full_name', 'email', 'signing_date')",
     )
     _drop("signature_field_values", "value_length")
     _check("signature_field_values", "value_length", "char_length(value) <= 8000")

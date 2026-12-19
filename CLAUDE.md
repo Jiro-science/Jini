@@ -85,6 +85,7 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 - Formatage, linting, typage, analyses de sécurité et CI au vert.
 
 ## Méthode
+- **Langue avec le porteur** : réfléchir en anglais, lui répondre toujours en français (messages, questions, récapitulatifs, descriptions de PR).
 - Lire les fichiers concernés avant de modifier ; changements ciblés ; signaler une incohérence au porteur plutôt que la contourner.
 - Lancer les tests après chaque modification significative ; annoncer « testé », « lancé » ou « déployé » seulement après l'avoir fait.
 - Demander confirmation avant toute opération destructive ou sensible : suppression de fichiers ou de données, migration destructive, infrastructure (DNS, Cloudflare, serveur), déploiement en production.

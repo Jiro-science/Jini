@@ -23,7 +23,7 @@ import { RecordRow } from '../components/Records'
 import { formatXaf } from '../format'
 import { readyDocumentHref } from '../readyDocument'
 
-// Modèles de documents (SPEC §6.H, ADR-0047) : un modèle est un fichier Word avec des champs.
+// Modèles de documents (SPEC §6.H, ADR-0048) : un modèle est un fichier Word avec des champs.
 // Jini en fait un formulaire, le remplit et rend un PDF, à faire signer ou à ranger. Tant que le
 // Président n'a pas validé la version, le document porte « PROVISOIRE ».
 

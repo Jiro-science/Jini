@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+from jini.policies.amounts import in_words, xaf
 from jini.policies.common import PolicyDecision, allow, block
 
 # Valeurs par défaut ; les réglages courants les remplacent (porteur, 18/11/2026).
@@ -163,7 +164,26 @@ def consent(digest: str) -> str:
 # mention à recopier à l'identique (« Lu et approuvé »). Chacun remplit les siens au moment de
 # signer ; les valeurs sont gravées dans le document scellé et reprises dans le certificat.
 
-FIELD_KINDS = ("text", "date", "checkbox", "mention", "signature")
+# Écrits par Jini au moment de signer : jamais tapés à la main par une personne de Jini.
+AUTO_KINDS = ("full_name", "email", "signing_date")
+# Remplis par le signataire, contrôlés selon leur type.
+INPUT_KINDS = (
+    "text",
+    "date",
+    "checkbox",
+    "mention",
+    "signature",
+    "address",
+    "number",
+    "amount",
+    "phone",
+    "id_number",
+)
+FIELD_KINDS = INPUT_KINDS + AUTO_KINDS
+MAX_AMOUNT = 999_999_999_999
+_NUMBER = re.compile(r"^-?\d[\d \u00a0\u202f]*([.,]\d+)?$")
+_PHONE = re.compile(r"^\+?[\d ]{6,20}$")
+_ID_NUMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 /.\-]{1,39}$")
 MAX_FIELDS = 10
 MAX_VALUE = 200
 
@@ -236,9 +256,15 @@ def valid_field(label: str, kind: str, expected: str | None) -> str | None:
 
 
 def check_values(
-    fields: list[Field], values: dict[str, str]
+    fields: list[Field], values: dict[str, str], declared_name: bool = False
 ) -> tuple[dict[uuid.UUID, str], str | None]:
-    """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée."""
+    """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée.
+
+    `declared_name` : signataire extérieur. Seule son adresse est prouvée, par le code reçu ; son
+    nom, prérempli avec celui saisi par l'émetteur, est confirmé ou corrigé par lui."""
+    fields = [
+        f for f in fields if f.kind not in AUTO_KINDS or (declared_name and f.kind == "full_name")
+    ]
     known = {str(f.id) for f in fields}
     if set(values) - known:
         return {}, "Champ inconnu"
@@ -261,6 +287,20 @@ def check_values(
                 datetime.strptime(raw, "%Y-%m-%d")
             except ValueError:
                 return {}, f"Date invalide : {field.label}"
+        if field.kind == "number" and not _NUMBER.match(raw):
+            return {}, f"Nombre invalide : {field.label}"
+        if field.kind == "full_name" and not 2 <= len(raw) <= 120:
+            return {}, f"Nom invalide : {field.label}"
+        if field.kind == "phone" and not _PHONE.match(raw):
+            return {}, f"Numéro de téléphone invalide : {field.label}"
+        if field.kind == "id_number" and not _ID_NUMBER.match(raw):
+            return {}, f"Numéro invalide : {field.label}"
+        if field.kind == "amount":
+            # Le franc CFA n'a pas de centimes : un entier, écrit en chiffres et en lettres.
+            digits = re.sub(r"[\s.]", "", raw.removesuffix("FCFA").removesuffix("XAF"))
+            if not (digits.isascii() and digits.isdigit() and 0 < int(digits) <= MAX_AMOUNT):
+                return {}, f"Montant invalide (en FCFA, sans centimes) : {field.label}"
+            raw = f"{xaf(int(digits))} FCFA ({in_words(int(digits))} francs CFA)"
         if field.kind == "checkbox":
             if raw not in ("oui", "non"):
                 return {}, f"Case à cocher invalide : {field.label}"
@@ -272,3 +312,9 @@ def check_values(
             return {}, f"Recopiez exactement la mention : {field.expected}"
         result[field.id] = raw
     return result, None
+
+
+def auto_values(fields: list[Field], name: str, email: str, signed_on: str) -> dict[uuid.UUID, str]:
+    """Valeurs que Jini écrit lui-même : nom et adresse du signataire, date de signature."""
+    source = {"full_name": name, "email": email, "signing_date": signed_on}
+    return {f.id: source[f.kind] for f in fields if f.kind in AUTO_KINDS and source[f.kind]}

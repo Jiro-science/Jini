@@ -192,6 +192,7 @@ jobs:
             worker.cache-from=type=gha,scope=backend
             zitadel-config.cache-from=type=gha,scope=backend
             demo-account.cache-from=type=gha,scope=backend
+            demo-seed.cache-from=type=gha,scope=backend
             storage-config.cache-from=type=gha,scope=backend
             proxy.cache-from=type=gha,scope=proxy
             proxy.cache-to=type=gha,scope=proxy,mode=max

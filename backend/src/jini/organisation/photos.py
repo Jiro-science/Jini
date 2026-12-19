@@ -1,4 +1,4 @@
-"""Photo de l'organigramme (SPEC §6.A, ADR-0046) : facultative, choisie par la personne.
+"""Photo de l'organigramme (SPEC §6.A, ADR-0047) : facultative, choisie par la personne.
 
 Menaces : poser la photo d'un autre (seul le compte de la session est touché, avec un fichier
 qu'il a lui-même téléversé) ; faire lire un fichier quelconque par cette route (seul le fichier

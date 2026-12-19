@@ -35,6 +35,7 @@ from jini.http.request import RequestHandling, validation_error_handler
 from jini.http.route_check import check_routes
 from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
+from jini.identity.permissions import waive_passkeys
 from jini.identity.routes import router as identity_router
 from jini.identity.zitadel_accounts import PasskeyRegistry
 from jini.loans.routes import router as loans_router
@@ -46,6 +47,7 @@ from jini.organisation.photos import router as photos_router
 from jini.organisation.routes import router as organisation_router
 from jini.payroll.routes import router as payroll_router
 from jini.people.routes import router as people_router
+from jini.people.signup_routes import router as signup_router
 from jini.revenues.routes import router as revenues_router
 from jini.signatures.convert import router as convert_router
 from jini.signatures.routes import router as signatures_router
@@ -78,6 +80,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     settings.require_file_storage()
+    waive_passkeys(settings)
     docs = settings.api_docs_enabled
     app = FastAPI(
         title="Jini",
@@ -129,6 +132,7 @@ def create_app(
     app.include_router(convert_router, prefix=API_PREFIX)
     app.include_router(templates_router, prefix=API_PREFIX)
     app.include_router(payroll_router, prefix=API_PREFIX)
+    app.include_router(signup_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

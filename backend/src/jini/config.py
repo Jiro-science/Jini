@@ -120,6 +120,15 @@ class Settings(BaseSettings):
     # Notice d'information : adresse dédiée aux demandes d'accès et de rectification ; vide tant
     # que le Président ne l'a pas saisie (la notice affiche alors « adresse à définir »).
     privacy_contact_email: str | None = None
+    # Identité de la société dans les documents remplis par Jini (réglages du Président).
+    company_name: str = "TaxiPay SAS"
+    company_address: str | None = None
+    company_rccm: str | None = None
+    # « Pas de paiement sans saisie » (SPEC lot 3) : une dépense ne se paie qu'avec un
+    # justificatif joint. Désactivé par défaut ; le Président l'active dans Réglages.
+    payment_requires_receipt: bool = False
+    # Lien d'inscription d'une personne non listée (§3.4, #19) : durée de validité, en jours.
+    signup_link_days: int = Field(default=7, ge=1, le=60)
     # Signature (§6.H) : code à usage unique des signataires externes, échéance maximale d'une
     # demande (réglages courants, porteur 18/11/2026 : « paramétrable »).
     signature_otp_minutes: int = Field(default=10, ge=2, le=60)
@@ -128,6 +137,8 @@ class Settings(BaseSettings):
     # Conversion en PDF des documents à signer (§6.H) : service interne Gotenberg ; vide : PDF
     # seulement.
     gotenberg_url: str | None = None
+    # Relance des signataires, en jours avant l'échéance.
+    signature_reminder_days: int = Field(default=2, ge=1, le=30)
     # Scellement des documents signés (§6.H, PAdES) : certificat et clé de l'entreprise (PEM),
     # secrets en variables d'environnement. Sans eux, en local et en CI, un certificat de test
     # éphémère ; sur un serveur, le scellement est refusé (le document reste signé, non scellé).
@@ -142,10 +153,17 @@ class Settings(BaseSettings):
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)
     verification_hour_utc: int = Field(default=3, ge=0, le=23)
 
+    # Comptes de test en local (porteur, 18/11/2026) : la passkey n'est plus exigée des rôles
+    # sensibles, pour essayer chaque rôle avec mot de passe et code TOTP. Sans effet hors du
+    # local ; refusé au démarrage sur un serveur.
+    local_test_accounts: bool = False
+
     @model_validator(mode="after")
     def _server_requirements(self) -> "Settings":
         """Sur un serveur, refuser au démarrage une configuration de mail non sûre."""
         if self.environment in ("staging", "production"):
+            if self.local_test_accounts:
+                raise ValueError("JINI_LOCAL_TEST_ACCOUNTS est interdit sur un serveur")
             if not self.oidc_issuer.startswith("https://"):
                 raise ValueError("JINI_OIDC_ISSUER doit être en https sur un serveur")
             if self.smtp_host is None:
@@ -157,6 +175,10 @@ class Settings(BaseSettings):
             if self.signature_tsa_url and not self.signature_tsa_url.startswith("https://"):
                 raise ValueError("JINI_SIGNATURE_TSA_URL doit être en https sur un serveur")
         return self
+
+    def passkeys_waived(self) -> bool:
+        """Passkey non exigée : comptes de test, et seulement en local."""
+        return self.local_test_accounts and self.environment == "local"
 
     def require_file_storage(self) -> None:
         """Sur un serveur, le bucket privé des fichiers (#21) est obligatoire, en https : l'API

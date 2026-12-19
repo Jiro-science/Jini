@@ -12,6 +12,8 @@ services:
     image: jini-zitadel-config
   demo-account:
     image: jini-demo-account
+  demo-seed:
+    image: jini-demo-seed
   storage-config:
     image: jini-storage-config
   backup:

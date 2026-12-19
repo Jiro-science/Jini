@@ -1,15 +1,20 @@
 """Signature électronique (§6.H) : parcours complet interne puis externe, scellement, copies,
 vérification publique ; refus, annulation, ordre, périmètre, ajout seul. Noms inventés."""
 
+import hashlib
 import re
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
 
+from jini.files.models import StoredFile
 from jini.mail import MemorySender
 from jini.signatures import certificate
+from jini.signatures.models import SignatureRequest
 
 from .capital_support import Team, _code
 from .test_files import _upload
@@ -237,7 +242,7 @@ DRAWING = "100,200 300,80 500,300 800,120"
 def test_placed_fields_are_engraved_on_the_document(
     team: Team, store: Any, application: Any, app_engine: Engine
 ) -> None:
-    """ADR-0046 : la signature dessinée et les champs posés sont sur la page, sans page ajoutée."""
+    """ADR-0047 : la signature dessinée et les champs posés sont sur la page, sans page ajoutée."""
     from jini.signatures.stamp import page_count
 
     _sender(application)
@@ -297,3 +302,104 @@ def test_a_word_file_becomes_a_pdf_to_sign(
     assert president.post(path, headers=other).status_code == 404
     employee, employee_csrf = team.as_(team.employee)
     assert employee.post(path, headers=employee_csrf).status_code == 403
+
+
+def test_daily_follow_up_reminds_then_reports_expiry(
+    team: Team, store: Any, application: Any, app_engine: Engine, migrator_engine: Engine
+) -> None:
+    from jini.signatures.jobs import follow_up
+
+    mails = _sender(application)
+    employee = team.user_id(app_engine, team.employee)
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "SELECT id, 'Eli', 'Fictif', 'eli@example.org' FROM jini.users "
+                "WHERE idp_subject = :s"
+            ),
+            {"s": team.employee},
+        )
+    sent = _send(team, team.finance, [{"user_id": employee}]).json()
+    expires = datetime.fromisoformat(sent["expires_at"])
+    settings = application.state.settings
+    mails.sent.clear()
+    assert follow_up(app_engine, settings, mails, expires - timedelta(days=5), 2) == 0  # trop tôt
+    assert follow_up(app_engine, settings, mails, expires - timedelta(days=1), 2) == 1  # relance
+    assert follow_up(app_engine, settings, mails, expires - timedelta(hours=12), 2) == 0  # une fois
+    assert any("eli@example.org" in m.recipients for m in mails.sent)
+    assert follow_up(app_engine, settings, mails, expires + timedelta(hours=1), 2) == 1  # expirée
+    assert follow_up(app_engine, settings, mails, expires + timedelta(days=1), 2) == 0
+
+
+PLACE = {"page": 1, "x": 0.1, "y": 0.6, "width": 0.5, "height": 0.04}
+
+
+def _texts(pdf: bytes) -> bytes:
+    """Contenu de la première page, décompressé."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    page = PdfFileReader(BytesIO(pdf), strict=False).find_page_for_modification(0)[0].get_object()
+    contents = page["/Contents"]
+    parts = contents if isinstance(contents, generic.ArrayObject) else [contents]
+    return b"\n".join(part.get_object().data for part in parts)
+
+
+def test_jini_writes_the_date_and_checks_each_kind(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    _sender(application)
+    employee = team.user_id(app_engine, team.employee)
+    fields = [
+        {"label": "Date", "kind": "signing_date", "place": PLACE},
+        {"label": "Prix", "kind": "amount", "place": {**PLACE, "y": 0.7}},
+    ]
+    sent = _send(team, team.finance, [{"user_id": employee, "fields": fields}]).json()
+    client, csrf = team.as_(team.employee)
+    ids = {
+        f["label"]: f["id"] for f in client.get("/api/signatures").json()["to_sign"][0]["my_fields"]
+    }
+    path = f"/api/signatures/{sent['id']}/sign"
+    body = {"consent": True, "document_sha256": sent["document_sha256"]}
+    for values in (
+        {ids["Prix"]: "douze"},
+        {ids["Prix"]: "12,50"},
+        # La date est écrite par Jini : personne ne la choisit.
+        {ids["Prix"]: "1500", ids["Date"]: "01/01/2020"},
+    ):
+        refused = client.post(path, json={**body, "values": values}, headers=csrf)
+        assert _code(refused) == "signature_values_invalid"
+    done = client.post(path, json={**body, "values": {ids["Prix"]: "1 500"}}, headers=csrf)
+    assert done.status_code == 200, done.text
+    links = client.post(f"/api/signatures/{sent['id']}/result", headers=csrf).json()
+    written = _texts(client.get(links["document_url"]).content)
+    assert b"1 500 FCFA \\(mille cinq cents francs CFA\\)" in written
+    assert re.search(rb"\(\d{2}/\d{2}/\d{4}\) Tj", written)
+
+
+def test_sender_fields_are_written_before_anyone_signs(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    """Porteur, 18/11/2026 : des champs que l'émetteur remplit lui-même, si besoin."""
+    _sender(application)
+    signer = [{"user_id": team.user_id(app_engine, team.employee)}]
+
+    def send(**field: Any) -> Any:
+        item = {"label": "Champ", "place": PLACE, **field}
+        return _send(team, team.finance, signer, sender_fields=[item])
+
+    assert _code(send(kind="phone", value="pas un numéro")) == "signature_values_invalid"
+    assert _code(send(kind="signature", value=DRAWING)) == "signature_field_invalid"
+    far = send(kind="text", value="x", place={**PLACE, "page": 9})
+    assert _code(far) == "signature_field_invalid"
+    sent = send(kind="address", value="Quartier Louis, Libreville")
+    assert sent.status_code == 201, sent.text
+    with Session(app_engine) as db:
+        row = db.get_one(SignatureRequest, uuid.UUID(sent.json()["id"]))
+        filled = store.get(db.get_one(StoredFile, row.file_id).storage_key)
+    # Chacun signe l'empreinte du document qui contient déjà ces valeurs.
+    assert hashlib.sha256(filled).hexdigest() == sent.json()["document_sha256"]
+    assert b"Quartier Louis, Libreville" in _texts(filled)

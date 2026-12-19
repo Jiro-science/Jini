@@ -161,7 +161,9 @@ class SignatureField(Base):
     __tablename__ = "signature_fields"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('text', 'date', 'checkbox', 'mention', 'signature')", name="kind_known"
+            "kind IN ('text', 'date', 'checkbox', 'mention', 'signature', 'address', 'number', "
+            "'amount', 'phone', 'id_number', 'full_name', 'email', 'signing_date')",
+            name="kind_known",
         ),
         CheckConstraint(
             "num_nulls(page, x, y, width, height) IN (0, 5) AND page >= 1 AND x >= 0 AND y >= 0 "
@@ -203,3 +205,21 @@ class SignatureFieldValue(Base):
     field_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureField.id), unique=True)
     value: Mapped[str] = mapped_column(Text)
     filled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SignatureReminder(Base):
+    """Avis déjà envoyés par le suivi quotidien (relance, expiration) : une fois chacun."""
+
+    __tablename__ = "signature_reminders"
+    __table_args__ = (
+        CheckConstraint("kind IN ('reminder', 'expired')", name="kind_known"),
+        UniqueConstraint("request_id", "signer_id", "kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=sql_text("gen_random_uuid()")
+    )
+    request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(SignatureRequest.id), index=True)
+    signer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(SignatureSigner.id))
+    kind: Mapped[str] = mapped_column(String(16))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

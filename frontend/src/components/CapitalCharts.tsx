@@ -1,7 +1,7 @@
 import type { CapitalView } from '../api'
 
 // Graphiques du capital (SPEC §6.B) : répartition, souscrit et libéré, évolution dans le temps.
-// SVG simple, sans dépendance. Couleurs : le bleu et le vert de la charte (ADR-0046), jetons CSS
+// SVG simple, sans dépendance. Couleurs : le bleu et le vert de la charte (ADR-0047), jetons CSS
 // --serie-1 et --serie-2 ; les textes restent dans les couleurs du texte. Chaque barre porte sa
 // valeur, et le tableau de répartition reste affiché (vue en tableau). Survol : infobulle native et mise en évidence de la marque.
 

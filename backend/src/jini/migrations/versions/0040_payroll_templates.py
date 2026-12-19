@@ -1,7 +1,7 @@
-"""Modèles de documents et paie (SPEC §6.H, §6.J, ADR-0047).
+"""Modèles de documents et paie (SPEC §6.H, §6.J, ADR-0048).
 
-Révision : 0037
-Précédente : 0036
+Révision : 0040
+Précédente : 0039
 
 Six nouvelles tables en ajout seul. Compatible avec le code précédent (que des ajouts).
 """
@@ -11,8 +11,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0037"
-down_revision: str | None = "0036"
+revision: str = "0040"
+down_revision: str | None = "0039"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

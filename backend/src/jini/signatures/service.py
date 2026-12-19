@@ -12,7 +12,7 @@ import logging
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from fastapi import Request
 from sqlalchemy import select
@@ -176,6 +176,28 @@ def as_policy_fields(fields: list[SignatureField]) -> list[policy.Field]:
     return [policy.Field(f.id, f.label, f.kind, f.required, f.expected) for f in fields]
 
 
+# Heure de Libreville : UTC+1 toute l'année (pas d'heure d'été au Gabon).
+LIBREVILLE = timezone(timedelta(hours=1), "WAT")
+
+
+def today(at: datetime) -> str:
+    return at.astimezone(LIBREVILLE).strftime("%d/%m/%Y")
+
+
+def identity_of(db: Session, signer: SignatureSigner) -> tuple[str, str]:
+    """Nom et adresse du signataire : son profil pour un compte Jini, sinon ceux de l'envoi."""
+    if signer.user_id is None:
+        return signer.name or "", signer.email or ""
+    return profile_identity(db, signer.user_id)
+
+
+def profile_identity(db: Session, user_id: uuid.UUID) -> tuple[str, str]:
+    profile = db.scalar(select(PersonProfile).where(PersonProfile.user_id == user_id))
+    if profile is None:
+        return "", ""
+    return f"{profile.given_name} {profile.family_name}", profile.email or ""
+
+
 def store_values(db: Session, values: dict[uuid.UUID, str], at: datetime) -> None:
     for field_id, value in values.items():
         db.add(SignatureFieldValue(field_id=field_id, value=value, filled_at=at))
@@ -195,6 +217,12 @@ def place_of(field: SignatureField) -> policy.Place | None:
     )
 
 
+def mark(place: policy.Place, kind: str, value: str, caption: str = "") -> Mark:
+    if kind == "date":
+        value = f"{datetime.strptime(value, '%Y-%m-%d'):%d/%m/%Y}"
+    return Mark(place, kind, value, caption)
+
+
 def marks(db: Session, state: "State") -> list[Mark]:
     """Ce qui se grave sur le document, à la place choisie par l'émetteur."""
     fields = fields_of(db, [s.id for s in state.signers])
@@ -209,9 +237,7 @@ def marks(db: Session, state: "State") -> list[Mark]:
             place, value = place_of(field), values.get(field.id)
             if place is None or value is None:
                 continue
-            if field.kind == "date":
-                value = f"{datetime.strptime(value, '%Y-%m-%d'):%d/%m/%Y}"
-            result.append(Mark(place, field.kind, value, f"Signé par {who}, {when}"))
+            result.append(mark(place, field.kind, value, f"Signé par {who}, {when}"))
     return result
 
 

@@ -76,6 +76,21 @@ Confidentialité (documents personnels et sensibles), objectifs (global visible,
     4. la suite complète, Bandit, Semgrep, Playwright lié, puis un push et une PR prête.
 - **Ensuite** : le placement des champs sur la page avec un aperçu du PDF, puis les modèles remplis par Jini (moteur de documents).
 
+### Livré par #107 (fusionnée le 18/11) : signature électronique (ADR-0045)
+
+### Branche en cours : `feat/coeur-final` (ADR-0046), en cours de push
+Cœur de Jini terminé côté développement (porteur, 18/11) :
+- inscription par lien (#19) ;
+- registre des décisions complet (#17) ;
+- « pas de paiement sans justificatif » réglable ;
+- signature : suivi (relances, expiration, reprise du scellement) et signature dessinée ;
+- modèles remplis par Jini avec filigrane PROVISOIRE ;
+- cession d'actions de bout en bout.
+
+Migrations 0035 à 0039.
+
+Ensuite : **s'arrêter** pour le récapitulatif et le design de l'interface avec le porteur.
+
 ### Prochaines étapes après cette PR
 1. **Suite du lot 6** après la signature : Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.
 2. Étendre les circuits réglables à chaque nouveau circuit (signature, cession), avec les valeurs de la SPEC par défaut.

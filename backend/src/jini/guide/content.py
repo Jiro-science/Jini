@@ -336,6 +336,34 @@ GUIDE: tuple[Section, ...] = (
             "de Jini ou extérieures. Posez ensuite leurs signatures sur la page.",
             "Un signataire extérieur reçoit un lien personnel, puis un code à usage unique par "
             "mail au moment de signer. Vous pouvez annuler une demande en cours, avec un motif.",
+            "Champs à remplir : pour un signataire, pour tous, ou pour vous (rempli à l'envoi). "
+            "Nom, mail et date sont écrits par Jini ; un montant l'est en chiffres et en lettres.",
+            "« Placer sur le document » : touchez la page pour poser chaque élément, glissez pour "
+            "le déplacer, tirez le coin pour l'agrandir. Sans placement, il va en fin de document.",
+        ),
+    ),
+    Section(
+        "inscription",
+        P.SHAREHOLDERS_REGISTER,
+        "Inviter une personne non listée",
+        "/directory",
+        (
+            "Depuis l'annuaire, créez un lien d'inscription (usage unique, durée réglable) et "
+            "envoyez-le à la personne : elle crée son compte avec sa passkey.",
+            "Son compte reste en attente, sans accès, jusqu'à une décision qui lui donne son rôle "
+            "(associé, fonction) : elle apparaît alors dans la page Décisions.",
+        ),
+    ),
+    Section(
+        "cession",
+        P.CAPITAL_PROPOSE,
+        "Céder des actions",
+        "/capital",
+        (
+            "« Céder des actions » propose le mouvement au registre, fait remplir l'acte de "
+            "cession par Jini (prix total calculé) et l'envoie à la signature des deux parties.",
+            "La cession est libre ; agrément ou préemption ne s'appliquent que si les paramètres "
+            "statutaires les prévoient.",
         ),
     ),
     Section(

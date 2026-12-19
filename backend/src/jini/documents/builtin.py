@@ -9,6 +9,7 @@ binaire dans le dépôt.
 import io
 from dataclasses import dataclass
 from functools import cache
+from typing import Literal
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -27,6 +28,8 @@ class Builtin:
     name: str
     help: str
     parts: tuple[tuple[str, str], ...]
+    # Acte rempli depuis un registre : une cession du capital, ou une décision.
+    source: Literal["share_transfer", "decision"] | None = None
 
 
 _SIGN = (("sign", "Fait à {{ ville }}, le {{ date_du_jour }}."),)
@@ -140,6 +143,82 @@ BUILTINS: tuple[Builtin, ...] = (
             *_SIGN,
             ("two", "|{{ representant }}"),
         ),
+    ),
+    Builtin(
+        "acte_cession",
+        "Acte de cession d'actions",
+        "Se remplit depuis une cession du capital",
+        (
+            (
+                "p",
+                "{{ societe }}, société au capital de {{ capital_social }}, siège : {{ siege }}, "
+                "RCCM : {{ rccm }}.",
+            ),
+            ("p", "Entre {{ nom_cedant }}, ci-après « le Cédant »,"),
+            ("p", "et {{ nom_cessionnaire }}, ci-après « le Cessionnaire »."),
+            ("h", "1. Objet"),
+            (
+                "p",
+                "Le Cédant cède au Cessionnaire, qui accepte, {{ nombre_actions }} actions de "
+                "{{ societe }}.",
+            ),
+            ("h", "2. Prix"),
+            (
+                "p",
+                "La cession est consentie au prix de {{ prix_par_action }} par action, soit un "
+                "prix total de {{ prix_total }}.",
+            ),
+            ("h", "3. Date"),
+            (
+                "p",
+                "La cession prend effet le {{ date_cession }}, sous réserve des statuts et du "
+                "pacte d'actionnaires.",
+            ),
+            ("h", "4. Opposabilité"),
+            (
+                "p",
+                "La cession sera signifiée à la société et inscrite au registre des mouvements "
+                "de titres.",
+            ),
+            ("sign", "Fait le {{ date_du_jour }}."),
+            ("two", "{{ nom_cedant }}|{{ nom_cessionnaire }}"),
+        ),
+        "share_transfer",
+    ),
+    Builtin(
+        "ordre_mouvement",
+        "Ordre de mouvement de titres",
+        "Se remplit depuis une cession du capital",
+        (
+            ("p", "Société : {{ societe }}, RCCM : {{ rccm }}."),
+            (
+                "p",
+                "{{ nom_cedant }} donne ordre à la société de transférer {{ nombre_actions }} "
+                "actions de son compte au compte de {{ nom_cessionnaire }}, au prix total de "
+                "{{ prix_total }}, avec effet au {{ date_cession }}.",
+            ),
+            ("sign", "Fait le {{ date_du_jour }}."),
+            ("two", "|{{ nom_cedant }}"),
+        ),
+        "share_transfer",
+    ),
+    Builtin(
+        "proces_verbal",
+        "Procès-verbal de décision",
+        "Se remplit depuis une décision du registre",
+        (
+            ("p", "{{ societe }}, siège : {{ siege }}, RCCM : {{ rccm }}."),
+            ("pairs", "Décision|{{ decision }}"),
+            ("pairs", "Date|{{ date_decision }}"),
+            ("pairs", "Forme|{{ forme_decision }}"),
+            ("pairs", "Participants|{{ participants }}"),
+            ("h", "Décision prise"),
+            ("p", "{{ decision_prise }}"),
+            ("h", "Motifs"),
+            ("p", "{{ motifs }}"),
+            ("sign", "Établi le {{ date_du_jour }}."),
+        ),
+        "decision",
     ),
     Builtin(
         PAYSLIP,

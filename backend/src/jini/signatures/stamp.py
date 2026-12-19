@@ -1,4 +1,4 @@
-"""Gravure des champs sur le document (SPEC §6.H, ADR-0046), avant le scellement.
+"""Gravure des champs sur le document (SPEC §6.H, ADR-0047), avant le scellement.
 
 Chaque champ a une place : une page et un rectangle en fractions de la page telle qu'on la voit
 (origine en haut à gauche). La valeur saisie y est écrite, la signature dessinée y est tracée en

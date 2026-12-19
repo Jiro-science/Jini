@@ -1,4 +1,4 @@
-/* Charte de Jini (ADR-0046), palette « Océan » : des pages blanches ; le vert du logo TaxiPay pour
+/* Charte de Jini (ADR-0047), palette « Océan » : des pages blanches ; le vert du logo TaxiPay pour
    agir et se repérer ; un bleu clair pour l'accueil. Les états ont tous la même intensité : vert
    « c'est fait », bleu « en cours », jaune « ça attend quelqu'un », rouge « ça ne va pas ». Une
    couleur, un rôle, et toujours un mot à côté. */
@@ -2035,7 +2035,7 @@ figure.charts {
   display: contents;
 }
 
-/* Paie et modèles (ADR-0047). */
+/* Paie et modèles (ADR-0048). */
 .page-header input[type='month'] {
   min-height: 2.75rem;
   padding: 0 0.85rem;

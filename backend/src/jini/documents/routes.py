@@ -1,4 +1,4 @@
-"""Modèles de documents : routes (SPEC §6.H, RG-28, ADR-0047).
+"""Modèles de documents : routes (SPEC §6.H, RG-28, ADR-0048).
 
 - `GET /api/templates` : les modèles, leur version, leur statut et leurs champs, avec ce que Jini
   sait déjà préremplir (entreprise, représentant, personnes de l'annuaire).
@@ -6,6 +6,7 @@
 - `POST /api/templates` : un nouveau modèle, ou la version suivante d'un modèle, depuis un DOCX
   téléversé par la personne. Elle commence toujours provisoire.
 - `POST /api/templates/{code}/validate` : le Président valide la version en cours.
+- `POST /api/templates/{code}/from-register` : un acte rempli depuis une cession ou une décision.
 - `POST /api/templates/{code}/documents` : le PDF rempli, avec le filigrane « PROVISOIRE » tant
   que la version n'est pas validée. Il appartient à la personne, qui le lit, le range dans
   « Documents » ou le fait signer.
@@ -29,9 +30,10 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
+from jini.company_settings.service import current
 from jini.config import Settings
 from jini.db.session import db_session
-from jini.documents import engine
+from jini.documents import engine, registers
 from jini.documents.builtin import BUILTINS, BY_CODE, PAYSLIP, build
 from jini.documents.models import GeneratedDocument, TemplateVersion
 from jini.files.models import StoredFile
@@ -69,6 +71,7 @@ class TemplateOut(BaseModel):
     version: int
     status: str
     payslip: bool
+    source: str | None
     fields: list[FieldOut]
     updated_at: datetime | None
 
@@ -100,6 +103,10 @@ class TemplateIn(BaseModel):
 class ValidateIn(BaseModel):
     version: int
     rationale: str = Field(min_length=3, max_length=500)
+
+
+class SourceIn(BaseModel):
+    source_id: uuid.UUID
 
 
 class DocumentIn(BaseModel):
@@ -143,6 +150,7 @@ def _template_out(request: Request, db: Session, code: str) -> TemplateOut:
         version=row.version if row else 0,
         status=row.status if row else "provisional",
         payslip=payslip or code == PAYSLIP,
+        source=builtin.source if builtin else None,
         fields=[FieldOut(name=f.name, label=f.label, kind=f.kind) for f in fields],
         updated_at=row.created_at if row else None,
     )
@@ -202,7 +210,7 @@ def templates(
     return TemplateList(
         templates=[_template_out(request, db, c) for c in codes],
         can_validate=Permission.TEMPLATES_VALIDATE in rights,
-        company="TaxiPay SAS",
+        company=current(request, db).company_name,
         representative=_representative(db, at),
         people=_people(db, at),
     )
@@ -293,18 +301,18 @@ def validate(
     """Valide la version que le Président a lue ; un modèle de départ devient sa version 1."""
     at = now(request)
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('jini.templates', 0))"))
-    data, current = content(request, db, code)
-    if (current.version if current else 0) != body.version:
+    data, version = content(request, db, code)
+    if (version.version if version else 0) != body.version:
         raise _refused(409, "template_changed", "Une autre version est arrivée : relisez-la.")
-    if current is not None and current.status == "validated":
+    if version is not None and version.status == "validated":
         raise _refused(409, "template_already_validated", "Cette version est déjà validée.")
-    file_id = current.file_id if current else _keep(request, db, code, data, session.user_id, at)
+    file_id = version.file_id if version else _keep(request, db, code, data, session.user_id, at)
     row = TemplateVersion(
         code=code,
-        name=current.name if current else BY_CODE[code].name,
-        version=current.version if current else 1,
+        name=version.name if version else BY_CODE[code].name,
+        version=version.version if version else 1,
         status="validated",
-        payslip=current.payslip if current else code == PAYSLIP,
+        payslip=version.payslip if version else code == PAYSLIP,
         file_id=file_id,
         rationale=body.rationale.strip(),
         created_by=session.user_id,
@@ -372,7 +380,7 @@ def create_document(
     db: DB,
 ) -> FileOut:
     at = now(request)
-    data, row = content(request, db, code)
+    data, _ = content(request, db, code)
     fields, looped = engine.read_fields(data)
     if looped or code == PAYSLIP:
         raise _refused(422, "template_payslip", "Les fiches de paie se créent dans « Paie ».")
@@ -383,18 +391,63 @@ def create_document(
         raise _refused(422, "template_values", f"À remplir : {empty.label}.")
     if any(len(v) > engine.MAX_VALUE for v in body.values.values()):
         raise _refused(422, "template_values", f"{engine.MAX_VALUE} caractères au plus par champ.")
+    return _produce(request, db, session.user_id, code, body.title.strip(), body.values, at)
+
+
+@router.post(
+    "/templates/{code}/from-register",
+    response_model=FileOut,
+    status_code=201,
+    dependencies=[Depends(upload_rate_limit)],
+)
+def create_from_register(
+    request: Request,
+    code: str,
+    body: SourceIn,
+    session: Annotated[CurrentSession, requires(Permission.TEMPLATES_USE, csrf=True)],
+    db: DB,
+) -> FileOut:
+    """Acte rempli avec ce que le registre contient ; un champ inconnu reste « [à compléter] »."""
+    at = now(request)
+    builtin = BY_CODE.get(code)
+    if builtin is None or builtin.source is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    read = (
+        registers.transfer_values
+        if builtin.source == "share_transfer"
+        else registers.decision_values
+    )
+    found = read(db, current(request, db), body.source_id, at)
+    if found is None:
+        raise _refused(404, "source_not_found", "Inscription introuvable au registre.")
+    about, values = found
+    fields, _ = engine.read_fields(content(request, db, code)[0])
+    known = {f.name: values.get(f.name, registers.MISSING) for f in fields}
+    title = f"{builtin.name}, {about}"[:160]
+    return _produce(request, db, session.user_id, code, title, known, at)
+
+
+def _produce(
+    request: Request,
+    db: Session,
+    author: uuid.UUID,
+    code: str,
+    title: str,
+    values: dict[str, str],
+    at: datetime,
+) -> FileOut:
+    data, row = content(request, db, code)
     provisional = row is None or row.status != "validated"
-    docx = engine.fill(data, {k: v.strip() for k, v in body.values.items()})
+    docx = engine.fill(data, {k: v.strip() for k, v in values.items()})
     pdf = to_pdf(request, docx, provisional)
-    title = body.title.strip()
-    stored = store_pdf(request, db, pdf, f"{title[:150]}.pdf", session.user_id, at)
+    stored = store_pdf(request, db, pdf, f"{title[:150]}.pdf", author, at)
     document = GeneratedDocument(
         template_code=code,
         template_version=row.version if row else 0,
         provisional=provisional,
         title=title,
         file_id=stored.id,
-        created_by=session.user_id,
+        created_by=author,
         created_at=at,
     )
     db.add(document)
@@ -403,7 +456,7 @@ def create_document(
         db,
         category=Category.BUSINESS,
         action="document.generated",
-        actor_id=session.user_id,
+        actor_id=author,
         resource_type="generated_document",
         resource_id=document.id,
         occurred_at=at,

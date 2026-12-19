@@ -1,7 +1,7 @@
-"""Photo de l'organigramme (SPEC §6.A, ADR-0046) : choix de chaque personne, en ajout seul.
+"""Photo de l'organigramme (SPEC §6.A, ADR-0047) : choix de chaque personne, en ajout seul.
 
-Révision : 0035
-Précédente : 0034
+Révision : 0038
+Précédente : 0037
 
 Une nouvelle table. Compatible avec le code précédent (que des ajouts).
 """
@@ -11,8 +11,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0035"
-down_revision: str | None = "0034"
+revision: str = "0038"
+down_revision: str | None = "0037"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

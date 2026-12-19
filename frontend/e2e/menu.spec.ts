@@ -1,4 +1,4 @@
-// Menu latéral (SPEC §4.8, ADR-0046), API simulée : rubriques selon les droits, compteur de
+// Menu latéral (SPEC §4.8, ADR-0047), API simulée : rubriques selon les droits, compteur de
 // tâches, prénom, menu dépliable sur téléphone.
 import { expect, test, type Page, type Route } from '@playwright/test'
 

@@ -1,4 +1,4 @@
-"""Versions de modèles et documents créés (SPEC §6.H, RG-28, ADR-0047), en ajout seul.
+"""Versions de modèles et documents créés (SPEC §6.H, RG-28, ADR-0048), en ajout seul.
 
 - `template_versions` : chaque version d'un modèle (DOCX) et sa validation. La dernière ligne d'un
   code vaut ; un modèle de départ sans ligne est la version 0, provisoire.

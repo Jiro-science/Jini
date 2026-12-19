@@ -23,7 +23,7 @@ import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { formatLongDay, formatMonth, formatXaf } from '../format'
 
-// Paie (SPEC §6.J, RG-25 à RG-28, ADR-0047) : Jini prépare le mois, le comptable calcule, chacun
+// Paie (SPEC §6.J, RG-25 à RG-28, ADR-0048) : Jini prépare le mois, le comptable calcule, chacun
 // reçoit sa fiche. Aucun calcul de cotisation ni d'impôt ici. Rien ne s'efface : un élément
 // s'annule avec un pourquoi, une fiche se corrige par une rectificative.
 

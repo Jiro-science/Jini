@@ -1,4 +1,4 @@
-"""Classeur type de la paie (SPEC §6.J étapes 2 et 3, ADR-0047).
+"""Classeur type de la paie (SPEC §6.J étapes 2 et 3, ADR-0048).
 
 Le format du comptable n'est pas encore connu (porteur, 19/12/2026) : Jini fournit donc le sien.
 Il le remplit avec les personnes, leurs salaires de base et les éléments du mois ; le comptable

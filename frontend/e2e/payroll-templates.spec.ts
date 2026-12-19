@@ -1,4 +1,4 @@
-// Modèles et paie (SPEC §6.H, §6.J, ADR-0047), API simulée : créer un document et le faire
+// Modèles et paie (SPEC §6.H, §6.J, ADR-0048), API simulée : créer un document et le faire
 // signer, lire le fichier du comptable avant de créer les fiches, ouvrir sa propre fiche.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
