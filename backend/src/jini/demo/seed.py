@@ -917,7 +917,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nÉtapes faites : {len(seeder.done)} ; non faites : {len(seeder.failed)}")
     for line in seeder.failed:
         print(f"  - {line}")
-    return 0
+    return 1 if seeder.failed else 0
 
 
 if __name__ == "__main__":

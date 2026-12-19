@@ -331,7 +331,7 @@ services:
   # objets en mode conformité. En production : R2 (juridiction UE), verrou posé chez Cloudflare.
   # Console d'administration désactivée ; joignable seulement depuis le réseau des données.
   storage:
-    image: rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     environment:
       RUSTFS_ACCESS_KEY: ${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_ANCHOR_S3_ACCESS_KEY_ID dans .env}
       RUSTFS_SECRET_KEY: ${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_ANCHOR_S3_SECRET_ACCESS_KEY dans .env}
@@ -412,7 +412,7 @@ services:
     restart: "no"
 
   mailpit:
-    image: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     environment:
       MP_MAX_MESSAGES: "500"
     networks: [data]

@@ -207,6 +207,8 @@ jobs:
       - name: Trivy, vulnérabilités et secrets de toutes les images
         run: |
           # Profils « demo » et « backup » compris : leurs images sont analysées comme les autres.
+          # Toutes les images sont analysées avant d'échouer : un seul passage montre tout.
+          failed=0
           for image in $(docker compose --env-file .env.example --profile demo --profile backup config --images); do
             echo "::group::$image"
             # Exception datée propre à l'image Zitadel construite (ADR-0013), jamais aux autres.
@@ -215,32 +217,44 @@ jobs:
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
               -v "$PWD/.trivy:/src/.trivy:ro" \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
-              --ignore-unfixed --exit-code 1 $exception "$image"
+              --ignore-unfixed --exit-code 1 $exception "$image" || failed=1
             echo "::endgroup::"
           done
+          exit "$failed"
+      # Les étapes suivantes tournent même si Trivy échoue : une seule exécution montre tout, et
+      # le travail reste en échec.
       - name: Trivy, configuration (Dockerfile, Compose)
+        if: success() || failure()
         run: >-
           docker run --rm -v "$PWD:/src" -v trivy-cache:/root/.cache "$TRIVY_IMAGE"
           config --severity HIGH,CRITICAL --exit-code 1 /src
       - name: Lancer la pile (images déjà construites)
+        if: success() || failure()
         run: |
           docker compose --env-file .env.example up --no-build --detach --wait --wait-timeout 420
           # Image déjà chargée par bake : « run » ne reconstruit rien.
           docker compose --env-file .env.example --profile demo run --rm demo-account
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: success() || failure()
         with:
           node-version: "22.23.4"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Installer Playwright
+        if: success() || failure()
         working-directory: frontend
         run: |
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
       - name: Tests Playwright
+        if: success() || failure()
         working-directory: frontend
         run: npm run test:e2e
+      - name: Jeu de démonstration (vrais comptes Zitadel, vraie conversion Word)
+        if: success() || failure()
+        run: docker compose --env-file .env.example --profile demo run --rm demo-seed
       - name: Sauvegarde et restauration (#25, ADR-0027)
+        if: success() || failure()
         # Clé jetable, sauvegarde chiffrée, restauration dans des bases d'essai, contrôle des
         # lignes, des chaînes et des ancrages.
         run: sh deploy/restore-test.sh
