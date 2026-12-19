@@ -10,6 +10,7 @@ Le 19 décembre 2026, le porteur n'a pas encore le fichier de son comptable ni d
 - Six modèles de départ : contrat de travail, attestation de travail, contrat de prestation, ordre de mission, reçu de paiement, fiche de paie. Ce sont des **bases à relire**, sans clause juridique inventée.
 - Toute version est provisoire, et le PDF porte « PROVISOIRE, à valider » en filigrane, tant que le Président ne l'a pas validée (connexion récente exigée).
 - Créer un document : Président et finance. Valider : Président.
+- **Actes remplis depuis un registre** : acte de cession, ordre de mouvement et procès-verbal sont aussi des fichiers Word modifiables. Jini les remplit avec la cession ou la décision choisie et l'identité de la société (Réglages). Ce qu'il ne sait pas est écrit « [à compléter] », jamais deviné. Ce moteur remplace les modèles en texte de l'ADR-0046.
 
 ### Paie (SPEC §6.J, RG-25 à RG-27)
 

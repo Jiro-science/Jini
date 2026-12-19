@@ -1,5 +1,7 @@
 # Cœur de Jini terminé : inscription, registre complet, modèles, cession, signature enrichie
 
+> **Modifié le 19 décembre 2026** par la réunion des deux branches (porteur : « la qualité du front-end, c'est celle de la branche refonte »). Restent valables : l'inscription, le registre des décisions, le réglage des paiements, le suivi des signatures, les types de champs et « pour qui ». Sont remplacés : l'interface et le placement sur le document (ADR-0047), les modèles en texte et leur validation par une décision (ADR-0048 : modèles Word, validés par le Président). La cession inscrit le mouvement et remplit l'acte ; l'envoi se fait ensuite dans la salle de signature, où les deux parties sont déjà choisies, pour que leurs signatures soient posées sur l'acte.
+
 Porteur, 18/11/2026 : « fini le cœur de Jini à 100 % sur la partie développement ». Puis : « Jini doit être simple à utiliser, agréable, pro, avec des calculs automatiques si nécessaire, scalable, avec du visuel quand c'est nécessaire, dans le contexte gabonais ».
 
 ## Décision
