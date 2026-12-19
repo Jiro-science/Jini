@@ -75,7 +75,6 @@ Une page nouvelle se déclare dans `App.tsx`, `menu.ts` (avec sa permission) et 
 - **Application mobile** : phase 2.
 
 ### Avant un usage réel
-- Gotenberg : épingler l'image, essayer une vraie conversion, l'ajouter au déploiement.
 - Audit de sécurité par un agent distinct (SPEC §10.6) ; relecture juridique des modèles et de la signature.
 - VPS, staging, production (tickets #26, #70).
 
@@ -86,13 +85,18 @@ Une page nouvelle se déclare dans `App.tsx`, `menu.ts` (avec sa permission) et 
 | Suite du serveur (PostgreSQL 16 local, migrations dans les deux sens) | verte, 5 tests ignorés |
 | Navigateur, API simulée, ordinateur et téléphone | 168 passés |
 | ruff, mypy, oxlint, prettier, typage, build, Bandit, `npm audit` | verts |
-| `files`, `passkey`, `security`, `sign-in` (navigateur) | seulement dans la CI : il faut la pile Docker |
-| Conversion par Gotenberg | **simulée** dans les tests ; rendu des modèles vérifié avec LibreOffice |
+| Pile complète dans la CI : connexion et passkey avec le vrai Zitadel, fichiers, parcours (194 tests) | verts |
+| Jeu de démonstration sur la pile réelle (14 étapes, dont une vraie conversion Word en PDF) | vert |
+| Sauvegarde et restauration, ZAP, Trivy sur la configuration | verts |
+| Trivy sur les images | **échoue** : quatre binaires Go de tiers sans version corrigée (`zitadel` 4.20.5, `gotenberg`, `pdfcpu`, `mailpit`) |
+
+Nos propres images sont corrigées (`PATCHED_ON` dans chaque Dockerfile : changer la date pour reprendre les correctifs). Pour les quatre binaires, le porteur doit décider d'une exception datée, comme dans l'ADR-0013 (`.trivy/zitadel.yaml`, expirée le 9 décembre). Failles : `net/http`, `x/net`, `compress` (CVE-2026-97044, 97047 à 97050, 97053, 78661, 116591).
 
 Essayer en local : commandes de la section « Commandes » de `CLAUDE.md`.
 
 ## 6. Questions en attente du porteur
 
+0. Exception Trivy datée pour les quatre binaires de tiers (§5), sans quoi « Passage complet » reste rouge.
 1. L'API appelle Gotenberg directement, alors que la SPEC §12 le réserve au worker : garder ainsi ? La SPEC n'a pas été modifiée.
 2. Format du fichier du comptable, une fois connu.
 3. Durée de conservation d'une photo retirée et des documents créés depuis un modèle.
