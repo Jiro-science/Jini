@@ -2,6 +2,8 @@
 
 Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (règles non négociables) sans le répéter : **lire `CLAUDE.md` d'abord**, puis ce fichier. État écrit le 17 novembre 2026 ; l'état vivant est dans l'**issue #83** (journal) et dans `gh pr list`.
 
+> **19 décembre 2026 : lire d'abord [`REFONTE.md`](REFONTE.md).** Deux branches non fusionnées se recoupent, `feat/coeur-final` (PR #108) et `feat/refonte-interface`. `REFONTE.md` dit ce que chacune contient, comment les réunir et ce qui manque. L'état du §2 ci-dessous s'arrête au 18 novembre ; `feat/signature` a été fusionnée depuis (PR #107).
+
 ## 1. Le mandat en cours
 
 - **Développement en autonomie**, accordé par le porteur le 17 novembre 2026, **jusqu'à ce qu'il écrive « plus de PR »**. L'agent développe, se relit, ouvre les PR, attend la CI et **fusionne lui-même** quand « Passage complet » est vert (exception à « seul le porteur fusionne », ADR-0005).
