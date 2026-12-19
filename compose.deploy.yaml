@@ -16,6 +16,8 @@ services:
     image: ghcr.io/jiro-science/jini-zitadel:${JINI_VERSION:?Définir JINI_VERSION}
   zitadel-login:
     image: ghcr.io/jiro-science/jini-zitadel-login:${JINI_VERSION:?Définir JINI_VERSION}
+  gotenberg:
+    image: ghcr.io/jiro-science/jini-gotenberg:${JINI_VERSION:?Définir JINI_VERSION}
   zitadel-config:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
   # Compte de démonstration : refusé par le code hors local et CI, jamais démarré sur un serveur.

@@ -205,6 +205,10 @@ jobs:
             zitadel.cache-to=type=gha,scope=zitadel,mode=max
             zitadel-login.cache-from=type=gha,scope=zitadel-login
             zitadel-login.cache-to=type=gha,scope=zitadel-login,mode=max
+            gotenberg.cache-from=type=gha,scope=gotenberg
+            gotenberg.cache-to=type=gha,scope=gotenberg,mode=max
+            mailpit.cache-from=type=gha,scope=mailpit
+            mailpit.cache-to=type=gha,scope=mailpit,mode=max
             storage.cache-from=type=gha,scope=storage
             storage.cache-to=type=gha,scope=storage,mode=max
             backup.cache-from=type=gha,scope=backup

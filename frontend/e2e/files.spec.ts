@@ -29,7 +29,7 @@ test('a receipt is uploaded, listed, then opened through a temporary link', asyn
     buffer: PNG,
   })
   const row = page.getByTestId('file').filter({ hasText: name })
-  await expect(row).toHaveAttribute('data-kind', 'png')
+  await expect(row).toContainText('PNG')
 
   // Fichier piégé : un exécutable déguisé en PDF est refusé, rien n'est ajouté.
   const count = await page.getByTestId('file').count()

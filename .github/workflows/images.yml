@@ -36,9 +36,10 @@ jobs:
           docker build -t "$REGISTRY/jini-db:$GITHUB_SHA" db
           docker build -t "$REGISTRY/jini-zitadel:$GITHUB_SHA" zitadel
           docker build -t "$REGISTRY/jini-zitadel-login:$GITHUB_SHA" zitadel-login
+          docker build -t "$REGISTRY/jini-gotenberg:$GITHUB_SHA" gotenberg
       - name: Vérifier (Trivy, vulnérabilités et secrets)
         run: |
-          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do
+          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg; do
             # Exception datée propre à l'image Zitadel (ADR-0013), jamais aux autres images.
             exception=""
             if [ "$name" = jini-zitadel ]; then exception="--ignorefile /src/.trivy/zitadel.yaml"; fi
@@ -52,11 +53,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do
+          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg; do
             docker push "$REGISTRY/$name:$GITHUB_SHA"
           done
           docker logout ghcr.io
           {
             echo "### Images publiées"
-            for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login; do echo "- \`$REGISTRY/$name:$GITHUB_SHA\`"; done
+            for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg; do echo "- \`$REGISTRY/$name:$GITHUB_SHA\`"; done
           } >> "$GITHUB_STEP_SUMMARY"

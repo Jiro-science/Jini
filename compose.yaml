@@ -81,10 +81,10 @@ services:
   # Conversion en PDF des documents à signer (SPEC §6.H, ADR-0047). Joint par l'API seule, sans
   # accès à internet, à la base ni au stockage : un document piégé n'a rien à atteindre.
   gotenberg:
-    image: gotenberg/gotenberg:8
+    build:
+      context: gotenberg
     command:
       - gotenberg
-      - --chromium-disable-routes=true
       - --webhook-disable=true
       - --api-timeout=50s
     networks: [convert]
@@ -413,7 +413,8 @@ services:
     restart: "no"
 
   mailpit:
-    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    build:
+      context: mailpit
     environment:
       MP_MAX_MESSAGES: "500"
     networks: [data]
