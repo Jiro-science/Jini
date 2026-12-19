@@ -8,8 +8,10 @@ import {
   updateDepartment,
   type Department,
 } from '../api'
+import Dialog from '../components/Dialog'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
+import { Row } from '../components/Records'
 
 // Messages affichés selon le code stable renvoyé par l'API.
 const ERRORS: Record<string, string> = {
@@ -72,6 +74,7 @@ export default function Departments() {
     <main className="page">
       <PageHeader
         title="Pôles"
+        lead="Les équipes de l'entreprise."
         action={
           state.type === 'ready' && (
             <NewItem label="Nouveau pôle" testId="department-new" failure={failure}>
@@ -96,15 +99,20 @@ export default function Departments() {
       )}
       {state.type === 'ready' && (
         <>
-          <ul className="list" data-testid="departments">
-            {state.departments.map((department) => (
-              <DepartmentRow
-                key={department.id}
-                department={department}
-                onChange={(change, why) => run(() => updateDepartment(department.id, change, why))}
-              />
-            ))}
-          </ul>
+          <div className="panel">
+            <ul className="records" data-testid="departments">
+              {state.departments.map((department) => (
+                <DepartmentRow
+                  key={department.id}
+                  department={department}
+                  failure={failure}
+                  onChange={(change, why) =>
+                    run(() => updateDepartment(department.id, change, why))
+                  }
+                />
+              ))}
+            </ul>
+          </div>
         </>
       )}
     </main>
@@ -160,49 +168,84 @@ function CreateForm({ onCreate }: { onCreate: (name: string, why: string) => Pro
 
 function DepartmentRow({
   department,
+  failure,
   onChange,
 }: {
   department: Department
+  failure: string | null
   onChange: (change: { name?: string; active?: boolean }, why: string) => Promise<boolean>
 }) {
+  const [open, setOpen] = useState(false)
   const [name, setName] = useState(department.name)
   const [why, setWhy] = useState('')
+  const done = (ok: boolean) => {
+    if (!ok) return
+    setWhy('')
+    setOpen(false)
+  }
 
   return (
     <li data-testid="department" data-code={department.code} data-active={department.active}>
-      <input
-        aria-label="Nom du pôle"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        maxLength={80}
-      />
-      <input
-        aria-label="Pourquoi"
-        placeholder="Pourquoi"
-        value={why}
-        onChange={(e) => setWhy(e.target.value)}
-        maxLength={500}
-      />
-      <button
-        type="button"
-        className="button"
-        disabled={why.trim().length < 3 || name.trim() === department.name}
-        onClick={() => void onChange({ name }, why).then((ok) => ok && setWhy(''))}
-      >
-        Renommer
-      </button>
-      <button
-        type="button"
-        className="button"
-        disabled={why.trim().length < 3}
-        onClick={() =>
-          void onChange({ active: !department.active }, why).then((ok) => ok && setWhy(''))
-        }
-        data-testid="department-toggle"
-      >
-        {department.active ? 'Désactiver' : 'Réactiver'}
-      </button>
-      {!department.active && <span> (désactivé)</span>}
+      <Row editable onOpen={() => setOpen(true)} testId="department-edit">
+        <span className="record-main">
+          <strong>{department.name}</strong>
+        </span>
+        <span className={department.active ? 'pill ok' : 'pill'}>
+          {department.active ? 'Actif' : 'Désactivé'}
+        </span>
+      </Row>
+      {open && (
+        <Dialog label={department.name} onClose={() => setOpen(false)}>
+          {failure && (
+            <p role="alert" className="notice">
+              {failure}
+            </p>
+          )}
+          <form
+            className="form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void onChange({ name }, why).then(done)
+            }}
+          >
+            <h2>{department.name}</h2>
+            <label>
+              Nom du pôle
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                minLength={2}
+                maxLength={80}
+              />
+            </label>
+            <label>
+              Pourquoi
+              <input
+                value={why}
+                onChange={(e) => setWhy(e.target.value)}
+                required
+                minLength={3}
+                maxLength={500}
+              />
+            </label>
+            <div className="actions">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={why.trim().length < 3}
+                onClick={() => void onChange({ active: !department.active }, why).then(done)}
+                data-testid="department-toggle"
+              >
+                {department.active ? 'Désactiver' : 'Réactiver'}
+              </button>
+              <button type="submit" className="button" disabled={name.trim() === department.name}>
+                Renommer
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
     </li>
   )
 }

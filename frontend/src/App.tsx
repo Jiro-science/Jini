@@ -34,6 +34,7 @@ import Revenues from './pages/Revenues'
 import SettingsPage from './pages/Settings'
 import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
+import Signup from './pages/Signup'
 import Statutes from './pages/Statutes'
 import Templates from './pages/Templates'
 import Vault from './pages/Vault'
@@ -46,7 +47,7 @@ import Verify from './pages/Verify'
 export default function App() {
   const path = window.location.pathname
   const { account, todo } = useSession()
-  if (path === '/sign-in' || EXTERNAL_PATH.test(path))
+  if (path === '/sign-in' || EXTERNAL_PATH.test(path) || SIGNUP_PATH.test(path))
     return (
       <Shell path={path} account={null} taskCount={0} expenseCount={0}>
         <Page path={path} account={null} todo={null} />
@@ -67,6 +68,9 @@ export default function App() {
 
 // Lien personnel d'un signataire externe (sans compte).
 const EXTERNAL_PATH = /^\/signer\/([A-Za-z0-9_-]{20,64})$/
+
+// Lien d'inscription, à usage unique.
+const SIGNUP_PATH = /^\/inscription\/([A-Za-z0-9_-]{20,64})$/
 
 // Les droits (menu) et les tâches (accueil, compteur du menu) de la personne connectée. Les
 // tâches sont relues après chaque action enregistrée, pour que le compteur reste juste.
@@ -108,6 +112,8 @@ function Page({
 }) {
   const external = EXTERNAL_PATH.exec(path)
   if (external?.[1]) return <ExternalSign token={external[1]} />
+  const signup = SIGNUP_PATH.exec(path)
+  if (signup?.[1]) return <Signup token={signup[1]} />
   switch (path) {
     case '/account':
       return <Account />

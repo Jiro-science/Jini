@@ -364,6 +364,15 @@ function Setting({
                   <option value="1">Oui</option>
                   <option value="0">Non</option>
                 </select>
+              ) : setting.kind === 'text' ? (
+                <input
+                  name="value"
+                  value={value}
+                  minLength={setting.minimum}
+                  maxLength={setting.maximum}
+                  onChange={(e) => setValue(e.target.value)}
+                  required
+                />
               ) : setting.kind === 'email' ? (
                 <input
                   name="value"

@@ -6,6 +6,7 @@ import {
   fetchExternalSignature,
   type ExternalSignature,
 } from '../api'
+import Gate from '../components/Gate'
 import { SIGNATURE_LABELS } from '../labels'
 import SignRoom from '../signing/SignRoom'
 
@@ -92,8 +93,7 @@ export default function ExternalSign({ token }: { token: string }) {
     </button>
   )
   return (
-    <main className="page">
-      <h1>Signature électronique</h1>
+    <Gate title={view?.title ?? 'Signature électronique'} wide>
       {failure && (
         <p role="alert" className="notice" data-testid="external-error">
           {failure}
@@ -105,8 +105,7 @@ export default function ExternalSign({ token }: { token: string }) {
         </p>
       )}
       {view && (
-        <section className="card" data-testid="external-request">
-          <h2>{view.title}</h2>
+        <section className="gate-body" data-testid="external-request">
           <p>
             Demande de {view.sender}, adressée à {view.signer}.{' '}
             <span className="pill">{SIGNATURE_LABELS[view.my_status] ?? view.my_status}</span>
@@ -167,6 +166,7 @@ export default function ExternalSign({ token }: { token: string }) {
               failure={failure}
               extra={codeInput}
               canConfirm={code.length === 6}
+              declaredName={view.signer}
               onSign={(values) =>
                 act(
                   () =>
@@ -189,6 +189,6 @@ export default function ExternalSign({ token }: { token: string }) {
           )}
         </section>
       )}
-    </main>
+    </Gate>
   )
 }

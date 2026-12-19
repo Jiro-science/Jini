@@ -109,6 +109,10 @@ export const SETTING_GROUPS: {
         'Détail montré aux associés extérieurs',
         'Au-dessus de ce montant, ils voient le détail ; en dessous, seulement les totaux.',
       ],
+      payment_requires_receipt: [
+        'Pas de paiement sans justificatif',
+        'Une dépense ne se marque payée que si une pièce est jointe.',
+      ],
     },
   },
   {
@@ -131,11 +135,25 @@ export const SETTING_GROUPS: {
     title: 'Signature',
     settings: {
       signature_max_days: ["Durée maximale d'une demande", 'Ensuite, la demande expire.'],
+      signature_reminder_days: [
+        'Relance avant la fin',
+        "Nombre de jours avant l'échéance, pour qui n'a pas signé.",
+      ],
       signature_otp_minutes: [
         'Validité du code envoyé par mail',
         'Pour les signataires extérieurs.',
       ],
       signature_otp_attempts: ['Essais permis pour le code', 'Ensuite, il faut un nouveau code.'],
+    },
+  },
+  {
+    id: 'entreprise',
+    title: 'Entreprise et arrivées',
+    settings: {
+      company_name: ['Nom de la société', 'Repris dans les actes remplis par Jini.'],
+      company_address: ['Siège de la société', 'Repris dans les actes remplis par Jini.'],
+      company_rccm: ['Numéro RCCM', 'Repris dans les actes remplis par Jini.'],
+      signup_link_days: ["Durée d'un lien d'inscription", 'Ensuite, il faut un nouveau lien.'],
     },
   },
   {
@@ -367,4 +385,36 @@ export const SIGNATURE_LABELS: Record<string, string> = {
   waiting: 'En attente de son tour',
   to_sign: 'À signer',
   signed: 'Signé',
+}
+
+// Registre des décisions (SPEC §6.G) : forme de la décision, et ce à quoi elle se rattache.
+export const DECISION_FORMS: Record<string, string> = {
+  assembly: 'Assemblée',
+  written_consultation: 'Consultation écrite',
+  unanimous_act: 'Acte signé par tous les associés',
+  president: 'Décision du Président',
+}
+export const DECISION_LINKS: Record<string, string> = {
+  objective: 'Objectif',
+  asset: 'Bien',
+  signature_request: 'Signature',
+  vault_document: 'Document',
+}
+
+// Mouvements du capital (SPEC §6.B).
+export const MOVEMENT_TYPES: Record<string, string> = {
+  subscription: 'Souscription',
+  capital_payment: 'Libération',
+  share_transfer: 'Cession',
+  cash_contribution: 'Apport en numéraire',
+  in_kind_contribution: 'Apport en nature',
+  correction: 'Correction',
+}
+export const MOVEMENT_STATUS: Record<string, string> = {
+  proposed: 'À valider',
+  validated: "En délai d'opposition",
+  suspended: 'Suspendu',
+  rejected: 'Refusé',
+  effective: 'Effectif',
+  cancelled: 'Annulé',
 }

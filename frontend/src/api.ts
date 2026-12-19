@@ -479,8 +479,13 @@ export async function registerShareholder(userId: string, kind: string): Promise
   await sendJson('POST', '/api/capital/shareholders', { user_id: userId, kind })
 }
 
-export async function proposeMovement(movement: Record<string, unknown>): Promise<void> {
-  await sendJson('POST', '/api/capital/movements', movement)
+export async function proposeMovement(
+  movement: Record<string, unknown>,
+): Promise<{ id: string; blocked: boolean }> {
+  return (await sendJson('POST', '/api/capital/movements', movement)) as {
+    id: string
+    blocked: boolean
+  }
 }
 
 export async function actOnMovement(
@@ -668,6 +673,10 @@ export type DecisionItem = {
     capacity: string | null
   }[]
   rights?: { role: string; permission: string; granted: boolean }[]
+  form?: string | null
+  grounds?: string | null
+  participants?: string[]
+  links?: { target_type: string; target_id: string; label: string }[]
   recorded_by: string
   effective: boolean
   can_confirm: boolean
@@ -1225,7 +1234,16 @@ export async function exportRegister(password: string): Promise<Blob> {
 export type SettingItem = {
   key: string
   kind:
-    'xaf' | 'days' | 'megabytes' | 'yes_no' | 'months' | 'choice' | 'email' | 'minutes' | 'count'
+    | 'xaf'
+    | 'days'
+    | 'megabytes'
+    | 'yes_no'
+    | 'months'
+    | 'choice'
+    | 'email'
+    | 'minutes'
+    | 'count'
+    | 'text'
   minimum: number
   maximum: number
   choices?: string[]
@@ -1544,7 +1562,20 @@ export async function changeCircuit(body: Record<string, unknown>): Promise<void
 }
 
 // Signature électronique (SPEC §6.H).
-export type FieldKind = 'signature' | 'text' | 'date' | 'checkbox' | 'mention'
+export type FieldKind =
+  | 'signature'
+  | 'text'
+  | 'date'
+  | 'checkbox'
+  | 'mention'
+  | 'address'
+  | 'number'
+  | 'amount'
+  | 'phone'
+  | 'id_number'
+  | 'full_name'
+  | 'email'
+  | 'signing_date'
 export type FieldPlace = { page: number; x: number; y: number; width: number; height: number }
 export type SignatureField = {
   id: string
@@ -1690,6 +1721,8 @@ export type TemplateItem = {
   version: number
   status: 'provisional' | 'validated'
   payslip: boolean
+  // Acte rempli depuis un registre : une cession, ou une décision.
+  source?: 'share_transfer' | 'decision' | null
   fields: TemplateField[]
   updated_at: string | null
 }
@@ -1837,4 +1870,66 @@ export async function payslipLink(id: string): Promise<string> {
   if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith('/api/payslips/'))
     throw new Error('Réponse inattendue')
   return body.url
+}
+
+/** Acte rempli avec ce que contient le registre du capital ou des décisions. */
+export async function createFromRegister(code: string, sourceId: string): Promise<StoredFile> {
+  const path = `/api/templates/${encodeURIComponent(code)}/from-register`
+  return (await sendJson('POST', path, { source_id: sourceId })) as StoredFile
+}
+
+// --- Inscription par lien (SPEC §3.4, #19) ---
+
+export type PendingPerson = {
+  user_id: string
+  name: string
+  purpose: string | null
+  signed_up_at: string
+}
+
+export async function createSignupLink(
+  purpose: string,
+  note: string,
+): Promise<{ url: string; expires_at: string }> {
+  return (await sendJson('POST', '/api/people/signup-links', {
+    purpose,
+    note: note.trim() || null,
+  })) as { url: string; expires_at: string }
+}
+
+export async function fetchPendingPeople(signal?: AbortSignal): Promise<PendingPerson[]> {
+  const body = await getJson('/api/people/pending', signal)
+  if (!isObject(body) || !Array.isArray(body.people)) throw new Error('Réponse inattendue')
+  return body.people as PendingPerson[]
+}
+
+export async function registerEmployee(
+  body: Record<string, unknown>,
+): Promise<{ invited: boolean }> {
+  return (await sendJson('POST', '/api/people/employees', body)) as { invited: boolean }
+}
+
+// Page publique : ni cookie, ni jeton de session.
+async function signupRequest(token: string, options: RequestInit = {}): Promise<unknown> {
+  const response = await fetch(`/api/signup/${encodeURIComponent(token)}`, {
+    ...options,
+    credentials: 'omit',
+  })
+  const payload: unknown = await response.json().catch(() => null)
+  if (response.ok) return payload
+  const detail = isObject(payload) ? payload.detail : null
+  const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
+  throw new ApiError(response.status, code)
+}
+
+export async function fetchSignup(token: string): Promise<{ purpose: string }> {
+  return (await signupRequest(token)) as { purpose: string }
+}
+
+export async function submitSignup(token: string, body: Record<string, string>): Promise<void> {
+  await signupRequest(token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 }

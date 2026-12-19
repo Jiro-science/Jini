@@ -104,12 +104,13 @@ test('the President validates a proposed capital movement', async ({ page }) => 
   await mock(page)
   await page.goto('/capital')
   const movement = page.getByTestId('capital-movement')
-  await expect(movement).toHaveAttribute('data-status', 'proposed')
+  await expect(movement.getByTestId('movement-status')).toHaveText('À valider')
 
-  await movement.getByTestId('movement-validate').click()
+  await movement.getByRole('button').click()
+  await page.getByTestId('movement-validate').click()
 
-  await expect(movement).toHaveAttribute('data-status', 'validated')
-  await expect(movement.getByTestId('movement-validate')).toHaveCount(0)
+  await expect(movement.getByTestId('movement-status')).toHaveText("En délai d'opposition")
+  await expect(page.getByTestId('movement-validate')).toHaveCount(0)
   // Pas encore effectif : la répartition reste vide (RG-06).
   await expect(page.getByTestId('capital-position')).toHaveCount(0)
 })
@@ -120,9 +121,10 @@ test('an old authentication asks to sign in again before validating', async ({ p
     json(route, 403, { detail: { code: 'reauthentication_required', message: '…' } }),
   )
   await page.goto('/capital')
+  await page.getByTestId('capital-movement').getByRole('button').click()
   await page.getByTestId('movement-validate').click()
-  await expect(page.getByTestId('capital-error')).toBeVisible()
-  await expect(page.getByTestId('capital-movement')).toHaveAttribute('data-status', 'proposed')
+  await expect(page.getByTestId('movement-sheet').getByRole('alert')).toContainText('passkey')
+  await expect(page.getByTestId('movement-status')).toHaveText('À valider')
 })
 
 test('a shareholder confirms an effective line of their own', async ({ page }) => {
@@ -148,6 +150,7 @@ test('a shareholder confirms an effective line of their own', async ({ page }) =
     return json(route, 200, { movement_id: 'm-1', verified_at: '2026-11-17T10:00:00Z' })
   })
   await page.goto('/capital')
+  await page.getByTestId('capital-movement').getByRole('button').click()
   await page.getByTestId('movement-verify').click()
   await expect(page.getByTestId('movement-verified')).toBeVisible()
   await expect(page.getByTestId('movement-verify')).toHaveCount(0)

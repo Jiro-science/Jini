@@ -200,6 +200,11 @@
   --teinte-fond: rgb(195 222 244 / 65%);
 }
 
+.tint-sender {
+  --teinte: #4a5a6a;
+  --teinte-fond: rgb(226 232 238 / 80%);
+}
+
 .tint-yellow {
   --teinte: #a87400;
   --teinte-fond: rgb(253 238 184 / 75%);

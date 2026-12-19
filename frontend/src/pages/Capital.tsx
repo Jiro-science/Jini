@@ -6,9 +6,7 @@ import {
   type RoundItem,
   fetchDecisions,
   type DecisionItem,
-  actOnMovement,
   ApiError,
-  changeReport,
   commitImport,
   previewImport,
   previewWorkbook,
@@ -16,9 +14,6 @@ import {
   uploadFile,
   type ImportRow,
   fetchCapitalReports,
-  postReportMessage,
-  reportLine,
-  verifyLine,
   type CapitalReport,
   fetchAccount,
   fetchCapital,
@@ -30,47 +25,23 @@ import {
   type CapitalView,
 } from '../api'
 import CapitalCharts from '../components/CapitalCharts'
+import { Movements, Positions, Reports } from '../components/CapitalRegister'
 import RegisterExport from '../components/RegisterExport'
+import TransferForm from '../components/TransferForm'
 import WorkbookPreview from '../components/WorkbookPreview'
 import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
 import { formatXaf } from '../format'
+import { MOVEMENT_TYPES } from '../labels'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
 // opposition des fondateurs pendant le délai). Le serveur décide de tout ; l'interface ne fait
 // qu'afficher ce qu'il autorise.
 
-const TYPES: Record<string, string> = {
-  subscription: 'Souscription',
-  capital_payment: 'Libération',
-  share_transfer: 'Cession',
-  cash_contribution: 'Apport en numéraire',
-  in_kind_contribution: 'Apport en nature',
-  correction: 'Correction',
-}
-
-const STATUSES: Record<string, string> = {
-  proposed: 'Proposé',
-  validated: "Validé, délai d'opposition en cours",
-  suspended: 'Suspendu (opposition)',
-  rejected: 'Refusé',
-  effective: 'Effectif',
-}
-
 const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
-const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'UTC' })
-
-function xaf(value: string | null): string {
-  return value === null ? '—' : formatXaf(value)
-}
-
-function day(value: string | null): string {
-  return value ? DAY.format(new Date(`${value}T00:00:00Z`)) : '—'
-}
-
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
@@ -199,7 +170,7 @@ export default function Capital() {
 
   const { view, permissions, reports } = state
   const founder = permissions.includes('capital.oppose')
-  const names = new Map(view.positions.map((p) => [p.shareholder_id, p.name]))
+  const canWrite = permissions.includes('templates.use')
   return (
     <main className="page">
       <PageHeader
@@ -208,16 +179,27 @@ export default function Capital() {
         lead={`${XAF.format(view.total_shares)} actions effectives.`}
         action={
           permissions.includes('capital.propose') && (
-            <NewItem label="Proposer un mouvement" testId="movement-new" failure={failure}>
-              {(closing) => (
-                <ProposeForm
-                  positions={view.positions}
-                  onSubmit={closing((movement: Parameters<typeof proposeMovement>[0]) =>
-                    run(() => proposeMovement(movement)),
-                  )}
-                />
-              )}
-            </NewItem>
+            <div className="actions">
+              <NewItem label="Céder des actions" testId="transfer-new" secondary>
+                {() => (
+                  <TransferForm
+                    positions={view.positions}
+                    canWrite={canWrite}
+                    onDone={() => void load()}
+                  />
+                )}
+              </NewItem>
+              <NewItem label="Nouveau mouvement" testId="movement-new" failure={failure}>
+                {(closing) => (
+                  <ProposeForm
+                    positions={view.positions}
+                    onSubmit={closing((movement: Parameters<typeof proposeMovement>[0]) =>
+                      run(() => proposeMovement(movement)),
+                    )}
+                  />
+                )}
+              </NewItem>
+            </div>
           )
         }
       />
@@ -228,162 +210,14 @@ export default function Capital() {
         </p>
       )}
       <h2>Répartition</h2>
-      <p>
-        Seuls les mouvements effectifs comptent (après la validation et un délai d'opposition de{' '}
-        {view.objection_days} jours).
-      </p>
+      <p>Un mouvement compte une fois validé, après {view.objection_days} jours sans opposition.</p>
       <CapitalCharts view={view} />
-      <div className="table-wrap">
-        <table className="table" data-testid="capital-positions">
-          <thead>
-            <tr>
-              <th>Actionnaire</th>
-              <th className="number">Actions</th>
-              <th className="number">Part</th>
-              <th className="number">Souscrit</th>
-              <th className="number">Libéré</th>
-              <th className="number">Reste à libérer</th>
-              <th>Échéance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.positions.map((p) => (
-              <tr
-                key={p.shareholder_id}
-                data-testid="capital-position"
-                data-mine={p.shareholder_id === view.my_shareholder_id}
-              >
-                <td>{p.name}</td>
-                <td className="number">{XAF.format(p.shares)}</td>
-                <td className="number">{p.percent.replace('.', ',')} %</td>
-                <td className="number">{xaf(p.subscribed_xaf)}</td>
-                <td className="number">{xaf(p.paid_xaf)}</td>
-                <td className="number">{xaf(p.remaining_xaf)}</td>
-                <td>{day(p.next_due)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Positions view={view} />
 
       <h2>{view.detail ? 'Registre des mouvements' : 'Mes mouvements'}</h2>
-      {view.movements.length === 0 && <p>Aucun mouvement.</p>}
-      <ul className="list movements" data-testid="capital-movements">
-        {view.movements.map((m) => (
-          <li key={m.id} data-testid="capital-movement" data-status={m.status}>
-            <div>
-              <strong>{TYPES[m.type] ?? m.type}</strong> · {names.get(m.shareholder_id) ?? ''} ·{' '}
-              {XAF.format(m.shares)} actions · {xaf(m.amount_xaf)}
-              {m.currency === 'EUR' && ` (${m.amount_original} EUR)`} · {day(m.occurred_on)}
-              <br />
-              <small>
-                {STATUSES[m.status] ?? m.status}
-                {m.blocked && ', bloqué : personne ne peut le valider, les fondateurs sont alertés'}
-                {' · '}
-                {m.rationale}
-              </small>
-            </div>
-            {m.can_validate && (
-              <>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => void run(() => actOnMovement(m.id, 'validate'))}
-                  data-testid="movement-validate"
-                >
-                  Valider
-                </button>
-                <ReasonAction
-                  label="Refuser"
-                  onSubmit={(reason) => run(() => actOnMovement(m.id, 'reject', reason))}
-                />
-              </>
-            )}
-            {m.can_oppose && (
-              <ReasonAction
-                label="S'opposer"
-                onSubmit={(reason) => run(() => actOnMovement(m.id, 'oppose', reason))}
-              />
-            )}
-            {m.contested && (
-              <span className="badge" data-testid="movement-contested">
-                Contestée
-              </span>
-            )}
-            {m.mine && m.status === 'effective' && !m.verified_by_me && (
-              <button
-                type="button"
-                className="button"
-                onClick={() => void run(() => verifyLine(m.id))}
-                data-testid="movement-verify"
-              >
-                Je confirme cette ligne
-              </button>
-            )}
-            {m.mine && m.verified_by_me && <small data-testid="movement-verified">Vérifiée</small>}
-            {(m.mine || founder) && m.status === 'effective' && (
-              <ReportAction
-                onSubmit={(kind, reason) => run(() => reportLine(m.id, kind, reason))}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
+      <Movements view={view} founder={founder} canWrite={canWrite} failure={failure} run={run} />
 
-      {reports.length > 0 && (
-        <section data-testid="capital-reports">
-          <h2>Signalements</h2>
-          <ul className="list movements">
-            {reports.map((r) => (
-              <li key={r.id} data-testid="capital-report" data-status={r.status}>
-                <div>
-                  <strong>{REPORT_KINDS[r.kind] ?? r.kind}</strong> ·{' '}
-                  {REPORT_STATUSES[r.status] ?? r.status} · par {r.author} ·{' '}
-                  {r.to_decision_register
-                    ? 'personne pour le traiter : à porter au registre des décisions'
-                    : `traité par ${r.handler ?? ''}`}
-                  <br />
-                  <small>{r.reason}</small>
-                  {r.messages.map((m, i) => (
-                    <p key={i}>
-                      <small>
-                        {m.author} : {m.body}
-                      </small>
-                    </p>
-                  ))}
-                </div>
-                {r.can_handle && r.status === 'open' && (
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => void run(() => changeReport(r.id, 'under_review'))}
-                  >
-                    Prendre en examen
-                  </button>
-                )}
-                {r.can_handle && (
-                  <>
-                    <ReasonAction
-                      label="Résoudre"
-                      onSubmit={(reason) => run(() => changeReport(r.id, 'resolved', reason))}
-                    />
-                    <ReasonAction
-                      label="Rejeter"
-                      onSubmit={(reason) => run(() => changeReport(r.id, 'rejected', reason))}
-                    />
-                  </>
-                )}
-                {(r.status === 'open' || r.status === 'under_review') && (
-                  <ReasonAction
-                    label="Répondre"
-                    onSubmit={(body) => run(() => postReportMessage(r.id, body))}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {reports.length > 0 && <Reports reports={reports} failure={failure} run={run} />}
 
       <div className="actions more-actions">
         {permissions.includes('shareholders.register') && (
@@ -440,72 +274,6 @@ export default function Capital() {
         )}
       </div>
     </main>
-  )
-}
-
-const REPORT_KINDS: Record<string, string> = {
-  dispute: 'Contestation',
-  error: 'Erreur',
-  omission: 'Oubli',
-}
-
-const REPORT_STATUSES: Record<string, string> = {
-  open: 'Ouvert',
-  under_review: 'En examen',
-  resolved: 'Résolu',
-  rejected: 'Rejeté',
-}
-
-function ReportAction({
-  onSubmit,
-}: {
-  onSubmit: (kind: string, reason: string) => Promise<boolean>
-}) {
-  const [kind, setKind] = useState('dispute')
-  return (
-    <span className="reason-action">
-      <select
-        aria-label="Type de signalement"
-        value={kind}
-        onChange={(e) => setKind(e.target.value)}
-      >
-        {Object.entries(REPORT_KINDS).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <ReasonAction label="Signaler" onSubmit={(reason) => onSubmit(kind, reason)} />
-    </span>
-  )
-}
-
-function ReasonAction({
-  label,
-  onSubmit,
-}: {
-  label: string
-  onSubmit: (reason: string) => Promise<boolean>
-}) {
-  const [reason, setReason] = useState('')
-  return (
-    <span className="reason-action">
-      <input
-        aria-label={`Motif : ${label}`}
-        placeholder="Motif (obligatoire)"
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        maxLength={500}
-      />
-      <button
-        type="button"
-        className="button"
-        disabled={reason.trim().length < 3}
-        onClick={() => void onSubmit(reason).then((ok) => ok && setReason(''))}
-      >
-        {label}
-      </button>
-    </span>
   )
 }
 
@@ -584,7 +352,7 @@ function ProposeForm({
           {['subscription', 'share_transfer', 'cash_contribution', 'in_kind_contribution'].map(
             (t) => (
               <option key={t} value={t}>
-                {TYPES[t]}
+                {MOVEMENT_TYPES[t]}
               </option>
             ),
           )}
@@ -753,8 +521,6 @@ function ProposeForm({
   )
 }
 
-const TYPE_FROM_IMPORT: Record<string, string> = TYPES
-
 function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: string) => void }) {
   const [fileId, setFileId] = useState<string | null>(null)
   const [rows, setRows] = useState<ImportRow[]>([])
@@ -843,7 +609,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
                       setSelected(next)
                     }}
                   />{' '}
-                  Ligne {r.line} · {TYPE_FROM_IMPORT[String(r.values.type)] ?? '?'} ·{' '}
+                  Ligne {r.line} · {MOVEMENT_TYPES[String(r.values.type)] ?? '?'} ·{' '}
                   {String(r.values.amount_original ?? '?')} {String(r.values.currency ?? '')}
                 </label>
                 {r.problems.length > 0 && <small> : {r.problems.join(', ')}</small>}

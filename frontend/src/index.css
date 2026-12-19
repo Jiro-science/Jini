@@ -587,19 +587,103 @@ small {
 }
 
 /* Connexion et accueil hors session. */
+/* Pages sans session (connexion, inscription, signature, vérification) : une carte au centre. */
 .gate {
-  max-width: 30rem;
-  margin: 0 auto;
-  padding: 18vh 1.5rem 4rem;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: calc(100dvh - 5rem);
+  padding: 1.25rem;
+  place-items: center;
 }
 
-.gate h1 {
-  font-size: 2.5rem;
+.gate-card .form {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.gate .subtitle {
-  margin-bottom: 1.5rem;
-  font-size: 1.1rem;
+.gate .light {
+  top: 0;
+}
+
+.gate-card {
+  width: min(27rem, 100%);
+  padding: 2rem 1.75rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-panneau);
+  background: var(--surface);
+  box-shadow: 0 18px 50px rgb(22 38 59 / 9%);
+}
+
+.gate.wide .gate-card {
+  width: min(38rem, 100%);
+}
+
+.gate-card h1 {
+  margin: 0 0 0.35rem;
+  font-size: 1.75rem;
+  text-wrap: balance;
+}
+
+.gate-card .lead {
+  margin: 0 0 1.25rem;
+  color: var(--discret);
+}
+
+.gate-card > .button,
+.gate-card .form .button {
+  justify-content: center;
+  width: 100%;
+}
+
+.gate-body {
+  margin-top: 1.25rem;
+}
+
+.digest {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* Saisie facultative, repliée. */
+.form .more {
+  display: grid;
+  gap: 1rem;
+}
+
+.form .more > summary {
+  min-height: 2.75rem;
+  align-content: center;
+  color: var(--primaire);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form .more[open] > label,
+.form .more[open] > fieldset {
+  margin-bottom: 1rem;
+}
+
+.choices {
+  max-height: 13rem;
+  overflow: auto;
+}
+
+.charts + .panel,
+.file-drop + .panel {
+  margin-top: 1.1rem;
+}
+
+.past {
+  margin-bottom: 1.1rem;
+}
+
+.past > summary {
+  min-height: 2.75rem;
+  align-content: center;
+  color: var(--discret);
+  cursor: pointer;
 }
 
 .status {

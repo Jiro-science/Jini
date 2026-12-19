@@ -287,3 +287,63 @@ test('the sender uploads a Word file, then places the signature on the page', as
   })
   await noOverflow(page)
 })
+
+test('a field can be for everyone, and the sender writes their own before sending', async ({
+  page,
+}) => {
+  await session(page)
+  const calls: { signers: { fields: unknown[] }[]; sender_fields: unknown[] }[] = []
+  const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+  await page.route('**/api/directory', (route) =>
+    json(route, 200, {
+      people: [
+        { user_id: id(1), given_name: 'Ana', family_name: 'Fictive', functions: [] },
+        { user_id: id(2), given_name: 'Eli', family_name: 'Fictif', functions: [] },
+      ],
+    }),
+  )
+  await page.route('**/api/files/*/link', (route) =>
+    json(route, 200, { url: '/api/files/download/j-1', expires_at: '2026-11-18T10:01:00Z' }),
+  )
+  await page.route('**/api/files/download/j-1', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf() }),
+  )
+  await page.route('**/api/signatures**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push(route.request().postDataJSON())
+      return json(route, 201, REQUEST)
+    }
+    return json(route, 200, { sent: [], to_sign: [], can_send: true })
+  })
+  // Un acte créé par Jini arrive avec ses deux parties déjà choisies.
+  await page.goto(`/signatures#document=${id(9)}&title=Acte&signers=${id(1)},${id(2)}`)
+  await expect(page.getByTestId('signature-person')).toHaveCount(2)
+  await page.getByTestId('send-next').click()
+  await expect(page.getByTestId('pdf')).toBeVisible()
+  const target = page.getByTestId('place-signer')
+  await target.selectOption({ label: 'Pour tous' })
+  await page.getByTestId('place-signature').click()
+  await page.getByTestId('place-signing_date').click()
+  await expect(page.getByTestId('placed-spot')).toHaveCount(4)
+  await target.selectOption({ label: "Moi, avant l'envoi" })
+  await expect(page.getByTestId('place-signature')).toHaveCount(0)
+  await page.getByTestId('place-other').selectOption('amount')
+  // Sans valeur, la demande ne part pas.
+  await page.getByRole('button', { name: "C'est bon" }).click()
+  await expect(page.getByTestId('signature-send-submit')).toBeDisabled()
+  await page.getByTestId('placed-spot').last().press('Enter')
+  await page.getByTestId('sender-value').fill('1500')
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/send-all-${test.info().project.name}.png`,
+    })
+  await page.getByRole('button', { name: "C'est bon" }).click()
+  await page.getByTestId('signature-send-submit').click()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]?.signers).toMatchObject([
+    { user_id: id(1), fields: [{ kind: 'signature' }, { kind: 'signing_date' }] },
+    { user_id: id(2), fields: [{ kind: 'signature' }, { kind: 'signing_date' }] },
+  ])
+  expect(calls[0]?.sender_fields).toMatchObject([{ kind: 'amount', value: '1500' }])
+  await noOverflow(page)
+})

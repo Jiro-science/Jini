@@ -19,7 +19,7 @@ import logging
 import sys
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
@@ -91,16 +91,20 @@ PEOPLE = (
     Person("commercial", "Nadège", "Mouele", "Salariée, pôle Commercial", "employee", "Commercial"),
     Person("associe", "Hortense", "Mabika", "Associée extérieure", capacity="external_shareholder"),
 )
-DEMO_REVENUES = (
-    ("2026-05", 3_200_000),
-    ("2026-06", 4_150_000),
-    ("2026-07", 5_080_000),
-    ("2026-08", 5_960_000),
-    ("2026-09", 7_240_000),
-    ("2026-10", 8_120_000),
-    ("2026-11", 9_350_000),
-)
+# Recettes des derniers mois terminés, du plus ancien au plus récent.
+DEMO_REVENUES = (3_200_000, 4_150_000, 5_080_000, 5_960_000, 7_240_000, 8_120_000, 9_350_000)
 DEPARTMENTS = ("Direction", "Finance", "Opérations", "Technique", "Commercial")
+
+
+def month(back: int) -> date:
+    """Premier jour du mois, `back` mois avant celui-ci : le jeu reste récent à toute date."""
+    today = datetime.now(UTC).date()
+    index = today.year * 12 + today.month - 1 - back
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def last_month(day: int) -> str:
+    return month(1).replace(day=day).isoformat()
 
 
 class SeedSettings(ConfigSettings):
@@ -371,7 +375,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             (
                 "Carburant",
                 45000,
-                "2026-10-03",
+                last_month(3),
                 "Plein Total, station de Louis",
                 "Taxi GR-412-AB",
                 "paid",
@@ -379,7 +383,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             (
                 "Entretien des véhicules",
                 85000,
-                "2026-10-08",
+                last_month(8),
                 "Vidange et filtres, garage d'Owendo",
                 "Révision des 10 000 km",
                 "paid",
@@ -387,7 +391,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             (
                 "Carburant",
                 52000,
-                "2026-10-17",
+                last_month(17),
                 "Plein Petro Gabon, Akanda",
                 "Courses de nuit",
                 "paid",
@@ -395,7 +399,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             (
                 "Télécoms et mobile money",
                 30000,
-                "2026-10-21",
+                last_month(21),
                 "Recharges Airtel des chauffeurs",
                 "Forfaits data de l'application",
                 "paid",
@@ -403,21 +407,35 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             (
                 "Entretien des véhicules",
                 30000,
-                "2026-11-04",
+                last_month(4),
                 "Réparation d'un pneu, Nzeng-Ayong",
                 "Crevaison en course",
                 "approved",
             ),
-            ("Carburant", 48500, "2026-11-10", "Plein Oilibya, Glass", "Taxi GR-118-CD", "pending"),
+            (
+                "Carburant",
+                48500,
+                last_month(10),
+                "Plein Oilibya, Glass",
+                "Taxi GR-118-CD",
+                "pending",
+            ),
             (
                 "Fournitures de bureau",
                 12000,
-                "2026-11-12",
+                last_month(12),
                 "Carnets de reçus",
                 "Reçus pour les clients sans mobile money",
                 "rejected",
             ),
-            ("Carburant", 41000, "2026-11-15", "Plein Total, Owendo", "Taxi GR-412-AB", "pending"),
+            (
+                "Carburant",
+                41000,
+                last_month(15),
+                "Plein Total, Owendo",
+                "Taxi GR-412-AB",
+                "pending",
+            ),
         )
         for category, amount, day, description, why, outcome in rows:
             created = employee.post(
@@ -453,7 +471,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 "category_id": categories["Marketing"],
                 "amount": "120000",
                 "currency": "XAF",
-                "spent_on": "2026-11-06",
+                "spent_on": last_month(6),
                 "description": "Impression de 2 000 flyers, Mont-Bouët",
                 "rationale": "Campagne de lancement à Akanda",
                 "paid_by": "company",
@@ -470,12 +488,12 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             ("Technique", 400_000),
             ("Finance", 250_000),
         ):
-            for month in ("2026-10-01", "2026-11-01", "2026-12-01"):
+            for back in (2, 1, 0):
                 finance.post(
                     "/budgets",
                     {
                         "department_id": dep[name],
-                        "month": month,
+                        "month": month(back).isoformat(),
                         "amount_xaf": str(amount),
                         "rationale": "Budget mensuel voté pour le second semestre",
                     },
@@ -560,7 +578,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                     "category_id": categories[category],
                     "rationale": "Contrat en cours, renouvelé chaque année",
                     "periodicity": "monthly",
-                    "first_due_on": "2026-12-05",
+                    "first_due_on": (datetime.now(UTC).date() + timedelta(days=10)).isoformat(),
                     "amount": str(amount),
                     "currency": "XAF",
                 },
@@ -645,8 +663,8 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         president.post(
             "/decisions",
             {
-                "decided_on": "2026-10-28",
-                "title": "Budget du second semestre 2026",
+                "decided_on": last_month(1),
+                "title": "Budget du semestre",
                 "summary": "Budgets mensuels par pôle adoptés",
                 "form": "president",
                 "grounds": "Croissance des recettes depuis mai",
@@ -700,42 +718,102 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 "message": "Merci de relire puis signer avant la fin du mois.",
                 "file_id": file_id,
                 "sequential": True,
-                "expires_at": datetime(2026, 12, 15, 22, 59, tzinfo=UTC).isoformat(),
+                "expires_at": (datetime.now(UTC) + timedelta(days=21)).isoformat(),
                 "signers": [
                     {
                         "user_id": _uid(s, "fondatrice"),
-                        "fields": [{"label": "Date", "kind": "signing_date"}],
+                        "fields": [
+                            _field("Signature", "signature", 0.1, 0.72, 0.3, 0.085),
+                            _field("Date", "signing_date", 0.1, 0.82),
+                        ],
                     },
                     {
                         "email": "chauffeur.exemple@example.ga",
                         "name": "Jean-Paul Ndong (fictif)",
                         "fields": [
-                            {"label": "Nom et prénom", "kind": "full_name"},
-                            {"label": "Téléphone", "kind": "phone"},
-                            {"label": "Adresse", "kind": "address"},
+                            _field("Signature", "signature", 0.55, 0.72, 0.3, 0.085),
+                            _field("Nom et prénom", "full_name", 0.55, 0.82),
+                            _field("Téléphone", "phone", 0.55, 0.86),
+                            _field("Adresse", "address", 0.55, 0.9),
                         ],
                     },
                 ],
                 "sender_fields": [
-                    {"label": "Commission par course", "kind": "amount", "value": "500"}
+                    _field("Commission par course", "amount", 0.1, 0.4, 0.6) | {"value": "500"}
                 ],
             },
         )
 
     s.step("Signature : contrat à signer", signature)
 
+    def payroll() -> None:
+        for username, job, department, salary, hired in (
+            ("chef-pole", "Cheffe du pôle Opérations", "Opérations", 650_000, "2025-03-03"),
+            ("finance", "Responsable finance", "Finance", 700_000, "2025-02-03"),
+            ("salarie", "Coordinateur des chauffeurs", "Opérations", 350_000, "2025-06-02"),
+            ("commercial", "Chargée de clientèle", "Commercial", 320_000, "2025-09-01"),
+        ):
+            finance.post(
+                "/payroll/contracts",
+                {
+                    "user_id": _uid(s, username),
+                    "job_title": job,
+                    "department_id": dep[department],
+                    "contract_type": "permanent",
+                    "hired_on": hired,
+                    "base_salary_xaf": str(salary),
+                    "rationale": "Embauche (exemple fictif)",
+                },
+            )
+        for username, kind, quantity, why in (
+            ("salarie", "bonus", 25_000, "Prime de ponctualité de l'équipe"),
+            ("salarie", "overtime", 6, "Courses de nuit du week-end"),
+            ("commercial", "leave", 2, "Congés posés"),
+        ):
+            finance.post(
+                "/payroll/items",
+                {
+                    "user_id": _uid(s, username),
+                    "period": month(0).strftime("%Y-%m"),
+                    "kind": kind,
+                    "quantity": str(quantity),
+                    "rationale": why,
+                },
+            )
 
-def add_revenues(s: Seeder, history: tuple[tuple[str, int], ...]) -> None:
+    s.step("Paie : contrats et éléments du mois", payroll)
+
+    def minutes() -> None:
+        decision = next(
+            d
+            for d in president.get("/decisions")["decisions"]
+            if d["title"] == "Assemblée constitutive"
+        )
+        president.post("/templates/proces_verbal/from-register", {"source_id": decision["id"]})
+
+    s.step("Modèles : procès-verbal de l'assemblée", minutes)
+
+
+def _field(
+    label: str, kind: str, x: float, y: float, width: float = 0.3, height: float = 0.028
+) -> dict[str, Any]:
+    """Champ de signature, posé sur la première page."""
+    place = {"page": 1, "x": x, "y": y, "width": width, "height": height}
+    return {"label": label, "kind": kind, "place": place}
+
+
+def add_revenues(s: Seeder, history: tuple[int, ...]) -> None:
     """Recettes mensuelles : par l'API pour un mois ouvert ; un mois déjà clôturé (règle de Jini :
     seule une correction y entre) reçoit l'historique de démonstration directement en base."""
     description = "Commissions sur les courses (Airtel Money et Moov Money)"
     finance = s.as_("finance")
-    for period, amount in history:
+    for back, amount in zip(range(len(history), 0, -1), history, strict=True):
+        period = month(back)
         try:
             finance.post(
                 "/revenues",
                 {
-                    "period": period,
+                    "period": period.strftime("%Y-%m"),
                     "category": "sales",
                     "amount": str(amount),
                     "currency": "XAF",
@@ -748,7 +826,7 @@ def add_revenues(s: Seeder, history: tuple[tuple[str, int], ...]) -> None:
             with Session(s.engine) as db, db.begin():
                 db.add(
                     Revenue(
-                        period=date.fromisoformat(f"{period}-01"),
+                        period=period,
                         category="sales",
                         amount_original=Decimal(amount),
                         currency="XAF",
@@ -764,26 +842,12 @@ def already_seeded(db: Session) -> bool:
     return db.scalar(select(Department.id).where(Department.name == "Opérations")) is not None
 
 
-def main(argv: list[str] | None = None) -> int:
-    configure_logging()
-    settings = SeedSettings()
-    if settings.environment != "local":
-        logger.error("Jeu de démonstration refusé hors du local")
-        return 1
-    if not settings.demo_password.get_secret_value():
-        logger.error("JINI_DEMO_PASSWORD manquant")
-        return 1
-    zitadel = Zitadel(settings)
-    try:
-        subjects = {p.username: zitadel_user(zitadel, p, settings.demo_password) for p in PEOPLE}
-    except ZitadelConfigError as exc:
-        logger.error("Comptes Zitadel impossibles : %s", exc)
-        return 1
-    finally:
-        zitadel.close()
-    app_settings = Settings()
+def seed(
+    subjects: dict[str, str], app_settings: Settings, base: str, only_revenues: bool = False
+) -> Seeder:
+    """Remplit Jini pour ces comptes ; le résultat dit ce qui est fait et ce qui ne l'est pas."""
     engine = create_engine(app_settings.app_database_url())
-    seeder = Seeder(engine, app_settings, settings.seed_api_url)
+    seeder = Seeder(engine, app_settings, base)
     try:
         with Session(engine) as db, db.begin():
             fresh = not already_seeded(db)
@@ -814,13 +878,39 @@ def main(argv: list[str] | None = None) -> int:
                 # Fonctions rattachées à un pôle, maintenant qu'ils existent.
                 jini_people(db, subjects, departments)
             seed_data(seeder, departments)
-        elif "--revenues" in (sys.argv[1:] if argv is None else argv):
+        elif only_revenues:
             seeder.step("Recettes mensuelles", lambda: add_revenues(seeder, DEMO_REVENUES))
         else:
             logger.info("Jeu de démonstration déjà présent : comptes vérifiés, rien d'autre")
     finally:
         seeder.close()
         engine.dispose()
+    return seeder
+
+
+def main(argv: list[str] | None = None) -> int:
+    configure_logging()
+    settings = SeedSettings()
+    if settings.environment != "local":
+        logger.error("Jeu de démonstration refusé hors du local")
+        return 1
+    if not settings.demo_password.get_secret_value():
+        logger.error("JINI_DEMO_PASSWORD manquant")
+        return 1
+    zitadel = Zitadel(settings)
+    try:
+        subjects = {p.username: zitadel_user(zitadel, p, settings.demo_password) for p in PEOPLE}
+    except ZitadelConfigError as exc:
+        logger.error("Comptes Zitadel impossibles : %s", exc)
+        return 1
+    finally:
+        zitadel.close()
+    seeder = seed(
+        subjects,
+        Settings(),
+        settings.seed_api_url,
+        only_revenues="--revenues" in (sys.argv[1:] if argv is None else argv),
+    )
     print("\nComptes de test (mot de passe : celui de JINI_DEMO_PASSWORD) :")
     for p in PEOPLE:
         print(f"  {p.username:<12} {p.given_name} {p.family_name} : {p.role}")

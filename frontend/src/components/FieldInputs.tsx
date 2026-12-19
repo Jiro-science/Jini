@@ -1,4 +1,5 @@
 import type { SignatureField } from '../api'
+import { inputFor, isAutomatic } from '../signatureFields'
 
 // Champs à remplir en signant (porteur, 18/11/2026 : « déposer des documents, les remplir et
 // les signer ») : texte, date, case à cocher, mention à recopier à l'identique. Les valeurs sont
@@ -12,12 +13,13 @@ export default function FieldInputs({
   values: Record<string, string>
   onChange: (values: Record<string, string>) => void
 }) {
-  if (fields.length === 0) return null
+  const asked = fields.filter((f) => !isAutomatic(f, values))
+  if (asked.length === 0) return null
   const set = (id: string, value: string) => onChange({ ...values, [id]: value })
   return (
     <fieldset className="card" data-testid="signature-fields">
       <legend>À remplir avant de signer</legend>
-      {fields.map((field) =>
+      {asked.map((field) =>
         field.kind === 'checkbox' ? (
           <label key={field.id} className="check">
             <input
@@ -34,7 +36,7 @@ export default function FieldInputs({
             {field.required && ' *'}
             {field.kind === 'mention' && <small> (recopiez : « {field.expected} »)</small>}
             <input
-              type={field.kind === 'date' ? 'date' : 'text'}
+              {...inputFor(field.kind)}
               value={values[field.id] ?? ''}
               maxLength={200}
               required={field.required}

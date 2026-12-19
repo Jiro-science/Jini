@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Avatar from '../components/Avatar'
 import DepartureForm from '../components/DepartureForm'
 import NewItem from '../components/NewItem'
+import { EmployeeForm, SignupLinkForm } from '../components/PeopleForms'
 import OrgChart from '../components/OrgChart'
 import {
   fetchAccount,
@@ -19,7 +20,7 @@ import PageHeader from '../components/PageHeader'
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; people: Person[]; departments: Department[]; offboard: boolean }
+  | { type: 'ready'; people: Person[]; departments: Department[]; may: readonly string[] }
   | { type: 'signed-out' }
   | { type: 'error' }
 
@@ -42,7 +43,7 @@ export default function Directory() {
           type: 'ready',
           people,
           departments,
-          offboard: account?.permissions.includes('people.offboard') ?? false,
+          may: account?.permissions ?? [],
         }),
       )
       .catch((error: unknown) => {
@@ -59,11 +60,33 @@ export default function Directory() {
         help={<Help section="annuaire" />}
         lead="Qui fait quoi chez TaxiPay."
         action={
-          state.type === 'ready' &&
-          state.offboard && (
-            <NewItem label="Départ d'un collaborateur" testId="departure-new" secondary>
-              {() => <DepartureForm people={state.people} />}
-            </NewItem>
+          state.type === 'ready' && (
+            <div className="actions">
+              {state.may.includes('people.offboard') && (
+                <NewItem label="Départ d'un collaborateur" testId="departure-new" secondary>
+                  {() => <DepartureForm people={state.people} />}
+                </NewItem>
+              )}
+              {state.may.includes('shareholders.register') && (
+                <NewItem label="Inviter par un lien" testId="signup-link-new">
+                  {() => <SignupLinkForm />}
+                </NewItem>
+              )}
+              {state.may.includes('employees.register') && (
+                <NewItem label="Inscrire un employé" testId="employee-new">
+                  {() => (
+                    <EmployeeForm
+                      departments={state.departments}
+                      onDone={() =>
+                        void fetchDirectory()
+                          .then((people) => setState({ ...state, people }))
+                          .catch(() => undefined)
+                      }
+                    />
+                  )}
+                </NewItem>
+              )}
+            </div>
           )
         }
       />

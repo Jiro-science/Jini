@@ -4,7 +4,7 @@ import { fetchBytes, type SignatureField } from '../api'
 import Dialog from '../components/Dialog'
 import FieldInputs from '../components/FieldInputs'
 import { formatDay } from '../format'
-import { filled, missing } from '../signatureFields'
+import { filled, inputFor, inputHint, isAutomatic, missing } from '../signatureFields'
 import { PAD, spotStyle, toPath } from './drawing'
 import SignaturePad from './SignaturePad'
 
@@ -17,6 +17,14 @@ const TODO: Record<SignatureField['kind'], string> = {
   date: 'Date',
   checkbox: 'Cocher',
   mention: 'À recopier',
+  address: 'Adresse',
+  number: 'Nombre',
+  amount: 'Montant',
+  phone: 'Téléphone',
+  id_number: 'N° de pièce',
+  full_name: 'Nom',
+  email: 'Adresse mail',
+  signing_date: 'Date du jour',
 }
 
 /**
@@ -32,6 +40,7 @@ export default function SignRoom({
   failure,
   extra,
   canConfirm = true,
+  declaredName,
   onSign,
   onClose,
 }: {
@@ -44,12 +53,20 @@ export default function SignRoom({
   /** Ce qu'il faut encore donner avant de signer (code reçu par mail). */
   extra?: ReactNode
   canConfirm?: boolean
+  /** Signataire extérieur : son nom, prérempli, qu'il confirme ou corrige. */
+  declaredName?: string
   onSign: (values: Record<string, string>) => Promise<boolean>
   onClose: () => void
 }) {
   const [data, setData] = useState<ArrayBuffer | null>(null)
   const [unreadable, setUnreadable] = useState(false)
-  const [values, setValues] = useState<Record<string, string>>({})
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    declaredName === undefined
+      ? {}
+      : Object.fromEntries(
+          fields.filter((f) => f.kind === 'full_name').map((f) => [f.id, declaredName]),
+        ),
+  )
   const [editing, setEditing] = useState<SignatureField | null>(null)
   const [finishing, setFinishing] = useState(false)
   const [agreed, setAgreed] = useState(false)
@@ -111,8 +128,9 @@ export default function SignRoom({
                       className={`spot ${f.kind}${filled(f, values) ? ' done' : ''}`}
                       data-field={f.id}
                       data-testid="sign-spot"
-                      aria-label={`${f.label}${filled(f, values) ? ', rempli' : ', à remplir'}`}
+                      aria-label={`${f.label}${isAutomatic(f, values) ? ', écrit par Jini' : filled(f, values) ? ', rempli' : ', à remplir'}`}
                       style={f.place ? spotStyle(f.place) : undefined}
+                      disabled={isAutomatic(f, values)}
                       onClick={() => open(f)}
                     >
                       <SpotContent field={f} value={values[f.id]} />
@@ -250,13 +268,14 @@ function ValueForm({
       <label>
         {field.kind === 'mention' ? `Recopiez : « ${field.expected} »` : field.label}
         <input
-          type={field.kind === 'date' ? 'date' : 'text'}
+          {...inputFor(field.kind)}
           value={value}
           maxLength={200}
           required={field.required}
           data-testid="signature-field-input"
           onChange={(e) => setValue(e.target.value)}
         />
+        {inputHint(field) && <small>{inputHint(field)}</small>}
       </label>
       <button type="submit" className="button" data-testid="sign-value-done">
         Valider

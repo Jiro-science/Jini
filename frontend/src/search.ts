@@ -8,7 +8,7 @@ export type Found = { href: string; label: string; context: string }
 
 // Mots qu'on tape en cherchant une page, en plus de son nom.
 const WORDS: Record<string, string> = {
-  '/capital': 'actions actionnaires parts registre associés',
+  '/capital': 'actions actionnaires parts registre associés céder cession',
   '/fiche': 'mes actions ma part',
   '/programmes': 'investissement levée de fonds',
   '/prets': 'emprunt dette remboursement intérêts',
@@ -20,7 +20,7 @@ const WORDS: Record<string, string> = {
   '/engagements': 'loyer abonnement contrat échéance',
   '/rapport-mensuel': 'bilan mois graphique',
   '/files': 'justificatif pièce photo',
-  '/decisions': 'vote nomination droits',
+  '/decisions': 'vote nomination droits assemblée procès-verbal',
   '/objectifs': 'projet but avancement',
   '/signatures': 'signer contrat document',
   '/coffre-fort': 'contrat attestation papier officiel',
@@ -28,7 +28,7 @@ const WORDS: Record<string, string> = {
   '/paie': 'salaire bulletin prime congé absence comptable contrat',
   '/fiches-de-paie': 'salaire bulletin',
   '/patrimoine': 'bien matériel ordinateur véhicule',
-  '/directory': 'organigramme personne collègue équipe',
+  '/directory': 'organigramme personne collègue équipe inviter inscrire employé départ',
   '/departments': 'équipe service',
   '/reglages': 'paramètres configuration seuil délai',
   '/guide': 'aide comment',

@@ -13,6 +13,7 @@ import {
 import Dialog from '../components/Dialog'
 import FileDrop from '../components/FileDrop'
 import Icon from '../components/Icon'
+import { AUTOMATIC, inputFor } from '../signatureFields'
 import type { ReadyDocument } from '../readyDocument'
 import { spotStyle } from './drawing'
 
@@ -30,16 +31,36 @@ type Spot = {
   label: string
   required: boolean
   expected: string
+  // Valeur écrite par l'émetteur, pour ses propres champs.
+  value: string
   place: FieldPlace
 }
 
-const KINDS: { kind: FieldKind; label: string; width: number; height: number }[] = [
+// À qui s'adresse un champ, en plus d'un signataire précis.
+const SENDER = 0
+const EVERYONE = -1
+
+type Model = { kind: FieldKind; label: string; width: number; height: number }
+const COMMON: Model[] = [
   { kind: 'signature', label: 'Signature', width: 0.3, height: 0.085 },
-  { kind: 'date', label: 'Date', width: 0.18, height: 0.028 },
+  { kind: 'full_name', label: 'Nom', width: 0.28, height: 0.028 },
+  { kind: 'signing_date', label: 'Date', width: 0.18, height: 0.028 },
   { kind: 'text', label: 'Texte', width: 0.28, height: 0.028 },
   { kind: 'checkbox', label: 'Case', width: 0.034, height: 0.024 },
-  { kind: 'mention', label: 'Mention', width: 0.34, height: 0.028 },
 ]
+const OTHERS: Model[] = [
+  { kind: 'mention', label: 'Mention à recopier', width: 0.34, height: 0.028 },
+  { kind: 'amount', label: 'Montant', width: 0.5, height: 0.028 },
+  { kind: 'number', label: 'Nombre', width: 0.16, height: 0.028 },
+  { kind: 'date', label: 'Date à choisir', width: 0.18, height: 0.028 },
+  { kind: 'address', label: 'Adresse', width: 0.42, height: 0.028 },
+  { kind: 'phone', label: 'Téléphone', width: 0.24, height: 0.028 },
+  { kind: 'email', label: 'Adresse mail', width: 0.32, height: 0.028 },
+  { kind: 'id_number', label: 'N° de pièce d’identité', width: 0.28, height: 0.028 },
+]
+const KINDS = [...COMMON, ...OTHERS]
+// L'émetteur ne signe pas et ne recopie pas de mention à l'envoi.
+const byTheSender = (kind: FieldKind) => kind !== 'signature' && kind !== 'mention'
 const TINTS = ['green', 'blue', 'yellow']
 const FORMATS = '.pdf,.docx,.xlsx,.jpg,.jpeg,.png'
 
@@ -81,7 +102,11 @@ export default function SendRoom({
   const [expires, setExpires] = useState(() =>
     new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
   )
-  const [signers, setSigners] = useState<Signer[]>([newSigner(1)])
+  const [signers, setSigners] = useState<Signer[]>(() => {
+    const known = (ready?.signers ?? []).filter((id) => people.some((p) => p.user_id === id))
+    if (known.length === 0) return [newSigner(1)]
+    return known.map((user_id, i) => ({ ...newSigner(i + 1), user_id }))
+  })
   const [spots, setSpots] = useState<Spot[]>([])
   const [current, setCurrent] = useState(1)
   const [chosen, setChosen] = useState<number | null>(null)
@@ -130,6 +155,7 @@ export default function SendRoom({
   }
 
   function tint(key: number): string {
+    if (key === SENDER) return 'sender'
     return TINTS[signers.findIndex((s) => s.key === key) % TINTS.length] ?? 'green'
   }
 
@@ -149,27 +175,25 @@ export default function SendRoom({
     const model = KINDS.find((k) => k.kind === kind)
     if (!model) return
     const { page, y } = visibleSpot()
-    const here = spots.filter((s) => s.place.page === page).length
-    const key = nextKey(spots)
-    setSpots([
-      ...spots,
-      {
-        key,
-        signer: current,
+    const first = nextKey(spots)
+    const targets = current === EVERYONE ? signers.map((s) => s.key) : [current]
+    // « Pour tous » : un champ par signataire, sur deux colonnes.
+    const added: Spot[] = []
+    targets.forEach((signer, i) => {
+      const x = i % 2 === 1 && model.width <= 0.4 ? 0.55 : 0.1
+      added.push({
+        key: first + i,
+        signer,
         kind,
         label: model.label,
         required: true,
         expected: kind === 'mention' ? 'Lu et approuvé' : '',
-        place: {
-          page,
-          x: 0.1 + (here % 3) * 0.05,
-          y: round(Math.min(1 - model.height, y + (here % 4) * 0.03)),
-          width: model.width,
-          height: model.height,
-        },
-      },
-    ])
-    setChosen(key)
+        value: kind === 'checkbox' ? 'oui' : '',
+        place: freePlace([...spots, ...added], page, x, y, model),
+      })
+    })
+    setSpots([...spots, ...added])
+    setChosen(added.length === 1 ? first : null)
   }
 
   function change(key: number, patch: Partial<Spot>) {
@@ -202,6 +226,14 @@ export default function SendRoom({
           ? { email: s.email.trim(), name: s.name.trim(), fields: fieldsOf(s) }
           : { user_id: s.user_id, fields: fieldsOf(s) },
       ),
+      sender_fields: spots
+        .filter((s) => s.signer === SENDER)
+        .map((s) => ({
+          label: s.label.trim() || 'Champ',
+          kind: s.kind,
+          value: s.value.trim(),
+          place: s.place,
+        })),
     })
     setBusy(false)
   }
@@ -215,6 +247,10 @@ export default function SendRoom({
   const selected = spots.find((s) => s.key === chosen)
   const unsigned = signers.filter(
     (s) => !spots.some((spot) => spot.signer === s.key && spot.kind === 'signature'),
+  )
+
+  const unwritten = spots.filter(
+    (s) => s.signer === SENDER && !AUTOMATIC.includes(s.kind) && !s.value.trim(),
   )
 
   return (
@@ -350,22 +386,22 @@ export default function SendRoom({
       {step === 3 && file && (
         <>
           <div className="room-tools">
-            {signers.length > 1 && (
-              <select
-                aria-label="Pour qui"
-                className={`tint-${tint(current)}`}
-                value={current}
-                onChange={(e) => setCurrent(Number(e.target.value))}
-                data-testid="place-signer"
-              >
-                {signers.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {who(s)}
-                  </option>
-                ))}
-              </select>
-            )}
-            {KINDS.map((k) => (
+            <select
+              aria-label="Pour qui"
+              className={`tint-${tint(current)}`}
+              value={current}
+              onChange={(e) => setCurrent(Number(e.target.value))}
+              data-testid="place-signer"
+            >
+              {signers.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {who(s)}
+                </option>
+              ))}
+              {signers.length > 1 && <option value={EVERYONE}>Pour tous</option>}
+              <option value={SENDER}>Moi, avant l'envoi</option>
+            </select>
+            {COMMON.filter((k) => current !== SENDER || byTheSender(k.kind)).map((k) => (
               <button
                 key={k.kind}
                 type="button"
@@ -376,6 +412,19 @@ export default function SendRoom({
                 {k.label}
               </button>
             ))}
+            <select
+              aria-label="Autre champ"
+              value=""
+              data-testid="place-other"
+              onChange={(e) => add(e.target.value as FieldKind)}
+            >
+              <option value="">Autre champ…</option>
+              {OTHERS.filter((k) => current !== SENDER || byTheSender(k.kind)).map((k) => (
+                <option key={k.kind} value={k.kind}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="room-document">
             <Suspense fallback={<p role="status">Ouverture du document…</p>}>
@@ -391,7 +440,13 @@ export default function SendRoom({
                         spot={s}
                         tint={tint(s.signer)}
                         chosen={s.key === chosen}
-                        caption={s.kind === 'checkbox' ? '' : s.label}
+                        caption={
+                          s.kind === 'checkbox'
+                            ? s.signer === SENDER
+                              ? '✓'
+                              : ''
+                            : s.value || s.label
+                        }
                         onChoose={() => setChosen(s.key)}
                         onMove={(place) => change(s.key, { place })}
                       />
@@ -413,6 +468,19 @@ export default function SendRoom({
                     onChange={(e) => change(selected.key, { label: e.target.value })}
                   />
                 )}
+                {selected.signer === SENDER &&
+                  selected.kind !== 'checkbox' &&
+                  !AUTOMATIC.includes(selected.kind) && (
+                    <input
+                      aria-label="Ce que vous écrivez"
+                      placeholder="Ce que vous écrivez"
+                      {...inputFor(selected.kind)}
+                      value={selected.value}
+                      maxLength={200}
+                      data-testid="sender-value"
+                      onChange={(e) => change(selected.key, { value: e.target.value })}
+                    />
+                  )}
                 {selected.kind === 'mention' && (
                   <input
                     aria-label="Texte exact à recopier"
@@ -457,7 +525,9 @@ export default function SendRoom({
                 <p>
                   {unsigned.length > 0
                     ? `Posez une signature pour ${unsigned.map(who).join(', ')}.`
-                    : 'Déplacez les champs du doigt ou à la souris.'}
+                    : unwritten.length > 0
+                      ? `Écrivez ce que contient « ${unwritten[0]?.label} ».`
+                      : 'Déplacez les champs du doigt ou à la souris.'}
                 </p>
                 <div className="actions">
                   <button type="button" className="button secondary" onClick={() => setStep(2)}>
@@ -466,7 +536,7 @@ export default function SendRoom({
                   <button
                     type="button"
                     className="button"
-                    disabled={busy || unsigned.length > 0}
+                    disabled={busy || unsigned.length > 0 || unwritten.length > 0}
                     data-testid="signature-send-submit"
                     onClick={() => void send()}
                   >
@@ -637,6 +707,25 @@ function Movable({
       {chosen && <span className="spot-corner" {...handlers(true)} />}
     </div>
   )
+}
+
+/** Première place libre à partir de cette hauteur, pour ne pas poser un champ sur un autre. */
+function freePlace(spots: Spot[], page: number, x: number, y: number, size: Model): FieldPlace {
+  const taken = spots.map((s) => s.place).filter((p) => p.page === page)
+  const place = { page, x, y: 0, width: size.width, height: size.height }
+  const lowest = 1 - size.height
+  for (let top = Math.min(y, lowest); top <= lowest; top += 0.01)
+    if (
+      taken.every(
+        (p) =>
+          p.x + p.width <= x ||
+          x + size.width <= p.x ||
+          p.y + p.height <= top ||
+          top + size.height <= p.y,
+      )
+    )
+      return { ...place, y: round(top) }
+  return { ...place, y: round(Math.min(y, lowest)) }
 }
 
 const round = (value: number) => Math.round(value * 10000) / 10000

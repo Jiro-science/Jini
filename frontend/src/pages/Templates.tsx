@@ -5,7 +5,6 @@ import {
   ApiError,
   createFromTemplate,
   fetchTemplates,
-  fileLink,
   NotSignedInError,
   templateFileUrl,
   uploadFile,
@@ -15,13 +14,13 @@ import {
   type TemplateList,
 } from '../api'
 import Dialog from '../components/Dialog'
+import DocumentReady from '../components/DocumentReady'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import ReasonForm from '../components/ReasonForm'
 import { RecordRow } from '../components/Records'
 import { formatXaf } from '../format'
-import { readyDocumentHref } from '../readyDocument'
 
 // Modèles de documents (SPEC §6.H, ADR-0048) : un modèle est un fichier Word avec des champs.
 // Jini en fait un formulaire, le remplit et rend un PDF, à faire signer ou à ranger. Tant que le
@@ -168,14 +167,6 @@ function TemplateWindow({
   const [mode, setMode] = useState<'fill' | 'replace' | 'validate'>('fill')
   const [made, setMade] = useState<{ file: StoredFile; title: string } | null>(null)
 
-  async function open(file: StoredFile) {
-    try {
-      window.open(await fileLink(file.id), '_blank', 'noopener')
-    } catch (error) {
-      onFailure(error)
-    }
-  }
-
   return (
     <Dialog label={item.name} onClose={onClose} testId="template-window">
       <div className="window-body">
@@ -186,32 +177,12 @@ function TemplateWindow({
           </p>
         )}
         {made ? (
-          <div className="done" data-testid="template-made">
-            <p className="notice" role="status">
-              <strong>{made.title}</strong> est prêt. Il se trouve aussi dans vos fichiers.
-            </p>
-            <div className="actions">
-              <a
-                className="button"
-                href={readyDocumentHref('/signatures', { ...made.file, title: made.title })}
-              >
-                Faire signer
-              </a>
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => void open(made.file)}
-              >
-                Lire le PDF
-              </button>
-              <a
-                className="button secondary"
-                href={readyDocumentHref('/coffre-fort', { ...made.file, title: made.title })}
-              >
-                Ranger dans Documents
-              </a>
-            </div>
-          </div>
+          <DocumentReady
+            file={made.file}
+            title={made.title}
+            testId="template-made"
+            onFailure={onFailure}
+          />
         ) : mode === 'replace' ? (
           <>
             <p>
@@ -236,6 +207,20 @@ function TemplateWindow({
             onSubmit={(why) => run(() => validateTemplate(item.code, item.version, why))}
             onBack={() => setMode('fill')}
           />
+        ) : item.source ? (
+          <p>
+            Cet acte se remplit tout seul depuis le registre : ouvrez{' '}
+            {item.source === 'decision' ? (
+              <>
+                une décision dans <a href="/decisions">Décisions</a>
+              </>
+            ) : (
+              <>
+                une cession dans <a href="/capital">Capital</a>
+              </>
+            )}
+            , puis créez l'acte.
+          </p>
         ) : item.payslip ? (
           <p>
             Cette fiche se remplit toute seule avec le fichier du comptable, dans{' '}

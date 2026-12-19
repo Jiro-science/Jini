@@ -49,7 +49,7 @@ export default function PageHeader({
   )
 }
 
-function Light() {
+export function Light() {
   return (
     <div className="light" aria-hidden>
       <svg viewBox="0 0 1184 330" preserveAspectRatio="none">

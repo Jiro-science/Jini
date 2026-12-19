@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 
 import { ApiError, verifySignature, type SignatureVerification } from '../api'
+import Gate from '../components/Gate'
 import { SIGNATURE_LABELS } from '../labels'
 
 // Vérification publique (SPEC §6.H) : un tiers saisit le code de vérification d'un document
@@ -30,8 +31,11 @@ export default function Verify() {
   }
 
   return (
-    <main className="page">
-      <h1>Vérifier un document signé</h1>
+    <Gate
+      title="Vérifier un document signé"
+      lead="Le code se trouve sur le certificat joint au document."
+      wide
+    >
       <form className="form" onSubmit={submit} data-testid="verify-form">
         <label>
           Code de vérification
@@ -54,10 +58,7 @@ export default function Verify() {
         </p>
       )}
       {result && (
-        <section
-          className={`card etat-${result.sealed ? 'ok' : 'attente'}`}
-          data-testid="verify-result"
-        >
+        <section className="gate-body" data-testid="verify-result">
           <h2>{result.title}</h2>
           <p>
             <span className={`pill ${result.sealed ? 'ok' : 'attente'}`}>
@@ -66,24 +67,26 @@ export default function Verify() {
                 : (SIGNATURE_LABELS[result.status] ?? result.status)}
             </span>
           </p>
-          <ul>
+          <ul className="lines">
             {result.signers.map((s, index) => (
               <li key={index}>
-                {s.name} : {SIGNATURE_LABELS[s.status] ?? s.status}
-                {s.signed_at && ` le ${DATE.format(new Date(s.signed_at))}`}
+                <span>{s.name}</span>
+                {s.signed_at && <small>{DATE.format(new Date(s.signed_at))}</small>}
+                <span className={`pill ${s.status === 'signed' ? 'ok' : 'attente'}`}>
+                  {SIGNATURE_LABELS[s.status] ?? s.status}
+                </span>
               </li>
             ))}
           </ul>
           {result.signed_document_sha256 && (
-            <p>
-              <small>
-                Empreinte SHA-256 du document scellé : {result.signed_document_sha256}. Elle doit
-                être identique à celle du fichier que vous avez reçu.
-              </small>
-            </p>
+            <details>
+              <summary>Comparer avec votre fichier</summary>
+              <p>Votre fichier est le bon si son empreinte SHA-256 est exactement celle-ci :</p>
+              <code className="digest">{result.signed_document_sha256}</code>
+            </details>
           )}
         </section>
       )}
-    </main>
+    </Gate>
   )
 }

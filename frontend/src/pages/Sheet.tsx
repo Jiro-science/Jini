@@ -2,42 +2,21 @@ import { useEffect, useState } from 'react'
 
 import { ApiError, fetchSheet, NotSignedInError, type ShareholderSheet } from '../api'
 import Help from '../components/Help'
-import Meter from '../components/Meter'
+import KeyFigure from '../components/KeyFigure'
 import { formatDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
+import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 
 // Fiche par actionnaire (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 // échéance, part actuelle, mouvements, programmes financés et prêts. Sa propre fiche par
 // défaut ; celle d'un autre (`?id=`) seulement pour qui voit tout le capital.
 
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
+const COUNT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const PERCENT = new Intl.NumberFormat('fr-FR', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
-
-const TYPE: Record<string, string> = {
-  subscription: 'Souscription',
-  capital_payment: 'Libération',
-  share_transfer: 'Cession',
-  cash_contribution: 'Apport en numéraire',
-  in_kind_contribution: 'Apport en nature',
-  correction: 'Correction',
-}
-
-const STATUS: Record<string, string> = {
-  proposed: 'Proposé',
-  validated: "En délai d'opposition",
-  effective: 'Effectif',
-  rejected: 'Refusé',
-  suspended: 'Suspendu',
-  cancelled: 'Annulé',
-  blocked: 'Bloqué',
-}
-
-function xaf(value: string): string {
-  return formatXaf(value)
-}
 
 type State =
   | { type: 'loading' }
@@ -67,10 +46,22 @@ export default function Sheet() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/capital">← Capital</a>
-      </p>
-      <PageHeader title="Fiche d'actionnaire" help={<Help section="capital" />} />
+      <PageHeader
+        title={
+          state.type === 'ready' && !state.sheet.mine ? state.sheet.name : 'Ma fiche d’actionnaire'
+        }
+        help={<Help section="capital" />}
+        lead={
+          state.type === 'ready'
+            ? `${state.sheet.kind === 'founder' ? 'Fondateur' : 'Associé'}, ${PERCENT.format(Number(state.sheet.percent))} % du capital.`
+            : undefined
+        }
+        action={
+          <a className="button secondary" href="/capital">
+            Voir le capital
+          </a>
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'missing' && (
@@ -86,104 +77,135 @@ export default function Sheet() {
 }
 
 function Content({ sheet: s }: { sheet: ShareholderSheet }) {
+  const [open, setOpen] = useState<ShareholderSheet['subscriptions'][number] | null>(null)
+  const status = (value: string) => ({
+    label: MOVEMENT_STATUS[value] ?? value,
+    tone: circuitTone(value),
+  })
+  const paid = Number(s.subscribed_xaf) > 0 ? Number(s.paid_xaf) / Number(s.subscribed_xaf) : null
   return (
     <div data-testid="sheet">
-      <h2>
-        {s.mine ? 'Ma fiche' : s.name} · {s.kind === 'founder' ? 'fondateur' : 'associé'}
-      </h2>
-      <dl className="details">
-        <dt>Actions effectives</dt>
-        <dd data-testid="sheet-shares">
-          {XAF.format(s.shares)} sur {XAF.format(s.total_shares)} (
-          {PERCENT.format(Number(s.percent))} %)
-        </dd>
-        <dt>Capital souscrit</dt>
-        <dd>{xaf(s.subscribed_xaf)}</dd>
-        <dt>Capital libéré</dt>
-        <dd>
-          {xaf(s.paid_xaf)}
-          {Number(s.subscribed_xaf) > 0 && (
-            <Meter
-              value={(Number(s.paid_xaf) / Number(s.subscribed_xaf)) * 100}
-              label="Part du capital souscrit libérée"
-              testId="sheet-paid"
-            />
-          )}
-        </dd>
-        <dt>Reste à libérer</dt>
-        <dd data-testid="sheet-remaining">
-          {xaf(s.remaining_xaf)}
-          {s.next_due && ` · prochaine échéance le ${formatDay(s.next_due)}`}
-        </dd>
-      </dl>
-      <h3>Souscriptions</h3>
-      {s.subscriptions.length === 0 && <p>Aucune souscription.</p>}
+      <div className="key-figures">
+        <KeyFigure
+          icon="capital"
+          tone="info"
+          label="Actions"
+          value={COUNT.format(s.shares)}
+          note={`${PERCENT.format(Number(s.percent))} % de ${COUNT.format(s.total_shares)}`}
+          testId="sheet-shares"
+        />
+        <KeyFigure
+          icon="documents"
+          tone="info"
+          label="Souscrit"
+          value={formatXaf(s.subscribed_xaf)}
+        />
+        <KeyFigure
+          icon="check"
+          tone="ok"
+          label="Libéré"
+          value={formatXaf(s.paid_xaf)}
+          note={paid === null ? undefined : `${Math.round(paid * 100)} % du souscrit`}
+          testId="sheet-paid"
+        />
+        <KeyFigure
+          icon="clock"
+          tone={Number(s.remaining_xaf) > 0 ? 'attente' : 'ok'}
+          label="Reste à libérer"
+          value={formatXaf(s.remaining_xaf)}
+          note={s.next_due ? `avant le ${formatDay(s.next_due)}` : undefined}
+          testId="sheet-remaining"
+        />
+      </div>
       {s.subscriptions.length > 0 && (
-        <div className="table-wrap">
-          <table className="table" data-testid="sheet-subscriptions">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th className="number">Actions</th>
-                <th className="number">Prix</th>
-                <th className="number">Souscrit</th>
-                <th className="number">Libéré</th>
-                <th className="number">Reste</th>
-                <th>Échéance</th>
-                <th>Statut</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.subscriptions.map((line) => (
-                <tr key={line.id}>
-                  <td>{formatDay(line.occurred_on)}</td>
-                  <td className="number">{XAF.format(line.shares)}</td>
-                  <td className="number">{line.unit_price ? xaf(line.unit_price) : '—'}</td>
-                  <td className="number">{xaf(line.subscribed_xaf)}</td>
-                  <td className="number">{xaf(line.paid_xaf)}</td>
-                  <td className="number">{xaf(line.remaining_xaf)}</td>
-                  <td>{line.due_date ? formatDay(line.due_date) : '—'}</td>
-                  <td>
-                    {STATUS[line.status] ?? line.status}
-                    {line.funding_round && ` · ${line.funding_round}`}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="panel">
+          <h2>Souscriptions</h2>
+          <ul className="records" data-testid="sheet-subscriptions">
+            {s.subscriptions.map((line) => (
+              <RecordRow
+                key={line.id}
+                testId="sheet-subscription"
+                title={`${COUNT.format(line.shares)} actions`}
+                note={line.funding_round}
+                date={formatDay(line.occurred_on)}
+                status={status(line.status)}
+                amount={formatXaf(line.subscribed_xaf)}
+                onOpen={() => setOpen(line)}
+              />
+            ))}
+          </ul>
         </div>
       )}
-      <h3>Programmes financés</h3>
-      {s.programs.length === 0 && <p>Aucune libération rattachée à un programme.</p>}
-      <ul>
-        {s.programs.map((p) => (
-          <li key={p.program}>
-            {p.program} : {xaf(p.paid_xaf)}
-          </li>
-        ))}
-      </ul>
-      <h3>Prêts à l'entreprise</h3>
-      {s.loans.length === 0 && <p>Aucun prêt.</p>}
-      <ul>
-        {s.loans.map((loan) => (
-          <li key={loan.id}>
-            {formatDay(loan.granted_on)} · {xaf(loan.amount_xaf)} · restant dû{' '}
-            {xaf(loan.outstanding_xaf)}
-          </li>
-        ))}
-      </ul>
-      <h3>Tous les mouvements</h3>
-      <ul className="list movements" data-testid="sheet-movements">
-        {s.movements.map((m) => (
-          <li key={m.id}>
-            <small>
-              {formatDay(m.occurred_on)} · {TYPE[m.type] ?? m.type}
-              {m.outgoing && ' (cédées)'} · {XAF.format(m.shares)} actions · {xaf(m.amount_xaf)} ·{' '}
-              {STATUS[m.status] ?? m.status}
-            </small>
-          </li>
-        ))}
-      </ul>
+      {(s.programs.length > 0 || s.loans.length > 0) && (
+        <div className="columns">
+          {s.programs.length > 0 && (
+            <div className="panel">
+              <h2>Programmes financés</h2>
+              <ul className="lines">
+                {s.programs.map((p) => (
+                  <li key={p.program}>
+                    <span>{p.program}</span>
+                    <strong>{formatXaf(p.paid_xaf)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {s.loans.length > 0 && (
+            <div className="panel">
+              <h2>Prêts à l'entreprise</h2>
+              <ul className="lines">
+                {s.loans.map((loan) => (
+                  <li key={loan.id}>
+                    <span>
+                      {formatXaf(loan.amount_xaf)}, le {formatDay(loan.granted_on)}
+                    </span>
+                    <strong>Reste dû {formatXaf(loan.outstanding_xaf)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="panel">
+        <h2>Mouvements</h2>
+        {s.movements.length === 0 && <p>Aucun mouvement.</p>}
+        <ul className="lines" data-testid="sheet-movements">
+          {s.movements.map((m) => (
+            <li key={m.id}>
+              <span>
+                {MOVEMENT_TYPES[m.type] ?? m.type}
+                {m.outgoing && ' (actions cédées)'}
+              </span>
+              <small>{formatDay(m.occurred_on)}</small>
+              <span className={`pill ${circuitTone(m.status)}`}>{status(m.status).label}</span>
+              <strong>
+                {m.shares > 0 ? `${COUNT.format(m.shares)} actions` : formatXaf(m.amount_xaf)}
+              </strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {open && (
+        <RecordSheet
+          testId="subscription-sheet"
+          title="Souscription"
+          amount={`${COUNT.format(open.shares)} actions`}
+          status={status(open.status)}
+          failure={null}
+          onClose={() => setOpen(null)}
+          facts={[
+            ['Date', formatDay(open.occurred_on)],
+            ['Prix par action', open.unit_price && formatXaf(open.unit_price)],
+            ['Souscrit', formatXaf(open.subscribed_xaf)],
+            ['Libéré', formatXaf(open.paid_xaf)],
+            ['Reste à libérer', formatXaf(open.remaining_xaf)],
+            ['Échéance', open.due_date && formatDay(open.due_date)],
+            ['Levée', open.funding_round],
+          ]}
+        />
+      )}
     </div>
   )
 }
