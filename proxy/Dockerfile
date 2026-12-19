@@ -13,10 +13,17 @@ RUN npm run build
 FROM caddy:2.11.9-builder-alpine@sha256:646fee578e680989ca5c7fd1ce6f1de574d19fd71ef2221810cc0510a9f40c86 AS caddy-build
 # XCADDY_SETCAP=0 : pas de capacité cap_net_bind_service sur le binaire (port 8080, conteneur
 # lancé avec cap_drop: ALL ; un binaire qui réclame une capacité ne peut alors pas s'exécuter).
-RUN XCADDY_SETCAP=0 xcaddy build v2.11.9 --replace golang.org/x/net=golang.org/x/net@v0.64.0 --output /usr/bin/caddy
+# GOTOOLCHAIN : Go 1.27.5 corrige net/http (CVE-2026-97044 et suivantes) ; l'image a la 1.27.4.
+RUN GOTOOLCHAIN=go1.27.5 XCADDY_SETCAP=0 xcaddy build v2.11.9 \
+    --replace golang.org/x/net=golang.org/x/net@v0.64.0 \
+    --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2 \
+    --output /usr/bin/caddy
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
 COPY --from=caddy-build /usr/bin/caddy /usr/bin/caddy
+# Date des correctifs Alpine : la changer refait la couche, que le cache de la CI garderait sinon.
+ARG PATCHED_ON=2026-12-19
+RUN echo "Correctifs du $PATCHED_ON" && apk upgrade --no-cache
 RUN addgroup -S -g 10002 caddy-app \
  && adduser -S -D -H -u 10002 -G caddy-app caddy-app \
  && mkdir -p /var/lib/caddy-app \

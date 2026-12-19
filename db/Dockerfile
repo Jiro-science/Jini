@@ -6,6 +6,8 @@
 FROM postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
 # Correctifs Alpine publiés après l'image de base (Trivy : krb5-libs, CVE-2026-107364 et
 # suivantes, corrigées en 1.22.3-r0).
-RUN apk upgrade --no-cache  && rm -f /usr/local/bin/gosu
+# Date des correctifs Alpine : la changer refait la couche, que le cache de la CI garderait sinon.
+ARG PATCHED_ON=2026-12-19
+RUN echo "Correctifs du $PATCHED_ON" && apk upgrade --no-cache && rm -f /usr/local/bin/gosu
 COPY --chown=root:root --chmod=0555 init/ /docker-entrypoint-initdb.d/
 USER postgres
