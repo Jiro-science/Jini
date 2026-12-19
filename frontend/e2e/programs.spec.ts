@@ -47,6 +47,7 @@ test('finance creates a program with phases and a round tied to a decision', asy
   })
   await page.goto('/programmes')
   await expect(page.getByTestId('program')).toContainText('40')
+  await page.getByTestId('program-new').click()
   await page.locator('input[name=program_name]').fill('Flotte de véhicules')
   await page.locator('input[name=program_rationale]').fill('Acheter des taxis')
   await page.locator('textarea[name=phases]').fill('Phase 1 : deux véhicules\nPhase 2')
@@ -60,6 +61,7 @@ test('finance creates a program with phases and a round tied to a decision', asy
       { name: 'Phase 2', rationale: 'Acheter des taxis' },
     ],
   })
+  await page.getByTestId('round-new').click()
   // Seules les décisions effectives sont proposées.
   await expect(page.locator('select[name=decision_id] option')).toHaveCount(2)
   await page.locator('input[name=round_name]').fill('Levée phase 1')

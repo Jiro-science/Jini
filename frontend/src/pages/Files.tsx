@@ -10,6 +10,7 @@ import {
   type StoredFile,
 } from '../api'
 import Help from '../components/Help'
+import PageHeader from '../components/PageHeader'
 
 // Mes justificatifs (#21, SPEC §4.7) : téléverser depuis l'ordinateur ou le téléphone (photo),
 // voir ses fichiers, les ouvrir par un lien temporaire à usage unique. Le serveur vérifie le type
@@ -97,19 +98,14 @@ export default function Files() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Mes justificatifs <Help section="justificatifs" />
-      </h1>
+      <PageHeader title="Mes fichiers envoyés" help={<Help section="justificatifs" />} />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {state.type === 'ready' && (
         <>
           <label className="button upload">
-            {busy ? 'Envoi en cours…' : 'Ajouter un justificatif'}
+            {busy ? 'Envoi en cours…' : 'Ajouter un fichier'}
             <input
               type="file"
               accept={FILE_ACCEPT}
@@ -121,7 +117,7 @@ export default function Files() {
           <p>
             <small>
               PDF, JPG, PNG, HEIC, DOCX ou XLSX, 20 Mo au plus. Sur un téléphone, vous pouvez
-              prendre la photo du justificatif.
+              prendre le document en photo.
             </small>
           </p>
           {failure && (
@@ -130,7 +126,7 @@ export default function Files() {
             </p>
           )}
           {state.files.length === 0 ? (
-            <p data-testid="files-empty">Aucun justificatif pour l'instant.</p>
+            <p data-testid="files-empty">Aucun fichier pour l'instant.</p>
           ) : (
             <ul className="list" data-testid="files">
               {state.files.map((file) => (

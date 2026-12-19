@@ -39,6 +39,7 @@ test('finance compares budgets with approved spending and sets one', async ({ pa
   await expect(page.getByTestId('budget-line')).toHaveCount(2)
   await expect(page.getByTestId('budget-line').first()).toHaveAttribute('data-level', 'warning')
   await expect(page.getByTestId('budget-line').first()).toContainText('90 %')
+  await page.getByTestId('budget-new').click()
   const form = page.getByTestId('budget-form')
   await form.locator('select[name=department]').selectOption('d-2')
   await form.locator('input[name=amount]').fill('250 000')

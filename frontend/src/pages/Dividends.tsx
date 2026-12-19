@@ -12,7 +12,10 @@ import {
   type DividendView,
 } from '../api'
 import { choiceLabel, circuitTone, CIRCUIT_STATUS_LABELS, statuteLabel } from '../labels'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
+import { formatDay, formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
 
 // Dividendes (SPEC §6.B, RG-09). Rien n'est figé : taux et plafond de la réserve légale et règle
 // de répartition sont des paramètres statutaires ; tant qu'ils manquent, aucune distribution.
@@ -22,7 +25,7 @@ import Help from '../components/Help'
 const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 
 function xaf(value: string | null): string {
-  return value === null ? '—' : `${XAF.format(Number(value))} XAF`
+  return value === null ? '—' : formatXaf(value)
 }
 
 function digits(value: string): string {
@@ -78,9 +81,20 @@ export default function Dividends() {
 
   return (
     <main className="page">
-      <h1>
-        Dividendes <Help section="capital" />
-      </h1>
+      <PageHeader
+        title="Dividendes"
+        help={<Help section="capital" />}
+        lead="Ce qui revient aux actionnaires."
+        action={
+          state.type === 'ready' &&
+          state.view.can_propose &&
+          state.view.statutes?.missing.length === 0 && (
+            <NewItem label="Nouvelle distribution" testId="dividend-new" failure={failure}>
+              {(closing) => <ProposalForm view={state.view} run={closing(run)} />}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les dividendes ne vous sont pas ouverts.</p>}
@@ -93,9 +107,6 @@ export default function Dividends() {
       {state.type === 'ready' && (
         <>
           {state.view.statutes && <Rules statutes={state.view.statutes} />}
-          {state.view.can_propose && state.view.statutes?.missing.length === 0 && (
-            <ProposalForm view={state.view} run={run} />
-          )}
           <h2>{state.view.detail ? 'Distributions' : 'Mes dividendes'}</h2>
           {state.view.distributions.length === 0 && <p>Aucune distribution.</p>}
           <ul className="list" data-testid="distributions">
@@ -195,7 +206,7 @@ function ProposalForm({
           {view.decisions.length === 0 && <option value="">Aucune décision effective</option>}
           {view.decisions.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.title} ({d.decided_on})
+              {d.title} ({formatDay(d.decided_on)})
             </option>
           ))}
         </select>
@@ -329,16 +340,16 @@ function Lines({ lines }: { lines: Distribution['lines'] }) {
         <thead>
           <tr>
             <th>Actionnaire</th>
-            <th>Base</th>
-            <th>Part</th>
+            <th className="number">Base</th>
+            <th className="number">Part</th>
           </tr>
         </thead>
         <tbody>
           {lines.map((line) => (
             <tr key={line.shareholder_id} data-testid="dividend-line">
               <td>{line.name}</td>
-              <td>{XAF.format(line.weight)}</td>
-              <td>{xaf(line.amount_xaf)}</td>
+              <td className="number">{XAF.format(line.weight)}</td>
+              <td className="number">{xaf(line.amount_xaf)}</td>
             </tr>
           ))}
         </tbody>

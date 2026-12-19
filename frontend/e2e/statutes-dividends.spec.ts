@@ -134,6 +134,7 @@ test('finance computes then proposes a distribution', async ({ page }) => {
   })
   await page.goto('/dividendes')
   await expect(page.getByTestId('dividend-rules')).toBeVisible()
+  await page.getByTestId('dividend-new').click()
   const form = page.getByTestId('dividend-form')
   await form.locator('input[name=profit]').fill('10 000 000')
   await form.locator('input[name=allocation]').fill('1000000')

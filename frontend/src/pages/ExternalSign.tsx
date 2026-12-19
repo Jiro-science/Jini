@@ -7,8 +7,7 @@ import {
   type ExternalSignature,
 } from '../api'
 import { SIGNATURE_LABELS } from '../labels'
-import FieldInputs from '../components/FieldInputs'
-import { missing } from '../signatureFields'
+import SignRoom from '../signing/SignRoom'
 
 // Signataire externe (SPEC §6.H), sans compte : son lien personnel ouvre cette page. Il lit le
 // document, reçoit un code à usage unique par mail, consent au texte exact, puis signe ou refuse
@@ -33,8 +32,7 @@ export default function ExternalSign({ token }: { token: string }) {
   const [failure, setFailure] = useState<string | null>(null)
   const [codeSent, setCodeSent] = useState(false)
   const [code, setCode] = useState('')
-  const [agreed, setAgreed] = useState(false)
-  const [values, setValues] = useState<Record<string, string>>({})
+  const [signing, setSigning] = useState(false)
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
   const [done, setDone] = useState<string | null>(null)
@@ -52,18 +50,47 @@ export default function ExternalSign({ token }: { token: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
-  async function act(action: () => Promise<unknown>, after: () => void) {
+  async function act(action: () => Promise<unknown>, after: () => void): Promise<boolean> {
     setFailure(null)
     try {
       await action()
       after()
       await load()
+      return true
     } catch (error) {
       setFailure(message(error))
+      return false
     }
   }
 
   const toSign = view?.my_status === 'to_sign'
+  const codeInput = codeSent ? (
+    <label>
+      Code reçu par mail
+      <input
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        value={code}
+        data-testid="external-code-input"
+        onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+      />
+    </label>
+  ) : (
+    <button
+      type="button"
+      className="button secondary"
+      data-testid="external-code"
+      onClick={() =>
+        void act(
+          () => externalSignatureAction(token, 'code'),
+          () => setCodeSent(true),
+        )
+      }
+    >
+      Recevoir mon code par mail
+    </button>
+  )
   return (
     <main className="page">
       <h1>Signature électronique</h1>
@@ -85,124 +112,80 @@ export default function ExternalSign({ token }: { token: string }) {
             <span className="pill">{SIGNATURE_LABELS[view.my_status] ?? view.my_status}</span>
           </p>
           {view.message && <p>{view.message}</p>}
-          <p>
-            <a
-              className="button secondary"
-              href={`/api/sign/${encodeURIComponent(token)}/document`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Lire le document
-            </a>
-          </p>
-          <p>
-            <small>Empreinte du document : {view.document_sha256}</small>
-          </p>
-          {toSign && !codeSent && (
-            <button
-              type="button"
-              className="button"
-              data-testid="external-code"
-              onClick={() =>
-                void act(
-                  () => externalSignatureAction(token, 'code'),
-                  () => setCodeSent(true),
+          {toSign && !declining && (
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                data-testid="external-open"
+                onClick={() => setSigning(true)}
+              >
+                Lire et signer
+              </button>
+              <button type="button" className="button secondary" onClick={() => setDeclining(true)}>
+                Refuser
+              </button>
+            </div>
+          )}
+          {toSign && declining && (
+            <div className="form">
+              {codeInput}
+              <label>
+                Pourquoi refusez-vous ?
+                <input value={reason} onChange={(e) => setReason(e.target.value)} />
+              </label>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setDeclining(false)}
+                >
+                  Retour
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={reason.trim().length < 3 || code.length !== 6}
+                  onClick={() =>
+                    void act(
+                      () => externalSignatureAction(token, 'decline', { code, reason }),
+                      () => setDone('Votre refus est enregistré.'),
+                    )
+                  }
+                >
+                  Confirmer le refus
+                </button>
+              </div>
+            </div>
+          )}
+          {toSign && signing && (
+            <SignRoom
+              title={view.title}
+              source={async () => `/api/sign/${encodeURIComponent(token)}/document`}
+              fields={view.fields}
+              consent={view.consent}
+              failure={failure}
+              extra={codeInput}
+              canConfirm={code.length === 6}
+              onSign={(values) =>
+                act(
+                  () =>
+                    externalSignatureAction(token, 'sign', {
+                      code,
+                      consent: true,
+                      document_sha256: view.document_sha256,
+                      values,
+                    }),
+                  () => {
+                    setSigning(false)
+                    setDone(
+                      'Merci, votre signature est enregistrée. Vous recevrez une copie du document signé.',
+                    )
+                  },
                 )
               }
-            >
-              Recevoir mon code par mail
-            </button>
-          )}
-          {toSign && codeSent && (
-            <div className="form">
-              <label>
-                Code reçu par mail
-                <input
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={code}
-                  data-testid="external-code-input"
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                />
-              </label>
-              {!declining ? (
-                <>
-                  <FieldInputs fields={view.fields} values={values} onChange={setValues} />
-                  <p>{view.consent}</p>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={agreed}
-                      data-testid="external-agree"
-                      onChange={(e) => setAgreed(e.target.checked)}
-                    />{' '}
-                    J’ai lu le document et je le signe.
-                  </label>
-                  <div className="actions">
-                    <button
-                      type="button"
-                      className="button"
-                      disabled={!agreed || code.length !== 6 || missing(view.fields, values)}
-                      data-testid="external-sign"
-                      onClick={() =>
-                        void act(
-                          () =>
-                            externalSignatureAction(token, 'sign', {
-                              code,
-                              consent: true,
-                              document_sha256: view.document_sha256,
-                              values,
-                            }),
-                          () =>
-                            setDone(
-                              'Merci, votre signature est enregistrée. Vous recevrez une copie du document signé.',
-                            ),
-                        )
-                      }
-                    >
-                      Signer définitivement
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => setDeclining(true)}
-                    >
-                      Refuser
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <label>
-                    Pourquoi refusez-vous ?
-                    <input value={reason} onChange={(e) => setReason(e.target.value)} />
-                  </label>
-                  <div className="actions">
-                    <button
-                      type="button"
-                      className="button"
-                      disabled={reason.trim().length < 3 || code.length !== 6}
-                      onClick={() =>
-                        void act(
-                          () => externalSignatureAction(token, 'decline', { code, reason }),
-                          () => setDone('Votre refus est enregistré.'),
-                        )
-                      }
-                    >
-                      Confirmer le refus
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => setDeclining(false)}
-                    >
-                      Retour
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+              onClose={() => setSigning(false)}
+            />
           )}
         </section>
       )}

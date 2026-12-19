@@ -3,7 +3,7 @@ export default function SignIn() {
   const failed = new URLSearchParams(window.location.search).has('error')
 
   return (
-    <main className="page">
+    <main className="gate">
       <h1>Connexion</h1>
       {failed && (
         <p role="alert" data-testid="sign-in-failed">

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 
+import Avatar from '../components/Avatar'
 import DepartureForm from '../components/DepartureForm'
+import NewItem from '../components/NewItem'
+import OrgChart from '../components/OrgChart'
 import {
   fetchAccount,
   fetchDepartments,
@@ -11,9 +14,8 @@ import {
 } from '../api'
 import { functionLabel as label } from '../labels'
 import Help from '../components/Help'
-
-// Fonctions de direction, en tête de l'organigramme, dans cet ordre.
-const LEADERSHIP = ['president', 'general_manager', 'finance']
+import { matches } from '../search'
+import PageHeader from '../components/PageHeader'
 
 type State =
   | { type: 'loading' }
@@ -52,12 +54,19 @@ export default function Directory() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Annuaire et organigramme <Help section="annuaire" />
-      </h1>
+      <PageHeader
+        title="Annuaire"
+        help={<Help section="annuaire" />}
+        lead="Qui fait quoi chez TaxiPay."
+        action={
+          state.type === 'ready' &&
+          state.offboard && (
+            <NewItem label="Départ d'un collaborateur" testId="departure-new" secondary>
+              {() => <DepartureForm people={state.people} />}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && (
         <p data-testid="signed-out">
@@ -68,97 +77,50 @@ export default function Directory() {
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>
       )}
       {state.type === 'ready' && <Content people={state.people} departments={state.departments} />}
-      {state.type === 'ready' && state.offboard && <DepartureForm people={state.people} />}
     </main>
   )
 }
 
 function Content({ people, departments }: { people: Person[]; departments: Department[] }) {
-  const leaders = LEADERSHIP.flatMap((fn) =>
-    people
-      .filter((p) => p.functions.some((f) => f.function === fn))
-      .map((p) => ({ person: p, fn })),
-  )
-  const active = departments.filter((d) => d.active)
-  const membersOf = (departmentId: string) =>
-    people.flatMap((p) =>
-      p.functions
-        .filter((f) => f.department_id === departmentId)
-        .map((f) => ({ person: p, fn: f.function })),
-    )
-
+  const [search, setSearch] = useState('')
+  const shown = people.filter((p) => matches(search, fullName(p)))
   return (
     <>
-      <section data-testid="org-chart">
-        <h2>Organigramme</h2>
-        <h3>Direction</h3>
-        {leaders.length === 0 ? (
-          <p>Aucune fonction de direction en cours.</p>
-        ) : (
-          <ul>
-            {leaders.map(({ person, fn }) => (
-              <li key={`${person.user_id}-${fn}`}>
-                {fullName(person)} — {label(fn)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {active.map((department) => {
-          const members = membersOf(department.id).sort(
-            (a, b) =>
-              Number(b.fn === 'department_head') - Number(a.fn === 'department_head') ||
-              fullName(a.person).localeCompare(fullName(b.person), 'fr'),
-          )
-          return (
-            <div key={department.id} data-testid="org-department" data-code={department.code}>
-              <h3>{department.name}</h3>
-              {members.length === 0 ? (
-                <p>Aucun membre.</p>
-              ) : (
-                <ul>
-                  {members.map(({ person, fn }) => (
-                    <li key={`${person.user_id}-${fn}`}>
-                      {fullName(person)} — {label(fn)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )
-        })}
+      <section className="panel">
+        <OrgChart people={people} departments={departments} />
       </section>
-      <section>
-        <h2>Annuaire</h2>
-        {people.length === 0 ? (
-          <p>Personne pour l'instant.</p>
-        ) : (
-          <table className="table" data-testid="directory">
-            <thead>
-              <tr>
-                <th scope="col">Nom</th>
-                <th scope="col">Fonctions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {people.map((person) => (
-                <tr key={person.user_id} data-testid="directory-person">
-                  <td>{fullName(person)}</td>
-                  <td>
-                    {person.functions
-                      .map((f) => {
-                        const department = departments.find((d) => d.id === f.department_id)
-                        return department
-                          ? `${label(f.function)} (${department.name})`
-                          : label(f.function)
-                      })
-                      .join(', ') || '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+      <section className="panel">
+        <div className="directory-head">
+          <h2>Tout le monde</h2>
+          <input
+            type="search"
+            aria-label="Chercher une personne"
+            placeholder="Chercher un nom"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        {shown.length === 0 && <p>Personne à ce nom.</p>}
+        <ul className="people" data-testid="directory">
+          {shown.map((person) => (
+            <li key={person.user_id} data-testid="directory-person">
+              <Avatar person={person} />
+              <span>
+                <strong>{fullName(person)}</strong>
+                <small>{roles(person, departments)}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
     </>
   )
+}
+
+function roles(person: Person, departments: Department[]): string {
+  const held = person.functions.map((f) => {
+    const department = departments.find((d) => d.id === f.department_id)
+    return department ? `${label(f.function)}, ${department.name}` : label(f.function)
+  })
+  return held.join(' ; ') || 'Sans fonction pour le moment'
 }

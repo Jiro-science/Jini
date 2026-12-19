@@ -8,6 +8,8 @@ import {
   updateDepartment,
   type Department,
 } from '../api'
+import NewItem from '../components/NewItem'
+import PageHeader from '../components/PageHeader'
 
 // Messages affichés selon le code stable renvoyé par l'API.
 const ERRORS: Record<string, string> = {
@@ -68,10 +70,22 @@ export default function Departments() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>Pôles</h1>
+      <PageHeader
+        title="Pôles"
+        action={
+          state.type === 'ready' && (
+            <NewItem label="Nouveau pôle" testId="department-new" failure={failure}>
+              {(closing) => (
+                <CreateForm
+                  onCreate={closing((name: string, why: string) =>
+                    run(() => createDepartment(name, why)),
+                  )}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -82,7 +96,6 @@ export default function Departments() {
       )}
       {state.type === 'ready' && (
         <>
-          <CreateForm onCreate={(name, why) => run(() => createDepartment(name, why))} />
           <ul className="list" data-testid="departments">
             {state.departments.map((department) => (
               <DepartmentRow

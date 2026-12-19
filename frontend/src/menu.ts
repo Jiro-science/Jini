@@ -2,136 +2,220 @@
 // que si la permission qu'elle exige figure dans « Mon compte ». Le serveur reste seul juge :
 // une route cachée ici est de toute façon refusée par l'API sans la permission.
 
-type MenuEntry = { path: string; label: string; permission: string; testId: string }
+// Rubriques du menu. Une rubrique d'une seule entrée devient un lien direct. « personal » (mode
+// d'emploi, mon compte) se place en bas du menu.
+type MenuGroupId =
+  | 'capital'
+  | 'finances'
+  | 'expenses'
+  | 'documents'
+  | 'signatures'
+  | 'company'
+  | 'directory'
+  | 'settings'
+  | 'personal'
+
+export type MenuEntry = {
+  path: string
+  label: string
+  group: MenuGroupId
+  permission: string
+  testId: string
+}
+
+export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: string }[] = [
+  { id: 'capital', label: 'Capital' },
+  { id: 'finances', label: 'Finances' },
+  { id: 'expenses', label: 'Dépenses' },
+  { id: 'documents', label: 'Documents' },
+  { id: 'signatures', label: 'Signatures' },
+  { id: 'company', label: "Vie de l'entreprise" },
+  { id: 'directory', label: 'Annuaire et pôles' },
+  { id: 'settings', label: 'Réglages' },
+]
 
 export const MENU: readonly MenuEntry[] = [
-  { path: '/guide', label: "Mode d'emploi", permission: 'own_account.read', testId: 'menu-guide' },
-  { path: '/account', label: 'Mon compte', permission: 'own_account.read', testId: 'menu-account' },
-  {
-    path: '/directory',
-    label: 'Annuaire et organigramme',
-    permission: 'directory.read',
-    testId: 'menu-directory',
-  },
   {
     path: '/capital',
-    label: 'Capital',
+    label: 'Répartition et registre',
+    group: 'capital',
     permission: 'capital.read_own',
     testId: 'menu-capital',
   },
   {
     path: '/fiche',
     label: "Ma fiche d'actionnaire",
+    group: 'capital',
     permission: 'capital.read_own',
     testId: 'menu-sheet',
   },
   {
     path: '/programmes',
     label: 'Programmes et levées',
+    group: 'capital',
     permission: 'capital.read_own',
     testId: 'menu-programs',
   },
   {
     path: '/prets',
     label: "Prêts à l'entreprise",
+    group: 'capital',
     permission: 'capital.read_own',
     testId: 'menu-loans',
   },
   {
     path: '/dividendes',
     label: 'Dividendes',
+    group: 'capital',
     permission: 'capital.read_own',
     testId: 'menu-dividends',
   },
   {
     path: '/statuts',
     label: 'Paramètres statutaires',
+    group: 'capital',
     permission: 'capital.read',
     testId: 'menu-statutes',
   },
   {
-    path: '/objectifs',
-    label: 'Objectifs',
-    permission: 'objectives.use',
-    testId: 'menu-objectives',
-  },
-  {
-    path: '/signatures',
-    label: 'Signatures',
-    permission: 'signatures.use',
-    testId: 'menu-signatures',
-  },
-  {
-    path: '/coffre-fort',
-    label: 'Coffre-fort',
-    permission: 'vault.use',
-    testId: 'menu-vault',
-  },
-  {
-    path: '/patrimoine',
-    label: 'Patrimoine',
-    permission: 'assets.use',
-    testId: 'menu-assets',
-  },
-  {
-    path: '/rapport-mensuel',
-    label: 'Rapport mensuel',
-    permission: 'monthly_report.read',
-    testId: 'menu-monthly',
-  },
-  {
-    path: '/reglages',
-    label: 'Réglages',
-    permission: 'settings.read',
-    testId: 'menu-settings',
-  },
-  {
     path: '/expenses',
     label: 'Dépenses',
+    group: 'expenses',
     permission: 'expenses.read',
     testId: 'menu-expenses',
   },
   {
     path: '/expenses',
     label: 'Dépenses (totaux)',
+    group: 'expenses',
     permission: 'expenses.summary',
     testId: 'menu-expenses-summary',
   },
   {
+    path: '/revenues',
+    label: 'Recettes',
+    group: 'finances',
+    permission: 'revenues.read',
+    testId: 'menu-revenues',
+  },
+  {
     path: '/budgets',
     label: 'Budgets des pôles',
+    group: 'finances',
     permission: 'budgets.read',
     testId: 'menu-budgets',
   },
   {
     path: '/engagements',
     label: 'Engagements récurrents',
+    group: 'finances',
     permission: 'commitments.list',
     testId: 'menu-commitments',
   },
   {
-    path: '/revenues',
-    label: 'Recettes',
-    permission: 'revenues.read',
-    testId: 'menu-revenues',
+    path: '/paie',
+    label: 'Paie',
+    group: 'finances',
+    permission: 'payroll.manage',
+    testId: 'menu-payroll',
   },
   {
-    path: '/decisions',
-    label: 'Décisions',
-    permission: 'decisions.read',
-    testId: 'menu-decisions',
+    path: '/rapport-mensuel',
+    label: 'Rapport mensuel',
+    group: 'finances',
+    permission: 'monthly_report.read',
+    testId: 'menu-monthly',
+  },
+  {
+    path: '/fiches-de-paie',
+    label: 'Mes fiches de paie',
+    group: 'personal',
+    permission: 'payslips.read_own',
+    testId: 'menu-payslips',
   },
   {
     path: '/files',
-    label: 'Mes justificatifs',
+    label: 'Mes fichiers envoyés',
+    group: 'personal',
     permission: 'files.read_own',
     testId: 'menu-files',
   },
   {
+    path: '/decisions',
+    label: 'Décisions',
+    group: 'company',
+    permission: 'decisions.read',
+    testId: 'menu-decisions',
+  },
+  {
+    path: '/objectifs',
+    label: 'Objectifs',
+    group: 'company',
+    permission: 'objectives.use',
+    testId: 'menu-objectives',
+  },
+  {
+    path: '/signatures',
+    label: 'Signatures',
+    group: 'signatures',
+    permission: 'signatures.use',
+    testId: 'menu-signatures',
+  },
+  {
+    path: '/coffre-fort',
+    label: 'Documents',
+    group: 'documents',
+    permission: 'vault.use',
+    testId: 'menu-vault',
+  },
+  {
+    path: '/modeles',
+    label: 'Modèles',
+    group: 'documents',
+    permission: 'templates.use',
+    testId: 'menu-templates',
+  },
+  {
+    path: '/patrimoine',
+    label: 'Patrimoine',
+    group: 'company',
+    permission: 'assets.use',
+    testId: 'menu-assets',
+  },
+  {
+    path: '/directory',
+    label: 'Annuaire et organigramme',
+    group: 'directory',
+    permission: 'directory.read',
+    testId: 'menu-directory',
+  },
+  {
     path: '/departments',
     label: 'Pôles',
+    group: 'directory',
     permission: 'departments.manage',
     testId: 'menu-departments',
+  },
+  {
+    path: '/reglages',
+    label: 'Réglages',
+    group: 'settings',
+    permission: 'settings.read',
+    testId: 'menu-settings',
+  },
+  {
+    path: '/guide',
+    label: "Mode d'emploi",
+    group: 'personal',
+    permission: 'own_account.read',
+    testId: 'menu-guide',
+  },
+  {
+    path: '/account',
+    label: 'Mon compte',
+    group: 'personal',
+    permission: 'own_account.read',
+    testId: 'menu-account',
   },
 ]
 

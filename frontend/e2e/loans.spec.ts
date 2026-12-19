@@ -38,6 +38,7 @@ test('finance records a third-party loan and a repayment', async ({ page }) => {
   })
   await page.goto('/prets')
   await expect(page.getByTestId('loan-outstanding')).toContainText('600')
+  await page.getByTestId('loan-new').click()
   const form = page.getByTestId('loan-form')
   await form.locator('input[name=lender_name]').fill('Gus Hypothèse')
   await form.locator('input[name=amount]').fill('500 000')
@@ -52,10 +53,11 @@ test('finance records a third-party loan and a repayment', async ({ page }) => {
     amount: '500000',
     monthly_interest_rate: null,
   })
+  await page.getByTestId('loan').getByRole('button').click()
   await page.getByTestId('loan-repay').click()
   await page.locator('input[name=amount]').first().fill('100000')
   await page.locator('input[name=paid_on]').fill('2026-02-10')
-  await page.locator('li[data-testid=loan] input[name=rationale]').fill('Échéance de février')
+  await page.locator('[data-testid=loan-sheet] input[name=rationale]').fill('Échéance de février')
   await page.getByTestId('loan-repay-confirm').click()
   await expect.poll(() => posted.at(-1)?.url).toContain('/api/loans/l-1/repayments')
   const overflow = await page.evaluate(

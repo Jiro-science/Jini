@@ -18,7 +18,11 @@ import {
   type Person,
 } from '../api'
 import { capacityLabel, functionLabel, PERMISSION_LABELS, statuteLabel } from '../labels'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
+import { formatDay, formatLongDay } from '../format'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
 
 type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; label: string }
 
@@ -87,6 +91,7 @@ async function load(signal?: AbortSignal) {
 export default function Decisions() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -113,12 +118,28 @@ export default function Decisions() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Décisions <Help section="decisions" />
-      </h1>
+      <PageHeader
+        title="Décisions"
+        help={<Help section="decisions" />}
+        lead="Ce qui a été décidé, par qui, et pourquoi."
+        action={
+          state.type === 'ready' && (
+            <NewItem label="Nouvelle décision" testId="decision-new" failure={failure}>
+              {(closing) => (
+                <RecordForm
+                  suspended={state.suspended}
+                  targets={state.targets}
+                  people={state.people}
+                  departments={state.departments}
+                  onSubmit={closing((body: Record<string, unknown>) =>
+                    run(() => recordDecision(body)),
+                  )}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -129,20 +150,54 @@ export default function Decisions() {
       )}
       {state.type === 'ready' && (
         <>
-          <ul className="list movements" data-testid="decisions">
-            {state.decisions.map((d) => (
-              <li key={d.id} data-testid="decision" data-effective={d.effective}>
-                <div>
-                  <strong>{d.title}</strong> · {d.decided_on} · inscrite par {d.recorded_by}
-                  {!d.effective && ' · en attente de confirmation'}
-                  {d.capital_outcome &&
-                    ` · ${d.capital_outcome === 'lift' ? 'lève' : 'annule'} un mouvement suspendu`}
-                  {d.target_outcome &&
-                    ` · ${d.target_outcome === 'lift' ? 'lève' : 'annule'} ${
-                      d.target_type === 'statutory_change'
-                        ? 'une valeur statutaire suspendue'
-                        : 'une distribution suspendue'
-                    }`}
+          {state.decisions.length === 0 && <p>Aucune décision pour l'instant.</p>}
+          {state.decisions.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="decisions">
+                {state.decisions.map((d) => (
+                  <RecordRow
+                    key={d.id}
+                    testId="decision"
+                    title={d.title}
+                    note={d.summary}
+                    date={formatLongDay(d.decided_on)}
+                    status={standing(d.effective)}
+                    onOpen={() => setOpenId(d.id)}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+          {state.decisions
+            .filter((d) => d.id === openId)
+            .map((d) => (
+              <RecordSheet
+                key={d.id}
+                testId="decision-sheet"
+                title={d.title}
+                status={standing(d.effective)}
+                failure={failure}
+                onClose={() => setOpenId(null)}
+                facts={[
+                  ['Décision', d.summary],
+                  ['Date', formatLongDay(d.decided_on)],
+                  ['Inscrite par', d.recorded_by],
+                  ['Effet', effects(d)],
+                ]}
+                actions={
+                  d.can_confirm && (
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => void run(() => confirmDecision(d.id))}
+                      data-testid="decision-confirm"
+                    >
+                      Confirmer la décision
+                    </button>
+                  )
+                }
+              >
+                <div className="tags">
                   {(d.appointments ?? []).map((a, index) => (
                     <span key={index} className="pill info" data-testid="decision-appointment">
                       {a.kind === 'appoint' && `${a.person} : ${functionLabel(a.function ?? '')}`}
@@ -160,33 +215,32 @@ export default function Decisions() {
                       {PERMISSION_LABELS[r.permission] ?? r.permission}
                     </span>
                   ))}
-                  <br />
-                  <small>{d.summary}</small>
                 </div>
-                {d.can_confirm && (
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => void run(() => confirmDecision(d.id))}
-                    data-testid="decision-confirm"
-                  >
-                    Confirmer
-                  </button>
-                )}
-              </li>
+              </RecordSheet>
             ))}
-          </ul>
-          <RecordForm
-            suspended={state.suspended}
-            targets={state.targets}
-            people={state.people}
-            departments={state.departments}
-            onSubmit={(body) => run(() => recordDecision(body))}
-          />
         </>
       )}
     </main>
   )
+}
+
+function standing(effective: boolean): { label: string; tone: string } {
+  return effective ? { label: 'En vigueur', tone: 'ok' } : { label: 'À confirmer', tone: 'attente' }
+}
+
+// Ce que la décision change sur un mouvement, une valeur statutaire ou une distribution.
+function effects(d: DecisionItem): string {
+  const verb = (outcome: string) => (outcome === 'lift' ? 'Lève' : 'Annule')
+  const target =
+    d.target_type === 'statutory_change'
+      ? 'une valeur statutaire suspendue'
+      : 'une distribution suspendue'
+  return [
+    d.capital_outcome && `${verb(d.capital_outcome)} un mouvement suspendu`,
+    d.target_outcome && `${verb(d.target_outcome)} ${target}`,
+  ]
+    .filter(Boolean)
+    .join('. ')
 }
 
 type Appointment = { kind: string; person_id: string; role: string; department_id: string }
@@ -334,7 +388,7 @@ function RecordForm({
               <option value="">Aucun</option>
               {suspended.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.occurred_on} · {m.shares} actions · {m.rationale}
+                  {formatDay(m.occurred_on)} · {m.shares} actions · {m.rationale}
                 </option>
               ))}
             </select>

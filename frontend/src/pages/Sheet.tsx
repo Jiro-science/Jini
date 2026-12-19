@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { ApiError, fetchSheet, NotSignedInError, type ShareholderSheet } from '../api'
 import Help from '../components/Help'
 import Meter from '../components/Meter'
+import { formatDay, formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
 
 // Fiche par actionnaire (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 // échéance, part actuelle, mouvements, programmes financés et prêts. Sa propre fiche par
@@ -34,7 +36,7 @@ const STATUS: Record<string, string> = {
 }
 
 function xaf(value: string): string {
-  return `${XAF.format(Number(value))} XAF`
+  return formatXaf(value)
 }
 
 type State =
@@ -68,9 +70,7 @@ export default function Sheet() {
       <p>
         <a href="/capital">← Capital</a>
       </p>
-      <h1>
-        Fiche d'actionnaire <Help section="capital" />
-      </h1>
+      <PageHeader title="Fiche d'actionnaire" help={<Help section="capital" />} />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'missing' && (
@@ -113,7 +113,7 @@ function Content({ sheet: s }: { sheet: ShareholderSheet }) {
         <dt>Reste à libérer</dt>
         <dd data-testid="sheet-remaining">
           {xaf(s.remaining_xaf)}
-          {s.next_due && ` · prochaine échéance le ${s.next_due}`}
+          {s.next_due && ` · prochaine échéance le ${formatDay(s.next_due)}`}
         </dd>
       </dl>
       <h3>Souscriptions</h3>
@@ -124,11 +124,11 @@ function Content({ sheet: s }: { sheet: ShareholderSheet }) {
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Actions</th>
-                <th>Prix</th>
-                <th>Souscrit</th>
-                <th>Libéré</th>
-                <th>Reste</th>
+                <th className="number">Actions</th>
+                <th className="number">Prix</th>
+                <th className="number">Souscrit</th>
+                <th className="number">Libéré</th>
+                <th className="number">Reste</th>
                 <th>Échéance</th>
                 <th>Statut</th>
               </tr>
@@ -136,13 +136,13 @@ function Content({ sheet: s }: { sheet: ShareholderSheet }) {
             <tbody>
               {s.subscriptions.map((line) => (
                 <tr key={line.id}>
-                  <td>{line.occurred_on}</td>
-                  <td>{XAF.format(line.shares)}</td>
-                  <td>{line.unit_price ? xaf(line.unit_price) : '—'}</td>
-                  <td>{xaf(line.subscribed_xaf)}</td>
-                  <td>{xaf(line.paid_xaf)}</td>
-                  <td>{xaf(line.remaining_xaf)}</td>
-                  <td>{line.due_date ?? '—'}</td>
+                  <td>{formatDay(line.occurred_on)}</td>
+                  <td className="number">{XAF.format(line.shares)}</td>
+                  <td className="number">{line.unit_price ? xaf(line.unit_price) : '—'}</td>
+                  <td className="number">{xaf(line.subscribed_xaf)}</td>
+                  <td className="number">{xaf(line.paid_xaf)}</td>
+                  <td className="number">{xaf(line.remaining_xaf)}</td>
+                  <td>{line.due_date ? formatDay(line.due_date) : '—'}</td>
                   <td>
                     {STATUS[line.status] ?? line.status}
                     {line.funding_round && ` · ${line.funding_round}`}
@@ -167,7 +167,8 @@ function Content({ sheet: s }: { sheet: ShareholderSheet }) {
       <ul>
         {s.loans.map((loan) => (
           <li key={loan.id}>
-            {loan.granted_on} · {xaf(loan.amount_xaf)} · restant dû {xaf(loan.outstanding_xaf)}
+            {formatDay(loan.granted_on)} · {xaf(loan.amount_xaf)} · restant dû{' '}
+            {xaf(loan.outstanding_xaf)}
           </li>
         ))}
       </ul>
@@ -176,7 +177,7 @@ function Content({ sheet: s }: { sheet: ShareholderSheet }) {
         {s.movements.map((m) => (
           <li key={m.id}>
             <small>
-              {m.occurred_on} · {TYPE[m.type] ?? m.type}
+              {formatDay(m.occurred_on)} · {TYPE[m.type] ?? m.type}
               {m.outgoing && ' (cédées)'} · {XAF.format(m.shares)} actions · {xaf(m.amount_xaf)} ·{' '}
               {STATUS[m.status] ?? m.status}
             </small>

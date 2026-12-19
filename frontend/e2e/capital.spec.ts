@@ -199,6 +199,7 @@ test('finance imports the existing register and proposes the good lines', async 
   })
 
   await page.goto('/capital')
+  await page.getByTestId('register-import').click()
   await page.getByTestId('import-input').setInputFiles({
     name: 'registre.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -337,6 +338,7 @@ test('finance sets the missing figures, recomputes, then imports the workbook', 
   })
 
   await page.goto('/capital')
+  await page.getByTestId('register-import').click()
   await page.getByTestId('import-input').setInputFiles({
     name: 'compta.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

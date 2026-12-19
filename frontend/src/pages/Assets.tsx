@@ -2,23 +2,23 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import {
   ApiError,
-  changeAssetAssignee,
-  changeAssetState,
-  confirmAsset,
   declareAsset,
   fetchAssets,
   NotSignedInError,
-  type AssetItem,
+  uploadFile,
   type AssetView,
 } from '../api'
 import { ASSET_LABELS } from '../labels'
+import AssetSheet from '../components/AssetSheet'
+import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
+import NewItem from '../components/NewItem'
+import { formatLongDay, formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
 
 // Patrimoine (SPEC §6.E) : fiches des biens, état, attributaire, origine. Qui enregistre et gère
 // est un réglage du Président. Un achat crée sa dépense (RG-14) : le bien est « en attente »
 // jusqu'à son approbation, puis confirmé ; refusée, la fiche est annulée.
-
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -41,6 +41,8 @@ type State =
 export default function Assets() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const opened = state.type === 'ready' && state.view.assets.find((a) => a.id === openId)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -67,9 +69,26 @@ export default function Assets() {
 
   return (
     <main className="page">
-      <h1>
-        Patrimoine <Help section="patrimoine" />
-      </h1>
+      <PageHeader
+        title="Patrimoine"
+        help={<Help section="patrimoine" />}
+        lead="Ce que l’entreprise possède, et où."
+        action={
+          state.type === 'ready' &&
+          state.view.can_declare && (
+            <NewItem label="Nouveau bien" testId="asset-new" failure={failure}>
+              {(closing) => (
+                <DeclareForm
+                  view={state.view}
+                  onSubmit={closing((body: Record<string, unknown>) =>
+                    run(() => declareAsset(body)),
+                  )}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -81,13 +100,37 @@ export default function Assets() {
       {state.type === 'ready' && (
         <>
           {state.view.assets.length === 0 && <p>Aucun bien.</p>}
-          <ul className="list" data-testid="assets">
-            {state.view.assets.map((asset) => (
-              <Asset key={asset.id} asset={asset} view={state.view} run={run} />
-            ))}
-          </ul>
-          {state.view.can_declare && (
-            <DeclareForm view={state.view} onSubmit={(body) => run(() => declareAsset(body))} />
+          {state.view.assets.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="assets">
+                {state.view.assets.map((a) => (
+                  <li key={a.id} data-testid="asset">
+                    <button type="button" className="record" onClick={() => setOpenId(a.id)}>
+                      <span className="record-main">
+                        <strong>{a.name}</strong>
+                        <span>{a.rationale}</span>
+                      </span>
+                      <span className="record-date">{formatLongDay(a.acquired_on)}</span>
+                      <span className={`pill ${TONE[a.status] ?? ''}`} data-testid="asset-status">
+                        {ASSET_LABELS[a.status]}
+                      </span>
+                      <span className="amount">{formatXaf(a.value_xaf)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {opened && (
+            <AssetSheet
+              key={opened.id}
+              asset={opened}
+              tone={TONE[opened.status] ?? ''}
+              people={state.view.people}
+              run={run}
+              failure={failure}
+              onClose={() => setOpenId(null)}
+            />
           )}
         </>
       )}
@@ -96,123 +139,6 @@ export default function Assets() {
 }
 
 const TONE: Record<string, string> = { confirmed: 'ok', pending: 'attente', cancelled: 'ko' }
-
-function Asset({
-  asset,
-  view,
-  run,
-}: {
-  asset: AssetItem
-  view: AssetView
-  run: (action: () => Promise<unknown>) => Promise<boolean>
-}) {
-  const [editing, setEditing] = useState<'state' | 'assignee' | null>(null)
-  const [newState, setNewState] = useState(asset.state)
-  const [reason, setReason] = useState('')
-  const [assignee, setAssignee] = useState('')
-  return (
-    <li data-testid="asset" className={`etat-${TONE[asset.status] ?? 'attente'}`}>
-      <div>
-        <strong>{asset.name}</strong> · {asset.category} · {XAF.format(Number(asset.value_xaf))} XAF{' '}
-        <span className={`pill ${TONE[asset.status] ?? ''}`} data-testid="asset-status">
-          {ASSET_LABELS[asset.status]}
-        </span>
-        <br />
-        <small>
-          {ASSET_LABELS[asset.state]} · {ASSET_LABELS[asset.origin]} · le {asset.acquired_on}
-          {asset.department && ` · ${asset.department}`}
-          {` · attribué à ${asset.assignee ?? 'personne'}`}
-          {asset.mine && ' (vous)'} · pourquoi : {asset.rationale}
-        </small>
-      </div>
-      {editing === null && (asset.can_manage || asset.can_confirm) && (
-        <div className="actions">
-          {asset.can_confirm && (
-            <button
-              type="button"
-              className="button"
-              data-testid="asset-confirm"
-              onClick={() => void run(() => confirmAsset(asset.id))}
-            >
-              Confirmer la fiche
-            </button>
-          )}
-          {asset.can_manage && asset.state !== 'sold' && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="asset-state"
-              onClick={() => setEditing('state')}
-            >
-              Changer l'état
-            </button>
-          )}
-          {asset.can_manage && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="asset-assignee"
-              onClick={() => setEditing('assignee')}
-            >
-              Attribuer
-            </button>
-          )}
-        </div>
-      )}
-      {editing === 'state' && (
-        <form
-          className="actions"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void run(() =>
-              changeAssetState(asset.id, { state: newState, reason: reason || null }),
-            ).then((ok) => ok && setEditing(null))
-          }}
-        >
-          <select name="state" value={newState} onChange={(e) => setNewState(e.target.value)}>
-            {['new', 'good', 'needs_repair', 'out_of_service', 'sold'].map((s) => (
-              <option key={s} value={s}>
-                {ASSET_LABELS[s]}
-              </option>
-            ))}
-          </select>
-          <input
-            name="reason"
-            placeholder="Pourquoi (obligatoire si hors service ou vendu)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <button type="submit" className="button" data-testid="asset-state-submit">
-            Enregistrer
-          </button>
-        </form>
-      )}
-      {editing === 'assignee' && (
-        <form
-          className="actions"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void run(() => changeAssetAssignee(asset.id, { assignee_id: assignee || null })).then(
-              (ok) => ok && setEditing(null),
-            )
-          }}
-        >
-          <select name="assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-            <option value="">Personne</option>
-            {view.people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="button" data-testid="asset-assignee-submit">
-            Enregistrer
-          </button>
-        </form>
-      )}
-    </li>
-  )
-}
 
 function DeclareForm({
   view,
@@ -237,11 +163,20 @@ function DeclareForm({
     capital_movement_id: view.in_kind_movements[0]?.id ?? '',
   })
   const [form, setForm] = useState(initial)
+  const [files, setFiles] = useState<File[]>([])
+  const [sending, setSending] = useState(false)
+  const [refused, setRefused] = useState(false)
   const set = (key: keyof ReturnType<typeof initial>) => (value: string) =>
     setForm({ ...form, [key]: value })
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    setSending(true)
+    await send()
+    setSending(false)
+  }
+
+  async function send() {
     const body: Record<string, unknown> = {
       name: form.name,
       category: form.category,
@@ -259,12 +194,27 @@ function DeclareForm({
     }
     if (form.origin === 'donation') body.value = form.value.replace(/\s/g, '')
     if (form.origin === 'in_kind_contribution') body.capital_movement_id = form.capital_movement_id
-    if (await onSubmit(body)) setForm(initial())
+    try {
+      body.file_ids = await Promise.all(files.map(async (f) => (await uploadFile(f)).id))
+    } catch {
+      setRefused(true)
+      return
+    }
+    await onSubmit(body)
   }
 
   return (
     <form className="form" onSubmit={submit} data-testid="asset-declare">
-      <h2 style={{ margin: 0 }}>Enregistrer un bien</h2>
+      <h2>Nouveau bien</h2>
+      <FileDrop
+        label="Joindre la facture ou une photo"
+        onFiles={(chosen) => {
+          setFiles(chosen)
+          setRefused(false)
+        }}
+        testId="asset-files"
+      />
+      {refused && <p role="alert">Fichier refusé : PDF, photo, Word ou Excel, 20 Mo au plus.</p>}
       <label>
         Origine
         <select name="origin" value={form.origin} onChange={(e) => set('origin')(e.target.value)}>
@@ -400,7 +350,12 @@ function DeclareForm({
           onChange={(e) => set('rationale')(e.target.value)}
         />
       </label>
-      <button type="submit" className="button" data-testid="asset-declare-submit">
+      <button
+        type="submit"
+        className="button"
+        disabled={sending}
+        data-testid="asset-declare-submit"
+      >
         Enregistrer
       </button>
     </form>

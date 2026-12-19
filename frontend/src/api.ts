@@ -3,6 +3,8 @@
 // modifiantes dans l'en-tête X-CSRF-Token.
 
 export type Account = {
+  // Prénom de la personne connectée ; null sans fiche d'annuaire.
+  given_name: string | null
   connected_at: string
   session_expires_at: string
   previous_login_at: string | null
@@ -60,6 +62,7 @@ function asAccount(body: unknown): Account {
     throw new Error('Réponse inattendue')
   }
   return {
+    given_name: typeof body.given_name === 'string' ? body.given_name : null,
     connected_at: body.connected_at,
     session_expires_at: body.session_expires_at,
     previous_login_at: body.previous_login_at,
@@ -107,17 +110,22 @@ export type Person = {
   given_name: string
   family_name: string
   functions: DirectoryFunction[]
+  /** Photo choisie ; absente, les initiales. */
+  photo?: string | null
 }
 
 /** Erreur de l'API avec son code stable (ex. « department_name_taken »), jamais son message. */
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
+  // Phrase du serveur, quand elle dit quoi corriger (modèle refusé, fichier de paie…).
+  readonly reason: string | null
 
-  constructor(status: number, code: string | null) {
+  constructor(status: number, code: string | null, reason: string | null = null) {
     super(`API ${status}`)
     this.status = status
     this.code = code
+    this.reason = reason
   }
 }
 
@@ -128,7 +136,14 @@ async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   return response.json()
 }
 
-async function sendJson(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<unknown> {
+/** Émis après chaque action enregistrée par le serveur : les compteurs se relisent. */
+export const CHANGE_EVENT = 'jini:change'
+
+async function sendJson(
+  method: 'POST' | 'PATCH' | 'PUT',
+  path: string,
+  body: unknown,
+): Promise<unknown> {
   const response = await fetch(path, {
     method,
     credentials: 'same-origin',
@@ -140,8 +155,10 @@ async function sendJson(method: 'POST' | 'PATCH', path: string, body: unknown): 
   if (!response.ok) {
     const detail = isObject(payload) ? payload.detail : null
     const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
-    throw new ApiError(response.status, code)
+    const reason = isObject(detail) && typeof detail.message === 'string' ? detail.message : null
+    throw new ApiError(response.status, code, reason)
   }
+  window.dispatchEvent(new Event(CHANGE_EVENT))
   return payload
 }
 
@@ -328,6 +345,11 @@ export async function fetchMyFiles(signal?: AbortSignal): Promise<StoredFile[]> 
 }
 
 /** Envoie le fichier brut ; le nom d'origine part encodé dans l'en-tête X-File-Name. */
+/** Sa photo de l'organigramme ; `null` la retire. */
+export async function setPhoto(fileId: string | null): Promise<void> {
+  await sendJson('PUT', '/api/account/photo', { file_id: fileId })
+}
+
 export async function uploadFile(file: File): Promise<StoredFile> {
   const response = await fetch('/api/files', {
     method: 'POST',
@@ -356,6 +378,33 @@ export async function fileLink(id: string): Promise<string> {
   if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith('/api/files/'))
     throw new Error('Réponse inattendue')
   return body.url
+}
+
+// Justificatifs d'une fiche (dépense, bien), pour qui voit la fiche.
+type ReceiptModule = 'expenses' | 'assets'
+
+export async function fetchReceipts(
+  module: ReceiptModule,
+  id: string,
+  signal?: AbortSignal,
+): Promise<StoredFile[]> {
+  const body = await getJson(`/api/${module}/${encodeURIComponent(id)}/files`, signal)
+  if (!isObject(body) || !Array.isArray(body.files) || !body.files.every(isStoredFile))
+    throw new Error('Réponse inattendue')
+  return body.files
+}
+
+export async function receiptLink(module: ReceiptModule, id: string, file: string) {
+  const path = `/api/${module}/${encodeURIComponent(id)}/files/${encodeURIComponent(file)}/link`
+  const body = await sendJson('POST', path, {})
+  const base = `/api/${module}/files/download/`
+  if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith(base))
+    throw new Error('Réponse inattendue')
+  return body.url
+}
+
+export async function addAssetFiles(id: string, fileIds: string[]): Promise<void> {
+  await sendJson('POST', `/api/assets/${encodeURIComponent(id)}/files`, { file_ids: fileIds })
 }
 
 // --- Capital (#84, SPEC §5.2, §6.B) ---
@@ -1495,12 +1544,16 @@ export async function changeCircuit(body: Record<string, unknown>): Promise<void
 }
 
 // Signature électronique (SPEC §6.H).
+export type FieldKind = 'signature' | 'text' | 'date' | 'checkbox' | 'mention'
+export type FieldPlace = { page: number; x: number; y: number; width: number; height: number }
 export type SignatureField = {
   id: string
   label: string
-  kind: 'text' | 'date' | 'checkbox' | 'mention'
+  kind: FieldKind
   required: boolean
   expected: string | null
+  /** Où il est posé, en fractions de la page vue (haut à gauche) ; absent : à remplir à part. */
+  place?: FieldPlace | null
 }
 export type SignatureSigner = {
   name: string
@@ -1569,6 +1622,20 @@ export async function signatureAction(
   return sendJson('POST', `/api/signatures/${encodeURIComponent(id)}/${action}`, body)
 }
 
+/** Version PDF d'un fichier déjà envoyé (Word, Excel, photo) ; un PDF revient tel quel. */
+export async function prepareForSignature(fileId: string): Promise<StoredFile> {
+  const path = `/api/signatures/prepare/${encodeURIComponent(fileId)}`
+  return (await sendJson('POST', path, {})) as StoredFile
+}
+
+/** Octets d'un document servi par Jini (lien à usage unique ou lien personnel). */
+export async function fetchBytes(url: string): Promise<ArrayBuffer> {
+  if (!url.startsWith('/api/')) throw new Error('Adresse inattendue')
+  const response = await fetch(url, { credentials: 'same-origin' })
+  if (!response.ok) throw new ApiError(response.status, null)
+  return response.arrayBuffer()
+}
+
 // Pages publiques (signataire externe, vérification) : sans session ni jeton CSRF.
 async function publicJson(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
   const response = await fetch(path, {
@@ -1607,4 +1674,167 @@ export async function verifySignature(code: string): Promise<SignatureVerificati
     'GET',
     `/api/verify/${encodeURIComponent(code)}`,
   )) as SignatureVerification
+}
+
+// --- Modèles de documents (SPEC §6.H, ADR-0047) ---
+
+export type TemplateField = {
+  name: string
+  label: string
+  kind: 'text' | 'date' | 'amount' | 'long'
+}
+export type TemplateItem = {
+  code: string
+  name: string
+  help: string
+  version: number
+  status: 'provisional' | 'validated'
+  payslip: boolean
+  fields: TemplateField[]
+  updated_at: string | null
+}
+export type TemplateList = {
+  templates: TemplateItem[]
+  can_validate: boolean
+  representative: string | null
+  people: { user_id: string; name: string; department: string | null }[]
+}
+
+export async function fetchTemplates(signal?: AbortSignal): Promise<TemplateList> {
+  const body = await getJson('/api/templates', signal)
+  if (!isObject(body) || !Array.isArray(body.templates)) throw new Error('Réponse inattendue')
+  return body as unknown as TemplateList
+}
+
+export function templateFileUrl(code: string): string {
+  return `/api/templates/${encodeURIComponent(code)}/file`
+}
+
+export async function addTemplate(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/templates', body)
+}
+
+export async function validateTemplate(
+  code: string,
+  version: number,
+  rationale: string,
+): Promise<void> {
+  const path = `/api/templates/${encodeURIComponent(code)}/validate`
+  await sendJson('POST', path, { version, rationale })
+}
+
+export async function createFromTemplate(
+  code: string,
+  title: string,
+  values: Record<string, string>,
+): Promise<StoredFile> {
+  const path = `/api/templates/${encodeURIComponent(code)}/documents`
+  return (await sendJson('POST', path, { title, values })) as StoredFile
+}
+
+// --- Paie (SPEC §6.J, ADR-0047) ---
+
+export type PayrollItemKind = 'bonus' | 'overtime' | 'absence' | 'leave' | 'advance'
+export type PayslipItem = {
+  id: string
+  period: string
+  source: 'uploaded' | 'generated'
+  rectification: boolean
+  rationale: string | null
+  created_at: string
+}
+export type PayrollEmployee = {
+  user_id: string
+  name: string
+  department: string | null
+  contract: {
+    job_title: string
+    department_id: string | null
+    contract_type: string
+    hired_on: string
+    ended_on: string | null
+    base_salary_xaf: string
+  } | null
+  items: {
+    id: string
+    kind: PayrollItemKind
+    unit: 'xaf' | 'hours' | 'days'
+    quantity: string
+    rationale: string
+  }[]
+  payslips: PayslipItem[]
+}
+export type PayrollView = {
+  period: string
+  employees: PayrollEmployee[]
+  departments: { id: string; name: string }[]
+  totals: { gross_xaf: string; net_xaf: string; payslips: number }
+}
+export type PayrollPreview = {
+  rows: {
+    line: number
+    name: string
+    gross: string | null
+    deductions: string | null
+    net: string | null
+    lines: { label: string; amount: string }[]
+    rectifies: boolean
+    problems: string[]
+  }[]
+  problem: string | null
+  absent: string[]
+  ready: boolean
+}
+
+export async function fetchPayroll(period: string, signal?: AbortSignal): Promise<PayrollView> {
+  const body = await getJson(`/api/payroll?period=${encodeURIComponent(period)}`, signal)
+  if (!isObject(body) || !Array.isArray(body.employees)) throw new Error('Réponse inattendue')
+  return body as unknown as PayrollView
+}
+
+export async function payrollAction(
+  action: 'contracts' | 'items' | 'payslips' | 'import/commit',
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `/api/payroll/${action}`, body)
+}
+
+export async function cancelPayrollItem(id: string, rationale: string): Promise<void> {
+  await sendJson('POST', `/api/payroll/items/${encodeURIComponent(id)}/cancel`, { rationale })
+}
+
+export async function previewPayroll(period: string, fileId: string): Promise<PayrollPreview> {
+  const body = await sendJson('POST', '/api/payroll/import/preview', { period, file_id: fileId })
+  if (!isObject(body) || !Array.isArray(body.rows)) throw new Error('Réponse inattendue')
+  return body as unknown as PayrollPreview
+}
+
+export async function exportPayroll(period: string): Promise<Blob> {
+  const response = await fetch('/api/payroll/export', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
+    body: JSON.stringify({ period }),
+  })
+  if (response.status === 401) throw new NotSignedInError()
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null)
+    const detail = isObject(payload) ? payload.detail : null
+    const reason = isObject(detail) && typeof detail.message === 'string' ? detail.message : null
+    throw new ApiError(response.status, null, reason)
+  }
+  return response.blob()
+}
+
+export async function fetchMyPayslips(signal?: AbortSignal): Promise<PayslipItem[]> {
+  const body = await getJson('/api/payslips', signal)
+  if (!isObject(body) || !Array.isArray(body.payslips)) throw new Error('Réponse inattendue')
+  return body.payslips as PayslipItem[]
+}
+
+export async function payslipLink(id: string): Promise<string> {
+  const body = await sendJson('POST', `/api/payslips/${encodeURIComponent(id)}/link`, {})
+  if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith('/api/payslips/'))
+    throw new Error('Réponse inattendue')
+  return body.url
 }

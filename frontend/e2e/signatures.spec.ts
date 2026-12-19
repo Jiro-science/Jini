@@ -8,6 +8,48 @@ function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
+// Un vrai PDF d'une page A4, pour que le document s'affiche.
+function pdf(): Buffer {
+  const text = 'BT /F1 18 Tf 60 760 Td (Contrat de prestation) Tj ET'
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R ' +
+      '/Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]
+  let body = '%PDF-1.4\n'
+  const offsets = objects.map((object, i) => {
+    const at = body.length
+    body += `${i + 1} 0 obj\n${object}\nendobj\n`
+    return at
+  })
+  const xref = body.length
+  body += `xref\n0 6\n0000000000 65535 f \n`
+  for (const at of offsets) body += `${String(at).padStart(10, '0')} 00000 n \n`
+  body += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(body)
+}
+
+async function draw(page: Page) {
+  const pad = page.getByTestId('signature-pad')
+  await expect(page.getByTestId('signature-pad-done')).toBeDisabled()
+  const box = await pad.boundingBox()
+  if (!box) throw new Error('cadre de signature absent')
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6)
+  await page.mouse.down()
+  for (const [x, y] of [
+    [0.35, 0.2],
+    [0.45, 0.7],
+    [0.6, 0.3],
+    [0.8, 0.5],
+  ] as const)
+    await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 4 })
+  await page.mouse.up()
+  await page.getByTestId('signature-pad-done').click()
+}
+
 const DIGEST = 'a'.repeat(64)
 const REQUEST = {
   id: 'r-1',
@@ -29,6 +71,15 @@ const REQUEST = {
       kind: 'mention',
       required: true,
       expected: 'Lu et approuvé',
+      place: { page: 1, x: 0.1, y: 0.5, width: 0.35, height: 0.03 },
+    },
+    {
+      id: 'f-2',
+      label: 'Signature',
+      kind: 'signature',
+      required: true,
+      expected: null,
+      place: { page: 1, x: 0.55, y: 0.75, width: 0.3, height: 0.085 },
     },
   ],
   can_sign: true,
@@ -55,6 +106,10 @@ test('an employee signs after an explicit consent', async ({ page }) => {
   const calls: { url: string; body: unknown }[] = []
   await page.route('**/api/directory', (route) => json(route, 200, { people: [] }))
   await page.route('**/api/signatures**', (route) => {
+    if (route.request().url().endsWith('/document'))
+      return json(route, 200, { url: '/api/signatures/download/j-1' })
+    if (route.request().url().includes('/download/'))
+      return route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf() })
     if (route.request().method() === 'POST') {
       calls.push({ url: route.request().url(), body: route.request().postDataJSON() })
       return json(route, 200, { status: 'completed' })
@@ -62,21 +117,35 @@ test('an employee signs after an explicit consent', async ({ page }) => {
     return json(route, 200, { sent: [], to_sign: [REQUEST], can_send: false })
   })
   await page.goto('/signatures')
+  await page.getByTestId('signature').getByRole('button').click()
   await page.getByTestId('signature-sign').click()
+  await expect(page.getByTestId('pdf')).toBeVisible()
+  await expect(page.getByText('Encore 2 champs à remplir.')).toBeVisible()
+  await page.getByTestId('sign-next').click()
+  await page.getByTestId('signature-field-input').fill('Lu et aprouvé')
+  await page.getByTestId('sign-value-done').click()
+  // Une mention mal recopiée ne compte pas.
+  await expect(page.getByText('Encore 2 champs à remplir.')).toBeVisible()
+  await page.getByTestId('sign-next').click()
+  await page.getByTestId('signature-field-input').fill('Lu et approuvé')
+  await page.getByTestId('sign-value-done').click()
+  await page.getByTestId('sign-next').click()
+  await draw(page)
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/sign-room-${test.info().project.name}.png`,
+    })
+  await page.getByTestId('sign-finish').click()
   await expect(page.getByTestId('signature-consent')).toContainText(DIGEST)
   await expect(page.getByTestId('signature-confirm')).toBeDisabled()
   await page.getByTestId('signature-agree').check()
-  // Le champ à remplir est obligatoire : on ne signe qu'une fois la mention recopiée.
-  await expect(page.getByTestId('signature-confirm')).toBeDisabled()
-  await page.getByTestId('signature-field-input').fill('Lu et approuvé')
   await page.getByTestId('signature-confirm').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]?.url).toContain('/api/signatures/r-1/sign')
-  expect(calls[0]?.body).toEqual({
-    consent: true,
-    document_sha256: DIGEST,
-    values: { 'f-1': 'Lu et approuvé' },
-  })
+  expect(calls[0]?.body).toMatchObject({ consent: true, document_sha256: DIGEST })
+  const body = calls[0]?.body as { values: Record<string, string> } | undefined
+  expect(body?.values['f-1']).toBe('Lu et approuvé')
+  expect(body?.values['f-2']).toMatch(/^\d+,\d+( \d+,\d+)+$/)
   await noOverflow(page)
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({
@@ -88,7 +157,10 @@ test('an employee signs after an explicit consent', async ({ page }) => {
 test('an external signer gets a code and signs from the personal link', async ({ page }) => {
   const token = 'T'.repeat(43)
   const calls: { url: string; body: unknown }[] = []
-  await page.route(`**/api/sign/${token}**`, (route) => {
+  await page.route(`**/api/sign/${token}/document`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf() }),
+  )
+  await page.route(new RegExp(`/api/sign/${token}(/(code|sign|decline))?$`), (route) => {
     if (route.request().method() === 'POST') {
       calls.push({ url: route.request().url(), body: route.request().postDataJSON() })
       return json(route, 200, { status: 'code_sent' })
@@ -107,10 +179,14 @@ test('an external signer gets a code and signs from the personal link', async ({
   })
   await page.goto(`/signer/${token}`)
   await expect(page.getByTestId('external-request')).toContainText('Ana Externe')
+  await page.getByTestId('external-open').click()
+  await expect(page.getByTestId('pdf')).toBeVisible()
+  await page.getByTestId('sign-finish').click()
   await page.getByTestId('external-code').click()
+  await page.getByTestId('signature-agree').check()
+  await expect(page.getByTestId('signature-confirm')).toBeDisabled()
   await page.getByTestId('external-code-input').fill('123456')
-  await page.getByTestId('external-agree').check()
-  await page.getByTestId('external-sign').click()
+  await page.getByTestId('signature-confirm').click()
   await expect.poll(() => calls.length).toBe(2)
   expect(calls[1]?.url).toContain(`/api/sign/${token}/sign`)
   expect(calls[1]?.body).toEqual({
@@ -139,22 +215,23 @@ test('a third party verifies a signed document by its code', async ({ page }) =>
   await expect(page.getByTestId('verify-result')).toContainText('b'.repeat(64))
 })
 
-test('the sender defines a field for a signer', async ({ page }) => {
+test('the sender uploads a Word file, then places the signature on the page', async ({ page }) => {
   await session(page)
   const calls: unknown[] = []
+  const stored = { name: 'contrat.pdf', size_bytes: 10, uploaded_at: '2026-11-18T10:00:00Z' }
   await page.route('**/api/directory', (route) =>
     json(route, 200, {
       people: [{ user_id: 'u-2', given_name: 'Eli', family_name: 'Fictif', functions: [] }],
     }),
   )
   await page.route('**/api/files', (route) =>
-    json(route, 201, {
-      id: 'file-1',
-      name: 'contrat.pdf',
-      kind: 'pdf',
-      size_bytes: 10,
-      uploaded_at: '2026-11-18T10:00:00Z',
-    }),
+    json(route, 201, { ...stored, id: 'word-1', name: 'contrat.docx', kind: 'docx' }),
+  )
+  await page.route('**/api/files/pdf-1/link', (route) =>
+    json(route, 200, { url: '/api/files/download/j-1', expires_at: '2026-11-18T10:01:00Z' }),
+  )
+  await page.route('**/api/files/download/j-1', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf() }),
   )
   await page.route('**/api/signatures**', (route) => {
     if (route.request().method() === 'POST') {
@@ -163,29 +240,48 @@ test('the sender defines a field for a signer', async ({ page }) => {
     }
     return json(route, 200, { sent: [], to_sign: [], can_send: true })
   })
+  await page.route('**/api/signatures/prepare/word-1', (route) =>
+    json(route, 200, { ...stored, id: 'pdf-1', kind: 'pdf' }),
+  )
   await page.goto('/signatures')
-  const form = page.getByTestId('signature-send')
-  await form.locator('input[name=title]').fill('Contrat de prestation')
+  await page.getByTestId('signature-new').click()
   await page.getByTestId('signature-file').setInputFiles({
-    name: 'contrat.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.4'),
+    name: 'contrat.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from('PK'),
   })
+  // Le nom du document vient du fichier.
+  await expect(page.locator('input[name=title]')).toHaveValue('contrat')
+  await page.getByTestId('send-next').click()
   await page.getByTestId('signature-person').selectOption('u-2')
-  await page.getByTestId('signature-add-field').click()
-  const field = page.getByTestId('signature-field')
-  await field.locator('input').first().fill('Mention')
-  await field.locator('select').selectOption('mention')
-  await field.getByPlaceholder('Texte exact (ex. Lu et approuvé)').fill('Lu et approuvé')
+  await page.getByTestId('send-next').click()
+  await expect(page.getByTestId('pdf')).toBeVisible()
+  await expect(page.getByText('Posez une signature pour Eli Fictif.')).toBeVisible()
+  await page.getByTestId('place-signature').click()
+  const spot = page.getByTestId('placed-spot')
+  const before = await spot.boundingBox()
+  if (!before) throw new Error('champ absent')
+  await page.mouse.move(before.x + 20, before.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(before.x + 80, before.y + 60, { steps: 4 })
+  await page.mouse.up()
+  const after = await spot.boundingBox()
+  expect(after?.x).toBeGreaterThan(before.x + 50)
+  expect(after?.y).toBeGreaterThan(before.y + 40)
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/send-room-${test.info().project.name}.png`,
+    })
+  await page.getByRole('button', { name: "C'est bon" }).click()
   await page.getByTestId('signature-send-submit').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]).toMatchObject({
-    title: 'Contrat de prestation',
-    file_id: 'file-1',
+    title: 'contrat',
+    file_id: 'pdf-1',
     signers: [
       {
         user_id: 'u-2',
-        fields: [{ label: 'Mention', kind: 'mention', required: true, expected: 'Lu et approuvé' }],
+        fields: [{ label: 'Signature', kind: 'signature', place: { page: 1, width: 0.3 } }],
       },
     ],
   })

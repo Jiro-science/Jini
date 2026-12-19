@@ -68,6 +68,7 @@ async function mock(page: Page, expenses: unknown[] = []) {
 test('an employee submits an expense with a photo of the receipt', async ({ page }) => {
   const calls = await mock(page)
   await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
   const form = page.getByTestId('expense-submit')
   await form.locator('input[name=amount]').fill('25 000')
   await form.locator('input[name=description]').fill('Taxi pour le rendez-vous client')
@@ -78,7 +79,7 @@ test('an employee submits an expense with a photo of the receipt', async ({ page
     mimeType: 'image/jpeg',
     buffer: Buffer.from([0xff, 0xd8, 0xff]),
   })
-  await form.getByRole('button', { name: 'Envoyer' }).click()
+  await form.getByRole('button', { name: 'Enregistrer' }).click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]?.body).toMatchObject({
     amount: '25000',
@@ -90,10 +91,20 @@ test('an employee submits an expense with a photo of the receipt', async ({ page
   })
 })
 
+test('with expenses already there, the form opens on demand', async ({ page }) => {
+  await mock(page, [EXPENSE])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense-submit')).toHaveCount(0)
+  await page.getByTestId('expense-new').click()
+  await expect(page.getByTestId('expense-submit')).toBeVisible()
+})
+
 test('the expected validator approves or rejects with a reason', async ({ page }) => {
   const calls = await mock(page, [EXPENSE])
   await page.goto('/expenses')
   await expect(page.getByTestId('expense')).toHaveCount(1)
+  await page.getByTestId('expense').getByRole('button').click()
+  await expect(page.getByTestId('expense-sheet')).toContainText('Rendez-vous chez le partenaire')
   await page.getByTestId('expense-approve').click()
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/approve')
   await page.getByTestId('expense-reject').click()
@@ -112,13 +123,17 @@ test('nothing to decide without the right: no buttons', async ({ page }) => {
   await mock(page, [{ ...EXPENSE, can_decide: false, mine: true }])
   await page.goto('/expenses')
   await expect(page.getByTestId('expense')).toHaveCount(1)
+  await page.getByTestId('expense').getByRole('button').click()
+  await expect(page.getByTestId('expense-sheet')).toBeVisible()
   await expect(page.getByTestId('expense-approve')).toHaveCount(0)
 })
 
 test('the author adds the missing receipt afterwards', async ({ page }) => {
   const calls = await mock(page, [{ ...EXPENSE, can_decide: false, mine: true, files: 0 }])
   await page.goto('/expenses')
-  await page.getByTestId('expense-add-files').setInputFiles({
+  await expect(page.getByTestId('expense')).toHaveCount(1)
+  await page.getByTestId('expense').getByRole('button').click()
+  await page.getByTestId('receipt-add').setInputFiles({
     name: 'recu.jpg',
     mimeType: 'image/jpeg',
     buffer: Buffer.from([0xff, 0xd8, 0xff]),
@@ -171,6 +186,7 @@ test('finance marks an approved expense as paid, or cancels it with a reason', a
   const calls = await mock(page, [approved])
   await page.goto('/expenses')
   await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'to_pay')
+  await page.getByTestId('expense').getByRole('button').click()
   await page.getByTestId('expense-pay').click()
   await page.locator('input[name=paid_on]').fill('2026-11-12')
   await page.locator('input[name=reference]').fill('VIR-0042')
@@ -183,7 +199,7 @@ test('finance marks an approved expense as paid, or cancels it with a reason', a
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/cancel')
   expect(calls.at(-1)?.body).toEqual({ reason: 'Fournisseur remboursé autrement' })
   if (process.env.JINI_SCREENSHOTS)
-    await page.getByTestId('expense').screenshot({
+    await page.getByTestId('expense-sheet').screenshot({
       path: `${process.env.JINI_SCREENSHOTS}/payment-${test.info().project.name}.png`,
     })
 })
@@ -201,6 +217,7 @@ test('the author sees the payment status without any payment action', async ({ p
   ])
   await page.goto('/expenses')
   await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'paid')
+  await page.getByTestId('expense').getByRole('button').click()
   await expect(page.getByTestId('expense-pay')).toHaveCount(0)
 })
 
@@ -225,6 +242,7 @@ test('finance shows the payout method of an employee advance before paying', asy
     }),
   )
   await page.goto('/expenses')
+  await page.getByTestId('expense').getByRole('button').click()
   await page.getByTestId('expense-payout-show').click()
   await expect(page.getByTestId('expense-payout')).toContainText('GA0214000101234567890AB')
 })
@@ -240,6 +258,70 @@ test('an upcoming expense shows its due date and turns overdue', async ({ page }
     },
   ])
   await page.goto('/expenses')
-  await expect(page.getByTestId('expense-due')).toContainText('2026-11-15')
   await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'overdue')
+  await page.getByTestId('expense').getByRole('button').click()
+  await expect(page.getByTestId('expense-due')).toContainText('15 novembre')
+})
+
+test('whoever sees the expense opens its receipt from the sheet', async ({ page }) => {
+  await mock(page, [EXPENSE])
+  await page.route('**/api/expenses/e-1/files', (route) =>
+    json(route, 200, {
+      files: [
+        {
+          id: 'f-1',
+          name: 'recu-taxi.png',
+          kind: 'png',
+          size_bytes: 68,
+          uploaded_at: '2026-11-10T09:00:00Z',
+        },
+      ],
+    }),
+  )
+  await page.route('**/api/expenses/e-1/files/f-1/link', (route) =>
+    json(route, 200, {
+      url: '/api/expenses/files/download/jeton',
+      expires_at: '2026-11-10T09:01:00Z',
+    }),
+  )
+  await page.route('**/api/expenses/files/download/jeton', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    }),
+  )
+  await page.goto('/expenses')
+  await page.getByTestId('expense').getByRole('button').click()
+  // La dépense d'un autre : on voit le justificatif, on n'en ajoute pas.
+  await expect(page.getByTestId('receipt-add')).toHaveCount(0)
+  await page.getByTestId('receipt-open').click()
+  const image = page.getByRole('img', { name: 'recu-taxi.png' })
+  await expect(image).toBeVisible()
+  expect(await image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1)
+  // Échap ferme l'image, pas la fiche.
+  await page.keyboard.press('Escape')
+  await expect(image).toHaveCount(0)
+  await expect(page.getByTestId('expense-sheet')).toBeVisible()
+})
+
+test('a refused expense keeps the window open with what was typed', async ({ page }) => {
+  await mock(page, [EXPENSE])
+  await page.route('**/api/expenses', (route) =>
+    route.request().method() === 'POST'
+      ? json(route, 422, { detail: { code: 'expense_in_future', message: 'x' } })
+      : route.fallback(),
+  )
+  await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
+  const form = page.getByTestId('expense-submit')
+  await form.locator('input[name=amount]').fill('1000')
+  await form.locator('input[name=description]').fill('Essai')
+  await form.locator('input[name=rationale]').fill('Pour voir')
+  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('datée du futur')
+  await expect(form.locator('input[name=description]')).toHaveValue('Essai')
 })

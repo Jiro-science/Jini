@@ -37,6 +37,7 @@ test('the President records a decision lifting a suspended movement', async ({ p
     }),
   )
   await page.goto('/decisions')
+  await page.getByTestId('decision-new').click()
   const form = page.getByTestId('decision-record')
   await form.locator('input[name=title]').fill('Assemblée du 16 novembre')
   await form

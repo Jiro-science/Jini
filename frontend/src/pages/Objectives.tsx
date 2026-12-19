@@ -13,8 +13,11 @@ import {
   type ObjectiveView,
 } from '../api'
 import { OBJECTIVE_LABELS } from '../labels'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import Meter from '../components/Meter'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
 
 // Objectifs (SPEC §6.G) : statut et priorité affichés, pôles concernés, déclinaisons et
 // avancement, confidentialité, historique de chaque modification. L'objectif global est vu de
@@ -52,6 +55,7 @@ type State =
 export default function Objectives() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -78,9 +82,26 @@ export default function Objectives() {
 
   return (
     <main className="page">
-      <h1>
-        Objectifs <Help section="objectifs" />
-      </h1>
+      <PageHeader
+        title="Objectifs"
+        help={<Help section="objectifs" />}
+        lead="Où l’on va, et où l’on en est."
+        action={
+          state.type === 'ready' &&
+          state.view.can_create && (
+            <NewItem label="Nouvel objectif" testId="objective-new" failure={failure}>
+              {(closing) => (
+                <CreateForm
+                  view={state.view}
+                  onSubmit={closing((body: Record<string, unknown>) =>
+                    run(() => createObjective(body)),
+                  )}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -92,14 +113,47 @@ export default function Objectives() {
       {state.type === 'ready' && (
         <>
           {state.view.objectives.length === 0 && <p>Aucun objectif visible.</p>}
-          <ul className="list" data-testid="objectives">
-            {state.view.objectives.map((o) => (
-              <Objective key={o.id} objective={o} run={run} />
-            ))}
-          </ul>
-          {state.view.can_create && (
-            <CreateForm view={state.view} onSubmit={(body) => run(() => createObjective(body))} />
+          {state.view.objectives.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="objectives">
+                {state.view.objectives.map((o) => (
+                  <RecordRow
+                    key={o.id}
+                    testId="objective"
+                    title={o.title}
+                    note={o.owner}
+                    date={
+                      o.progress !== null && (
+                        <Meter
+                          value={Number(o.progress)}
+                          label="Avancement"
+                          testId="objective-progress"
+                        />
+                      )
+                    }
+                    status={{
+                      label: OBJECTIVE_LABELS[o.status] ?? o.status,
+                      tone: TONE[o.status],
+                      testId: 'objective-status',
+                    }}
+                    amount={OBJECTIVE_LABELS[o.priority]}
+                    onOpen={() => setOpenId(o.id)}
+                  />
+                ))}
+              </ul>
+            </div>
           )}
+          {state.view.objectives
+            .filter((o) => o.id === openId)
+            .map((o) => (
+              <Objective
+                key={o.id}
+                objective={o}
+                run={run}
+                failure={failure}
+                onClose={() => setOpenId(null)}
+              />
+            ))}
         </>
       )}
     </main>
@@ -107,109 +161,131 @@ export default function Objectives() {
 }
 
 function Objective({
-  objective,
+  objective: o,
   run,
+  failure,
+  onClose,
 }: {
   objective: ObjectiveView['objectives'][number]
   run: (action: () => Promise<unknown>) => Promise<boolean>
+  failure: string | null
+  onClose: () => void
 }) {
-  const [status, setStatus] = useState(objective.status)
+  const [editing, setEditing] = useState(false)
+  const [status, setStatus] = useState(o.status)
+  const [priority, setPriority] = useState(o.priority)
   const [reason, setReason] = useState('')
   const [item, setItem] = useState('')
-  const final = objective.status === 'achieved' || objective.status === 'abandoned'
+  const editable = o.can_edit && o.status !== 'achieved' && o.status !== 'abandoned'
+
+  async function save() {
+    if (priority !== o.priority && !(await run(() => changeObjectivePriority(o.id, { priority }))))
+      return
+    if (
+      status === o.status ||
+      (await run(() => changeObjectiveStatus(o.id, { status, reason: reason || null })))
+    )
+      setEditing(false)
+  }
+
   return (
-    <li
-      data-testid="objective"
-      className={`etat-${TONE[objective.status] === 'info' ? 'attente' : (TONE[objective.status] ?? 'attente')}`}
-      style={{ display: 'block' }}
-    >
-      <div>
-        <strong>{objective.title}</strong>{' '}
-        <span className={`pill ${TONE[objective.status] ?? ''}`} data-testid="objective-status">
-          {OBJECTIVE_LABELS[objective.status]}
-        </span>{' '}
-        <span className="pill">{OBJECTIVE_LABELS[objective.priority]}</span>
-        <br />
-        <small>
-          Porteur : {objective.owner} · {OBJECTIVE_LABELS[objective.confidentiality]}
-          {objective.details && objective.rationale && ` · pourquoi : ${objective.rationale}`}
-        </small>
-        {objective.progress !== null && (
-          <Meter
-            value={Number(objective.progress)}
-            label="Avancement"
-            testId="objective-progress"
-          />
-        )}
-      </div>
-      {objective.items.length > 0 && (
-        <ul className="items">
-          {objective.items.map((i) => (
-            <Item key={i.id} item={i} editable={objective.can_edit} run={run} />
-          ))}
-        </ul>
-      )}
-      {objective.can_edit && !final && (
-        <div className="actions" data-testid="objective-edit">
-          <select
-            name="status"
-            aria-label="Statut"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
+    <RecordSheet
+      testId="objective-sheet"
+      title={o.title}
+      status={{ label: OBJECTIVE_LABELS[o.status] ?? o.status, tone: TONE[o.status] }}
+      failure={failure}
+      onClose={onClose}
+      facts={[
+        ['Pourquoi', o.details && o.rationale],
+        ['Porteur', o.owner],
+        ['Priorité', OBJECTIVE_LABELS[o.priority]],
+        ['Pôles', o.departments.join(', ')],
+        ['Visible par', OBJECTIVE_LABELS[o.confidentiality]],
+      ]}
+      actions={
+        editable &&
+        (editing ? (
+          <form
+            className="form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void save()
+            }}
           >
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {OBJECTIVE_LABELS[s]}
-              </option>
-            ))}
-          </select>
-          <input
-            name="reason"
-            placeholder="Pourquoi (obligatoire pour un abandon)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
+            <label>
+              Statut
+              <select name="status" value={status} onChange={(e) => setStatus(e.target.value)}>
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {OBJECTIVE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Priorité
+              <select
+                name="priority"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {OBJECTIVE_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {status === 'abandoned' ? 'Pourquoi' : 'Pourquoi (facultatif)'}
+              <input
+                name="reason"
+                required={status === 'abandoned'}
+                minLength={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </label>
+            <div className="actions">
+              <button type="button" className="button secondary" onClick={() => setEditing(false)}>
+                Revenir
+              </button>
+              <button type="submit" className="button" data-testid="objective-status-submit">
+                Enregistrer
+              </button>
+            </div>
+          </form>
+        ) : (
           <button
             type="button"
             className="button"
-            data-testid="objective-status-submit"
-            onClick={() =>
-              void run(() =>
-                changeObjectiveStatus(objective.id, { status, reason: reason || null }),
-              )
-            }
+            data-testid="objective-edit"
+            onClick={() => setEditing(true)}
           >
-            Enregistrer le statut
+            Mettre à jour
           </button>
-          <select
-            name="priority"
-            aria-label="Priorité"
-            value={objective.priority}
-            onChange={(e) =>
-              void run(() => changeObjectivePriority(objective.id, { priority: e.target.value }))
-            }
-          >
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {OBJECTIVE_LABELS[p]}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {objective.can_edit && !final && (
+        ))
+      }
+    >
+      {o.progress !== null && <Meter value={Number(o.progress)} label="Avancement" />}
+      {(o.items.length > 0 || editable) && <h3>Étapes</h3>}
+      <ul className="steps">
+        {o.items.map((i) => (
+          <Item key={i.id} item={i} editable={editable} run={run} />
+        ))}
+      </ul>
+      {editable && (
         <form
-          className="actions"
+          className="inline-add"
           onSubmit={(event) => {
             event.preventDefault()
-            void run(() => addObjectiveItem(objective.id, { title: item })).then(
-              (ok) => ok && setItem(''),
-            )
+            void run(() => addObjectiveItem(o.id, { title: item })).then((ok) => ok && setItem(''))
           }}
         >
           <input
             name="item"
-            placeholder="Nouvelle déclinaison"
+            aria-label="Nouvelle étape"
+            placeholder="Ajouter une étape"
             required
             minLength={3}
             value={item}
@@ -220,24 +296,26 @@ function Objective({
           </button>
         </form>
       )}
-      {objective.history.length > 0 && (
+      {o.history.length > 0 && (
         <details>
-          <summary>Historique ({objective.history.length})</summary>
-          <ul>
-            {objective.history.map((h, index) => (
+          <summary>Historique ({o.history.length})</summary>
+          <ul className="history">
+            {o.history.map((h, index) => (
               <li key={index}>
-                <small>
-                  {DATE.format(new Date(h.occurred_at))} · {h.actor} ·{' '}
+                <strong>
                   {h.item ? `${h.item} : ` : ''}
                   {OBJECTIVE_LABELS[h.value] ?? h.value}
-                  {h.reason ? ` · ${h.reason}` : ''}
+                </strong>
+                <small>
+                  {h.actor}, {DATE.format(new Date(h.occurred_at))}
+                  {h.reason ? `. ${h.reason}` : ''}
                 </small>
               </li>
             ))}
           </ul>
         </details>
       )}
-    </li>
+    </RecordSheet>
   )
 }
 
@@ -253,7 +331,7 @@ function Item({
   const final = item.status === 'achieved' || item.status === 'abandoned'
   return (
     <li data-testid="objective-item">
-      {item.title} ·{' '}
+      <span>{item.title}</span>
       <span className={`pill ${TONE[item.status] ?? ''}`}>{OBJECTIVE_LABELS[item.status]}</span>
       {editable && !final && (
         <button

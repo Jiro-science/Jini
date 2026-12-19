@@ -83,28 +83,105 @@ export const CHOICE_LABELS: Record<string, string> = {
 }
 
 // Réglages courants (SPEC §7.2) : libellés et unités.
-export const SETTING_LABELS: Record<string, string> = {
-  expense_double_validation_xaf: 'Seuil de double validation des dépenses',
-  expense_shareholder_detail_xaf: 'Détail des dépenses montré aux associés au-dessus de',
-  expense_receipt_author_days: "Rappel de justificatif à l'auteur après",
-  expense_receipt_validator_days: 'Rappel de justificatif au valideur après',
-  commitment_lead_days: "Dépense d'un engagement créée avant l'échéance de",
-  report_reminder_days: "Rappel d'un signalement sans réponse après",
-  report_escalation_days: "Remontée d'un signalement au registre des décisions après",
-  capital_report_window_days: 'Délai pour signaler une ligne du capital',
-  file_max_mb: 'Taille maximale des fichiers',
-  closing_lag_months: 'Clôture du mois M à la fin du mois M +',
-  asset_managers: 'Qui enregistre et gère les biens',
-  signature_otp_minutes: 'Signature : validité du code envoyé par mail',
-  signature_otp_attempts: 'Signature : nombre d’essais du code',
-  signature_max_days: 'Signature : échéance maximale d’une demande (jours)',
-  privacy_contact_email: 'Adresse pour les demandes sur les données personnelles',
-  vault_expiry_alert_days: "Alerte avant l'échéance d'un document du coffre-fort",
-  loan_interest_needs_president: "Méthode d'intérêts d'un prêt validée par le Président",
-}
+// Réglages courants par thème (SPEC §7.2) : le libellé, et ce que le réglage change.
+export const SETTING_GROUPS: {
+  id: string
+  title: string
+  settings: Record<string, [string, string]>
+}[] = [
+  {
+    id: 'depenses',
+    title: 'Dépenses',
+    settings: {
+      expense_double_validation_xaf: [
+        'Seuil de double validation',
+        'Au-dessus, une seconde personne valide la dépense.',
+      ],
+      expense_receipt_author_days: [
+        "Justificatif manquant : rappel à l'auteur",
+        'Nombre de jours avant le premier mail.',
+      ],
+      expense_receipt_validator_days: [
+        'Justificatif manquant : rappel au valideur',
+        'Doit venir après le rappel à l’auteur.',
+      ],
+      expense_shareholder_detail_xaf: [
+        'Détail montré aux associés extérieurs',
+        'Au-dessus de ce montant, ils voient le détail ; en dessous, seulement les totaux.',
+      ],
+    },
+  },
+  {
+    id: 'finances',
+    title: 'Engagements, prêts et clôture',
+    settings: {
+      commitment_lead_days: [
+        "Dépense d'un engagement créée à l'avance",
+        "Nombre de jours avant l'échéance.",
+      ],
+      loan_interest_needs_president: [
+        "Intérêts d'un prêt validés par le Président",
+        'Sinon, le choix de la finance suffit.',
+      ],
+      closing_lag_months: ["Clôture d'un mois", '1 : le mois se ferme à la fin du mois suivant.'],
+    },
+  },
+  {
+    id: 'signature',
+    title: 'Signature',
+    settings: {
+      signature_max_days: ["Durée maximale d'une demande", 'Ensuite, la demande expire.'],
+      signature_otp_minutes: [
+        'Validité du code envoyé par mail',
+        'Pour les signataires extérieurs.',
+      ],
+      signature_otp_attempts: ['Essais permis pour le code', 'Ensuite, il faut un nouveau code.'],
+    },
+  },
+  {
+    id: 'documents',
+    title: 'Documents, fichiers et patrimoine',
+    settings: {
+      vault_expiry_alert_days: [
+        "Alerte avant l'échéance d'un document",
+        'Nombre de jours avant la date de fin.',
+      ],
+      file_max_mb: ["Taille maximale d'un fichier", 'Pour tous les fichiers envoyés dans Jini.'],
+      asset_managers: ['Qui gère les biens', 'Qui enregistre, attribue et change leur état.'],
+    },
+  },
+  {
+    id: 'signalements',
+    title: 'Signalements et données personnelles',
+    settings: {
+      capital_report_window_days: [
+        'Délai pour signaler une ligne du capital',
+        'Après son entrée en vigueur.',
+      ],
+      report_reminder_days: ['Signalement sans réponse : rappel', 'Nombre de jours d’attente.'],
+      report_escalation_days: [
+        'Signalement sans réponse : remontée',
+        'Il passe alors au registre des décisions.',
+      ],
+      privacy_contact_email: [
+        'Adresse pour les données personnelles',
+        "Affichée dans la notice d'information.",
+      ],
+    },
+  },
+]
+
+const SETTINGS = Object.assign({}, ...SETTING_GROUPS.map((g) => g.settings)) as Record<
+  string,
+  [string, string]
+>
 
 export function settingLabel(key: string): string {
-  return SETTING_LABELS[key] ?? key
+  return SETTINGS[key]?.[0] ?? key
+}
+
+export function settingHelp(key: string): string | undefined {
+  return SETTINGS[key]?.[1]
 }
 
 export function settingValue(kind: string, value: string | null): string {

@@ -1,52 +1,158 @@
-import type { Todo as TodoData } from '../api'
+import { useState } from 'react'
+
+import Icon, { type IconName } from '../components/Icon'
+import type { Todo as TodoData, TodoTask } from '../api'
 
 // « À faire pour moi » (#22, SPEC §4.8) : tâches calculées par le serveur à partir des circuits.
-const LABELS: Record<string, string> = {
-  capital_validate: 'Un mouvement de capital attend votre validation',
-  capital_oppose_possible: 'Un mouvement de capital validé est ouvert à votre opposition',
-  capital_verify: 'Une ligne du capital attend votre vérification',
-  report_handle: 'Un signalement sur le capital vous est confié',
-  bootstrap_review: "L'initialisation de Jini attend votre réponse",
-  second_passkey: 'Enregistrez une seconde passkey pour ouvrir vos accès',
-  expense_validate: 'Une dépense attend votre validation',
-  expense_pay: 'Une dépense approuvée attend son paiement',
-  commitment_renewal: 'Un engagement arrive à renouvellement : toujours utile ?',
-  report_escalated: 'Un signalement sans réponse est à trancher au registre des décisions',
-  expense_receipt_missing: "Le justificatif d'une de vos dépenses manque",
+// Les tâches de même nature tiennent sur une ligne, avec leur nombre et l'échéance la plus proche.
+type Tone = 'attente' | 'ko' | 'info'
+
+const LABELS: Record<
+  string,
+  { one: string; many: (count: number) => string; action: string; icon: IconName; tone: Tone }
+> = {
+  capital_validate: {
+    one: 'Un mouvement de capital attend votre validation',
+    many: (n) => `${n} mouvements de capital attendent votre validation`,
+    action: 'Examiner',
+    icon: 'capital',
+    tone: 'attente',
+  },
+  capital_oppose_possible: {
+    one: 'Un mouvement de capital validé est ouvert à votre opposition',
+    many: (n) => `${n} mouvements de capital validés sont ouverts à votre opposition`,
+    action: 'Examiner',
+    icon: 'capital',
+    tone: 'info',
+  },
+  capital_verify: {
+    one: 'Une ligne du capital attend votre vérification',
+    many: (n) => `${n} lignes du capital attendent votre vérification`,
+    action: 'Vérifier',
+    icon: 'check',
+    tone: 'info',
+  },
+  report_handle: {
+    one: 'Un signalement sur le capital vous est confié',
+    many: (n) => `${n} signalements sur le capital vous sont confiés`,
+    action: 'Traiter',
+    icon: 'alert',
+    tone: 'ko',
+  },
+  bootstrap_review: {
+    one: "L'initialisation de Jini attend votre réponse",
+    many: () => "L'initialisation de Jini attend votre réponse",
+    action: 'Examiner',
+    icon: 'check',
+    tone: 'attente',
+  },
+  second_passkey: {
+    one: 'Enregistrez une seconde passkey pour ouvrir vos accès',
+    many: () => 'Enregistrez une seconde passkey pour ouvrir vos accès',
+    action: 'Enregistrer',
+    icon: 'account',
+    tone: 'attente',
+  },
+  expense_validate: {
+    one: 'Une dépense attend votre validation',
+    many: (n) => `${n} dépenses attendent votre validation`,
+    action: 'Examiner',
+    icon: 'clock',
+    tone: 'attente',
+  },
+  expense_pay: {
+    one: 'Une dépense approuvée attend son paiement',
+    many: (n) => `${n} dépenses approuvées attendent leur paiement`,
+    action: 'Payer',
+    icon: 'expenses',
+    tone: 'info',
+  },
+  commitment_renewal: {
+    one: 'Un engagement arrive à renouvellement : toujours utile ?',
+    many: (n) => `${n} engagements arrivent à renouvellement : toujours utiles ?`,
+    action: 'Répondre',
+    icon: 'clock',
+    tone: 'info',
+  },
+  report_escalated: {
+    one: 'Un signalement sans réponse est à trancher au registre des décisions',
+    many: (n) => `${n} signalements sans réponse sont à trancher au registre des décisions`,
+    action: 'Trancher',
+    icon: 'alert',
+    tone: 'ko',
+  },
+  expense_receipt_missing: {
+    one: "Le justificatif d'une de vos dépenses manque",
+    many: (n) => `Les justificatifs de ${n} de vos dépenses manquent`,
+    action: 'Ajouter',
+    icon: 'clip',
+    tone: 'ko',
+  },
 }
 
-const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
-const NUMBER = new Intl.NumberFormat('fr-FR')
+const DATE = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+const SOON_MS = 3 * 24 * 3600 * 1000
+
+type TaskGroup = { kind: string; path: string; count: number; due_at: string | null }
+
+function groupTasks(tasks: TodoTask[]): TaskGroup[] {
+  const groups = new Map<string, TaskGroup>()
+  for (const task of tasks) {
+    const key = `${task.kind} ${task.path}`
+    const group = groups.get(key)
+    if (!group) {
+      groups.set(key, { kind: task.kind, path: task.path, count: 1, due_at: task.due_at })
+      continue
+    }
+    group.count += 1
+    if (task.due_at && (!group.due_at || new Date(task.due_at) < new Date(group.due_at)))
+      group.due_at = task.due_at
+  }
+  return [...groups.values()]
+}
 
 export default function TodoList({ todo }: { todo: TodoData }) {
-  const { my_shares, total_shares } = todo.dashboard
+  const [now] = useState(() => Date.now())
+  if (todo.tasks.length === 0)
+    return (
+      <p className="subtitle" data-testid="todo-empty">
+        Les validations, échéances et justificatifs à fournir apparaîtront ici.
+      </p>
+    )
   return (
-    <>
-      <h2>À faire pour moi</h2>
-      {todo.tasks.length === 0 ? (
-        <p data-testid="todo-empty">Rien à faire pour l'instant.</p>
-      ) : (
-        <ul className="list" data-testid="todo">
-          {todo.tasks.map((task, index) => (
-            <li
-              key={`${task.kind}-${task.resource_id ?? index}`}
-              data-testid="todo-task"
-              data-kind={task.kind}
-            >
-              <a href={task.path}>{LABELS[task.kind] ?? task.kind}</a>
-              {task.due_at && <small> — jusqu'au {DATE.format(new Date(task.due_at))}</small>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {total_shares > 0 && (
-        <p data-testid="dashboard-shares">
-          Capital : {NUMBER.format(total_shares)} actions effectives
-          {my_shares > 0 &&
-            `, dont ${NUMBER.format(my_shares)} à vous (${((my_shares * 100) / total_shares).toFixed(2).replace('.', ',')} %)`}
-          .
-        </p>
-      )}
-    </>
+    <ul className="rows tasks" aria-label="À faire pour moi" data-testid="todo">
+      {groupTasks(todo.tasks).map((group) => {
+        const label = LABELS[group.kind]
+        const soon = group.due_at && new Date(group.due_at).getTime() - now < SOON_MS
+        return (
+          <li
+            key={`${group.kind}-${group.path}`}
+            data-testid="todo-task"
+            data-kind={group.kind}
+            data-count={group.count}
+          >
+            <a href={group.path}>
+              <span className={`tile ${label?.tone ?? 'info'}`}>
+                <Icon name={label?.icon ?? 'check'} />
+              </span>
+              <span className="row-title">
+                {!label ? group.kind : group.count === 1 ? label.one : label.many(group.count)}
+              </span>
+              {group.due_at && (
+                <span className={soon ? 'due soon' : 'due'}>
+                  avant le {DATE.format(new Date(group.due_at))}
+                </span>
+              )}
+              <span className="row-action">{label?.action ?? 'Ouvrir'}</span>
+            </a>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

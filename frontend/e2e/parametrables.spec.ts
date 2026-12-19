@@ -66,6 +66,8 @@ test('the President changes a setting with a reason', async ({ page }) => {
     })
   })
   await page.goto('/reglages')
+  // Une catégorie, ses réglages, puis un réglage.
+  await page.getByRole('link', { name: 'Engagements, prêts et clôture' }).click()
   const lead = page.locator('[data-key=commitment_lead_days]')
   await expect(lead.getByTestId('setting-value')).toHaveText('15 jours')
   await lead.getByTestId('setting-edit').click()
@@ -79,6 +81,9 @@ test('the President changes a setting with a reason', async ({ page }) => {
     rationale: 'Trésorerie serrée',
   })
   await expect(page.locator('[data-key=loan_interest_needs_president]')).toContainText('Oui')
+  // La recherche traverse les catégories.
+  await page.getByTestId('settings-search').fill('interets')
+  await expect(page.getByTestId('setting')).toHaveCount(1)
   await noOverflow(page)
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({
@@ -104,7 +109,7 @@ test('a reader without the right sees no edit button', async ({ page }) => {
       history: [],
     }),
   )
-  await page.goto('/reglages')
+  await page.goto('/reglages#documents')
   await expect(page.getByTestId('setting-value')).toHaveText('20 Mo')
   await expect(page.getByTestId('setting-edit')).toHaveCount(0)
 })
@@ -145,6 +150,7 @@ test('finance proposes an interest method, the President validates it', async ({
     return json(route, 200, { loans: [loan], can_manage: canManage, shareholders: [] })
   })
   await page.goto('/prets')
+  await page.getByTestId('loan').getByRole('button').click()
   await page.getByTestId('loan-interest-change').click()
   await page.locator('select[name=method]').selectOption('compound')
   await page.locator('.interest input[name=rationale]').fill('Contrat signé')
@@ -169,6 +175,7 @@ test('finance proposes an interest method, the President validates it', async ({
   }
   canManage = false
   await page.reload()
+  await page.getByTestId('loan').getByRole('button').click()
   await expect(page.getByTestId('loan-interest-pending')).toBeVisible()
   await page.getByTestId('loan-interest-approve').click()
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/loans/interest/t-1/review')
@@ -205,6 +212,7 @@ test('the President sets a circuit: two finance members validate every expense',
     })
   })
   await page.goto('/reglages')
+  await page.getByRole('link', { name: 'Qui valide quoi' }).click()
   const circuit = page.getByTestId('circuit')
   await expect(circuit.getByTestId('circuit-step')).toHaveCount(2)
   await circuit.getByTestId('circuit-edit').click()

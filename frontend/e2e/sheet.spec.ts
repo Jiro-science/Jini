@@ -51,7 +51,7 @@ test('a shareholder reads their own sheet', async ({ page }) => {
   await page.route('**/api/capital/sheet**', (route) => json(route, 200, SHEET))
   await page.goto('/fiche')
   await expect(page.getByTestId('sheet-shares')).toContainText('75,00 %')
-  await expect(page.getByTestId('sheet-remaining')).toContainText('2027-06-30')
+  await expect(page.getByTestId('sheet-remaining')).toContainText('30 juin 2027')
   await expect(page.getByTestId('sheet')).toContainText('Application TaxiPay')
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

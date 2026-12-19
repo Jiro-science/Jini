@@ -9,8 +9,10 @@ import {
   type Account as AccountData,
 } from '../api'
 import { Menu } from '../components/Menu'
+import PhotoForm from '../components/PhotoForm'
 import PayoutMethod from '../components/PayoutMethod'
 import Help from '../components/Help'
+import PageHeader from '../components/PageHeader'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
@@ -51,9 +53,7 @@ export default function Account() {
 
   return (
     <main className="page">
-      <h1>
-        Mon compte <Help section="compte" />
-      </h1>
+      <PageHeader title="Mon compte" help={<Help section="compte" />} />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && (
         <div data-testid="signed-out">
@@ -96,7 +96,6 @@ export default function Account() {
               </a>
             </div>
           )}
-          <Menu permissions={state.account.permissions} />
           <p data-testid="signed-in">Vous êtes connecté.</p>
           <dl className="details">
             <dt>Connecté depuis</dt>
@@ -110,16 +109,19 @@ export default function Account() {
                 : 'Aucune'}
             </dd>
           </dl>
+          {state.account.permissions.includes('files.upload') && <PhotoForm />}
           {state.account.permissions.includes('payout.own') && <PayoutMethod />}
           <button
             type="button"
-            className="button"
+            className="button secondary"
             onClick={handleSignOut}
             disabled={signingOut}
             data-testid="sign-out-button"
           >
             Se déconnecter
           </button>
+          <h2>Toutes les rubriques</h2>
+          <Menu permissions={state.account.permissions} />
         </>
       )}
     </main>

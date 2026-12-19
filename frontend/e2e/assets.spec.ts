@@ -52,6 +52,7 @@ test('finance records a purchase and puts an asset out of service', async ({ pag
   const calls = await mock(page, [LAPTOP], true)
   await page.goto('/patrimoine')
   await expect(page.getByTestId('asset-status')).toHaveText('En attente')
+  await page.getByTestId('asset-new').click()
   const form = page.getByTestId('asset-declare')
   await form.locator('input[name=name]').fill('Écran 27 pouces')
   await form.locator('input[name=category]').fill('Informatique')
@@ -67,6 +68,7 @@ test('finance records a purchase and puts an asset out of service', async ({ pag
     expense_category_id: 'k-1',
     paid_by: 'company',
   })
+  await page.getByTestId('asset').getByRole('button').click()
   await page.getByTestId('asset-state').click()
   await page.locator('select[name=state]').selectOption('out_of_service')
   await page.locator('input[name=reason]').fill('Écran cassé')
@@ -92,6 +94,9 @@ test('an employee sees the asset attributed to them, without managing it', async
   )
   await page.goto('/patrimoine')
   await expect(page.getByTestId('asset-status')).toHaveText('Confirmé')
+  await page.getByTestId('asset').getByRole('button').click()
+  await expect(page.getByTestId('asset-sheet')).toContainText('Vous')
   await expect(page.getByTestId('asset-state')).toHaveCount(0)
+  await expect(page.getByTestId('receipt-add')).toHaveCount(0)
   await expect(page.getByTestId('asset-declare')).toHaveCount(0)
 })

@@ -32,7 +32,11 @@ import {
 import CapitalCharts from '../components/CapitalCharts'
 import RegisterExport from '../components/RegisterExport'
 import WorkbookPreview from '../components/WorkbookPreview'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
+import KeyFigure from '../components/KeyFigure'
+import PageHeader from '../components/PageHeader'
+import { formatXaf } from '../format'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -60,7 +64,7 @@ const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'UTC' })
 
 function xaf(value: string | null): string {
-  return value === null ? '—' : `${XAF.format(Number(value))} XAF`
+  return value === null ? '—' : formatXaf(value)
 }
 
 function day(value: string | null): string {
@@ -85,6 +89,57 @@ type State =
   | { type: 'ready'; view: CapitalView; permissions: string[]; reports: CapitalReport[] }
   | { type: 'signed-out' }
   | { type: 'error' }
+
+function Figures({ view }: { view: CapitalView }) {
+  const sum = (key: 'subscribed_xaf' | 'paid_xaf' | 'remaining_xaf') => {
+    const known = view.positions.map((p) => p[key]).filter((value) => value !== null)
+    return known.length > 0 ? known.reduce((total, value) => total + Number(value), 0) : null
+  }
+  const subscribed = sum('subscribed_xaf')
+  const paid = sum('paid_xaf')
+  const remaining = sum('remaining_xaf')
+  const mine = view.positions.find((p) => p.shareholder_id === view.my_shareholder_id)
+  // Un associé extérieur ne voit que ses propres montants : le libellé le dit.
+  const scope = view.detail ? '' : ', vos actions'
+  return (
+    <div className="key-figures" data-testid="capital-figures">
+      {subscribed !== null && (
+        <KeyFigure
+          icon="capital"
+          tone="info"
+          label={`Souscrit${scope}`}
+          value={formatXaf(subscribed)}
+        />
+      )}
+      {paid !== null && (
+        <KeyFigure
+          icon="check"
+          tone="ok"
+          label={`Libéré${scope}`}
+          value={formatXaf(paid)}
+          note={subscribed ? `${Math.round((paid * 100) / subscribed)} % du souscrit` : undefined}
+        />
+      )}
+      {remaining !== null && remaining > 0 && (
+        <KeyFigure
+          icon="clock"
+          tone="attente"
+          label={`Reste à libérer${scope}`}
+          value={formatXaf(remaining)}
+        />
+      )}
+      {mine && (
+        <KeyFigure
+          icon="account"
+          tone="info"
+          label="Vos actions"
+          value={XAF.format(mine.shares)}
+          note={`${mine.percent.replace('.', ',')} % du capital`}
+        />
+      )}
+    </div>
+  )
+}
 
 export default function Capital() {
   const [state, setState] = useState<State>({ type: 'loading' })
@@ -135,9 +190,7 @@ export default function Capital() {
   if (state.type !== 'ready')
     return (
       <main className="page">
-        <h1>
-          Capital <Help section="capital" />
-        </h1>
+        <PageHeader title="Capital" help={<Help section="capital" />} />
         {state.type === 'loading' && <p role="status">Chargement…</p>}
         {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
         {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -149,12 +202,26 @@ export default function Capital() {
   const names = new Map(view.positions.map((p) => [p.shareholder_id, p.name]))
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Capital <Help section="capital" />
-      </h1>
+      <PageHeader
+        title="Capital"
+        help={<Help section="capital" />}
+        lead={`${XAF.format(view.total_shares)} actions effectives.`}
+        action={
+          permissions.includes('capital.propose') && (
+            <NewItem label="Proposer un mouvement" testId="movement-new" failure={failure}>
+              {(closing) => (
+                <ProposeForm
+                  positions={view.positions}
+                  onSubmit={closing((movement: Parameters<typeof proposeMovement>[0]) =>
+                    run(() => proposeMovement(movement)),
+                  )}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
+      <Figures view={view} />
       {failure && (
         <p role="alert" data-testid="capital-error">
           {failure}
@@ -162,8 +229,8 @@ export default function Capital() {
       )}
       <h2>Répartition</h2>
       <p>
-        {XAF.format(view.total_shares)} actions effectives. Seuls les mouvements effectifs comptent
-        (après la validation et un délai d'opposition de {view.objection_days} jours).
+        Seuls les mouvements effectifs comptent (après la validation et un délai d'opposition de{' '}
+        {view.objection_days} jours).
       </p>
       <CapitalCharts view={view} />
       <div className="table-wrap">
@@ -171,11 +238,11 @@ export default function Capital() {
           <thead>
             <tr>
               <th>Actionnaire</th>
-              <th>Actions</th>
-              <th>Part</th>
-              <th>Souscrit</th>
-              <th>Libéré</th>
-              <th>Reste à libérer</th>
+              <th className="number">Actions</th>
+              <th className="number">Part</th>
+              <th className="number">Souscrit</th>
+              <th className="number">Libéré</th>
+              <th className="number">Reste à libérer</th>
               <th>Échéance</th>
             </tr>
           </thead>
@@ -187,11 +254,11 @@ export default function Capital() {
                 data-mine={p.shareholder_id === view.my_shareholder_id}
               >
                 <td>{p.name}</td>
-                <td>{XAF.format(p.shares)}</td>
-                <td>{p.percent.replace('.', ',')} %</td>
-                <td>{xaf(p.subscribed_xaf)}</td>
-                <td>{xaf(p.paid_xaf)}</td>
-                <td>{xaf(p.remaining_xaf)}</td>
+                <td className="number">{XAF.format(p.shares)}</td>
+                <td className="number">{p.percent.replace('.', ',')} %</td>
+                <td className="number">{xaf(p.subscribed_xaf)}</td>
+                <td className="number">{xaf(p.paid_xaf)}</td>
+                <td className="number">{xaf(p.remaining_xaf)}</td>
                 <td>{day(p.next_due)}</td>
               </tr>
             ))}
@@ -211,8 +278,7 @@ export default function Capital() {
               <br />
               <small>
                 {STATUSES[m.status] ?? m.status}
-                {m.blocked &&
-                  ' — bloqué : personne ne peut le valider, les fondateurs sont alertés'}
+                {m.blocked && ', bloqué : personne ne peut le valider, les fondateurs sont alertés'}
                 {' · '}
                 {m.rationale}
               </small>
@@ -319,22 +385,60 @@ export default function Capital() {
         </section>
       )}
 
-      {permissions.includes('capital.propose') && (
-        <ImportForm onDone={() => void load()} onError={setFailure} />
-      )}
-      {permissions.includes('capital.propose') && (
-        <ProposeForm
-          positions={view.positions}
-          onSubmit={(movement) => run(() => proposeMovement(movement))}
-        />
-      )}
-      {permissions.includes('shareholders.register') && (
-        <RegisterForm onSubmit={(id, kind) => run(() => registerShareholder(id, kind))} />
-      )}
-      {permissions.includes('shareholders.register') && (
-        <InviteForm onSubmit={(body) => run(() => inviteShareholder(body))} />
-      )}
-      {permissions.includes('capital.export') && <RegisterExport />}
+      <div className="actions more-actions">
+        {permissions.includes('shareholders.register') && (
+          <NewItem
+            label="Inviter un actionnaire"
+            testId="shareholder-invite-new"
+            failure={failure}
+            secondary
+          >
+            {(closing) => (
+              <InviteForm
+                onSubmit={closing((body: Parameters<typeof inviteShareholder>[0]) =>
+                  run(() => inviteShareholder(body)),
+                )}
+              />
+            )}
+          </NewItem>
+        )}
+        {permissions.includes('shareholders.register') && (
+          <NewItem
+            label="Inscrire un actionnaire"
+            testId="shareholder-register-new"
+            failure={failure}
+            secondary
+          >
+            {(closing) => (
+              <RegisterForm
+                onSubmit={closing((id: string, kind: string) =>
+                  run(() => registerShareholder(id, kind)),
+                )}
+              />
+            )}
+          </NewItem>
+        )}
+        {permissions.includes('capital.propose') && (
+          <NewItem
+            label="Importer depuis Excel"
+            testId="register-import"
+            failure={failure}
+            secondary
+          >
+            {() => <ImportForm onDone={() => void load()} onError={setFailure} />}
+          </NewItem>
+        )}
+        {permissions.includes('capital.export') && (
+          <NewItem
+            label="Exporter le registre"
+            testId="register-export-open"
+            failure={failure}
+            secondary
+          >
+            {() => <RegisterExport />}
+          </NewItem>
+        )}
+      </div>
     </main>
   )
 }
@@ -742,7 +846,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
                   Ligne {r.line} · {TYPE_FROM_IMPORT[String(r.values.type)] ?? '?'} ·{' '}
                   {String(r.values.amount_original ?? '?')} {String(r.values.currency ?? '')}
                 </label>
-                {r.problems.length > 0 && <small> — {r.problems.join(', ')}</small>}
+                {r.problems.length > 0 && <small> : {r.problems.join(', ')}</small>}
               </li>
             ))}
           </ul>

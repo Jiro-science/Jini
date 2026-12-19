@@ -12,17 +12,26 @@ import {
   type LoanView,
 } from '../api'
 import { INTEREST_LABELS } from '../labels'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import Meter from '../components/Meter'
+import { formatLongDay, formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
 
 // Prêts à l'entreprise (SPEC §6.B) : par un associé (compte courant) ou un tiers. La finance
 // enregistre prêts et remboursements ; le capital restant dû se calcule à partir des
 // remboursements de capital. Le taux convenu est affiché, jamais transformé en intérêts.
 
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
-
 function xaf(value: string): string {
-  return `${XAF.format(Number(value))} XAF`
+  return formatXaf(value)
+}
+
+// Où en est un prêt, en deux mots.
+function standing(loan: LoanItem): { label: string; tone: string } {
+  if (loan.pending_terms) return { label: 'Intérêts à valider', tone: 'attente' }
+  if (Number(loan.outstanding_xaf) === 0) return { label: 'Remboursé', tone: 'ok' }
+  return { label: 'Reste dû', tone: 'info' }
 }
 
 function message(error: unknown): string {
@@ -47,6 +56,7 @@ type State =
 export default function Loans() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -75,12 +85,24 @@ export default function Loans() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Prêts à l'entreprise <Help section="prets" />
-      </h1>
+      <PageHeader
+        title="Prêts à l'entreprise"
+        help={<Help section="prets" />}
+        lead="Ce que l’entreprise doit encore."
+        action={
+          state.type === 'ready' &&
+          state.view.can_manage && (
+            <NewItem label="Nouveau prêt" testId="loan-new" failure={failure}>
+              {(closing) => (
+                <LoanForm
+                  view={state.view}
+                  onSubmit={closing((body: Record<string, unknown>) => run(() => recordLoan(body)))}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les prêts ne vous sont pas ouverts.</p>}
@@ -93,14 +115,36 @@ export default function Loans() {
       {state.type === 'ready' && (
         <>
           {state.view.loans.length === 0 && <p>Aucun prêt enregistré.</p>}
-          <ul className="list movements" data-testid="loans">
-            {state.view.loans.map((loan) => (
-              <Loan key={loan.id} loan={loan} canManage={state.view.can_manage} run={run} />
-            ))}
-          </ul>
-          {state.view.can_manage && (
-            <LoanForm view={state.view} onSubmit={(body) => run(() => recordLoan(body))} />
+          {state.view.loans.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="loans">
+                {state.view.loans.map((loan) => (
+                  <RecordRow
+                    key={loan.id}
+                    testId="loan"
+                    title={loan.mine ? `${loan.lender} (vous)` : loan.lender}
+                    note={loan.rationale}
+                    date={formatLongDay(loan.granted_on)}
+                    status={standing(loan)}
+                    amount={<span data-testid="loan-outstanding">{xaf(loan.outstanding_xaf)}</span>}
+                    onOpen={() => setOpenId(loan.id)}
+                  />
+                ))}
+              </ul>
+            </div>
           )}
+          {state.view.loans
+            .filter((loan) => loan.id === openId)
+            .map((loan) => (
+              <Loan
+                key={loan.id}
+                loan={loan}
+                canManage={state.view.can_manage}
+                run={run}
+                failure={failure}
+                onClose={() => setOpenId(null)}
+              />
+            ))}
         </>
       )}
     </main>
@@ -111,10 +155,14 @@ function Loan({
   loan,
   canManage,
   run,
+  failure,
+  onClose,
 }: {
   loan: LoanItem
   canManage: boolean
   run: (action: () => Promise<unknown>) => Promise<boolean>
+  failure: string | null
+  onClose: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<'principal' | 'interest'>('principal')
@@ -123,123 +171,130 @@ function Loan({
   const [rationale, setRationale] = useState('')
 
   return (
-    <li data-testid="loan">
-      <div>
-        <strong>{xaf(loan.amount_xaf)}</strong> · {loan.lender}
-        {loan.lender_kind === 'shareholder' ? ' (associé)' : ' (tiers)'}
-        {loan.mine && ' · mon prêt'} · le {loan.granted_on}
-        <br />
-        <small data-testid="loan-outstanding">
-          Restant dû : {xaf(loan.outstanding_xaf)} · intérêts versés : {xaf(loan.interest_paid_xaf)}
-          {loan.monthly_interest_rate &&
-            ` · taux convenu : ${loan.monthly_interest_rate} % par mois`}
-          {loan.maturity_on && ` · échéance le ${loan.maturity_on}`}
-        </small>
-        {Number(loan.amount_xaf) > 0 && (
-          <Meter
-            value={
-              ((Number(loan.amount_xaf) - Number(loan.outstanding_xaf)) / Number(loan.amount_xaf)) *
-              100
-            }
-            label="Capital du prêt remboursé"
-            testId="loan-repaid"
-          />
-        )}
-        <br />
-        <small>Pourquoi : {loan.rationale}</small>
-        {loan.conditions && (
+    <RecordSheet
+      testId="loan-sheet"
+      title={loan.lender}
+      amount={xaf(loan.outstanding_xaf)}
+      status={standing(loan)}
+      failure={failure}
+      onClose={onClose}
+      facts={[
+        ['Pourquoi', loan.rationale],
+        ['Montant prêté', xaf(loan.amount_xaf)],
+        ['Prêteur', loan.lender_kind === 'shareholder' ? 'Associé' : 'Tiers'],
+        ['Accordé le', formatLongDay(loan.granted_on)],
+        ['À rendre avant', loan.maturity_on && formatLongDay(loan.maturity_on)],
+        ['Taux convenu', loan.monthly_interest_rate && `${loan.monthly_interest_rate} % par mois`],
+        ['Intérêts versés', Number(loan.interest_paid_xaf) > 0 && xaf(loan.interest_paid_xaf)],
+        ['Conditions', loan.conditions],
+      ]}
+      actions={
+        canManage && (
           <>
-            <br />
-            <small>Conditions : {loan.conditions}</small>
+            {canManage && !open && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setOpen(true)}
+                data-testid="loan-repay"
+              >
+                Enregistrer un remboursement
+              </button>
+            )}
+            {canManage && open && (
+              <form
+                className="form"
+                onSubmit={(event: FormEvent) => {
+                  event.preventDefault()
+                  void run(() =>
+                    recordRepayment(loan.id, {
+                      kind,
+                      amount: amount.replace(/\s/g, '').replace(',', '.'),
+                      paid_on: paidOn,
+                      rationale,
+                    }),
+                  ).then((ok) => ok && setOpen(false))
+                }}
+              >
+                <label>
+                  Nature
+                  <select
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value as 'principal' | 'interest')}
+                    name="kind"
+                  >
+                    <option value="principal">Capital</option>
+                    <option value="interest">Intérêts</option>
+                  </select>
+                </label>
+                <label>
+                  Montant (XAF)
+                  <input
+                    required
+                    inputMode="decimal"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    name="amount"
+                  />
+                </label>
+                <label>
+                  Payé le
+                  <input
+                    required
+                    type="date"
+                    value={paidOn}
+                    onChange={(e) => setPaidOn(e.target.value)}
+                    name="paid_on"
+                  />
+                </label>
+                <label>
+                  Pourquoi
+                  <input
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    value={rationale}
+                    onChange={(e) => setRationale(e.target.value)}
+                    name="rationale"
+                  />
+                </label>
+                <button type="submit" className="button" data-testid="loan-repay-confirm">
+                  Enregistrer
+                </button>
+              </form>
+            )}
           </>
-        )}
-      </div>
+        )
+      }
+    >
+      {Number(loan.amount_xaf) > 0 && (
+        <Meter
+          value={
+            ((Number(loan.amount_xaf) - Number(loan.outstanding_xaf)) / Number(loan.amount_xaf)) *
+            100
+          }
+          label="Capital du prêt remboursé"
+          testId="loan-repaid"
+        />
+      )}
       {loan.repayments.length > 0 && (
-        <ul>
-          {loan.repayments.map((r, index) => (
-            <li key={`${r.paid_on}-${index}`}>
-              <small>
-                {r.paid_on} · {r.kind === 'principal' ? 'capital' : 'intérêts'} ·{' '}
-                {xaf(r.amount_xaf)}
-              </small>
-            </li>
-          ))}
-        </ul>
+        <>
+          <h3>Remboursements</h3>
+          <ul className="history">
+            {loan.repayments.map((r, index) => (
+              <li key={`${r.paid_on}-${index}`}>
+                <strong>{xaf(r.amount_xaf)}</strong>
+                <small>
+                  {r.kind === 'principal' ? 'Capital' : 'Intérêts'}, {formatLongDay(r.paid_on)}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
+      <h3>Intérêts</h3>
       <Interest loan={loan} canManage={canManage} run={run} />
-      {canManage && !open && (
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => setOpen(true)}
-          data-testid="loan-repay"
-        >
-          Enregistrer un remboursement
-        </button>
-      )}
-      {canManage && open && (
-        <form
-          className="form"
-          onSubmit={(event: FormEvent) => {
-            event.preventDefault()
-            void run(() =>
-              recordRepayment(loan.id, {
-                kind,
-                amount: amount.replace(/\s/g, '').replace(',', '.'),
-                paid_on: paidOn,
-                rationale,
-              }),
-            ).then((ok) => ok && setOpen(false))
-          }}
-        >
-          <label>
-            Nature
-            <select
-              value={kind}
-              onChange={(e) => setKind(e.target.value as 'principal' | 'interest')}
-              name="kind"
-            >
-              <option value="principal">Capital</option>
-              <option value="interest">Intérêts</option>
-            </select>
-          </label>
-          <label>
-            Montant (XAF)
-            <input
-              required
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              name="amount"
-            />
-          </label>
-          <label>
-            Payé le
-            <input
-              required
-              type="date"
-              value={paidOn}
-              onChange={(e) => setPaidOn(e.target.value)}
-              name="paid_on"
-            />
-          </label>
-          <label>
-            Pourquoi
-            <input
-              required
-              minLength={3}
-              maxLength={500}
-              value={rationale}
-              onChange={(e) => setRationale(e.target.value)}
-              name="rationale"
-            />
-          </label>
-          <button type="submit" className="button" data-testid="loan-repay-confirm">
-            Enregistrer
-          </button>
-        </form>
-      )}
-    </li>
+    </RecordSheet>
   )
 }
 
@@ -264,7 +319,7 @@ function Interest({
   return (
     <div className="interest" data-testid="loan-interest">
       <small>
-        Intérêts : {INTEREST_LABELS[loan.interest_method]}
+        {INTEREST_LABELS[loan.interest_method]}
         {loan.day_count && ` (${INTEREST_LABELS[loan.day_count]})`}
         {loan.interest_due_xaf !== null && (
           <>

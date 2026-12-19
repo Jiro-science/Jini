@@ -18,6 +18,8 @@ import {
   statuteLabel,
 } from '../labels'
 import Help from '../components/Help'
+import { formatDay } from '../format'
+import PageHeader from '../components/PageHeader'
 
 // Paramètres statutaires (SPEC §7.1, circuit 5.5) : Jini applique les mécanismes, la société
 // en définit les valeurs. Une valeur se propose avec la décision qui l'a adoptée (finance),
@@ -73,13 +75,11 @@ export default function Statutes() {
 
   return (
     <main className="page">
-      <h1>
-        Paramètres statutaires <Help section="statuts" />
-      </h1>
-      <p className="subtitle">
-        Jini applique les règles ; les valeurs sont celles que vous adoptez (statuts, pacte,
-        décisions). Une valeur entre en vigueur après validation et délai d'opposition.
-      </p>
+      <PageHeader
+        title="Paramètres statutaires"
+        help={<Help section="statuts" />}
+        lead="Les règles adoptées dans vos statuts, votre pacte et vos décisions."
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && (
@@ -302,7 +302,7 @@ function Parameter({
               {view.decisions.length === 0 && <option value="">Aucune décision effective</option>}
               {view.decisions.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.title} ({d.decided_on})
+                  {d.title} ({formatDay(d.decided_on)})
                 </option>
               ))}
             </select>

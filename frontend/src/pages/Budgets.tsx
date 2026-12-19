@@ -8,14 +8,16 @@ import {
   type BudgetLine,
   type BudgetView,
 } from '../api'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import Meter from '../components/Meter'
+import { formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
 
 // Budgets mensuels par pôle (SPEC §6.C) : budget du mois et dépenses approuvées du mois, avec
 // une alerte à 80 % puis au dépassement. La finance et le Président fixent les budgets ; un
 // responsable voit ses pôles. Un nouveau budget remplace le précédent sans l'effacer.
 
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 const LEVEL: Record<BudgetLine['level'], string> = {
@@ -77,12 +79,19 @@ export default function Budgets() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Budgets des pôles <Help section="budgets" />
-      </h1>
+      <PageHeader
+        title="Budgets des pôles"
+        help={<Help section="budgets" />}
+        lead="Ce que chaque pôle peut dépenser."
+        action={
+          state.type === 'ready' &&
+          state.view.can_manage && (
+            <NewItem label="Fixer un budget" testId="budget-new" failure={failure}>
+              {(closing) => <BudgetForm view={state.view} onSubmit={closing(submit)} />}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les budgets ne vous sont pas ouverts.</p>}
@@ -111,8 +120,8 @@ export default function Budgets() {
                 <thead>
                   <tr>
                     <th>Pôle</th>
-                    <th>Budget</th>
-                    <th>Réel (approuvé)</th>
+                    <th className="number">Budget</th>
+                    <th className="number">Réel (approuvé)</th>
                     <th>%</th>
                     <th>État</th>
                   </tr>
@@ -121,10 +130,10 @@ export default function Budgets() {
                   {state.view.lines.map((line) => (
                     <tr key={line.department_id} data-testid="budget-line" data-level={line.level}>
                       <td>{line.department}</td>
-                      <td>
-                        {line.budget_xaf ? `${XAF.format(Number(line.budget_xaf))} XAF` : '—'}
+                      <td className="number">
+                        {line.budget_xaf ? formatXaf(line.budget_xaf) : '—'}
                       </td>
-                      <td>{XAF.format(Number(line.spent_xaf))} XAF</td>
+                      <td className="number">{formatXaf(line.spent_xaf)}</td>
                       <td>
                         {line.budget_xaf && Number(line.budget_xaf) > 0 ? (
                           <Meter
@@ -150,7 +159,6 @@ export default function Budgets() {
               </table>
             </div>
           )}
-          {state.view.can_manage && <BudgetForm view={state.view} onSubmit={submit} />}
         </>
       )}
     </main>

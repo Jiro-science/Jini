@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { fetchGuide, NotSignedInError, type GuideView } from '../api'
+import PageHeader from '../components/PageHeader'
 
 // Mode d'emploi (SPEC §4.9) : un seul guide, filtré par le serveur selon les droits de la
 // personne ; chaque section a son ancre, ouverte par l'aide « ? » des pages.
@@ -33,8 +34,7 @@ export default function Guide() {
 
   return (
     <main className="page">
-      <h1>Mode d'emploi</h1>
-      <p className="subtitle">Seules les sections de vos droits sont affichées.</p>
+      <PageHeader title="Mode d'emploi" lead="Seules les sections de vos droits sont affichées." />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && (
         <p>

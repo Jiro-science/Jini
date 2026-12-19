@@ -10,8 +10,13 @@ import {
   type VaultDocument,
   type VaultView,
 } from '../api'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import { VAULT_LABELS } from '../labels'
+import { formatDay } from '../format'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
+import { takeReadyDocument, type ReadyDocument } from '../readyDocument'
 
 // Coffre-fort documentaire (SPEC §6.F) : chaque document a son public (rôles, pôles,
 // personnes), pré-rempli selon la catégorie ; la finance et le Président ajoutent ; une nouvelle version remplace l'ancienne, qui reste
@@ -41,6 +46,8 @@ type State =
   | { type: 'error' }
 
 export default function Vault() {
+  const [ready] = useState(takeReadyDocument)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
 
@@ -78,10 +85,33 @@ export default function Vault() {
 
   return (
     <main className="page">
-      <h1>
-        Coffre-fort <Help section="coffre-fort" />
-      </h1>
-      <p className="subtitle">Jini n’est jamais la seule copie : gardez les originaux.</p>
+      <PageHeader
+        title="Documents"
+        help={<Help section="coffre-fort" />}
+        lead="Les documents officiels de l’entreprise."
+        action={
+          state.type === 'ready' &&
+          state.view.can_add && (
+            <NewItem
+              label="Ajouter un document"
+              testId="vault-new"
+              failure={failure}
+              initiallyOpen={ready !== null}
+            >
+              {(closing) => (
+                <AddForm
+                  ready={ready}
+                  view={state.view}
+                  onSubmit={closing((body: Record<string, unknown>) =>
+                    run(() => addVaultDocument(body)),
+                  )}
+                  onError={(error) => setFailure(message(error))}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -93,18 +123,37 @@ export default function Vault() {
       {state.type === 'ready' && (
         <>
           {state.view.documents.length === 0 && <p>Aucun document.</p>}
-          <ul className="list" data-testid="vault">
-            {state.view.documents.map((doc) => (
-              <Document key={doc.id} doc={doc} onOpen={(id) => void open(id)} />
-            ))}
-          </ul>
-          {state.view.can_add && (
-            <AddForm
-              view={state.view}
-              onSubmit={(body) => run(() => addVaultDocument(body))}
-              onError={(error) => setFailure(message(error))}
-            />
+          {state.view.documents.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="vault">
+                {state.view.documents.map((doc) => (
+                  <RecordRow
+                    key={doc.id}
+                    testId="vault-document"
+                    title={doc.title}
+                    note={VAULT_LABELS[doc.category] ?? doc.category}
+                    date={doc.expires_on && formatDay(doc.expires_on)}
+                    status={statusOf(doc)}
+                    onOpen={() => {
+                      setFailure(null)
+                      setOpenId(doc.id)
+                    }}
+                  />
+                ))}
+              </ul>
+            </div>
           )}
+          {state.view.documents
+            .filter((doc) => doc.id === openId)
+            .map((doc) => (
+              <DocumentSheet
+                key={doc.id}
+                doc={doc}
+                failure={failure}
+                onOpen={(id) => void open(id)}
+                onClose={() => setOpenId(null)}
+              />
+            ))}
         </>
       )}
     </main>
@@ -125,69 +174,88 @@ function audienceText(doc: VaultDocument): string {
   return parts.length ? `${parts.join(', ')} et les fondateurs` : 'les fondateurs seulement'
 }
 
-function Document({ doc, onOpen }: { doc: VaultDocument; onOpen: (id: string) => void }) {
-  const tone = TONE[doc.expiry]
+function DocumentSheet({
+  doc,
+  failure,
+  onOpen,
+  onClose,
+}: {
+  doc: VaultDocument
+  failure: string | null
+  onOpen: (id: string) => void
+  onClose: () => void
+}) {
   return (
-    <li data-testid="vault-document" className={tone ? `etat-${tone}` : undefined}>
-      <div>
-        <strong>{doc.title}</strong> · {VAULT_LABELS[doc.category] ?? doc.category}{' '}
-        {doc.confidentiality !== 'audience' && (
-          <span className="pill">{VAULT_LABELS[doc.confidentiality] ?? doc.confidentiality}</span>
-        )}{' '}
-        {doc.expires_on && (
-          <span className={`pill ${tone ?? ''}`} data-testid="vault-expiry">
-            {VAULT_LABELS[doc.expiry]} · {doc.expires_on}
-          </span>
-        )}
-        {doc.note && (
-          <>
-            <br />
-            <small>{doc.note}</small>
-          </>
-        )}
-        {doc.concerns && (
-          <>
-            <br />
-            <small data-testid="vault-concerns-name">Concerne : {doc.concerns}</small>
-          </>
-        )}
-        {doc.audience && (
-          <>
-            <br />
-            <small data-testid="vault-audience">Visible par : {audienceText(doc)}</small>
-          </>
-        )}
-      </div>
-      <div className="actions">
-        <button
-          type="button"
-          className="button"
-          data-testid="vault-open"
-          onClick={() => onOpen(doc.id)}
-        >
-          Ouvrir
-        </button>
-        {doc.previous.map((older, index) => (
+    <RecordSheet
+      testId="vault-sheet"
+      title={doc.title}
+      status={statusOf(doc)}
+      failure={failure}
+      onClose={onClose}
+      facts={[
+        ['Catégorie', VAULT_LABELS[doc.category] ?? doc.category],
+        ['Échéance', doc.expires_on && formatDay(doc.expires_on)],
+        [
+          'Concerne',
+          doc.concerns && (
+            <span key="c" data-testid="vault-concerns-name">
+              {doc.concerns}
+            </span>
+          ),
+        ],
+        [
+          'Visible par',
+          doc.audience && (
+            <span key="a" data-testid="vault-audience">
+              {audienceText(doc)}
+            </span>
+          ),
+        ],
+        ['Note', doc.note],
+      ]}
+      actions={
+        <div className="actions">
           <button
-            key={older.id}
             type="button"
-            className="button secondary"
-            onClick={() => onOpen(older.id)}
+            className="button"
+            data-testid="vault-open"
+            onClick={() => onOpen(doc.id)}
           >
-            Version précédente {doc.previous.length - index}
+            Ouvrir le document
           </button>
-        ))}
-      </div>
-    </li>
+          {doc.previous.map((older, index) => (
+            <button
+              key={older.id}
+              type="button"
+              className="button secondary"
+              onClick={() => onOpen(older.id)}
+            >
+              Version précédente {doc.previous.length - index}
+            </button>
+          ))}
+        </div>
+      }
+    />
   )
+}
+
+function statusOf(doc: VaultDocument) {
+  return {
+    label: VAULT_LABELS[doc.expiry] ?? 'En vigueur',
+    tone: TONE[doc.expiry],
+    testId: 'vault-expiry',
+  }
 }
 
 function AddForm({
   view,
+  ready,
   onSubmit,
   onError,
 }: {
   view: VaultView
+  // Document créé depuis un modèle : déjà dans Jini, rien à téléverser.
+  ready: ReadyDocument | null
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
   onError: (error: unknown) => void
 }) {
@@ -222,10 +290,10 @@ function AddForm({
     const form = event.currentTarget
     const data = new FormData(form)
     const file = data.get('file')
-    if (!(file instanceof File) || file.size === 0) return
+    if (!ready && (!(file instanceof File) || file.size === 0)) return
     setBusy(true)
     try {
-      const stored = await uploadFile(file)
+      const stored = ready ?? (await uploadFile(file as File))
       const done = await onSubmit({
         title: String(data.get('title') ?? ''),
         category,
@@ -259,7 +327,7 @@ function AddForm({
       <h2>Ajouter un document</h2>
       <label>
         Intitulé
-        <input name="title" required minLength={2} maxLength={160} />
+        <input name="title" required minLength={2} maxLength={160} defaultValue={ready?.title} />
       </label>
       <label>
         Catégorie
@@ -373,10 +441,12 @@ function AddForm({
         Note (facultative)
         <input name="note" maxLength={1000} />
       </label>
-      <label>
-        Fichier (PDF, Word, image)
-        <input type="file" name="file" required data-testid="vault-file" />
-      </label>
+      {!ready && (
+        <label>
+          Fichier (PDF, Word, image)
+          <input type="file" name="file" required data-testid="vault-file" />
+        </label>
+      )}
       <button type="submit" className="button" disabled={busy} data-testid="vault-add-submit">
         Ajouter au coffre-fort
       </button>
