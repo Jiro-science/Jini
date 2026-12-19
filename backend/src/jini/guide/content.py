@@ -60,11 +60,57 @@ GUIDE: tuple[Section, ...] = (
         "Votre compte : vos rôles, vos passkeys et votre dernière connexion.",
     ),
     Section(
+        "modeles",
+        P.TEMPLATES_USE,
+        "Créer un document depuis un modèle",
+        "/modeles",
+        (
+            "Choisissez un modèle (contrat, attestation, reçu…), remplissez les champs, et le PDF "
+            "est prêt. Vous pouvez ensuite le faire signer ou le ranger dans Documents.",
+            "Un modèle est un fichier Word. Pour le changer : téléchargez-le, modifiez-le, puis "
+            "envoyez la nouvelle version. Un champ s'écrit {{ nom_du_champ }}, en minuscules.",
+            "Tant que le Président n'a pas validé une version, le document porte la mention "
+            "« PROVISOIRE, à valider ».",
+        ),
+    ),
+    Section(
+        "paie",
+        P.PAYROLL_MANAGE,
+        "Préparer la paie du mois",
+        "/paie",
+        (
+            "Une seule fois par personne : sa fiche contrat (poste, date d'embauche, salaire de "
+            "base). Puis, chaque mois, ses primes, absences, congés et avances.",
+            "Téléchargez le fichier du mois et donnez-le au comptable. Il complète le brut, les "
+            "retenues et le net. S'il ajoute une colonne, par exemple une cotisation, elle "
+            "apparaît sur la fiche.",
+            "Renvoyez son fichier : Jini le contrôle, vous montre chaque ligne, puis crée une "
+            "fiche par personne. Vous pouvez aussi déposer un PDF déjà fait.",
+            "Jini ne calcule ni cotisation ni impôt. Une erreur se corrige par une fiche "
+            "rectificative : l'ancienne reste visible.",
+        ),
+    ),
+    Section(
+        "fiches-de-paie",
+        P.PAYSLIPS_READ_OWN,
+        "Mes fiches de paie",
+        "/fiches-de-paie",
+        (
+            "Vos fiches sont rangées par mois. Un mail vous prévient quand une nouvelle arrive.",
+            "Seuls vous, le Président et la finance peuvent les ouvrir. Chaque ouverture est "
+            "journalisée.",
+        ),
+    ),
+    Section(
         "annuaire",
         P.DIRECTORY_READ,
         "Annuaire et organigramme",
         "/directory",
-        ("Qui fait quoi : les personnes actives, leurs fonctions et leur pôle.",),
+        (
+            "L'organigramme part de la direction et descend par pôle jusqu'à chaque personne.",
+            "Votre photo est facultative : ajoutez-la ou retirez-la dans « Mon compte ». Sans "
+            "photo, vos initiales s'affichent.",
+        ),
     ),
     Section(
         "justificatifs",
@@ -270,8 +316,10 @@ GUIDE: tuple[Section, ...] = (
         "Signer un document",
         "/signatures",
         (
-            "Les documents à signer apparaissent ici. Lisez le document, cochez le consentement, "
-            "puis signez : Jini vous demande de vous reconnecter avec votre passkey.",
+            "Les documents à signer apparaissent ici. Ouvrez le document : le bouton du bas vous "
+            "mène à chaque champ à remplir.",
+            "Dessinez votre signature au doigt ou à la souris, cochez le consentement, puis "
+            "signez. Jini peut vous demander de vous reconnecter avec votre passkey.",
             "Vous pouvez refuser, avec un motif. Quand tous ont signé, le document et son "
             "certificat de preuve sont scellés et envoyés à chacun.",
             "Un tiers vérifie un document signé avec son code, sur la page « Vérifier ».",
@@ -284,8 +332,8 @@ GUIDE: tuple[Section, ...] = (
         "Envoyer un document à signer",
         "/signatures",
         (
-            "Choisissez un PDF, les signataires (personnes de Jini ou extérieures, par leur "
-            "adresse), l'ordre (chacun son tour ou en parallèle) et l'échéance.",
+            "Choisissez un document (PDF, Word, Excel ou photo), puis les signataires : personnes "
+            "de Jini ou extérieures. Posez ensuite leurs signatures sur la page.",
             "Un signataire extérieur reçoit un lien personnel, puis un code à usage unique par "
             "mail au moment de signer. Vous pouvez annuler une demande en cours, avec un motif.",
         ),

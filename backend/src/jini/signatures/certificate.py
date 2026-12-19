@@ -12,7 +12,7 @@ PAGE_LINES = 48
 _WIDTH, _HEIGHT = 595, 842  # A4 en points
 
 
-def _escape(line: str) -> bytes:
+def escape(line: str) -> bytes:
     raw = line.encode("cp1252", errors="replace")
     return raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
@@ -44,7 +44,7 @@ def render(lines: Iterable[str]) -> bytes:
         content = [b"BT", b"14 TL", b"50 790 Td"]
         for index, line in enumerate(page):
             font = b"/F2 13" if number == 0 and index == 0 else b"/F1 10"
-            content.append(font + b" Tf (" + _escape(line) + b") Tj T*")
+            content.append(font + b" Tf (" + escape(line) + b") Tj T*")
         content.append(b"ET")
         stream = b"\n".join(content)
         objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
@@ -98,7 +98,7 @@ def append_page(pdf: bytes, lines: Iterable[str]) -> bytes:
     wrapped = _wrap(lines)[:PAGE_LINES]
     content = [b"BT", b"14 TL", b"50 790 Td"]
     for line in wrapped:
-        content.append(b"/F1 10 Tf (" + _escape(line) + b") Tj T*")
+        content.append(b"/F1 10 Tf (" + escape(line) + b") Tj T*")
     content.append(b"ET")
     stream = writer.add_object(generic.StreamObject(stream_data=b"\n".join(content)))
     page = generic.DictionaryObject(

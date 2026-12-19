@@ -19,7 +19,11 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from starlette.routing import BaseRoute
 
-from jini.http.file_response import EncryptedWorkbookResponse, VerifiedFileResponse
+from jini.http.file_response import (
+    EncryptedWorkbookResponse,
+    TemplateFileResponse,
+    VerifiedFileResponse,
+)
 from jini.identity.permissions import PERMISSION_ATTRIBUTE
 
 
@@ -105,6 +109,7 @@ def _explicit_schema(route: APIRoute) -> bool:
         RedirectResponse,
         VerifiedFileResponse,
         EncryptedWorkbookResponse,
+        TemplateFileResponse,
     ):
         return True
     model: Any = route.response_model

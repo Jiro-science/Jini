@@ -128,6 +128,7 @@ def test_sensitive_role_without_passkey_keeps_only_own_account(
         "objectives.use",
         "own_account.read",
         "own_session.manage",
+        "payslips.read_own",
         "signatures.use",
         "vault.use",
     ]

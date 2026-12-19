@@ -14,6 +14,7 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     Identity,
     Integer,
     LargeBinary,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -158,7 +160,14 @@ class SignatureField(Base):
 
     __tablename__ = "signature_fields"
     __table_args__ = (
-        CheckConstraint("kind IN ('text', 'date', 'checkbox', 'mention')", name="kind_known"),
+        CheckConstraint(
+            "kind IN ('text', 'date', 'checkbox', 'mention', 'signature')", name="kind_known"
+        ),
+        CheckConstraint(
+            "num_nulls(page, x, y, width, height) IN (0, 5) AND page >= 1 AND x >= 0 AND y >= 0 "
+            "AND width > 0 AND height > 0 AND x + width <= 1 AND y + height <= 1",
+            name="place",
+        ),
         CheckConstraint("char_length(label) BETWEEN 2 AND 80", name="label_length"),
         CheckConstraint("kind <> 'mention' OR expected IS NOT NULL", name="mention_text"),
         UniqueConstraint("signer_id", "position"),
@@ -173,13 +182,20 @@ class SignatureField(Base):
     kind: Mapped[str] = mapped_column(String(16))
     required: Mapped[bool] = mapped_column(Boolean)
     expected: Mapped[str | None] = mapped_column(String(120))
+    # Place sur le document, en fractions de la page vue (origine en haut à gauche) ; vide : la
+    # valeur est reprise sur une page ajoutée.
+    page: Mapped[int | None] = mapped_column(Integer)
+    x: Mapped[Decimal | None] = mapped_column(Numeric(6, 5))
+    y: Mapped[Decimal | None] = mapped_column(Numeric(6, 5))
+    width: Mapped[Decimal | None] = mapped_column(Numeric(6, 5))
+    height: Mapped[Decimal | None] = mapped_column(Numeric(6, 5))
 
 
 class SignatureFieldValue(Base):
     """Valeur saisie à la signature, en ajout seul ; une seule par champ."""
 
     __tablename__ = "signature_field_values"
-    __table_args__ = (CheckConstraint("char_length(value) <= 200", name="value_length"),)
+    __table_args__ = (CheckConstraint("char_length(value) <= 8000", name="value_length"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         primary_key=True, server_default=sql_text("gen_random_uuid()")

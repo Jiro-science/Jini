@@ -32,6 +32,8 @@ from jini.expenses.models import Expense, ExpenseCategory
 from jini.expenses.routes import ExpenseIn, after_submit, create_expense
 from jini.expenses.service import as_policy, circuit_for, events_of, threshold
 from jini.files.models import StoredFile
+from jini.files.routes import FileList, LinkOut, attached, issue_link, serve, take_link
+from jini.http.file_response import VerifiedFileResponse
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, requires, roles_of
 from jini.identity.roles import Capacity, Function
@@ -488,6 +490,12 @@ def _locked(request: Request, db: Session, session: CurrentSession, asset_id: uu
     return row
 
 
+def _sees(request: Request, db: Session, session: CurrentSession, asset_id: uuid.UUID) -> bool:
+    instant = now(request)
+    rows = _visible_rows(db, session, _actor(db, session.user_id, instant), instant)
+    return any(row.id == asset_id for row in rows)
+
+
 class StateIn(BaseModel):
     state: Literal["new", "good", "needs_repair", "out_of_service", "sold"]
     reason: str | None = Field(default=None, max_length=500)
@@ -508,6 +516,96 @@ def _managed(request: Request, db: Session, session: CurrentSession, row: Asset)
     if _statuses(request, db, [row], instant)[row.id] == policy.AssetStatus.CANCELLED.value:
         raise _refused(409, "asset_cancelled", "Fiche annulée (achat refusé).")
     return instant
+
+
+class FilesIn(BaseModel):
+    file_ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+
+
+@router.post("/assets/{asset_id}/files", response_model=AssetOut)
+def add_files(
+    request: Request,
+    asset_id: uuid.UUID,
+    body: FilesIn,
+    session: Annotated[CurrentSession, requires(Permission.ASSETS_USE, csrf=True)],
+    db: DB,
+) -> AssetOut:
+    """Justificatif ajouté après coup (facture, photo) : par qui gère le bien, avec ses fichiers."""
+    row = _locked(request, db, session, asset_id)
+    instant = _managed(request, db, session, row)
+    wanted = set(body.file_ids) - set(
+        db.scalars(select(AssetFile.file_id).where(AssetFile.asset_id == row.id))
+    )
+    owned = set(
+        db.scalars(
+            select(StoredFile.id).where(
+                StoredFile.id.in_(wanted), StoredFile.uploaded_by == session.user_id
+            )
+        )
+    )
+    if owned != wanted:
+        raise _refused(422, "file_not_found", "Justificatif introuvable.")
+    for file_id in wanted:
+        db.add(AssetFile(asset_id=row.id, file_id=file_id))
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="asset.files_added",
+        actor_id=session.user_id,
+        resource_type="asset",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"files": len(wanted)},
+        context=_context(request),
+    )
+    db.flush()
+    return _out(request, db, session, [row], instant)[0]
+
+
+@router.get("/assets/{asset_id}/files", response_model=FileList)
+def asset_files(
+    request: Request,
+    asset_id: uuid.UUID,
+    session: Annotated[CurrentSession, requires(Permission.ASSETS_USE)],
+    db: DB,
+) -> FileList:
+    """Justificatifs de la fiche, pour qui voit la fiche."""
+    if not _sees(request, db, session, asset_id):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return attached(db, select(AssetFile.file_id).where(AssetFile.asset_id == asset_id))
+
+
+@router.post("/assets/{asset_id}/files/{file_id}/link", response_model=LinkOut)
+def asset_file_link(
+    request: Request,
+    asset_id: uuid.UUID,
+    file_id: uuid.UUID,
+    session: Annotated[CurrentSession, requires(Permission.ASSETS_USE, csrf=True)],
+    db: DB,
+) -> LinkOut:
+    joined = db.scalar(
+        select(AssetFile.id).where(AssetFile.asset_id == asset_id, AssetFile.file_id == file_id)
+    )
+    if joined is None or not _sees(request, db, session, asset_id):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return issue_link(request, db, session.user_id, file_id, "/api/assets/files/download")
+
+
+@router.get("/assets/files/download/{token}", response_class=VerifiedFileResponse)
+def asset_file_download(
+    request: Request,
+    token: str,
+    session: Annotated[CurrentSession, requires(Permission.ASSETS_USE)],
+    db: DB,
+) -> VerifiedFileResponse:
+    """Le périmètre est revérifié ici : un droit retiré depuis la création du lien suffit à fermer
+    l'accès."""
+    link = take_link(request, db, session.user_id, token)
+    owners = db.scalars(select(AssetFile.asset_id).where(AssetFile.file_id == link.file_id))
+    row = db.get(StoredFile, link.file_id)
+    if row is None or not any(_sees(request, db, session, owner) for owner in owners):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return serve(request, db, session.user_id, link, row)
 
 
 @router.post("/assets/{asset_id}/state", response_model=AssetOut)

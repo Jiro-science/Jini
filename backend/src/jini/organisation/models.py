@@ -3,10 +3,21 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.db.base import Base
+from jini.files.models import StoredFile
 from jini.identity.models import User
 
 
@@ -46,3 +57,18 @@ class PersonProfile(Base):
     email: Mapped[str | None] = mapped_column(String(254))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PersonPhoto(Base):
+    """Photo choisie pour l'organigramme, en ajout seul : la dernière ligne vaut ; sans fichier,
+    la personne a retiré sa photo."""
+
+    __tablename__ = "person_photos"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(StoredFile.id))
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

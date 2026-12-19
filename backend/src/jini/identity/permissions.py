@@ -131,6 +131,14 @@ class Permission(StrEnum):
     # de signature (Président et finance par défaut, réglable par décision, ADR-0044).
     SIGNATURES_USE = "signatures.use"
     SIGNATURES_SEND = "signatures.send"
+    # Modèles de documents (§6.H) : créer un document, déposer une version d'un modèle ; la
+    # valider revient au Président (vérifié par la route).
+    TEMPLATES_USE = "templates.use"
+    TEMPLATES_VALIDATE = "templates.validate"
+    # Paie (§6.J, RG-25) : ses propres fiches pour toute session ; la préparer, la déposer et
+    # voir celles de tous : le Président et la finance, et personne d'autre.
+    PAYSLIPS_READ_OWN = "payslips.read_own"
+    PAYROLL_MANAGE = "payroll.manage"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -149,6 +157,7 @@ BASE_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.OBJECTIVES_USE,
         Permission.VAULT_USE,
         Permission.SIGNATURES_USE,
+        Permission.PAYSLIPS_READ_OWN,
     }
 )
 
@@ -158,6 +167,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Le Président crée, renomme et désactive les pôles (#20).
     Function.PRESIDENT: frozenset(
         {
+            Permission.TEMPLATES_USE,
+            Permission.TEMPLATES_VALIDATE,
+            Permission.PAYROLL_MANAGE,
             Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
@@ -191,6 +203,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.FINANCE: frozenset(
         {
+            Permission.TEMPLATES_USE,
+            Permission.PAYROLL_MANAGE,
             Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,

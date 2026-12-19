@@ -50,6 +50,8 @@ services:
       JINI_FILES_S3_BUCKET: ${JINI_FILES_S3_BUCKET:-jini-files}
       JINI_FILES_S3_ACCESS_KEY_ID: ${JINI_FILES_S3_ACCESS_KEY_ID:-${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_FILES_S3_ACCESS_KEY_ID dans .env}}
       JINI_FILES_S3_SECRET_ACCESS_KEY: ${JINI_FILES_S3_SECRET_ACCESS_KEY:-${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_FILES_S3_SECRET_ACCESS_KEY dans .env}}
+      # Documents à signer mis en PDF (ADR-0046) : service interne, sans internet.
+      JINI_GOTENBERG_URL: ${JINI_GOTENBERG_URL:-http://gotenberg:3000}
       JINI_OIDC_CLIENT_ID_FILE: /var/lib/jini/oidc/client_id
       JINI_OIDC_CLIENT_SECRET_FILE: /var/lib/jini/oidc/client_secret
       # Compte de service Zitadel (ADR-0020) : gestion des comptes de l'organisation seulement.
@@ -67,11 +69,26 @@ services:
       storage-config:
         condition: service_completed_successfully
         required: false
-    networks: [edge, data, auth]
+    networks: [edge, data, auth, convert]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  # Conversion en PDF des documents à signer (SPEC §6.H, ADR-0046). Joint par l'API seule, sans
+  # accès à internet, à la base ni au stockage : un document piégé n'a rien à atteindre.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    command:
+      - gotenberg
+      - --chromium-disable-routes=true
+      - --webhook-disable=true
+      - --api-timeout=50s
+    networks: [convert]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
     restart: unless-stopped
 
   # Zitadel (SPEC §10.2, ADR-0012) : identité, mots de passe, passkeys, TOTP. Sa propre base et
@@ -406,6 +423,9 @@ networks:
   data:
     internal: true
   auth:
+    internal: true
+  # convert : API <-> conversion en PDF, rien d'autre.
+  convert:
     internal: true
 
 volumes:

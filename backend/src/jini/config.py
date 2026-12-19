@@ -125,6 +125,9 @@ class Settings(BaseSettings):
     signature_otp_minutes: int = Field(default=10, ge=2, le=60)
     signature_otp_attempts: int = Field(default=5, ge=1, le=10)
     signature_max_days: int = Field(default=90, ge=1, le=365)
+    # Conversion en PDF des documents à signer (§6.H) : service interne Gotenberg ; vide : PDF
+    # seulement.
+    gotenberg_url: str | None = None
     # Scellement des documents signés (§6.H, PAdES) : certificat et clé de l'entreprise (PEM),
     # secrets en variables d'environnement. Sans eux, en local et en CI, un certificat de test
     # éphémère ; sur un serveur, le scellement est refusé (le document reste signé, non scellé).

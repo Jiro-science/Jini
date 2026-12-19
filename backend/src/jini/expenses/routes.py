@@ -45,6 +45,8 @@ from jini.expenses.service import (
     threshold,
 )
 from jini.files.models import StoredFile
+from jini.files.routes import FileList, LinkOut, attached, issue_link, serve, take_link
+from jini.http.file_response import VerifiedFileResponse
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
 from jini.mail import NotificationTitle
@@ -189,6 +191,12 @@ def _visible(db: Session, session: CurrentSession, at: datetime) -> ColumnElemen
         d for d in departments_of(db, session.user_id, at) if session.user_id in heads_of(db, d, at)
     ]
     return or_(Expense.author_id == session.user_id, Expense.department_id.in_(headed))
+
+
+def _sees(request: Request, db: Session, session: CurrentSession, expense_id: uuid.UUID) -> bool:
+    query = select(Expense.id).where(Expense.id == expense_id)
+    scope = _visible(db, session, now(request))
+    return db.scalar(query if scope is None else query.where(scope)) is not None
 
 
 def _submit_departments(db: Session, session: CurrentSession, at: datetime) -> list[Department]:
@@ -524,6 +532,54 @@ def add_files(
     )
     db.flush()
     return _out(db, [row], session.user_id, instant, threshold(current_settings(request, db)))[0]
+
+
+@router.get("/expenses/{expense_id}/files", response_model=FileList)
+def expense_files(
+    request: Request,
+    expense_id: uuid.UUID,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_READ)],
+    db: DB,
+) -> FileList:
+    """Justificatifs de la fiche, pour qui voit la fiche."""
+    if not _sees(request, db, session, expense_id):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return attached(db, select(ExpenseFile.file_id).where(ExpenseFile.expense_id == expense_id))
+
+
+@router.post("/expenses/{expense_id}/files/{file_id}/link", response_model=LinkOut)
+def expense_file_link(
+    request: Request,
+    expense_id: uuid.UUID,
+    file_id: uuid.UUID,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_READ, csrf=True)],
+    db: DB,
+) -> LinkOut:
+    joined = db.scalar(
+        select(ExpenseFile.id).where(
+            ExpenseFile.expense_id == expense_id, ExpenseFile.file_id == file_id
+        )
+    )
+    if joined is None or not _sees(request, db, session, expense_id):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return issue_link(request, db, session.user_id, file_id, "/api/expenses/files/download")
+
+
+@router.get("/expenses/files/download/{token}", response_class=VerifiedFileResponse)
+def expense_file_download(
+    request: Request,
+    token: str,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_READ)],
+    db: DB,
+) -> VerifiedFileResponse:
+    """Le périmètre est revérifié ici : un droit retiré depuis la création du lien suffit à fermer
+    l'accès."""
+    link = take_link(request, db, session.user_id, token)
+    owners = db.scalars(select(ExpenseFile.expense_id).where(ExpenseFile.file_id == link.file_id))
+    row = db.get(StoredFile, link.file_id)
+    if row is None or not any(_sees(request, db, session, owner) for owner in owners):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return serve(request, db, session.user_id, link, row)
 
 
 @router.post("/expenses/{expense_id}/approve", response_model=ExpenseOut)

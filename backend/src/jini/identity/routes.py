@@ -48,6 +48,7 @@ from jini.identity.sessions import (
     now,
     open_session,
 )
+from jini.organisation.models import PersonProfile
 
 logger = logging.getLogger("jini.security")
 
@@ -270,6 +271,8 @@ def logout(
 
 
 class AccountResponse(BaseModel):
+    # Son propre prénom (fiche d'annuaire), pour l'accueil ; None sans fiche.
+    given_name: str | None
     connected_at: datetime
     session_expires_at: datetime
     previous_login_at: datetime | None
@@ -289,7 +292,9 @@ class AccountResponse(BaseModel):
 
 def _account(request: Request, db: Session, session: CurrentSession) -> AccountResponse:
     roles = roles_of(db, session.user_id, now(request))
+    profile = db.get(PersonProfile, session.user_id)
     return AccountResponse(
+        given_name=profile.given_name if profile else None,
         connected_at=session.created_at,
         session_expires_at=session.expires_at,
         previous_login_at=session.previous_login_at,

@@ -39,6 +39,7 @@ from jini.decisions.models import (
 )
 from jini.demo.models import DemoNote
 from jini.dividends.models import DividendDistribution, DividendEvent, DividendLine
+from jini.documents.models import GeneratedDocument, TemplateVersion
 from jini.expenses.models import (
     Expense,
     ExpenseCategory,
@@ -67,7 +68,13 @@ from jini.objectives.models import (
     ObjectiveEvent,
     ObjectiveItem,
 )
-from jini.organisation.models import Department, PersonProfile
+from jini.organisation.models import Department, PersonPhoto, PersonProfile
+from jini.payroll.models import (
+    EmploymentContract,
+    PayrollItem,
+    PayrollItemCancellation,
+    Payslip,
+)
 from jini.reports.models import Report, ReportChange, ReportMessage, ReportReminder
 from jini.revenues.models import Revenue
 from jini.signatures.models import (
@@ -121,6 +128,7 @@ __all__ = [
     "DividendDistribution",
     "DividendEvent",
     "DividendLine",
+    "EmploymentContract",
     "Expense",
     "ExpenseCategory",
     "ExpenseEvent",
@@ -130,6 +138,7 @@ __all__ = [
     "FileLink",
     "FunctionAssignment",
     "FundingRound",
+    "GeneratedDocument",
     "InKindValuation",
     "IntegrityAnchor",
     "InvestmentProgram",
@@ -144,6 +153,10 @@ __all__ = [
     "ObjectiveEvent",
     "ObjectiveItem",
     "PayoutMethod",
+    "PayrollItem",
+    "PayrollItemCancellation",
+    "Payslip",
+    "PersonPhoto",
     "PersonProfile",
     "ProgramPhase",
     "Report",
@@ -165,6 +178,7 @@ __all__ = [
     "StatutoryChange",
     "StatutoryChangeEvent",
     "StoredFile",
+    "TemplateVersion",
     "TransferApproval",
     "User",
     "UserSession",

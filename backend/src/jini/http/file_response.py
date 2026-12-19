@@ -12,6 +12,10 @@ class VerifiedFileResponse(Response):
     """Contenu d'un fichier de la liste blanche, servi par un lien temporaire (RG-19)."""
 
 
+class TemplateFileResponse(Response):
+    """Modèle Word ou classeur type produit par Jini, sans fichier d'origine : téléchargement."""
+
+
 class EncryptedWorkbookResponse(Response):
     """Classeur Excel chiffré par mot de passe (export du registre, SPEC §6.B), jamais en cache."""
 

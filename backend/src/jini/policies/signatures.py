@@ -18,6 +18,7 @@ Preuves exigées au moment de signer (vérifiées par la route, rappelées ici) 
 Interface pure ; tests/test_policies_signatures.py en est la spécification (D24).
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -162,9 +163,57 @@ def consent(digest: str) -> str:
 # mention à recopier à l'identique (« Lu et approuvé »). Chacun remplit les siens au moment de
 # signer ; les valeurs sont gravées dans le document scellé et reprises dans le certificat.
 
-FIELD_KINDS = ("text", "date", "checkbox", "mention")
+FIELD_KINDS = ("text", "date", "checkbox", "mention", "signature")
 MAX_FIELDS = 10
 MAX_VALUE = 200
+
+# Signature dessinée : des traits « x,y x,y;x,y … » en entiers, sur un cadre de 1000 par 400.
+PAD = (1000, 400)
+MAX_DRAWING = 8000
+_STROKE = r"\d{1,4},\d{1,4}(?: \d{1,4},\d{1,4})*"
+_DRAWING = re.compile(rf"^{_STROKE}(?:;{_STROKE})*$")
+
+
+@dataclass(frozen=True)
+class Place:
+    """Page (à partir de 1) et rectangle en fractions de la page vue, depuis le haut à gauche."""
+
+    page: int
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+def valid_place(place: Place, pages: int) -> str | None:
+    if not 1 <= place.page <= pages:
+        return "Un champ est posé sur une page qui n'existe pas"
+    inside = place.x >= 0 and place.y >= 0 and place.width >= 0.01 and place.height >= 0.005
+    if not (inside and place.x + place.width <= 1 and place.y + place.height <= 1):
+        return "Un champ dépasse de la page"
+    return None
+
+
+def strokes(drawing: str) -> list[list[tuple[int, int]]]:
+    """Points de chaque trait d'une signature déjà vérifiée."""
+    return [
+        [(int(x), int(y)) for x, y in (point.split(",") for point in stroke.split(" "))]
+        for stroke in drawing.split(";")
+    ]
+
+
+def valid_drawing(drawing: str) -> bool:
+    """Tracé bien formé, dans son cadre, et qui ressemble à un geste (pas un simple point)."""
+    if len(drawing) > MAX_DRAWING or not _DRAWING.match(drawing):
+        return False
+    points = [p for stroke in strokes(drawing) for p in stroke]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (
+        len(points) >= 4
+        and max(xs) <= PAD[0]
+        and max(ys) <= PAD[1]
+        and max(max(xs) - min(xs), max(ys) - min(ys)) >= 60
+    )
 
 
 @dataclass(frozen=True)
@@ -199,6 +248,11 @@ def check_values(
         if not raw:
             if field.required:
                 return {}, f"Champ obligatoire : {field.label}"
+            continue
+        if field.kind == "signature":
+            if not valid_drawing(raw):
+                return {}, f"Dessinez votre signature : {field.label}"
+            result[field.id] = raw
             continue
         if len(raw) > MAX_VALUE:
             return {}, f"Valeur trop longue : {field.label}"

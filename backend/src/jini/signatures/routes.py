@@ -22,6 +22,7 @@ import hmac
 import re
 import secrets
 import uuid
+from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -64,6 +65,7 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.signatures.seal import readable
+from jini.signatures.stamp import Mark, page_count, stamp
 
 router = APIRouter(tags=["signatures"])
 DB = Annotated[Session, Depends(db_session)]
@@ -100,11 +102,22 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
 # --- Modèles ---
 
 
+class PlaceModel(BaseModel):
+    """Où le champ est posé : page et rectangle en fractions de la page (haut à gauche)."""
+
+    page: int = Field(ge=1, le=5000)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
+
+
 class FieldIn(BaseModel):
     label: str = Field(max_length=80)
     kind: str = Field(max_length=16)
     required: bool = True
     expected: str | None = Field(default=None, max_length=120)
+    place: PlaceModel | None = None
 
 
 class FieldOut(BaseModel):
@@ -113,6 +126,7 @@ class FieldOut(BaseModel):
     kind: str
     required: bool
     expected: str | None
+    place: PlaceModel | None
 
 
 class SignerIn(BaseModel):
@@ -253,7 +267,14 @@ def _signer_out(
 
 def _fields_out(fields: list[SignatureField]) -> list[FieldOut]:
     return [
-        FieldOut(id=f.id, label=f.label, kind=f.kind, required=f.required, expected=f.expected)
+        FieldOut(
+            id=f.id,
+            label=f.label,
+            kind=f.kind,
+            required=f.required,
+            expected=f.expected,
+            place=PlaceModel(**asdict(place)) if (place := service.place_of(f)) else None,
+        )
         for f in fields
     ]
 
@@ -384,6 +405,25 @@ def _store_values(
     service.store_values(db, checked, at)
 
 
+def _check_places(pdf: bytes, places: list[PlaceModel]) -> None:
+    """Chaque champ tient sur une page qui existe, et le document accepte la gravure : mieux vaut
+    un refus à l'envoi qu'après toutes les signatures."""
+    if not places:
+        return
+    try:
+        pages = page_count(pdf)
+        chosen = [policy.Place(**p.model_dump()) for p in places]
+        problem = next((p for p in (policy.valid_place(c, pages) for c in chosen) if p), None)
+        if problem is None:
+            stamp(pdf, [Mark(c, "text", "essai") for c in chosen])
+    except Exception as exc:
+        raise _refused(
+            422, "signature_pdf_unreadable", "Ce PDF n'accepte pas de champs posés dessus."
+        ) from exc
+    if problem:
+        raise _refused(422, "signature_field_invalid", problem)
+
+
 def _digest_matches(given: str, row: SignatureRequest) -> bool:
     return bool(HEX64.match(given)) and hmac.compare_digest(given, row.document_sha256.hex())
 
@@ -424,6 +464,7 @@ def send_request(
             problem = policy.valid_field(field.label, field.kind, field.expected)
             if problem:
                 raise _refused(422, "signature_field_invalid", problem)
+    _check_places(data, [f.place for s in body.signers for f in s.fields if f.place])
     row = SignatureRequest(
         title=body.title.strip(),
         message=(body.message or "").strip() or None,
@@ -468,6 +509,7 @@ def send_request(
                     kind=field.kind,
                     required=field.required,
                     expected=(field.expected or "").strip() or None,
+                    **(field.place.model_dump() if field.place else {}),
                 )
             )
     db.flush()

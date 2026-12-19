@@ -229,3 +229,71 @@ def test_signers_fill_fields_engraved_before_the_seal(
     sealed = client.get(links["document_url"]).content
     pages = int(PdfFileReader(BytesIO(sealed)).root["/Pages"]["/Count"])
     assert pages == int(PdfFileReader(BytesIO(CONTRACT)).root["/Pages"]["/Count"]) + 1
+
+
+DRAWING = "100,200 300,80 500,300 800,120"
+
+
+def test_placed_fields_are_engraved_on_the_document(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    """ADR-0046 : la signature dessinée et les champs posés sont sur la page, sans page ajoutée."""
+    from jini.signatures.stamp import page_count
+
+    _sender(application)
+    employee = team.user_id(app_engine, team.employee)
+
+    def fields(page: int) -> list[dict[str, Any]]:
+        place = {"page": page, "x": 0.1, "y": 0.8, "width": 0.3, "height": 0.08}
+        return [{"label": "Signature", "kind": "signature", "place": place}]
+
+    missing = _send(team, team.finance, [{"user_id": employee, "fields": fields(9)}])
+    assert _code(missing) == "signature_field_invalid"
+    sent = _send(team, team.finance, [{"user_id": employee, "fields": fields(1)}]).json()
+    client, csrf = team.as_(team.employee)
+    field = client.get("/api/signatures").json()["to_sign"][0]["my_fields"][0]
+    assert field["place"] == {"page": 1, "x": 0.1, "y": 0.8, "width": 0.3, "height": 0.08}
+    path = f"/api/signatures/{sent['id']}/sign"
+    body = {"consent": True, "document_sha256": sent["document_sha256"]}
+    forged = client.post(path, json={**body, "values": {field["id"]: "Q (x) Tj"}}, headers=csrf)
+    assert _code(forged) == "signature_values_invalid"
+    done = client.post(path, json={**body, "values": {field["id"]: DRAWING}}, headers=csrf)
+    assert done.status_code == 200 and done.json()["status"] == "completed", done.text
+    links = client.post(f"/api/signatures/{sent['id']}/result", headers=csrf).json()
+    sealed = client.get(links["document_url"]).content
+    assert page_count(sealed) == page_count(CONTRACT)
+    assert b"Sign" in sealed and len(sealed) > len(CONTRACT)
+
+
+def test_a_word_file_becomes_a_pdf_to_sign(
+    team: Team, store: Any, application: Any, monkeypatch: Any
+) -> None:
+    import file_samples as samples
+    import httpx2 as httpx
+
+    client, csrf = team.as_(team.finance)
+    word = _upload(client, csrf["X-CSRF-Token"], "contrat.docx", samples.DOCX).json()
+    path = f"/api/signatures/prepare/{word['id']}"
+    assert _code(client.post(path, headers=csrf)) == "conversion_unavailable"
+
+    sent: list[dict[str, Any]] = []
+
+    def post(url: str, **options: Any) -> httpx.Response:
+        sent.append({"url": url, "name": options["files"]["files"][0]})
+        return httpx.Response(200, content=CONTRACT)
+
+    monkeypatch.setattr("jini.signatures.convert.httpx.post", post)
+    monkeypatch.setattr(application.state.settings, "gotenberg_url", "http://gotenberg:3000")
+    client, csrf = team.as_(team.finance)
+    ready = client.post(path, headers=csrf)
+    assert ready.status_code == 200, ready.text
+    assert ready.json()["kind"] == "pdf" and ready.json()["name"] == "contrat.pdf"
+    # Le nom d'origine, parfois parlant, ne part pas vers le service de conversion.
+    assert sent == [
+        {"url": "http://gotenberg:3000/forms/libreoffice/convert", "name": "document.docx"}
+    ]
+    # Le fichier d'un autre reste introuvable, et l'envoi est réservé.
+    president, other = team.as_(team.president)
+    assert president.post(path, headers=other).status_code == 404
+    employee, employee_csrf = team.as_(team.employee)
+    assert employee.post(path, headers=employee_csrf).status_code == 403
