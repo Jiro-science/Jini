@@ -40,7 +40,7 @@ def readable(pdf: bytes) -> bool:
 
 
 def _test_identity() -> tuple[bytes, bytes]:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, TEST_NAME)])
     now = dt.datetime.now(dt.UTC)
     cert = (

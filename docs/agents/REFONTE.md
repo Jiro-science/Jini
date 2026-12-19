@@ -30,7 +30,7 @@
 - **Module `jini/documents`** : les deux branches le créent, avec des tables différentes (`document_template_versions` là-bas, `template_versions` et `generated_documents` ici) et des routes `/templates` qui se chevauchent.
 - **Signature** : deux façons de garder les places et les tracés (colonnes et tables différentes), donc deux gravures concurrentes. Il ne doit en rester qu'une.
 - **`pdfjs-dist`** : même version exacte (6.5.438) des deux côtés.
-- **Fichiers touchés des deux côtés** : la liste complète s'obtient avec
+- **31 fichiers en conflit** le 19 décembre (`git merge-tree --write-tree HEAD origin/feat/coeur-final`). **Fichiers touchés des deux côtés** : la liste complète s'obtient avec
   `comm -12 <(git diff --name-only origin/main...origin/feat/coeur-final | sort) <(git diff --name-only origin/main...origin/feat/refonte-interface | sort)`.
 
 ### Façon conseillée de les réunir
@@ -117,7 +117,7 @@ Une page nouvelle se déclare dans `App.tsx`, `menu.ts` (avec sa permission) et 
 | Suite du serveur (PostgreSQL 16 local, migrations comprises) | 1163 passés, 5 ignorés |
 | Navigateur, API simulée, ordinateur et téléphone | 154 passés |
 | ruff, mypy, oxlint, prettier, typage, build, Bandit | verts |
-| Semgrep | **non lancé** en local (règles inaccessibles) ; à lire dans la CI |
+| Semgrep (CI) | une alerte, déjà sur `main` (règle durcie) : clé du certificat de test en P-256 dans `signatures/seal.py`, passée en P-384 ici |
 | `files`, `passkey`, `security`, `sign-in` (specs) | **non lancés** : il faut la pile Docker |
 | Conversion par Gotenberg | **simulée** ; rendu des modèles vérifié avec LibreOffice |
 | `npm audit` | **échoue** : `vite` (GHSA-p4f5-76q4-ffq7, critique, voir la PR #110) et l'exception `picomatch` expirée le 17 décembre. Déjà le cas sur `main` ; bloquera le passage complet |
