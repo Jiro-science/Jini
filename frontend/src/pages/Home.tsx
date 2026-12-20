@@ -209,6 +209,7 @@ function Figures({
           icon="clock"
           tone="attente"
           label="Dépenses à valider"
+          onOpen={() => window.location.assign('/expenses#decide')}
           value={String(toDecide.length)}
           note={total(toDecide)}
         />
@@ -221,6 +222,7 @@ function Figures({
           value={String(late.length)}
           note={total(late)}
           testId="home-late"
+          onOpen={() => window.location.assign('/expenses#late')}
         />
       )}
     </div>

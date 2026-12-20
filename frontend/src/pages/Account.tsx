@@ -133,6 +133,15 @@ export default function Account() {
               </p>
             </section>
             {state.account.permissions.includes('payout.own') && <PayoutMethod />}
+            {state.account.permissions.includes('files.read_own') && (
+              <section className="panel" data-testid="account-files">
+                <h2>Mes fichiers</h2>
+                <p>Les reçus et documents que vous avez joints dans Jini.</p>
+                <a className="button secondary" href="/files">
+                  Voir mes fichiers envoyés
+                </a>
+              </section>
+            )}
             <section className="panel account-leave">
               <div>
                 <h2>Quitter Jini</h2>

@@ -20,9 +20,7 @@ test('a receipt is uploaded, listed, then opened through a temporary link', asyn
   await signInAtZitadel(page)
   await expect(page.getByTestId('signed-in')).toBeVisible()
 
-  const toggle = page.getByTestId('menu-toggle')
-  if (await toggle.isVisible()) await toggle.click()
-  await page.getByTestId('nav-menu-files').click()
+  await page.getByTestId('account-files').getByRole('link').click()
   await expect(page).toHaveURL('/files')
   const name = `recu-${Date.now()}.png`
   await page.getByTestId('file-input').setInputFiles({

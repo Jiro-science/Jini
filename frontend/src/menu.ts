@@ -21,6 +21,8 @@ export type MenuEntry = {
   group: MenuGroupId
   permission: string
   testId: string
+  // Page trouvée par la recherche et depuis « Mon compte », mais pas dans le menu.
+  aside?: boolean
 }
 
 export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: string }[] = [
@@ -139,6 +141,7 @@ export const MENU: readonly MenuEntry[] = [
     group: 'personal',
     permission: 'files.read_own',
     testId: 'menu-files',
+    aside: true,
   },
   {
     path: '/decisions',
@@ -219,13 +222,23 @@ export const MENU: readonly MenuEntry[] = [
   },
 ]
 
-type Reader = { permissions: readonly string[]; capacities: readonly string[] }
+type Reader = {
+  permissions: readonly string[]
+  capacities: readonly string[]
+  employed: boolean
+}
 
-/** « Ma fiche d'associé » n'a de sens que pour un associé : la finance lit le capital sans en
- * détenir. */
-export function visibleEntries({ permissions, capacities }: Reader): MenuEntry[] {
+/** Au-delà des droits, ce qui n'a pas de sens pour la personne : sa fiche d'associé si elle n'a pas
+ * d'actions, ses fiches de paie et le matériel confié si elle n'est pas salariée. */
+function pointless(path: string, { capacities, employed }: Reader): boolean {
+  if (path === '/fiche') return capacities.length === 0
+  if (path === '/fiches-de-paie') return !employed
+  if (path === '/patrimoine') return !employed && !capacities.includes('founder')
+  return false
+}
+
+export function visibleEntries(reader: Reader): MenuEntry[] {
   return MENU.filter(
-    (entry) =>
-      permissions.includes(entry.permission) && (entry.path !== '/fiche' || capacities.length > 0),
+    (entry) => reader.permissions.includes(entry.permission) && !pointless(entry.path, reader),
   )
 }

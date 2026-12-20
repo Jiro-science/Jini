@@ -58,7 +58,7 @@ function Brand() {
   )
 }
 
-const NOBODY = { permissions: [], capacities: [] }
+const NOBODY = { permissions: [], capacities: [], employed: false }
 
 // Barre du haut : où l'on est, ce qui attend, et qui est connecté.
 function TopBar({
@@ -105,7 +105,7 @@ function Sidebar({
   account: Account | undefined
   expenseCount: number
 }) {
-  const entries = onePerPath(visibleEntries(account ?? NOBODY))
+  const entries = onePerPath(visibleEntries(account ?? NOBODY).filter((entry) => !entry.aside))
   const current = entries.find((entry) => entry.path === path)
   // Sans choix de la personne, la rubrique de la page en cours est ouverte.
   const [chosenGroup, setChosenGroup] = useState<string | null>()

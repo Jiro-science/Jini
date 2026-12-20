@@ -61,6 +61,13 @@ def check_roles(settings: Any, ids: dict[str, Any]) -> None:
             assert (todo["my_shares"], todo["total_shares"]) == (owned, 1000), username
             held = {p["shares"] for p in api.get("/capital")["positions"]}
             assert held == set(shares.values()), username
+        # Transparence : chacun des fondateurs voit les apports de tous, l'associé les siens.
+        for username, everyone in (("fondateur", True), ("associe", False)):
+            view = seeder.as_(username).get("/capital/contributions")
+            assert view["everyone"] is everyone and len(view["stages"]) == (2 if everyone else 1)
+            for stage in view["stages"]:
+                for line in stage["contributions"]:
+                    assert line["payments"] and all(p["files"] for p in line["payments"])
         for username in ("finance", "fondatrice", "president"):
             month = datetime.now(UTC).strftime("%Y-%m")
             report = seeder.as_(username).get(f"/monthly-report?month={month}")

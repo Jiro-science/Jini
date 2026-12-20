@@ -76,6 +76,13 @@ def holders(db: Session, at: datetime) -> Holders:
     )
 
 
+def shareholder_ranks(db: Session) -> dict[uuid.UUID, int]:
+    """Rang d'enregistrement de chaque associé, à partir de 0. Il ne change jamais : il fixe la
+    couleur d'une personne dans tous les graphiques."""
+    ids = db.scalars(select(Shareholder.id).order_by(Shareholder.registered_at, Shareholder.id))
+    return {shareholder: rank for rank, shareholder in enumerate(ids)}
+
+
 def shareholder_users(db: Session) -> dict[uuid.UUID, uuid.UUID]:
     """Compte de chaque associé."""
     return {sid: uid for sid, uid in db.execute(select(Shareholder.id, Shareholder.user_id))}

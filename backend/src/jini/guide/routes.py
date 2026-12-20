@@ -22,6 +22,7 @@ from jini.guide import content
 from jini.guide.models import NoticeAcknowledgement
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
+from jini.payroll.status import employed
 
 router = APIRouter(tags=["guide"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -92,6 +93,9 @@ def guide(
 ) -> GuideOut:
     roles = roles_of(db, session.user_id, now(request))
     granted = {str(p) for p in effective_permissions(roles, session.amr, session.passkey_count)}
+    # Pas de fiches de paie pour un associé qui n'est pas salarié.
+    if not employed(db, session.user_id, roles):
+        granted.discard(str(Permission.PAYSLIPS_READ_OWN))
     return GuideOut(
         themes=[ThemeOut(id=i, title=t) for i, t in content.THEMES],
         sections=[

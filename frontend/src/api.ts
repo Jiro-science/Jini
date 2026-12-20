@@ -15,6 +15,8 @@ export type Account = {
   previous_login_at: string | null
   functions: string[]
   capacities: string[]
+  // Salarié, ou l'a été : il a (ou aura) des fiches de paie.
+  employed: boolean
   permissions: string[]
   // Rôle sensible connecté sans passkey : seules les permissions de base restent ouvertes.
   passkey_required: boolean
@@ -77,6 +79,7 @@ function asAccount(body: unknown): Account {
     previous_login_at: body.previous_login_at,
     functions: body.functions,
     capacities: body.capacities,
+    employed: body.employed === true,
     permissions: body.permissions,
     passkey_required: body.passkey_required,
     passkey_count: body.passkey_count,
@@ -390,7 +393,7 @@ export async function fileLink(id: string): Promise<string> {
 }
 
 // Justificatifs d'une fiche (dépense, bien), pour qui voit la fiche.
-type ReceiptModule = 'expenses' | 'assets'
+export type ReceiptModule = 'expenses' | 'assets' | 'capital/movements'
 
 export async function fetchReceipts(
   module: ReceiptModule,
@@ -421,6 +424,8 @@ export async function addAssetFiles(id: string, fileIds: string[]): Promise<void
 export type CapitalPosition = {
   shareholder_id: string
   name: string
+  // Rang d'enregistrement : la couleur de la personne dans les graphiques.
+  rank: number
   shares: number
   percent: string
   subscribed_xaf: string | null
@@ -461,6 +466,44 @@ export type CapitalView = {
   my_shareholder_id: string | null
   objection_days: number
   history: { at: string; total_shares: number }[]
+}
+
+export type Contribution = {
+  shareholder_id: string
+  name: string
+  rank: number
+  shares: number
+  promised_xaf: string
+  paid_xaf: string
+  remaining_xaf: string
+  percent: string | null
+  payments: {
+    id: string
+    type: string
+    occurred_on: string
+    amount_xaf: string
+    rationale: string
+    files: number
+  }[]
+}
+export type ContributionStage = {
+  key: string
+  title: string | null
+  program: string | null
+  why: string | null
+  started_on: string
+  // null : la personne ne voit que ses propres apports.
+  paid_xaf: string | null
+  contributions: Contribution[]
+}
+
+export async function fetchContributions(
+  signal?: AbortSignal,
+): Promise<{ everyone: boolean; stages: ContributionStage[] }> {
+  const body = await getJson('/api/capital/contributions', signal)
+  if (!isObject(body) || !Array.isArray(body.stages) || typeof body.everyone !== 'boolean')
+    throw new Error('Réponse inattendue')
+  return body as unknown as { everyone: boolean; stages: ContributionStage[] }
 }
 
 export type CapitalPerson = { user_id: string; name: string; shareholder_id: string | null }

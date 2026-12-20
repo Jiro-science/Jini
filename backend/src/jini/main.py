@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from jini.assets.routes import router as assets_router
 from jini.bootstrap.routes import router as bootstrap_router
 from jini.budgets.routes import router as budgets_router
+from jini.capital.contributions import router as contributions_router
 from jini.capital.export_routes import router as export_router
 from jini.capital.import_routes import router as import_router
 from jini.capital.program_routes import router as programs_router
@@ -104,6 +105,7 @@ def create_app(
     app.include_router(bootstrap_router, prefix=API_PREFIX)
     app.include_router(files_router, prefix=API_PREFIX)
     app.include_router(capital_router, prefix=API_PREFIX)
+    app.include_router(contributions_router, prefix=API_PREFIX)
     app.include_router(verification_router, prefix=API_PREFIX)
     app.include_router(import_router, prefix=API_PREFIX)
     app.include_router(workbook_router, prefix=API_PREFIX)

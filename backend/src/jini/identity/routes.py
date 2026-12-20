@@ -51,6 +51,7 @@ from jini.identity.sessions import (
 )
 from jini.organisation.models import PersonProfile
 from jini.organisation.photos import current_photos
+from jini.payroll.status import employed
 
 logger = logging.getLogger("jini.security")
 
@@ -288,6 +289,8 @@ class AccountResponse(BaseModel):
     # Ses propres rôles et permissions (jamais ceux d'une autre personne) : menu filtré.
     functions: list[str]
     capacities: list[str]
+    # Salarié, ou l'a été : « Mes fiches de paie » n'a de sens que pour lui.
+    employed: bool
     permissions: list[str]
     # Rôle sensible connecté sans passkey : l'interface propose de se reconnecter avec elle.
     passkey_required: bool
@@ -314,6 +317,7 @@ def _account(request: Request, db: Session, session: CurrentSession) -> AccountR
         previous_login_at=session.previous_login_at,
         functions=sorted(roles.functions),
         capacities=sorted(roles.capacities),
+        employed=employed(db, session.user_id, roles),
         permissions=sorted(effective_permissions(roles, session.amr, session.passkey_count)),
         passkey_required=passkey_missing(roles, session.amr),
         passkey_count=session.passkey_count,

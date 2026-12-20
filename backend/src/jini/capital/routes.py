@@ -44,6 +44,7 @@ from jini.capital.service import (
     objection_period,
     positions,
     record,
+    shareholder_ranks,
     shareholder_users,
 )
 from jini.db.session import db_session
@@ -113,6 +114,8 @@ def _reason(value: str) -> str:
 class PositionOut(BaseModel):
     shareholder_id: uuid.UUID
     name: str
+    # Rang d'enregistrement : couleur stable dans les graphiques.
+    rank: int
     shares: int
     percent: Decimal
     # Souscrit, libéré, reste à libérer, prochaine échéance (D41) : seulement dans le détail
@@ -217,6 +220,7 @@ def capital(
     ):
         files.setdefault(movement_id, []).append(file_id)
 
+    ranks = shareholder_ranks(db)
     positions_out = []
     for shareholder_id, line in sorted(lines.items(), key=lambda item: -item[1].shares):
         if line.shares <= 0 and line.subscribed_xaf == 0:
@@ -226,6 +230,7 @@ def capital(
             PositionOut(
                 shareholder_id=shareholder_id,
                 name=names.get(users[shareholder_id], ""),
+                rank=ranks[shareholder_id],
                 shares=line.shares,
                 percent=(
                     (Decimal(line.shares) * 100 / total).quantize(Decimal("0.01"))

@@ -13,6 +13,8 @@ export default function KeyFigure({
   note,
   trend,
   testId,
+  onOpen,
+  open = false,
 }: {
   icon: IconName
   tone: Tone
@@ -21,19 +23,41 @@ export default function KeyFigure({
   note?: ReactNode
   trend?: number[]
   testId?: string
+  // La carte mène à ce qu'elle compte ; `open` : c'est ce qui est affiché en ce moment.
+  onOpen?: () => void
+  open?: boolean
 }) {
-  return (
-    <div className={`key-figure ${tone}${trend ? ' with-trend' : ''}`} data-testid={testId}>
+  const className = `key-figure ${tone}${trend ? ' with-trend' : ''}`
+  const content = (
+    <>
       <span className={`tile ${tone}`}>
         <Icon name={icon} />
       </span>
-      <div>
+      <span className="key-text">
         <span className="key-label">{label}</span>
         <strong>{value}</strong>
         {note && <span className="key-note">{note}</span>}
-      </div>
+      </span>
       {trend && trend.length > 1 && <Trend values={trend} />}
-    </div>
+    </>
+  )
+  if (!onOpen)
+    return (
+      <div className={className} data-testid={testId}>
+        {content}
+      </div>
+    )
+  return (
+    <button
+      type="button"
+      className={className}
+      data-testid={testId}
+      aria-pressed={open}
+      onClick={onOpen}
+    >
+      {content}
+      <Icon name="chevron" />
+    </button>
   )
 }
 

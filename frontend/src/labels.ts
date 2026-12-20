@@ -404,7 +404,7 @@ export const DECISION_LINKS: Record<string, string> = {
 // Mouvements du capital (SPEC §6.B).
 export const MOVEMENT_TYPES: Record<string, string> = {
   subscription: 'Souscription',
-  capital_payment: 'Libération',
+  capital_payment: 'Versement (libération)',
   share_transfer: 'Cession',
   cash_contribution: 'Apport en numéraire',
   in_kind_contribution: 'Apport en nature',
