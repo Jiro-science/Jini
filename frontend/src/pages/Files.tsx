@@ -100,7 +100,7 @@ export default function Files() {
       <PageHeader
         title="Mes fichiers envoyés"
         help={<Help section="justificatifs" />}
-        lead="Vous seul voyez cette liste."
+        lead="Les reçus et documents que vous avez joints dans Jini. Vous seul voyez cette liste."
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}

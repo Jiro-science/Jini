@@ -129,8 +129,17 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
   const opened = view.expenses.find((e) => e.id === openId)
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
+  const [filter, setFilter] = useState<Filter>(fromAddress)
   const waiting = view.expenses.filter(needsMe)
-  const past = latestFirst(view.expenses.filter((e) => !needsMe(e)))
+  // Sans tri : ce qui attend la personne à part, puis l'historique. Avec : une seule liste.
+  const past = latestFirst(
+    view.expenses.filter((e) => (filter === 'all' ? !needsMe(e) : FILTERS[filter].keeps(e))),
+  )
+  const choose = (next: Filter) => {
+    setFilter(next)
+    setSearch('')
+    setShown(PAGE_SIZE)
+  }
   const found = past.filter((e) => matches(e, search))
   return (
     <>
@@ -163,21 +172,23 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
           {failure}
         </p>
       )}
-      <Figures expenses={view.expenses} />
+      <Figures expenses={view.expenses} filter={filter} onFilter={choose} />
+      <Chips expenses={view.expenses} filter={filter} onFilter={choose} />
       {view.departments.length > 0 && view.categories.length === 0 && (
         <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
       )}
       {view.expenses.length === 0 && <p>Aucune dépense pour l'instant.</p>}
-      {waiting.length > 0 && (
+      {filter === 'all' && waiting.length > 0 && (
         <section className="panel">
           <h2>À traiter</h2>
           <ExpenseRows expenses={waiting} onOpen={setOpenId} testId="expenses-waiting" />
         </section>
       )}
+      {filter !== 'all' && past.length === 0 && <p>Plus rien dans cette liste.</p>}
       {past.length > 0 && (
         <section className="panel">
           <div className="section-head">
-            <h2>Historique</h2>
+            <h2>{filter === 'all' ? 'Historique' : FILTERS[filter].label}</h2>
             {past.length > SHORT_LIST && (
               <input
                 type="search"
@@ -239,51 +250,97 @@ function waitingLead(count: number): string {
     : `${count} dépenses attendent un geste de votre part.`
 }
 
-// Trois repères au plus, et seulement s'ils disent quelque chose.
-function Figures({ expenses }: { expenses: ExpenseItem[] }) {
-  const month = today().slice(0, 7)
-  const groups = [
-    {
-      key: 'late',
-      icon: 'alert',
-      tone: 'ko',
-      label: 'En retard de paiement',
-      items: expenses.filter((e) => e.payment_status === 'overdue'),
-    },
-    {
-      key: 'decide',
-      icon: 'clock',
-      tone: 'attente',
-      label: 'En attente de validation',
-      items: expenses.filter((e) => e.status === 'submitted' || e.status === 'partially_approved'),
-    },
-    {
-      key: 'pay',
-      icon: 'expenses',
-      tone: 'info',
-      label: 'À payer',
-      items: expenses.filter((e) => e.payment_status === 'to_pay'),
-    },
-    {
-      key: 'paid',
-      icon: 'check',
-      tone: 'ok',
-      label: 'Payées ce mois-ci',
-      items: expenses.filter((e) => e.paid_on?.startsWith(month)),
-    },
-  ] as const
-  const shownGroups = groups.filter((group) => group.items.length > 0)
-  if (shownGroups.length === 0) return null
+// Les états d'une dépense : chaque carte du haut et chaque bouton de tri montre la même liste.
+const FILTERS = {
+  all: { label: 'Toutes', keeps: () => true },
+  decide: {
+    label: 'À valider',
+    keeps: (e: ExpenseItem) => e.status === 'submitted' || e.status === 'partially_approved',
+  },
+  pay: { label: 'À payer', keeps: (e: ExpenseItem) => e.payment_status === 'to_pay' },
+  late: { label: 'En retard', keeps: (e: ExpenseItem) => e.payment_status === 'overdue' },
+  paid: { label: 'Payées', keeps: (e: ExpenseItem) => e.payment_status === 'paid' },
+  month: {
+    label: 'Payées ce mois-ci',
+    keeps: (e: ExpenseItem) => e.paid_on?.startsWith(today().slice(0, 7)) === true,
+  },
+  rejected: { label: 'Refusées', keeps: (e: ExpenseItem) => e.status === 'rejected' },
+}
+type Filter = keyof typeof FILTERS
+const CHIPS: Filter[] = ['all', 'decide', 'pay', 'late', 'paid', 'rejected']
+
+/** « /expenses#decide » ouvre directement les dépenses à valider (depuis l'accueil). */
+function fromAddress(): Filter {
+  const key = window.location.hash.slice(1)
+  return Object.hasOwn(FILTERS, key) ? (key as Filter) : 'all'
+}
+
+function Chips({
+  expenses,
+  filter,
+  onFilter,
+}: {
+  expenses: ExpenseItem[]
+  filter: Filter
+  onFilter: (filter: Filter) => void
+}) {
+  const counted = CHIPS.map((key) => ({
+    key,
+    count: expenses.filter(FILTERS[key].keeps).length,
+  })).filter((chip) => chip.count > 0)
+  if (counted.length < 3) return null
+  return (
+    <div className="chips" role="group" aria-label="Trier les dépenses" data-testid="expense-chips">
+      {counted.map(({ key, count }) => (
+        <button
+          key={key}
+          type="button"
+          className="chip"
+          aria-pressed={filter === key}
+          onClick={() => onFilter(key)}
+        >
+          {FILTERS[key].label} <small>{count}</small>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// Trois repères au plus, et seulement s'ils disent quelque chose. Un clic montre ces dépenses.
+const CARDS = [
+  { key: 'late', icon: 'alert', tone: 'ko', label: 'En retard de paiement' },
+  { key: 'decide', icon: 'clock', tone: 'attente', label: 'En attente de validation' },
+  { key: 'pay', icon: 'expenses', tone: 'info', label: 'À payer' },
+  { key: 'month', icon: 'check', tone: 'ok', label: 'Payées ce mois-ci' },
+] as const
+
+function Figures({
+  expenses,
+  filter,
+  onFilter,
+}: {
+  expenses: ExpenseItem[]
+  filter: Filter
+  onFilter: (filter: Filter) => void
+}) {
+  const shown = CARDS.map((card) => ({
+    ...card,
+    items: expenses.filter(FILTERS[card.key].keeps),
+  })).filter((card) => card.items.length > 0)
+  if (shown.length === 0) return null
   return (
     <div className="key-figures" data-testid="expense-figures">
-      {shownGroups.map((group) => (
+      {shown.map((card) => (
         <KeyFigure
-          key={group.key}
-          icon={group.icon}
-          tone={group.tone}
-          label={group.label}
-          value={formatXaf(group.items.reduce((sum, e) => sum + Number(e.amount_xaf), 0))}
-          note={group.items.length === 1 ? '1 dépense' : `${group.items.length} dépenses`}
+          key={card.key}
+          icon={card.icon}
+          tone={card.tone}
+          label={card.label}
+          value={formatXaf(card.items.reduce((sum, e) => sum + Number(e.amount_xaf), 0))}
+          note={card.items.length === 1 ? '1 dépense' : `${card.items.length} dépenses`}
+          open={filter === card.key}
+          onOpen={() => onFilter(filter === card.key ? 'all' : card.key)}
+          testId={`expense-card-${card.key}`}
         />
       ))}
     </div>

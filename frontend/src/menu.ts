@@ -21,6 +21,8 @@ export type MenuEntry = {
   group: MenuGroupId
   permission: string
   testId: string
+  // Page trouvée par la recherche et depuis « Mon compte », mais pas dans le menu.
+  aside?: boolean
 }
 
 export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: string }[] = [
@@ -139,6 +141,7 @@ export const MENU: readonly MenuEntry[] = [
     group: 'personal',
     permission: 'files.read_own',
     testId: 'menu-files',
+    aside: true,
   },
   {
     path: '/decisions',

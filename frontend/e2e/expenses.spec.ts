@@ -119,6 +119,33 @@ test('the expected validator approves or rejects with a reason', async ({ page }
     })
 })
 
+test('a card or a chip shows only the expenses it counts', async ({ page }) => {
+  await mock(page, [
+    EXPENSE,
+    {
+      ...EXPENSE,
+      id: 'e-2',
+      description: 'Carburant',
+      status: 'approved',
+      can_decide: false,
+      payment_status: 'to_pay',
+    },
+    { ...EXPENSE, id: 'e-3', description: 'Flyers', status: 'rejected', can_decide: false },
+  ])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense')).toHaveCount(3)
+  await page.getByTestId('expense-card-decide').click()
+  await expect(page.getByTestId('expense')).toHaveCount(1)
+  await page.getByRole('button', { name: 'À payer 1', exact: true }).click()
+  await expect(page.getByTestId('expense')).toContainText('Carburant')
+  await page.getByRole('button', { name: 'Toutes 3' }).click()
+  await expect(page.getByTestId('expense')).toHaveCount(3)
+  // Depuis l'accueil, l'adresse ouvre directement la bonne liste.
+  await page.goto('/expenses#decide')
+  await page.reload()
+  await expect(page.getByTestId('expense')).toHaveCount(1)
+})
+
 test('nothing to decide without the right: no buttons', async ({ page }) => {
   await mock(page, [{ ...EXPENSE, can_decide: false, mine: true }])
   await page.goto('/expenses')

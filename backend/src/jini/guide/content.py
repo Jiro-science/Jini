@@ -129,7 +129,7 @@ GUIDE: tuple[Section, ...] = (
         "Retrouver un fichier que j'ai envoyé",
         "/files",
         (
-            "Ouvrez « Mes fichiers envoyés ».",
+            "Ouvrez « Mon compte », puis « Voir mes fichiers envoyés ».",
             "Cliquez sur un fichier pour l'ouvrir.",
         ),
         theme="work",

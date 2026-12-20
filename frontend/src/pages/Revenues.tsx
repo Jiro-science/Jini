@@ -121,6 +121,7 @@ export default function Revenues() {
       {state.type === 'ready' && (
         <>
           <h2>Par mois</h2>
+          <p>Plus la colonne est haute, plus il est rentré d'argent ce mois-là.</p>
           {state.view.months.length === 0 && <p>Aucune recette pour l'instant.</p>}
           {state.view.months.length > 0 && (
             <>

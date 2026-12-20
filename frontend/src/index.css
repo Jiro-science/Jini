@@ -1248,6 +1248,62 @@ small.warn {
   background: var(--surface);
 }
 
+/* Une carte qui mène à ce qu'elle compte. */
+button.key-figure:not(.button, .nav-link) {
+  align-items: flex-start;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-panneau);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.key-figure > .icon {
+  position: absolute;
+  top: 1.4rem;
+  right: 1rem;
+  color: var(--discret);
+}
+
+button.key-figure:not(.button, .nav-link):hover,
+button.key-figure:not(.button, .nav-link)[aria-pressed='true'] {
+  border-color: var(--primaire);
+  background: var(--surface-douce);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.1rem;
+}
+
+.chip:not(.button, .nav-link) {
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--texte);
+  font-weight: 600;
+}
+
+.chip small {
+  margin-left: 0.25rem;
+  color: var(--discret);
+}
+
+.chip:not(.button, .nav-link)[aria-pressed='true'] {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+  color: var(--primaire-fonce);
+}
+
 .key-figure.ko {
   border-color: color-mix(in srgb, var(--alerte) 38%, var(--ligne));
 }

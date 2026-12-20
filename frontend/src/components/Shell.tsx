@@ -105,7 +105,7 @@ function Sidebar({
   account: Account | undefined
   expenseCount: number
 }) {
-  const entries = onePerPath(visibleEntries(account ?? NOBODY))
+  const entries = onePerPath(visibleEntries(account ?? NOBODY).filter((entry) => !entry.aside))
   const current = entries.find((entry) => entry.path === path)
   // Sans choix de la personne, la rubrique de la page en cours est ouverte.
   const [chosenGroup, setChosenGroup] = useState<string | null>()
