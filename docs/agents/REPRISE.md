@@ -2,7 +2,9 @@
 
 Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (règles non négociables) sans le répéter : **lire `CLAUDE.md` d'abord**, puis ce fichier. État écrit le 17 novembre 2026 ; l'état vivant est dans l'**issue #83** (journal) et dans `gh pr list`.
 
-> **19 décembre 2026 : lire d'abord [`REFONTE.md`](REFONTE.md).** La branche `feat/jini-complet` réunit `feat/coeur-final` (PR #108) et `feat/refonte-interface` (PR #136) et remplace ces deux PR. L'état du §2 ci-dessous s'arrête au 18 novembre.
+> **20 décembre 2026 : lire d'abord [`VERSION-1.md`](VERSION-1.md)** (première version, spec #166). La refonte est livrée (PR #161).
+>
+> **19 décembre 2026 : [`REFONTE.md`](REFONTE.md).** La branche `feat/jini-complet` réunit `feat/coeur-final` (PR #108) et `feat/refonte-interface` (PR #136) et remplace ces deux PR. L'état du §2 ci-dessous s'arrête au 18 novembre.
 
 ## 1. Le mandat en cours
 
