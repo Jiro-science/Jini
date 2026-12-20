@@ -440,7 +440,7 @@ export function Watch({
       {pending > 0 && (
         <li>
           <a href="/capital/registre">
-            <span className="pill attente">{pending}</span>
+            <span className="pill attente">{pending}</span>{' '}
             {pending > 1 ? 'mouvements en cours' : 'mouvement en cours'} dans le registre
           </a>
         </li>
@@ -448,7 +448,7 @@ export function Watch({
       {owed.length > 0 && (
         <li>
           <button type="button" className="link-button" onClick={onOwed}>
-            <span className="pill attente">{owed.length}</span>
+            <span className="pill attente">{owed.length}</span>{' '}
             {owed.length > 1 ? 'personnes doivent' : 'personne doit'} encore {formatXaf(due)}
           </button>
         </li>
@@ -456,7 +456,7 @@ export function Watch({
       {missing > 0 && (
         <li>
           <button type="button" className="link-button" onClick={onUnproven}>
-            <span className="pill attente">{missing}</span>
+            <span className="pill attente">{missing}</span>{' '}
             {missing > 1 ? 'versements sans justificatif' : 'versement sans justificatif'}
           </button>
         </li>
