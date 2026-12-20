@@ -1,3 +1,5 @@
+> **Livré** (PR #161, 20/12/2026). Point d'entrée actuel : [`VERSION-1.md`](VERSION-1.md). Le §2 ci-dessous (interface validée, pièces réutilisables) reste la référence.
+
 # Reprise de Jini complet (branche `feat/jini-complet`, 19 décembre 2026)
 
 À lire par tout agent qui reprend ce travail **sans contexte**, après `CLAUDE.md`. Ce document dit ce qui est fait, ce qui ne l'est pas, et par quoi commencer. Le pourquoi est dans les ADR-0046 (cœur), ADR-0047 (interface, photo, signature) et ADR-0048 (modèles, paie), au statut **proposé**.
