@@ -30,5 +30,10 @@ services:
     image: jini-db
   zitadel:
     image: jini-zitadel
+    build:
+      args:
+        # Écrit en dur : la CI analyse et teste toujours le programme corrigé (ADR-0013), quel que
+        # soit le choix de .env.example pour un poste local.
+        ZITADEL_PROGRAM: corrige
   zitadel-login:
     image: jini-zitadel-login

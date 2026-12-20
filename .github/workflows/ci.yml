@@ -226,6 +226,9 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Programme de connexion du poste local (officiel, sans recompilation)
+        if: success() || failure()
+        run: docker build --build-arg ZITADEL_PROGRAM=officiel --load --tag zitadel-poste-local zitadel
       # Les étapes suivantes tournent même si Trivy échoue : une seule exécution montre tout, et
       # le travail reste en échec.
       - name: Trivy, configuration (Dockerfile, Compose)
