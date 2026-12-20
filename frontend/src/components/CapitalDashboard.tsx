@@ -445,15 +445,9 @@ function Stage({
       </header>
       {total > 0 && people.length > 1 && (
         <div className="stage-bar" aria-hidden="true">
-          {people
-            .filter((c) => Number(c.paid_xaf) > 0)
-            .map((c) => (
-              <i
-                key={c.shareholder_id}
-                className={personColor(c.rank)}
-                style={{ flexGrow: Number(c.paid_xaf) }}
-              />
-            ))}
+          {bar(people).map((part) => (
+            <i key={part.key} className={part.color} style={{ flexGrow: part.amount }} />
+          ))}
         </div>
       )}
       <div className="stage-foot">
@@ -501,6 +495,19 @@ function Stage({
       )}
     </article>
   )
+}
+
+/** Les plus gros apports chacun dans sa couleur, les suivants réunis en un seul morceau gris. */
+function bar(people: Contribution[]): { key: string; color: string; amount: number }[] {
+  const paid = people.filter((c) => Number(c.paid_xaf) > 0)
+  const named = paid.length > SLICES + 1 ? paid.slice(0, SLICES) : paid
+  const rest = paid.slice(named.length).reduce((sum, c) => sum + Number(c.paid_xaf), 0)
+  const parts = named.map((c) => ({
+    key: c.shareholder_id,
+    color: personColor(c.rank),
+    amount: Number(c.paid_xaf),
+  }))
+  return rest > 0 ? [...parts, { key: 'others', color: 'person-other', amount: rest }] : parts
 }
 
 function Detail({ stage, who, onClose }: Open & { onClose: () => void }) {
