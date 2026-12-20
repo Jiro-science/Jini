@@ -50,6 +50,7 @@ test('management creates an objective; a member moves it forward', async ({ page
   const calls = await mock(page, [OBJECTIVE], true)
   await page.goto('/objectifs')
   await expect(page.getByTestId('objective-progress')).toHaveText('50 %')
+  await page.getByTestId('objective-new').click()
   const form = page.getByTestId('objective-create')
   await form.locator('input[name=title]').fill('Ouvrir Port-Gentil')
   await form.locator('input[name=rationale]').fill('Deuxième ville du pays')
@@ -60,6 +61,7 @@ test('management creates an objective; a member moves it forward', async ({ page
     title: 'Ouvrir Port-Gentil',
     items: ['Recruter un responsable', 'Trouver un local'],
   })
+  await page.getByTestId('objective').getByRole('button').click()
   await page.getByTestId('objective-item-done').click()
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/objectives/items/i-2/status')
   const overflow = await page.evaluate(
@@ -82,7 +84,9 @@ test('a reader sees the global objective, not its details', async ({ page }) => 
   await page.goto('/objectifs')
   await expect(page.getByTestId('objective')).toHaveCount(1)
   await expect(page.getByTestId('objective-progress')).toHaveText('50 %')
-  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+  await expect(page.getByRole('progressbar').first()).toHaveAttribute('aria-valuenow', '50')
+  await page.getByTestId('objective').getByRole('button').click()
+  await expect(page.getByTestId('objective-sheet')).toBeVisible()
   await expect(page.getByTestId('objective-item')).toHaveCount(0)
   await expect(page.getByText('Toucher les chauffeurs')).toHaveCount(0)
   await expect(page.getByTestId('objective-edit')).toHaveCount(0)

@@ -22,6 +22,7 @@ import hmac
 import re
 import secrets
 import uuid
+from dataclasses import asdict
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -64,6 +65,7 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.signatures.seal import readable
+from jini.signatures.stamp import Mark, page_count, stamp
 
 router = APIRouter(tags=["signatures"])
 DB = Annotated[Session, Depends(db_session)]
@@ -100,11 +102,22 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
 # --- Modèles ---
 
 
+class PlaceModel(BaseModel):
+    """Où le champ est posé : page et rectangle en fractions de la page (haut à gauche)."""
+
+    page: int = Field(ge=1, le=5000)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
+
+
 class FieldIn(BaseModel):
     label: str = Field(max_length=80)
     kind: str = Field(max_length=16)
     required: bool = True
     expected: str | None = Field(default=None, max_length=120)
+    place: PlaceModel | None = None
 
 
 class FieldOut(BaseModel):
@@ -113,6 +126,7 @@ class FieldOut(BaseModel):
     kind: str
     required: bool
     expected: str | None
+    place: PlaceModel | None
 
 
 class SignerIn(BaseModel):
@@ -123,6 +137,16 @@ class SignerIn(BaseModel):
     fields: list[FieldIn] = Field(default_factory=list, max_length=policy.MAX_FIELDS)
 
 
+class SenderFieldIn(BaseModel):
+    """Champ que l'émetteur remplit à l'envoi : sa valeur est gravée avant toute signature."""
+
+    label: str = Field(max_length=80)
+    kind: str = Field(max_length=16)
+    value: str = Field(default="", max_length=policy.MAX_VALUE)
+    expected: str | None = Field(default=None, max_length=120)
+    place: PlaceModel
+
+
 class RequestIn(BaseModel):
     title: str = Field(min_length=2, max_length=160)
     message: str | None = Field(default=None, max_length=2000)
@@ -130,6 +154,7 @@ class RequestIn(BaseModel):
     sequential: bool = True
     expires_at: datetime
     signers: list[SignerIn] = Field(min_length=1, max_length=20)
+    sender_fields: list[SenderFieldIn] = Field(default_factory=list, max_length=policy.MAX_FIELDS)
 
 
 class SignerOut(BaseModel):
@@ -253,7 +278,14 @@ def _signer_out(
 
 def _fields_out(fields: list[SignatureField]) -> list[FieldOut]:
     return [
-        FieldOut(id=f.id, label=f.label, kind=f.kind, required=f.required, expected=f.expected)
+        FieldOut(
+            id=f.id,
+            label=f.label,
+            kind=f.kind,
+            required=f.required,
+            expected=f.expected,
+            place=PlaceModel(**asdict(place)) if (place := service.place_of(f)) else None,
+        )
         for f in fields
     ]
 
@@ -378,10 +410,82 @@ def _store_values(
 ) -> None:
     """Valeurs des champs du signataire, vérifiées puis enregistrées avec sa signature."""
     fields = service.as_policy_fields(service.fields_of(db, [signer.id])[signer.id])
+    checked, problem = policy.check_values(fields, values, declared_name=signer.user_id is None)
+    if problem:
+        raise _refused(422, "signature_values_invalid", problem)
+    name, email = service.identity_of(db, signer)
+    # Le nom déclaré par un extérieur l'emporte sur celui saisi par l'émetteur.
+    checked = policy.auto_values(fields, name, email, service.today(at)) | checked
+    service.store_values(db, checked, at)
+
+
+def _check_places(pdf: bytes, places: list[PlaceModel]) -> None:
+    """Chaque champ tient sur une page qui existe, et le document accepte la gravure : mieux vaut
+    un refus à l'envoi qu'après toutes les signatures."""
+    if not places:
+        return
+    try:
+        pages = page_count(pdf)
+        chosen = [policy.Place(**p.model_dump()) for p in places]
+        problem = next((p for p in (policy.valid_place(c, pages) for c in chosen) if p), None)
+        if problem is None:
+            stamp(pdf, [Mark(c, "text", "essai") for c in chosen])
+    except Exception as exc:
+        raise _refused(
+            422, "signature_pdf_unreadable", "Ce PDF n'accepte pas de champs posés dessus."
+        ) from exc
+    if problem:
+        raise _refused(422, "signature_field_invalid", problem)
+
+
+def _fill_as_sender(
+    request: Request,
+    db: Session,
+    sender: uuid.UUID,
+    stored: StoredFile,
+    data: bytes,
+    items: list[SenderFieldIn],
+    at: datetime,
+) -> StoredFile:
+    """Grave les valeurs de l'émetteur et garde ce nouveau PDF : c'est lui que chacun signe."""
+    fields = [
+        policy.Field(uuid.uuid4(), i.label.strip(), i.kind, i.kind != "checkbox", i.expected)
+        for i in items
+    ]
+    for item in items:
+        problem = policy.valid_field(item.label, item.kind, item.expected)
+        if problem is None and item.kind == "signature":
+            problem = "Pour signer aussi, ajoutez-vous aux signataires"
+        if problem:
+            raise _refused(422, "signature_field_invalid", problem)
+    values = {
+        str(f.id): i.value
+        for f, i in zip(fields, items, strict=True)
+        if f.kind not in policy.AUTO_KINDS
+    }
     checked, problem = policy.check_values(fields, values)
     if problem:
         raise _refused(422, "signature_values_invalid", problem)
-    service.store_values(db, checked, at)
+    name, email = service.profile_identity(db, sender)
+    checked |= policy.auto_values(fields, name, email, service.today(at))
+    marks = [
+        service.mark(policy.Place(**item.place.model_dump()), field.kind, checked[field.id])
+        for field, item in zip(fields, items, strict=True)
+        if field.id in checked
+    ]
+    filled = service.store_pdf(request, db, stamp(data, marks), stored.original_name, sender, at)
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="document.filled_by_sender",
+        actor_id=sender,
+        resource_type="file",
+        resource_id=filled.id,
+        occurred_at=at,
+        after={"source_file_id": stored.id, "fields": len(fields)},
+        context=service.context(request),
+    )
+    return filled
 
 
 def _digest_matches(given: str, row: SignatureRequest) -> bool:
@@ -424,6 +528,10 @@ def send_request(
             problem = policy.valid_field(field.label, field.kind, field.expected)
             if problem:
                 raise _refused(422, "signature_field_invalid", problem)
+    places = [f.place for s in body.signers for f in s.fields if f.place]
+    _check_places(data, places + [f.place for f in body.sender_fields])
+    if body.sender_fields:
+        stored = _fill_as_sender(request, db, session.user_id, stored, data, body.sender_fields, at)
     row = SignatureRequest(
         title=body.title.strip(),
         message=(body.message or "").strip() or None,
@@ -468,6 +576,7 @@ def send_request(
                     kind=field.kind,
                     required=field.required,
                     expected=(field.expected or "").strip() or None,
+                    **(field.place.model_dump() if field.place else {}),
                 )
             )
     db.flush()

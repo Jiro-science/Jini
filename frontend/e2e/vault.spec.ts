@@ -69,7 +69,10 @@ test('finance files a contract for the suggested people plus one person', async 
   const added = await mock(page, true)
   await page.goto('/coffre-fort')
   await expect(page.getByTestId('vault-expiry')).toHaveClass(/attente/)
+  await page.getByTestId('vault-document').getByRole('button').click()
   await expect(page.getByTestId('vault-audience')).toContainText('Tout le monde')
+  await page.getByTestId('dialog-close').click()
+  await page.getByTestId('vault-new').click()
   const form = page.getByTestId('vault-add')
   await form.locator('input[name=title]').fill('Contrat du chauffeur')
   // Public proposé pour un contrat : Président et finance, déjà cochés.
@@ -104,6 +107,7 @@ test('finance files a contract for the suggested people plus one person', async 
 test('an identity document concerns one person, never everyone', async ({ page }) => {
   const added = await mock(page, true)
   await page.goto('/coffre-fort')
+  await page.getByTestId('vault-new').click()
   const form = page.getByTestId('vault-add')
   await form.locator('input[name=title]').fill('Pièce du gérant')
   await form.getByRole('combobox').first().selectOption('official_id')
@@ -125,5 +129,7 @@ test('a reader sees the documents but not the form', async ({ page }) => {
   await page.goto('/coffre-fort')
   await expect(page.getByTestId('vault-document')).toHaveCount(1)
   await expect(page.getByTestId('vault-add')).toHaveCount(0)
+  await page.getByTestId('vault-document').getByRole('button').click()
+  await expect(page.getByTestId('vault-open')).toBeVisible()
   await expect(page.getByTestId('vault-audience')).toHaveCount(0)
 })

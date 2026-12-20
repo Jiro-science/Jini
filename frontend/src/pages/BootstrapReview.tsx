@@ -82,9 +82,6 @@ export default function BootstrapReview() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
       <h1>Initialisation de Jini</h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
@@ -190,7 +187,7 @@ function PersonRow({ person }: { person: ReviewedPerson }) {
       <strong>
         {person.given_name} {person.family_name}
       </strong>
-      {person.email && <> — {person.email}</>}
+      {person.email && <>, {person.email}</>}
       <ul>
         {person.functions.map((f, i) => (
           <li key={`f${i}`}>

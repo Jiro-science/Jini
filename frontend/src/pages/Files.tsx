@@ -1,15 +1,17 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   ApiError,
-  FILE_ACCEPT,
   fetchMyFiles,
   fileLink,
   NotSignedInError,
   uploadFile,
   type StoredFile,
 } from '../api'
+import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
+import PageHeader from '../components/PageHeader'
+import { RecordRow } from '../components/Records'
 
 // Mes justificatifs (#21, SPEC §4.7) : téléverser depuis l'ordinateur ou le téléphone (photo),
 // voir ses fichiers, les ouvrir par un lien temporaire à usage unique. Le serveur vérifie le type
@@ -64,22 +66,20 @@ export default function Files() {
     return () => controller.abort()
   }, [])
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget
-    const file = input.files?.[0]
-    if (!file) return
+  async function upload(files: File[]) {
     setBusy(true)
     setFailure(null)
     try {
-      const stored = await uploadFile(file)
-      setState((current) =>
-        current.type === 'ready' ? { type: 'ready', files: [stored, ...current.files] } : current,
-      )
+      for (const file of files) {
+        const stored = await uploadFile(file)
+        setState((current) =>
+          current.type === 'ready' ? { type: 'ready', files: [stored, ...current.files] } : current,
+        )
+      }
     } catch (error) {
       if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
       else setFailure(message(error))
     } finally {
-      input.value = ''
       setBusy(false)
     }
   }
@@ -97,59 +97,46 @@ export default function Files() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Mes justificatifs <Help section="justificatifs" />
-      </h1>
+      <PageHeader
+        title="Mes fichiers envoyés"
+        help={<Help section="justificatifs" />}
+        lead="Vous seul voyez cette liste."
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {state.type === 'ready' && (
         <>
-          <label className="button upload">
-            {busy ? 'Envoi en cours…' : 'Ajouter un justificatif'}
-            <input
-              type="file"
-              accept={FILE_ACCEPT}
-              onChange={(event) => void upload(event)}
-              disabled={busy}
-              data-testid="file-input"
-            />
-          </label>
-          <p>
-            <small>
-              PDF, JPG, PNG, HEIC, DOCX ou XLSX, 20 Mo au plus. Sur un téléphone, vous pouvez
-              prendre la photo du justificatif.
-            </small>
-          </p>
+          <FileDrop
+            label="Ajouter un fichier"
+            hint="Photo, PDF, Word ou Excel, 20 Mo au plus"
+            busy={busy}
+            onFiles={(files) => void upload(files)}
+            testId="file-input"
+          />
           {failure && (
             <p role="alert" data-testid="file-error">
               {failure}
             </p>
           )}
           {state.files.length === 0 ? (
-            <p data-testid="files-empty">Aucun justificatif pour l'instant.</p>
+            <p data-testid="files-empty">Aucun fichier pour l'instant.</p>
           ) : (
-            <ul className="list" data-testid="files">
-              {state.files.map((file) => (
-                <li key={file.id} data-testid="file" data-kind={file.kind}>
-                  <span className="file-name">{file.name}</span>
-                  <small>
-                    {size(file.size_bytes)} · {DATE.format(new Date(file.uploaded_at))}
-                  </small>
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => void open(file)}
-                    data-testid="file-open"
-                  >
-                    Ouvrir
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="panel">
+              <ul className="records" data-testid="files">
+                {state.files.map((file) => (
+                  <RecordRow
+                    key={file.id}
+                    testId="file"
+                    title={file.name}
+                    date={DATE.format(new Date(file.uploaded_at))}
+                    status={{ label: file.kind.toUpperCase() }}
+                    amount={size(file.size_bytes)}
+                    onOpen={() => void open(file)}
+                  />
+                ))}
+              </ul>
+            </div>
           )}
         </>
       )}

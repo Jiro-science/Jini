@@ -1,13 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
 import {
-  addExpenseFiles,
   ApiError,
   createExpenseCategory,
-  cancelExpense,
-  decideExpense,
   fetchExpensePayout,
-  payExpense,
   type Payout,
   fetchExpenses,
   fetchExpenseSummary,
@@ -18,28 +14,31 @@ import {
   type ExpenseSummary,
   type ExpenseView,
 } from '../api'
+import ExpenseStatus from '../components/ExpenseStatus'
+import ExpenseSheet from '../components/ExpenseSheet'
+import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
+import NewItem from '../components/NewItem'
+import KeyFigure from '../components/KeyFigure'
+import PageHeader from '../components/PageHeader'
+import { formatDay, formatLongDay, formatXaf } from '../format'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
 // pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
 // (motif obligatoire) n'apparaît que pour le valideur attendu ; le serveur reste seul juge.
 
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
+// Lignes affichées d'abord dans l'historique ; la recherche apparaît au-delà de ce nombre.
+const SHORT_LIST = 8
+const PAGE_SIZE = 25
 
-const STATUS: Record<ExpenseItem['status'], string> = {
-  submitted: 'En attente de validation',
-  partially_approved: 'Première validation faite, seconde attendue',
-  approved: 'Approuvée',
-  rejected: 'Refusée',
-  blocked: 'Bloquée : personne ne peut la valider (alerte envoyée)',
+// Ce qui attend un geste de la personne : décider, payer, ou fournir un justificatif.
+function needsMe(e: ExpenseItem): boolean {
+  return e.can_decide || e.can_settle || (e.mine && e.files === 0 && e.status !== 'rejected')
 }
 
-const PAYMENT: Record<NonNullable<ExpenseItem['payment_status']>, string> = {
-  to_pay: 'À payer',
-  overdue: 'En retard : échéance passée sans paiement',
-  paid: 'Payée',
-  cancelled: 'Paiement annulé',
-  blocked: 'Paiement bloqué : personne ne peut la payer (alerte envoyée)',
+function matches(e: ExpenseItem, search: string): boolean {
+  const text = [e.description, e.rationale, e.category, e.department, e.author, e.amount_xaf]
+  return text.join(' ').toLocaleLowerCase('fr').includes(search.trim().toLocaleLowerCase('fr'))
 }
 
 function today(): string {
@@ -109,175 +108,213 @@ export default function Expenses() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Dépenses <Help section="depenses" />
-      </h1>
+      {state.type !== 'ready' && <PageHeader title="Dépenses" help={<Help section="depenses" />} />}
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les dépenses ne vous sont pas ouvertes.</p>}
       {state.type === 'summary' && <Summary summary={state.summary} />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
+      {state.type === 'ready' && <Ready view={state.view} run={run} failure={failure} />}
+    </main>
+  )
+}
+
+type Run = (action: () => Promise<unknown>) => Promise<boolean>
+
+// Ordre de lecture : saisir, ce qui attend la personne, puis l'historique.
+function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: string | null }) {
+  const canSubmit = view.departments.length > 0 && view.categories.length > 0
+  const [openId, setOpenId] = useState<string | null>(null)
+  const opened = view.expenses.find((e) => e.id === openId)
+  const [search, setSearch] = useState('')
+  const [shown, setShown] = useState(PAGE_SIZE)
+  const waiting = view.expenses.filter(needsMe)
+  const past = view.expenses.filter((e) => !needsMe(e))
+  const found = past.filter((e) => matches(e, search))
+  return (
+    <>
+      <PageHeader
+        title="Dépenses"
+        help={<Help section="depenses" />}
+        lead={waitingLead(waiting.length)}
+        action={
+          canSubmit && (
+            <NewItem
+              label="Nouvelle dépense"
+              testId="expense-new"
+              failure={failure}
+              initiallyOpen={window.location.hash === '#nouvelle'}
+            >
+              {(closing) => (
+                <SubmitForm
+                  view={view}
+                  onSubmit={closing((body: Record<string, unknown>) =>
+                    run(() => submitExpense(body)),
+                  )}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {failure && (
         <p role="alert" data-testid="expense-error">
           {failure}
         </p>
       )}
-      {state.type === 'ready' && (
-        <>
-          {state.view.departments.length > 0 && state.view.categories.length > 0 && (
-            <SubmitForm view={state.view} onSubmit={(body) => run(() => submitExpense(body))} />
-          )}
-          {state.view.departments.length > 0 && state.view.categories.length === 0 && (
-            <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
-          )}
-          <h2>Dépenses</h2>
-          {state.view.expenses.length === 0 && <p>Aucune dépense pour l'instant.</p>}
-          <ul className="list movements" data-testid="expenses">
-            {state.view.expenses.map((e) => (
-              <Expense
-                key={e.id}
-                expense={e}
-                onApprove={() => run(() => decideExpense(e.id, 'approve'))}
-                onReject={(reason) => run(() => decideExpense(e.id, 'reject', reason))}
-                onPay={(paidOn, reference) => run(() => payExpense(e.id, paidOn, reference))}
-                onCancel={(reason) => run(() => cancelExpense(e.id, reason))}
-                onAddFiles={(files) =>
-                  run(async () =>
-                    addExpenseFiles(
-                      e.id,
-                      await Promise.all(files.map(async (f) => (await uploadFile(f)).id)),
-                    ),
-                  )
-                }
-              />
-            ))}
-          </ul>
-          {state.view.can_manage_categories && (
-            <CategoryForm onSubmit={(name) => run(() => createExpenseCategory(name))} />
-          )}
-        </>
+      <Figures expenses={view.expenses} />
+      {view.departments.length > 0 && view.categories.length === 0 && (
+        <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
       )}
-    </main>
+      {view.expenses.length === 0 && <p>Aucune dépense pour l'instant.</p>}
+      {waiting.length > 0 && (
+        <section className="panel">
+          <h2>À traiter</h2>
+          <ExpenseRows expenses={waiting} onOpen={setOpenId} testId="expenses-waiting" />
+        </section>
+      )}
+      {past.length > 0 && (
+        <section className="panel">
+          <div className="section-head">
+            <h2>Historique</h2>
+            {past.length > SHORT_LIST && (
+              <input
+                type="search"
+                placeholder="Motif, personne, catégorie…"
+                aria-label="Rechercher une dépense"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setShown(PAGE_SIZE)
+                }}
+                data-testid="expense-search"
+              />
+            )}
+          </div>
+          {found.length === 0 && <p>Aucune dépense ne correspond à « {search} ».</p>}
+          <ExpenseRows expenses={found.slice(0, shown)} onOpen={setOpenId} testId="expenses" />
+          {found.length > shown && (
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setShown(shown + PAGE_SIZE)}
+            >
+              Afficher la suite ({found.length - shown})
+            </button>
+          )}
+        </section>
+      )}
+      {opened && (
+        <ExpenseSheet
+          key={opened.id}
+          expense={opened}
+          run={run}
+          failure={failure}
+          onClose={() => setOpenId(null)}
+          payout={
+            opened.can_settle && opened.paid_by === 'employee' && <Reimbursement id={opened.id} />
+          }
+        />
+      )}
+      {view.can_manage_categories && (
+        <details className="disclosure">
+          <summary>Gérer les catégories</summary>
+          <p>
+            {view.categories.length > 0
+              ? `Catégories actuelles : ${view.categories.map((c) => c.name).join(', ')}.`
+              : 'Aucune catégorie pour le moment.'}
+          </p>
+          <CategoryForm onSubmit={(name) => run(() => createExpenseCategory(name))} />
+        </details>
+      )}
+    </>
   )
 }
 
-function Expense({
-  expense: e,
-  onApprove,
-  onReject,
-  onPay,
-  onCancel,
-  onAddFiles,
-}: {
-  expense: ExpenseItem
-  onApprove: () => Promise<boolean>
-  onReject: (reason: string) => Promise<boolean>
-  onPay: (paidOn: string, reference: string) => Promise<boolean>
-  onCancel: (reason: string) => Promise<boolean>
-  onAddFiles: (files: File[]) => Promise<boolean>
-}) {
-  const [refusing, setRefusing] = useState(false)
-  const [reason, setReason] = useState('')
-  const amount =
-    e.currency === 'XAF'
-      ? `${XAF.format(Number(e.amount_xaf))} XAF`
-      : `${e.amount_original} ${e.currency} (${XAF.format(Number(e.amount_xaf))} XAF)`
+function waitingLead(count: number): string {
+  if (count === 0) return "Rien n'attend votre réponse."
+  return count === 1
+    ? 'Une dépense attend un geste de votre part.'
+    : `${count} dépenses attendent un geste de votre part.`
+}
+
+// Trois repères au plus, et seulement s'ils disent quelque chose.
+function Figures({ expenses }: { expenses: ExpenseItem[] }) {
+  const month = today().slice(0, 7)
+  const groups = [
+    {
+      key: 'late',
+      icon: 'alert',
+      tone: 'ko',
+      label: 'En retard de paiement',
+      items: expenses.filter((e) => e.payment_status === 'overdue'),
+    },
+    {
+      key: 'decide',
+      icon: 'clock',
+      tone: 'attente',
+      label: 'En attente de validation',
+      items: expenses.filter((e) => e.status === 'submitted' || e.status === 'partially_approved'),
+    },
+    {
+      key: 'pay',
+      icon: 'expenses',
+      tone: 'info',
+      label: 'À payer',
+      items: expenses.filter((e) => e.payment_status === 'to_pay'),
+    },
+    {
+      key: 'paid',
+      icon: 'check',
+      tone: 'ok',
+      label: 'Payées ce mois-ci',
+      items: expenses.filter((e) => e.paid_on?.startsWith(month)),
+    },
+  ] as const
+  const shownGroups = groups.filter((group) => group.items.length > 0)
+  if (shownGroups.length === 0) return null
   return (
-    <li data-testid="expense" data-status={e.status}>
-      <div>
-        <strong>{amount}</strong> · {e.category} · {e.department} · {e.spent_on}
-        {e.due_on && <span data-testid="expense-due"> · échéance le {e.due_on}</span>}
-        <br />
-        {e.description}
-        <br />
-        <small>
-          Pourquoi : {e.rationale} · {e.mine ? 'ma dépense' : e.author}
-          {e.paid_by === 'employee' && ' · avancée (note de frais)'}
-          {e.files > 0 ? ` · ${e.files} justificatif(s)` : ' · justificatif manquant'}
-        </small>
-        <br />
-        <small data-testid="expense-status">
-          {STATUS[e.status]}
-          {e.rejection_reason && ` · motif : ${e.rejection_reason}`}
-        </small>
-        {e.payment_status && (
-          <>
-            <br />
-            <small data-testid="expense-payment" data-payment={e.payment_status}>
-              {PAYMENT[e.payment_status]}
-              {e.paid_on && ` le ${e.paid_on}`}
-              {e.cancel_reason && ` · motif : ${e.cancel_reason}`}
-            </small>
-          </>
-        )}
-      </div>
-      {e.mine && e.files === 0 && e.status !== 'rejected' && (
-        <label className="button secondary">
-          Ajouter le justificatif
-          <input
-            type="file"
-            hidden
-            multiple
-            accept="image/*,.pdf,.heic,.docx,.xlsx"
-            capture="environment"
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? [])
-              if (files.length > 0) void onAddFiles(files)
-            }}
-            data-testid="expense-add-files"
-          />
-        </label>
-      )}
-      {e.can_decide && !refusing && (
-        <div className="actions">
-          <button
-            type="button"
-            className="button"
-            onClick={() => void onApprove()}
-            data-testid="expense-approve"
-          >
-            Valider
+    <div className="key-figures" data-testid="expense-figures">
+      {shownGroups.map((group) => (
+        <KeyFigure
+          key={group.key}
+          icon={group.icon}
+          tone={group.tone}
+          label={group.label}
+          value={formatXaf(group.items.reduce((sum, e) => sum + Number(e.amount_xaf), 0))}
+          note={group.items.length === 1 ? '1 dépense' : `${group.items.length} dépenses`}
+        />
+      ))}
+    </div>
+  )
+}
+
+// Une dépense par ligne, l'essentiel seulement ; le reste s'ouvre dans le volet.
+function ExpenseRows({
+  expenses,
+  onOpen,
+  testId,
+}: {
+  expenses: ExpenseItem[]
+  onOpen: (id: string) => void
+  testId: string
+}) {
+  return (
+    <ul className="records" data-testid={testId}>
+      {expenses.map((e) => (
+        <li key={e.id} data-testid="expense" data-status={e.status}>
+          <button type="button" className="record" onClick={() => onOpen(e.id)}>
+            <span className="record-main">
+              <strong>{e.description}</strong>
+              <span>{e.rationale}</span>
+            </span>
+            <span className="record-date">{formatLongDay(e.spent_on)}</span>
+            <ExpenseStatus expense={e} />
+            <span className="amount">{formatXaf(e.amount_xaf)}</span>
           </button>
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => setRefusing(true)}
-            data-testid="expense-reject"
-          >
-            Refuser
-          </button>
-        </div>
-      )}
-      {e.can_decide && refusing && (
-        <form
-          className="form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void onReject(reason).then((ok) => ok && setRefusing(false))
-          }}
-        >
-          <label>
-            Motif du refus
-            <input
-              required
-              minLength={3}
-              maxLength={500}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              name="reason"
-            />
-          </label>
-          <button type="submit" className="button" data-testid="expense-reject-confirm">
-            Confirmer le refus
-          </button>
-        </form>
-      )}
-      {e.can_settle && e.paid_by === 'employee' && <Reimbursement id={e.id} />}
-      {e.can_settle && <Settle onPay={onPay} onCancel={onCancel} />}
-    </li>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -317,98 +354,6 @@ function Reimbursement({ id }: { id: string }) {
         : `${payout.operator === 'moov' ? 'Moov Money' : 'Airtel Money'} · ${payout.phone ?? ''}`}{' '}
       · {payout.holder}
     </p>
-  )
-}
-
-function Settle({
-  onPay,
-  onCancel,
-}: {
-  onPay: (paidOn: string, reference: string) => Promise<boolean>
-  onCancel: (reason: string) => Promise<boolean>
-}) {
-  const [mode, setMode] = useState<'idle' | 'pay' | 'cancel'>('idle')
-  const [paidOn, setPaidOn] = useState(today())
-  const [reference, setReference] = useState('')
-  const [reason, setReason] = useState('')
-  if (mode === 'idle')
-    return (
-      <div className="actions">
-        <button
-          type="button"
-          className="button"
-          onClick={() => setMode('pay')}
-          data-testid="expense-pay"
-        >
-          Marquer payée
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => setMode('cancel')}
-          data-testid="expense-cancel"
-        >
-          Annuler le paiement
-        </button>
-      </div>
-    )
-  if (mode === 'pay')
-    return (
-      <form
-        className="form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void onPay(paidOn, reference.trim()).then((ok) => ok && setMode('idle'))
-        }}
-      >
-        <label>
-          Payée le
-          <input
-            type="date"
-            required
-            max={today()}
-            value={paidOn}
-            onChange={(event) => setPaidOn(event.target.value)}
-            name="paid_on"
-          />
-        </label>
-        <label>
-          Référence du virement ou du reçu (facultatif, jamais un RIB)
-          <input
-            maxLength={100}
-            value={reference}
-            onChange={(event) => setReference(event.target.value)}
-            name="reference"
-          />
-        </label>
-        <button type="submit" className="button" data-testid="expense-pay-confirm">
-          Confirmer le paiement
-        </button>
-      </form>
-    )
-  return (
-    <form
-      className="form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void onCancel(reason).then((ok) => ok && setMode('idle'))
-      }}
-    >
-      <label>
-        Pourquoi annuler
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          name="cancel_reason"
-        />
-      </label>
-      <button type="submit" className="button" data-testid="expense-cancel-confirm">
-        Confirmer l'annulation
-      </button>
-    </form>
   )
 }
 
@@ -456,8 +401,11 @@ function SubmitForm({
   }
 
   return (
-    <form className="form" onSubmit={submit} data-testid="expense-submit">
-      <h2>Nouvelle dépense</h2>
+    <form className="form form-grid" onSubmit={submit} data-testid="expense-submit">
+      <h2 className="wide">Nouvelle dépense</h2>
+      <div className="wide">
+        <FileDrop onFiles={setFiles} testId="expense-files" />
+      </div>
       <label>
         Montant
         <input
@@ -476,7 +424,7 @@ function SubmitForm({
           <option value="EUR">EUR</option>
         </select>
       </label>
-      <label>
+      <label className="wide">
         Description
         <input
           required
@@ -487,7 +435,7 @@ function SubmitForm({
           name="description"
         />
       </label>
-      <label>
+      <label className="wide">
         Pourquoi
         <input
           required
@@ -530,7 +478,14 @@ function SubmitForm({
         />
       </label>
       <label>
-        Échéance de paiement (dépense à venir, facultatif)
+        Payée par
+        <select value={form.paid_by} onChange={(e) => set('paid_by')(e.target.value)}>
+          <option value="company">L'entreprise</option>
+          <option value="employee">Moi (note de frais, à rembourser)</option>
+        </select>
+      </label>
+      <label>
+        À payer avant le (facultatif)
         <input
           type="date"
           min={form.spent_on}
@@ -539,27 +494,11 @@ function SubmitForm({
           name="due_on"
         />
       </label>
-      <label>
-        Payée par
-        <select value={form.paid_by} onChange={(e) => set('paid_by')(e.target.value)}>
-          <option value="company">L'entreprise</option>
-          <option value="employee">Moi (note de frais, à rembourser)</option>
-        </select>
-      </label>
-      <label>
-        Justificatif (photo ou fichier)
-        <input
-          type="file"
-          multiple
-          accept="image/*,.pdf,.heic,.docx,.xlsx"
-          capture="environment"
-          onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-          data-testid="expense-files"
-        />
-      </label>
-      <button type="submit" className="button" disabled={sending}>
-        {sending ? 'Envoi…' : 'Envoyer'}
-      </button>
+      <div className="actions wide">
+        <button type="submit" className="button" disabled={sending}>
+          {sending ? 'Envoi…' : 'Enregistrer'}
+        </button>
+      </div>
     </form>
   )
 }
@@ -575,7 +514,6 @@ function CategoryForm({ onSubmit }: { onSubmit: (name: string) => Promise<boolea
       }}
       data-testid="category-create"
     >
-      <h2>Catégories</h2>
       <label>
         Nouvelle catégorie
         <input
@@ -601,7 +539,7 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
     <section data-testid="expense-summary">
       <p>
         Dépenses approuvées : totaux par mois, pôle et catégorie. Les dépenses de plus de{' '}
-        {XAF.format(Number(summary.threshold_xaf))} XAF sont détaillées.
+        {formatXaf(summary.threshold_xaf)} sont détaillées.
       </p>
       {summary.totals.length === 0 && <p>Aucune dépense approuvée pour le moment.</p>}
       {summary.totals.length > 0 && (
@@ -612,7 +550,7 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
                 <th>Mois</th>
                 <th>Pôle</th>
                 <th>Catégorie</th>
-                <th>Total</th>
+                <th className="number">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -621,7 +559,7 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
                   <td>{MONTH.format(new Date(`${line.period}T00:00:00Z`))}</td>
                   <td>{line.department}</td>
                   <td>{line.category}</td>
-                  <td>{XAF.format(Number(line.total_xaf))} XAF</td>
+                  <td className="number">{formatXaf(line.total_xaf)}</td>
                 </tr>
               ))}
             </tbody>
@@ -631,17 +569,17 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
       {summary.large.length > 0 && (
         <>
           <h2>Dépenses importantes</h2>
-          <ul className="list movements" data-testid="expense-large">
+          <ul className="rows" data-testid="expense-large">
             {summary.large.map((e, index) => (
-              <li key={`${e.spent_on}-${index}`}>
-                <div>
-                  <strong>{XAF.format(Number(e.amount_xaf))} XAF</strong> · {e.category} ·{' '}
-                  {e.department} · {e.spent_on}
-                  <br />
-                  {e.description}
-                  <br />
+              <li key={`${e.spent_on}-${index}`} className="expense">
+                <div className="expense-main">
+                  <span className="row-title">{e.description}</span>
+                  <small>
+                    {e.category}, {e.department}, {formatDay(e.spent_on)}
+                  </small>
                   <small>Pourquoi : {e.rationale}</small>
                 </div>
+                <div className="amount">{formatXaf(e.amount_xaf)}</div>
               </li>
             ))}
           </ul>

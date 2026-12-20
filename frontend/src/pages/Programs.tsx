@@ -9,17 +9,19 @@ import {
   NotSignedInError,
   type ProgramView,
 } from '../api'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
+import { formatDay, formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
 
 // Programmes d'investissement et levées (SPEC §6.B) : ce que finance l'argent levé, découpé en
 // phases ; chaque levée fixe son prix par une décision effective (prix « tous », et prix
 // « fondateurs » s'il y a lieu, RG-08). L'argent levé par programme vient des libérations
 // effectives des souscriptions rattachées.
 
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
-
 function xaf(value: string): string {
-  return `${XAF.format(Number(value))} XAF`
+  return formatXaf(value)
 }
 
 function message(error: unknown): string {
@@ -43,6 +45,7 @@ type State =
 export default function Programs() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -71,12 +74,38 @@ export default function Programs() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/capital">← Capital</a>
-      </p>
-      <h1>
-        Programmes et levées <Help section="capital" />
-      </h1>
+      <PageHeader
+        title="Programmes et levées"
+        lead="Ce que l'argent des associés finance."
+        help={<Help section="capital" />}
+        action={
+          <div className="actions">
+            {state.type === 'ready' && state.view.can_manage && (
+              <NewItem label="Nouvelle levée" testId="round-new" failure={failure} secondary>
+                {(closing) => (
+                  <RoundForm
+                    view={state.view}
+                    onSubmit={closing((body: Record<string, unknown>) =>
+                      run(() => createRound(body)),
+                    )}
+                  />
+                )}
+              </NewItem>
+            )}
+            {state.type === 'ready' && state.view.can_manage && (
+              <NewItem label="Nouveau programme" testId="program-new" failure={failure}>
+                {(closing) => (
+                  <ProgramForm
+                    onSubmit={closing((body: Record<string, unknown>) =>
+                      run(() => createProgram(body)),
+                    )}
+                  />
+                )}
+              </NewItem>
+            )}
+          </div>
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}
@@ -90,53 +119,86 @@ export default function Programs() {
         <>
           <h2>Programmes</h2>
           {state.view.programs.length === 0 && <p>Aucun programme pour l'instant.</p>}
-          <ul className="list movements" data-testid="programs">
-            {state.view.programs.map((p) => (
-              <li key={p.id} data-testid="program">
-                <strong>{p.name}</strong> · levé : {xaf(p.raised_xaf)}
-                <br />
-                <small>Pourquoi : {p.rationale}</small>
-                {p.phases.length > 0 && (
-                  <ol>
-                    {p.phases.map((f) => (
-                      <li key={f.id}>
-                        <small>
-                          {f.name} : {f.rationale}
-                        </small>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </li>
+          {state.view.programs.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="programs">
+                {state.view.programs.map((p) => (
+                  <RecordRow
+                    key={p.id}
+                    testId="program"
+                    title={p.name}
+                    note={p.rationale}
+                    status={{
+                      label: p.phases.length > 1 ? `${p.phases.length} phases` : 'Une phase',
+                    }}
+                    amount={xaf(p.raised_xaf)}
+                    onOpen={() => setOpenId(p.id)}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+          {state.view.programs
+            .filter((p) => p.id === openId)
+            .map((p) => (
+              <RecordSheet
+                key={p.id}
+                testId="program-sheet"
+                title={p.name}
+                amount={xaf(p.raised_xaf)}
+                status={{ label: 'Déjà levé', tone: 'ok' }}
+                failure={null}
+                onClose={() => setOpenId(null)}
+                facts={[
+                  ['Pourquoi', p.rationale],
+                  ...p.phases.map((f): [string, string] => [f.name, f.rationale]),
+                ]}
+              />
             ))}
-          </ul>
           <h2>Levées</h2>
           {state.view.rounds.length === 0 && <p>Aucune levée pour l'instant.</p>}
-          <ul className="list movements" data-testid="rounds">
-            {state.view.rounds.map((r) => {
+          {state.view.rounds.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="rounds">
+                {state.view.rounds.map((r) => (
+                  <RecordRow
+                    key={r.id}
+                    testId="round"
+                    title={r.name}
+                    note={state.view.programs.find((p) => p.id === r.program_id)?.name}
+                    date={formatDay(r.opened_on)}
+                    status={{ label: "Prix d'une action" }}
+                    amount={xaf(r.reference_price)}
+                    onOpen={() => setOpenId(r.id)}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+          {state.view.rounds
+            .filter((r) => r.id === openId)
+            .map((r) => {
               const program = state.view.programs.find((p) => p.id === r.program_id)
-              const phase = program?.phases.find((f) => f.id === r.phase_id)
               return (
-                <li key={r.id} data-testid="round">
-                  <strong>{r.name}</strong> · prix : {xaf(r.reference_price)}
-                  {r.founder_price && ` · fondateurs : ${xaf(r.founder_price)}`}
-                  <br />
-                  <small>
-                    Décision : {r.decision_title} · ouverte le {r.opened_on}
-                    {program && ` · ${program.name}`}
-                    {phase && ` · ${phase.name}`}
-                    {r.valuation_xaf && ` · valorisation : ${xaf(r.valuation_xaf)}`}
-                  </small>
-                </li>
+                <RecordSheet
+                  key={r.id}
+                  testId="round-sheet"
+                  title={r.name}
+                  amount={xaf(r.reference_price)}
+                  status={{ label: "Prix d'une action" }}
+                  failure={null}
+                  onClose={() => setOpenId(null)}
+                  facts={[
+                    ['Décision', r.decision_title],
+                    ['Ouverte le', formatDay(r.opened_on)],
+                    ['Programme', program?.name],
+                    ['Phase', program?.phases.find((f) => f.id === r.phase_id)?.name],
+                    ['Prix des fondateurs', r.founder_price && xaf(r.founder_price)],
+                    ['Valorisation', r.valuation_xaf && xaf(r.valuation_xaf)],
+                  ]}
+                />
               )
             })}
-          </ul>
-          {state.view.can_manage && (
-            <>
-              <ProgramForm onSubmit={(body) => run(() => createProgram(body))} />
-              <RoundForm view={state.view} onSubmit={(body) => run(() => createRound(body))} />
-            </>
-          )}
         </>
       )}
     </main>

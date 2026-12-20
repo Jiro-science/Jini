@@ -18,7 +18,7 @@ Jini est l'outil interne de gestion de TaxiPay (SAS gabonaise, devise XAF) : cap
 - **`docs/security/`** : rapports des passes d'attaque et des audits de sécurité par agent.
 
 ## Lot en cours
-**Lots 1 à 5 du cœur livrés** (socle, capital 2a à 2d, dépenses, patrimoine, objectifs : PR #100 à #103). **En cours : #23** (guide, visite guidée, notice, branche `feat/guide`), puis le **lot 6** (signature) ; restes : #18, #27. Mettre à jour cette ligne à chaque lot. Pas de VPS avant la fin (ADR-0021) : tout se teste en local avec Docker Compose, le déploiement est préparé mais désactivé.
+**Lots 1 à 5 et signature livrés** (PR #100 à #107). **En cours : `feat/jini-complet`** (spec #137, tickets #138 à #146), qui réunit `feat/coeur-final` (PR #108) et `feat/refonte-interface` (PR #136) ; l'interface est celle de la refonte. Lire **`docs/agents/REFONTE.md`**. Mettre à jour cette ligne à chaque lot. Pas de VPS avant la fin (ADR-0021) : tout se teste en local avec Docker Compose, le déploiement est préparé mais désactivé.
 
 **Cœur de Jini** (ADR-0021) : transparence du capital pour les actionnaires, puis dépenses, patrimoine, objectifs, et la signature en dernier. Le VPS, le déploiement et la première mise en service réelle viennent à la fin, au moment choisi par le porteur ; d'ici là, il teste en local. Un ticket qui ne rapproche pas du cœur est reporté ou réduit au strict nécessaire.
 
@@ -85,6 +85,7 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 - Formatage, linting, typage, analyses de sécurité et CI au vert.
 
 ## Méthode
+- **Langue avec le porteur** : réfléchir en anglais, lui répondre toujours en français (messages, questions, récapitulatifs, descriptions de PR).
 - Lire les fichiers concernés avant de modifier ; changements ciblés ; signaler une incohérence au porteur plutôt que la contourner.
 - Lancer les tests après chaque modification significative ; annoncer « testé », « lancé » ou « déployé » seulement après l'avoir fait.
 - Demander confirmation avant toute opération destructive ou sensible : suppression de fichiers ou de données, migration destructive, infrastructure (DNS, Cloudflare, serveur), déploiement en production.
@@ -94,6 +95,7 @@ La sécurité s'écrit avec la première ligne de chaque fonctionnalité ; les t
 Prérequis : Docker, uv, Node 22, pre-commit (`uv tool install pre-commit` puis `pre-commit install`).
 - **Pile locale** : `docker compose --env-file .env.example up --build -d --wait`, puis le compte de démonstration `docker compose --env-file .env.example --profile demo run --build --rm demo-account`, puis http://127.0.0.1:8080 ; arrêt : `docker compose --env-file .env.example down`. Pour des valeurs locales, copier `.env.example` en `.env` (jamais versionné).
 - **Connexion en local** (Zitadel, ADR-0012) : page de connexion sur http://auth.localhost:8080 ; `demo-account` crée le compte `demo` (mot de passe `JINI_DEMO_PASSWORD`), qui enregistre un TOTP à sa première connexion. Le compte de démonstration est refusé hors local et CI.
+- **Jeu de démonstration** (local seulement) : `docker compose --env-file .env.example --profile demo run --build --rm demo-seed` crée un compte par rôle (mot de passe `JINI_DEMO_PASSWORD`) et des données fictives ; la commande affiche la liste des comptes. `JINI_LOCAL_TEST_ACCOUNTS=true` dispense ces comptes de passkey, en local seulement.
 - **Backend** (dans `backend/`) : `uv sync`, `uv run ruff format .`, `uv run ruff check .`, `uv run mypy`, `uv run pytest`. Ajouter une dépendance : `uv add <paquet>` (justifiée dans la PR).
 - **Frontend** (dans `frontend/`) : `npm ci`, `npm run dev` (proxy `/api` vers 127.0.0.1:8000), `npm run format`, `npm run lint`, `npm run typecheck`, `npm run build`.
 - **Tests navigateur** (dans `frontend/`, pile locale lancée) : `npx playwright install chromium` une fois, puis `npm run test:e2e`.

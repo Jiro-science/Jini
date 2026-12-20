@@ -2,9 +2,9 @@
 
 - Pôles : le Président crée, renomme, désactive et réactive ; jamais de suppression. Chaque
   modification est inscrite au journal d'audit avec son « pourquoi ».
-- Annuaire : chacun le consulte. Seuls le prénom, le nom, les fonctions en cours et leur pôle
-  sont renvoyés (jamais l'adresse mail, les qualités ni les données de paie) ; l'organigramme
-  est construit par l'interface à partir de l'annuaire et des pôles.
+- Annuaire : chacun le consulte. Seuls le prénom, le nom, les fonctions en cours, leur pôle et
+  la photo choisie sont renvoyés (jamais l'adresse mail, les qualités ni les données de paie) ;
+  l'organigramme est construit par l'interface à partir de l'annuaire et des pôles.
 """
 
 import re
@@ -24,6 +24,7 @@ from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department, PersonProfile
+from jini.organisation.photos import current_photos
 
 router = APIRouter(tags=["organisation"])
 DB = Annotated[Session, Depends(db_session)]
@@ -230,6 +231,8 @@ class DirectoryEntry(BaseModel):
     given_name: str
     family_name: str
     functions: list[DirectoryFunction]
+    # Choix de photo en cours (change avec la photo) ; None : initiales.
+    photo: uuid.UUID | None
 
 
 class Directory(BaseModel):
@@ -249,11 +252,17 @@ def directory(
         .where(User.status == "active")
         .order_by(PersonProfile.family_name, PersonProfile.given_name)
     ).scalars()
+    profiles = list(people)
+    photos = current_photos(db, [p.user_id for p in profiles])
     entries = {
         p.user_id: DirectoryEntry(
-            user_id=p.user_id, given_name=p.given_name, family_name=p.family_name, functions=[]
+            user_id=p.user_id,
+            given_name=p.given_name,
+            family_name=p.family_name,
+            functions=[],
+            photo=photos[p.user_id].id if p.user_id in photos else None,
         )
-        for p in people
+        for p in profiles
     }
     assignments = db.scalars(
         select(FunctionAssignment)

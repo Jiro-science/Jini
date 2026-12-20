@@ -23,6 +23,7 @@ from jini.company_settings.routes import router as settings_router
 from jini.config import Settings, get_settings
 from jini.decisions.routes import router as decisions_router
 from jini.dividends.routes import router as dividends_router
+from jini.documents.routes import router as templates_router
 from jini.expenses.payout import router as payout_router
 from jini.expenses.routes import router as expenses_router
 from jini.files.routes import router as files_router
@@ -34,6 +35,7 @@ from jini.http.request import RequestHandling, validation_error_handler
 from jini.http.route_check import check_routes
 from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
+from jini.identity.permissions import waive_passkeys
 from jini.identity.routes import router as identity_router
 from jini.identity.zitadel_accounts import PasskeyRegistry
 from jini.loans.routes import router as loans_router
@@ -41,9 +43,13 @@ from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
 from jini.monthly.routes import router as monthly_router
 from jini.objectives.routes import router as objectives_router
+from jini.organisation.photos import router as photos_router
 from jini.organisation.routes import router as organisation_router
+from jini.payroll.routes import router as payroll_router
 from jini.people.routes import router as people_router
+from jini.people.signup_routes import router as signup_router
 from jini.revenues.routes import router as revenues_router
+from jini.signatures.convert import router as convert_router
 from jini.signatures.routes import router as signatures_router
 from jini.statutes.routes import router as statutes_router
 from jini.todo.routes import router as todo_router
@@ -74,6 +80,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     settings.require_file_storage()
+    waive_passkeys(settings)
     docs = settings.api_docs_enabled
     app = FastAPI(
         title="Jini",
@@ -93,6 +100,7 @@ def create_app(
     app.include_router(health_router, prefix=API_PREFIX)
     app.include_router(identity_router, prefix=API_PREFIX)
     app.include_router(organisation_router, prefix=API_PREFIX)
+    app.include_router(photos_router, prefix=API_PREFIX)
     app.include_router(bootstrap_router, prefix=API_PREFIX)
     app.include_router(files_router, prefix=API_PREFIX)
     app.include_router(capital_router, prefix=API_PREFIX)
@@ -121,6 +129,10 @@ def create_app(
     app.include_router(vault_router, prefix=API_PREFIX)
     app.include_router(circuits_router, prefix=API_PREFIX)
     app.include_router(signatures_router, prefix=API_PREFIX)
+    app.include_router(convert_router, prefix=API_PREFIX)
+    app.include_router(templates_router, prefix=API_PREFIX)
+    app.include_router(payroll_router, prefix=API_PREFIX)
+    app.include_router(signup_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

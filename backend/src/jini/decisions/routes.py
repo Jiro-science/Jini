@@ -11,7 +11,7 @@ sont chaînés (« capital ») et ancrés immédiatement. Actions sensibles : au
 import logging
 import uuid
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -40,6 +40,8 @@ from jini.decisions.models import (
     DecisionAppointment,
     DecisionConfirmation,
     DecisionEffect,
+    DecisionLink,
+    DecisionParticipant,
     DecisionRoleRight,
 )
 from jini.dividends.service import CIRCUIT as DIVIDENDS
@@ -111,6 +113,22 @@ class RightOut(BaseModel):
     granted: bool
 
 
+class ParticipantIn(BaseModel):
+    user_id: uuid.UUID | None = None
+    name: str | None = Field(default=None, max_length=160)
+
+
+class LinkIn(BaseModel):
+    target_type: Literal["objective", "asset", "signature_request", "vault_document"]
+    target_id: uuid.UUID
+
+
+class LinkOut(BaseModel):
+    target_type: str
+    target_id: uuid.UUID
+    label: str
+
+
 class DecisionIn(BaseModel):
     decided_on: date
     title: str = Field(max_length=200)
@@ -126,6 +144,11 @@ class DecisionIn(BaseModel):
     appointments: list[AppointmentIn] = Field(default_factory=list, max_length=10)
     # Droits des rôles (porteur, 18/11/2026) : toujours confirmés par un fondateur.
     rights: list[RightIn] = Field(default_factory=list, max_length=20)
+    # Registre complet (#17) : forme, motifs, participants, liens.
+    form: Literal["assembly", "written_consultation", "unanimous_act", "president"] | None = None
+    grounds: str | None = Field(default=None, max_length=2000)
+    participants: list[ParticipantIn] = Field(default_factory=list, max_length=50)
+    links: list[LinkIn] = Field(default_factory=list, max_length=20)
 
     @field_validator("title", "summary")
     @classmethod
@@ -156,6 +179,10 @@ class DecisionOut(BaseModel):
     target_outcome: str | None = None
     appointments: list[AppointmentOut] = Field(default_factory=list)
     rights: list[RightOut] = Field(default_factory=list)
+    form: str | None = None
+    grounds: str | None = None
+    participants: list[str] = Field(default_factory=list)
+    links: list[LinkOut] = Field(default_factory=list)
     recorded_by: str
     recorded_at: datetime
     effective: bool
@@ -205,6 +232,42 @@ def _rights(db: Session, decision_id: uuid.UUID) -> list[DecisionRoleRight]:
     return list(
         db.scalars(select(DecisionRoleRight).where(DecisionRoleRight.decision_id == decision_id))
     )
+
+
+def _participants(db: Session, decision_id: uuid.UUID) -> list[str]:
+    rows = list(
+        db.scalars(
+            select(DecisionParticipant).where(DecisionParticipant.decision_id == decision_id)
+        )
+    )
+    names = _names(db, {r.user_id for r in rows if r.user_id})
+    return [names.get(r.user_id, "") if r.user_id else (r.name or "") for r in rows]
+
+
+def _link_label(db: Session, target_type: str, target_id: uuid.UUID) -> str | None:
+    """Intitulé de l'élément lié, ou None s'il n'existe pas."""
+    from jini.assets.models import Asset
+    from jini.objectives.models import Objective
+    from jini.signatures.models import SignatureRequest
+    from jini.vault.models import VaultDocument
+
+    models: dict[str, Any] = {
+        "objective": (Objective, "title"),
+        "asset": (Asset, "name"),
+        "signature_request": (SignatureRequest, "title"),
+        "vault_document": (VaultDocument, "title"),
+    }
+    model, attribute = models[target_type]
+    row = db.get(model, target_id)
+    return str(getattr(row, attribute)) if row is not None else None
+
+
+def _links(db: Session, decision_id: uuid.UUID) -> list[LinkOut]:
+    result = []
+    for link in db.scalars(select(DecisionLink).where(DecisionLink.decision_id == decision_id)):
+        label = _link_label(db, link.target_type, link.target_id) or ""
+        result.append(LinkOut(target_type=link.target_type, target_id=link.target_id, label=label))
+    return result
 
 
 def _record_of(
@@ -278,6 +341,10 @@ def _out(
             for a in appointed
         ],
         rights=[RightOut(role=r.role, permission=r.permission, granted=r.granted) for r in planned],
+        form=row.form,
+        grounds=row.grounds,
+        participants=_participants(db, row.id),
+        links=_links(db, row.id),
     )
 
 
@@ -306,9 +373,17 @@ CIRCUITS = {"statutory_change": STATUTES, "dividend_distribution": DIVIDENDS}
 
 
 def _apply_appointments(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
-    """Les fonctions et qualités prévues découlent de la décision, datées de son effet (#18)."""
+    """Les fonctions et qualités prévues découlent de la décision, datées de son effet (#18).
+    Un compte en attente (#19) devient actif à ce moment."""
     instant = now(request)
     for item in _appointments(db, row.id):
+        person = db.get(User, item.person_id)
+        if (
+            person is not None
+            and person.status == "pending"
+            and item.kind in ("appoint", "grant_capacity")
+        ):
+            person.status = "active"
         if item.kind == "appoint" and item.function:
             db.add(
                 FunctionAssignment(
@@ -466,11 +541,26 @@ def record_decision(
         raise _refused(403, "decision_record_refused", allowed.reason or "Refusé.")
     for item in body.appointments:
         person = db.get(User, item.person_id)
-        if person is None or person.status != "active":
+        # Un compte en attente (lien d'inscription, #19) reçoit sa première qualité ou fonction
+        # par une décision ; un compte désactivé, jamais.
+        pending_ok = (
+            person is not None
+            and person.status == "pending"
+            and item.kind in ("appoint", "grant_capacity")
+        )
+        if person is None or (person.status != "active" and not pending_ok):
             raise _refused(422, "person_not_found", "Personne introuvable ou inactive.")
         head = item.function is Function.DEPARTMENT_HEAD and item.kind == "appoint"
         if head and (item.department_id is None or db.get(Department, item.department_id) is None):
             raise _refused(422, "department_required", "Un responsable a un pôle.")
+    for participant in body.participants:
+        if (participant.user_id is None) == (not (participant.name or "").strip()):
+            raise _refused(422, "participant_invalid", "Un participant : un compte ou un nom.")
+        if participant.user_id is not None and db.get(User, participant.user_id) is None:
+            raise _refused(422, "participant_invalid", "Participant introuvable.")
+    for link in body.links:
+        if _link_label(db, link.target_type, link.target_id) is None:
+            raise _refused(422, "link_not_found", "Élément lié introuvable.")
     if body.decided_on > instant.date():
         raise _refused(422, "decision_in_future", "Une décision ne peut pas être datée du futur.")
     if body.file_id is not None:
@@ -495,9 +585,25 @@ def record_decision(
         capital_outcome=body.capital_outcome,
         recorded_by=session.user_id,
         recorded_at=instant,
+        form=body.form,
+        grounds=_clean(body.grounds) if body.grounds and body.grounds.strip() else None,
     )
     db.add(row)
     db.flush()
+    for participant in body.participants:
+        db.add(
+            DecisionParticipant(
+                decision_id=row.id,
+                user_id=participant.user_id,
+                name=(participant.name or "").strip() or None
+                if participant.user_id is None
+                else None,
+            )
+        )
+    for link in body.links:
+        db.add(
+            DecisionLink(decision_id=row.id, target_type=link.target_type, target_id=link.target_id)
+        )
     for item in body.appointments:
         db.add(
             DecisionAppointment(

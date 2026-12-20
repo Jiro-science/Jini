@@ -5,7 +5,9 @@
   `Content-Length` ; type réel vérifié (liste blanche) et cohérent avec l'extension ; nom
   régénéré pour le stockage ; empreinte SHA-256 ; audité.
 - **Lecture** : chacun ne voit que ses fichiers (périmètre vérifié ici ; 404 sinon, sans révéler
-  l'existence d'un fichier). Les modules (dépenses, capital…) élargiront ce périmètre.
+  l'existence d'un fichier). Un module qui joint des fichiers (dépenses, patrimoine) les ouvre à
+  qui voit la fiche, par ses propres routes : il vérifie le périmètre à la création du lien ET au
+  téléchargement, puis passe par `issue_link`, `take_link` et `serve` ci-dessous.
 - **Lien temporaire** (RG-19) : `POST /api/files/{id}/link` crée un jeton aléatoire à usage unique,
   lié à la personne, valable `file_link_seconds` ; `GET /api/files/download/{jeton}` sert le
   fichier une seule fois, dans la session de cette personne. Chaque téléchargement est audité.
@@ -22,7 +24,7 @@ from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
@@ -128,7 +130,7 @@ class LinkOut(BaseModel):
     expires_at: datetime
 
 
-def _out(row: StoredFile) -> FileOut:
+def file_out(row: StoredFile) -> FileOut:
     return FileOut(
         id=row.id,
         name=row.original_name,
@@ -185,7 +187,7 @@ async def upload(
         after={"kind": kind.value, "size_bytes": len(data)},
         context=_context(request),
     )
-    return _out(row)
+    return file_out(row)
 
 
 def _own_file(db: Session, file_id: uuid.UUID, session: CurrentSession) -> StoredFile:
@@ -205,21 +207,25 @@ def my_files(
         .order_by(StoredFile.uploaded_at.desc())
         .limit(200)
     )
-    return FileList(files=[_out(row) for row in rows])
+    return FileList(files=[file_out(row) for row in rows])
 
 
 def _token_hash(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-@router.post("/files/{file_id}/link", response_model=LinkOut)
-def create_link(
-    request: Request,
-    file_id: uuid.UUID,
-    session: Annotated[CurrentSession, requires(Permission.FILES_READ_OWN, csrf=True)],
-    db: DB,
+def attached(db: Session, file_ids: Select[uuid.UUID]) -> FileList:
+    """Fichiers joints à une fiche. L'appelant a déjà vérifié que la personne voit la fiche."""
+    rows = db.scalars(
+        select(StoredFile).where(StoredFile.id.in_(file_ids)).order_by(StoredFile.uploaded_at)
+    )
+    return FileList(files=[file_out(row) for row in rows])
+
+
+def issue_link(
+    request: Request, db: Session, user_id: uuid.UUID, file_id: uuid.UUID, base: str
 ) -> LinkOut:
-    row = _own_file(db, file_id, session)
+    """Lien à usage unique, lié à la personne. L'appelant a déjà vérifié le périmètre."""
     settings: Settings = request.app.state.settings
     token = secrets.token_urlsafe(32)
     instant = now(request)
@@ -227,45 +233,52 @@ def create_link(
     db.add(
         FileLink(
             token_hash=_token_hash(token),
-            file_id=row.id,
-            user_id=session.user_id,
+            file_id=file_id,
+            user_id=user_id,
             created_at=instant,
             expires_at=expires,
         )
     )
-    return LinkOut(url=f"/api/files/download/{token}", expires_at=expires)
+    return LinkOut(url=f"{base}/{token}", expires_at=expires)
 
 
-@router.get("/files/download/{token}", response_class=VerifiedFileResponse)
-def download(
-    request: Request,
-    token: str,
-    session: Annotated[CurrentSession, requires(Permission.FILES_READ_OWN)],
-    db: DB,
-) -> VerifiedFileResponse:
-    instant = now(request)
+def take_link(request: Request, db: Session, user_id: uuid.UUID, token: str) -> FileLink:
+    """Lien encore valable de cette personne, verrouillé. Jeton inconnu, d'une autre personne,
+    déjà servi ou expiré : même réponse."""
     link = db.execute(
         select(FileLink).where(FileLink.token_hash == _token_hash(token)).with_for_update()
     ).scalar_one_or_none()
-    # Jeton inconnu, d'une autre personne, déjà servi ou expiré : même réponse.
     if (
         link is None
-        or link.user_id != session.user_id
+        or link.user_id != user_id
         or link.used_at is not None
-        or instant >= link.expires_at
+        or now(request) >= link.expires_at
     ):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    row = _own_file(db, link.file_id, session)
-    link.used_at = instant
+    return link
+
+
+def read_stored(request: Request, row: StoredFile) -> bytes:
+    """Contenu d'un fichier, empreinte revérifiée. L'appelant a déjà vérifié le périmètre."""
     data = _store(request).get(row.storage_key)
     if hashlib.sha256(data).digest() != row.sha256:
         logger.error("Fichier altéré dans le stockage : %s", row.id)
         raise _refused(409, "file_integrity_error", "Fichier indisponible.")
+    return data
+
+
+def serve(
+    request: Request, db: Session, user_id: uuid.UUID, link: FileLink, row: StoredFile
+) -> VerifiedFileResponse:
+    """Consomme le lien et sert le fichier, empreinte revérifiée ; téléchargement audité."""
+    instant = now(request)
+    link.used_at = instant
+    data = read_stored(request, row)
     record_event(
         db,
         category=Category.SECURITY,
         action="file.downloaded",
-        actor_id=session.user_id,
+        actor_id=user_id,
         resource_type="file",
         resource_id=row.id,
         occurred_at=instant,
@@ -285,6 +298,28 @@ def download(
     )
 
 
+@router.post("/files/{file_id}/link", response_model=LinkOut)
+def create_link(
+    request: Request,
+    file_id: uuid.UUID,
+    session: Annotated[CurrentSession, requires(Permission.FILES_READ_OWN, csrf=True)],
+    db: DB,
+) -> LinkOut:
+    row = _own_file(db, file_id, session)
+    return issue_link(request, db, session.user_id, row.id, "/api/files/download")
+
+
+@router.get("/files/download/{token}", response_class=VerifiedFileResponse)
+def download(
+    request: Request,
+    token: str,
+    session: Annotated[CurrentSession, requires(Permission.FILES_READ_OWN)],
+    db: DB,
+) -> VerifiedFileResponse:
+    link = take_link(request, db, session.user_id, token)
+    return serve(request, db, session.user_id, link, _own_file(db, link.file_id, session))
+
+
 def read_own_file(
     request: Request, db: Session, user_id: uuid.UUID, file_id: uuid.UUID
 ) -> tuple[StoredFile, bytes]:
@@ -293,7 +328,4 @@ def read_own_file(
     row = db.get(StoredFile, file_id)
     if row is None or row.uploaded_by != user_id:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    data = _store(request).get(row.storage_key)
-    if hashlib.sha256(data).digest() != row.sha256:
-        raise _refused(409, "file_integrity_error", "Fichier indisponible.")
-    return row, data
+    return row, read_stored(request, row)

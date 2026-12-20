@@ -18,11 +18,13 @@ Preuves exigées au moment de signer (vérifiées par la route, rappelées ici) 
 Interface pure ; tests/test_policies_signatures.py en est la spécification (D24).
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+from jini.policies.amounts import in_words, xaf
 from jini.policies.common import PolicyDecision, allow, block
 
 # Valeurs par défaut ; les réglages courants les remplacent (porteur, 18/11/2026).
@@ -162,9 +164,76 @@ def consent(digest: str) -> str:
 # mention à recopier à l'identique (« Lu et approuvé »). Chacun remplit les siens au moment de
 # signer ; les valeurs sont gravées dans le document scellé et reprises dans le certificat.
 
-FIELD_KINDS = ("text", "date", "checkbox", "mention")
+# Écrits par Jini au moment de signer : jamais tapés à la main par une personne de Jini.
+AUTO_KINDS = ("full_name", "email", "signing_date")
+# Remplis par le signataire, contrôlés selon leur type.
+INPUT_KINDS = (
+    "text",
+    "date",
+    "checkbox",
+    "mention",
+    "signature",
+    "address",
+    "number",
+    "amount",
+    "phone",
+    "id_number",
+)
+FIELD_KINDS = INPUT_KINDS + AUTO_KINDS
+MAX_AMOUNT = 999_999_999_999
+_NUMBER = re.compile(r"^-?\d[\d \u00a0\u202f]*([.,]\d+)?$")
+_PHONE = re.compile(r"^\+?[\d ]{6,20}$")
+_ID_NUMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 /.\-]{1,39}$")
 MAX_FIELDS = 10
 MAX_VALUE = 200
+
+# Signature dessinée : des traits « x,y x,y;x,y … » en entiers, sur un cadre de 1000 par 400.
+PAD = (1000, 400)
+MAX_DRAWING = 8000
+_STROKE = r"\d{1,4},\d{1,4}(?: \d{1,4},\d{1,4})*"
+_DRAWING = re.compile(rf"^{_STROKE}(?:;{_STROKE})*$")
+
+
+@dataclass(frozen=True)
+class Place:
+    """Page (à partir de 1) et rectangle en fractions de la page vue, depuis le haut à gauche."""
+
+    page: int
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+def valid_place(place: Place, pages: int) -> str | None:
+    if not 1 <= place.page <= pages:
+        return "Un champ est posé sur une page qui n'existe pas"
+    inside = place.x >= 0 and place.y >= 0 and place.width >= 0.01 and place.height >= 0.005
+    if not (inside and place.x + place.width <= 1 and place.y + place.height <= 1):
+        return "Un champ dépasse de la page"
+    return None
+
+
+def strokes(drawing: str) -> list[list[tuple[int, int]]]:
+    """Points de chaque trait d'une signature déjà vérifiée."""
+    return [
+        [(int(x), int(y)) for x, y in (point.split(",") for point in stroke.split(" "))]
+        for stroke in drawing.split(";")
+    ]
+
+
+def valid_drawing(drawing: str) -> bool:
+    """Tracé bien formé, dans son cadre, et qui ressemble à un geste (pas un simple point)."""
+    if len(drawing) > MAX_DRAWING or not _DRAWING.match(drawing):
+        return False
+    points = [p for stroke in strokes(drawing) for p in stroke]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (
+        len(points) >= 4
+        and max(xs) <= PAD[0]
+        and max(ys) <= PAD[1]
+        and max(max(xs) - min(xs), max(ys) - min(ys)) >= 60
+    )
 
 
 @dataclass(frozen=True)
@@ -187,9 +256,15 @@ def valid_field(label: str, kind: str, expected: str | None) -> str | None:
 
 
 def check_values(
-    fields: list[Field], values: dict[str, str]
+    fields: list[Field], values: dict[str, str], declared_name: bool = False
 ) -> tuple[dict[uuid.UUID, str], str | None]:
-    """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée."""
+    """Valeurs normalisées par champ, ou un motif de refus. Une valeur inconnue est refusée.
+
+    `declared_name` : signataire extérieur. Seule son adresse est prouvée, par le code reçu ; son
+    nom, prérempli avec celui saisi par l'émetteur, est confirmé ou corrigé par lui."""
+    fields = [
+        f for f in fields if f.kind not in AUTO_KINDS or (declared_name and f.kind == "full_name")
+    ]
     known = {str(f.id) for f in fields}
     if set(values) - known:
         return {}, "Champ inconnu"
@@ -200,6 +275,11 @@ def check_values(
             if field.required:
                 return {}, f"Champ obligatoire : {field.label}"
             continue
+        if field.kind == "signature":
+            if not valid_drawing(raw):
+                return {}, f"Dessinez votre signature : {field.label}"
+            result[field.id] = raw
+            continue
         if len(raw) > MAX_VALUE:
             return {}, f"Valeur trop longue : {field.label}"
         if field.kind == "date":
@@ -207,6 +287,20 @@ def check_values(
                 datetime.strptime(raw, "%Y-%m-%d")
             except ValueError:
                 return {}, f"Date invalide : {field.label}"
+        if field.kind == "number" and not _NUMBER.match(raw):
+            return {}, f"Nombre invalide : {field.label}"
+        if field.kind == "full_name" and not 2 <= len(raw) <= 120:
+            return {}, f"Nom invalide : {field.label}"
+        if field.kind == "phone" and not _PHONE.match(raw):
+            return {}, f"Numéro de téléphone invalide : {field.label}"
+        if field.kind == "id_number" and not _ID_NUMBER.match(raw):
+            return {}, f"Numéro invalide : {field.label}"
+        if field.kind == "amount":
+            # Le franc CFA n'a pas de centimes : un entier, écrit en chiffres et en lettres.
+            digits = re.sub(r"[\s.]", "", raw.removesuffix("FCFA").removesuffix("XAF"))
+            if not (digits.isascii() and digits.isdigit() and 0 < int(digits) <= MAX_AMOUNT):
+                return {}, f"Montant invalide (en FCFA, sans centimes) : {field.label}"
+            raw = f"{xaf(int(digits))} FCFA ({in_words(int(digits))} francs CFA)"
         if field.kind == "checkbox":
             if raw not in ("oui", "non"):
                 return {}, f"Case à cocher invalide : {field.label}"
@@ -218,3 +312,9 @@ def check_values(
             return {}, f"Recopiez exactement la mention : {field.expected}"
         result[field.id] = raw
     return result, None
+
+
+def auto_values(fields: list[Field], name: str, email: str, signed_on: str) -> dict[uuid.UUID, str]:
+    """Valeurs que Jini écrit lui-même : nom et adresse du signataire, date de signature."""
+    source = {"full_name": name, "email": email, "signing_date": signed_on}
+    return {f.id: source[f.kind] for f in fields if f.kind in AUTO_KINDS and source[f.kind]}

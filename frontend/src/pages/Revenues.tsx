@@ -10,12 +10,14 @@ import {
   type RevenueItem,
   type RevenueView,
 } from '../api'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
+import { formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
 
 // Recettes (SPEC §6.C) : chaque mois, la finance saisit le chiffre d'affaires, les levées et le
 // reste. Rien ne s'efface : une erreur se corrige par une écriture liée qui dit pourquoi.
 
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 const CATEGORY: Record<RevenueItem['category'], string> = {
@@ -29,7 +31,7 @@ function month(period: string): string {
 }
 
 function xaf(value: string): string {
-  return `${XAF.format(Number(value))} XAF`
+  return formatXaf(value)
 }
 
 function message(error: unknown): string {
@@ -91,12 +93,21 @@ export default function Revenues() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Recettes <Help section="recettes" />
-      </h1>
+      <PageHeader
+        title="Recettes"
+        help={<Help section="recettes" />}
+        lead="Ce qui rentre, et d’où."
+        action={
+          state.type === 'ready' &&
+          state.canRecord && (
+            <NewItem label="Nouvelle recette" testId="revenue-new" failure={failure}>
+              {(closing) => (
+                <RecordForm revenues={state.view.revenues} onSubmit={closing(submit)} />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les recettes ne vous sont pas ouvertes.</p>}
@@ -116,42 +127,55 @@ export default function Revenues() {
                 <thead>
                   <tr>
                     <th>Mois</th>
-                    <th>Chiffre d'affaires</th>
-                    <th>Levées</th>
-                    <th>Autres</th>
+                    <th className="number">Chiffre d'affaires</th>
+                    <th className="number">Levées</th>
+                    <th className="number">Autres</th>
                   </tr>
                 </thead>
                 <tbody>
                   {state.view.months.map((m) => (
                     <tr key={m.period}>
                       <td>{month(m.period)}</td>
-                      <td>{xaf(m.sales_xaf)}</td>
-                      <td>{xaf(m.funding_round_xaf)}</td>
-                      <td>{xaf(m.other_xaf)}</td>
+                      <td className="number">{xaf(m.sales_xaf)}</td>
+                      <td className="number">{xaf(m.funding_round_xaf)}</td>
+                      <td className="number">{xaf(m.other_xaf)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {state.canRecord && <RecordForm revenues={state.view.revenues} onSubmit={submit} />}
           <h2>Écritures</h2>
-          <ul className="list movements" data-testid="revenues">
-            {state.view.revenues.map((r) => (
-              <li key={r.id} data-testid="revenue">
-                <div>
-                  <strong>{xaf(r.amount_xaf)}</strong> · {CATEGORY[r.category]} · {month(r.period)}
-                  {r.currency !== 'XAF' && ` · ${r.amount_original} ${r.currency}`}
-                  <br />
-                  <small>
-                    {r.corrects_id ? 'Correction : ' : ''}
-                    {r.description}
-                    {r.has_file ? ' · justificatif joint' : ' · sans justificatif'}
-                  </small>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {state.view.revenues.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="revenues">
+                {state.view.revenues.map((r) => (
+                  <li key={r.id} data-testid="revenue">
+                    <div className="record">
+                      <span className="record-main">
+                        <strong>
+                          {r.corrects_id ? `Correction : ${r.description}` : r.description}
+                        </strong>
+                        <span>{CATEGORY[r.category]}</span>
+                      </span>
+                      <span className="record-date">{month(r.period)}</span>
+                      <span className={r.has_file ? 'pill ok' : 'pill'}>
+                        {r.has_file ? 'Justifié' : 'Sans justificatif'}
+                      </span>
+                      <span className="amount">
+                        {xaf(r.amount_xaf)}
+                        {r.currency !== 'XAF' && (
+                          <small>
+                            {r.amount_original} {r.currency}
+                          </small>
+                        )}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
     </main>

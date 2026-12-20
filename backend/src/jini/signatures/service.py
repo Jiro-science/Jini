@@ -12,7 +12,7 @@ import logging
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from fastapi import Request
 from sqlalchemy import select
@@ -46,6 +46,7 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.signatures.seal import SealUnavailableError, seal
+from jini.signatures.stamp import Mark, stamp
 
 logger = logging.getLogger("jini.signatures")
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -140,7 +141,7 @@ def invite_external(request: Request, email: str, token: str) -> None:
         logger.warning("Invitation à signer non envoyée à un signataire externe")
 
 
-def _store_pdf(
+def store_pdf(
     request: Request, db: Session, data: bytes, name: str, owner: uuid.UUID, at: datetime
 ) -> StoredFile:
     key = f"signatures/{at:%Y/%m}/{uuid.uuid4()}"
@@ -175,23 +176,93 @@ def as_policy_fields(fields: list[SignatureField]) -> list[policy.Field]:
     return [policy.Field(f.id, f.label, f.kind, f.required, f.expected) for f in fields]
 
 
+# Heure de Libreville : UTC+1 toute l'année (pas d'heure d'été au Gabon).
+LIBREVILLE = timezone(timedelta(hours=1), "WAT")
+
+
+def today(at: datetime) -> str:
+    return at.astimezone(LIBREVILLE).strftime("%d/%m/%Y")
+
+
+def identity_of(db: Session, signer: SignatureSigner) -> tuple[str, str]:
+    """Nom et adresse du signataire : son profil pour un compte Jini, sinon ceux de l'envoi."""
+    if signer.user_id is None:
+        return signer.name or "", signer.email or ""
+    return profile_identity(db, signer.user_id)
+
+
+def profile_identity(db: Session, user_id: uuid.UUID) -> tuple[str, str]:
+    profile = db.scalar(select(PersonProfile).where(PersonProfile.user_id == user_id))
+    if profile is None:
+        return "", ""
+    return f"{profile.given_name} {profile.family_name}", profile.email or ""
+
+
 def store_values(db: Session, values: dict[uuid.UUID, str], at: datetime) -> None:
     for field_id, value in values.items():
         db.add(SignatureFieldValue(field_id=field_id, value=value, filled_at=at))
 
 
-def value_lines(db: Session, state: "State") -> list[str]:
-    """Valeurs saisies, par signataire, pour la page gravée et le certificat."""
+def place_of(field: SignatureField) -> policy.Place | None:
+    if (
+        field.page is None
+        or field.x is None
+        or field.y is None
+        or field.width is None
+        or field.height is None
+    ):
+        return None
+    return policy.Place(
+        field.page, float(field.x), float(field.y), float(field.width), float(field.height)
+    )
+
+
+def mark(place: policy.Place, kind: str, value: str, caption: str = "") -> Mark:
+    if kind == "date":
+        value = f"{datetime.strptime(value, '%Y-%m-%d'):%d/%m/%Y}"
+    return Mark(place, kind, value, caption)
+
+
+def marks(db: Session, state: "State") -> list[Mark]:
+    """Ce qui se grave sur le document, à la place choisie par l'émetteur."""
     fields = fields_of(db, [s.id for s in state.signers])
+    values = _values(db, fields)
+    names = _names(db, {s.user_id for s in state.signers if s.user_id})
+    result: list[Mark] = []
+    for signer in state.signers:
+        who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
+        signed_at = state.signer_policy(signer.id).signed_at
+        when = f"{signed_at:%d/%m/%Y à %H:%M} UTC" if signed_at else ""
+        for field in fields[signer.id]:
+            place, value = place_of(field), values.get(field.id)
+            if place is None or value is None:
+                continue
+            result.append(mark(place, field.kind, value, f"Signé par {who}, {when}"))
+    return result
+
+
+def _values(db: Session, fields: dict[uuid.UUID, list[SignatureField]]) -> dict[uuid.UUID, str]:
     ids = [f.id for group in fields.values() for f in group]
     if not ids:
-        return []
-    values = {
+        return {}
+    return {
         v.field_id: v.value
         for v in db.scalars(
             select(SignatureFieldValue).where(SignatureFieldValue.field_id.in_(ids))
         )
     }
+
+
+def value_lines(db: Session, state: "State", only_unplaced: bool = False) -> list[str]:
+    """Valeurs saisies, par signataire : toutes pour le certificat ; pour la page ajoutée au
+    document, celles qui n'ont pas de place dessus."""
+    fields = {
+        signer: [f for f in group if not only_unplaced or f.page is None]
+        for signer, group in fields_of(db, [s.id for s in state.signers]).items()
+    }
+    if not any(fields.values()):
+        return []
+    values = _values(db, fields)
     names = _names(db, {s.user_id for s in state.signers if s.user_id})
     lines: list[str] = []
     for signer in state.signers:
@@ -204,6 +275,8 @@ def value_lines(db: Session, state: "State") -> list[str]:
             shown = values.get(field.id, "")
             if field.kind == "checkbox":
                 shown = "coché" if shown == "oui" else "non coché"
+            if field.kind == "signature":
+                shown = "signature dessinée" if shown else ""
             lines.append(f"  {field.label} : {shown}")
     return lines
 
@@ -278,9 +351,14 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
     if hashlib.sha256(data).digest() != row.document_sha256:
         logger.error("Document à sceller altéré dans le stockage : %s", row.id)
         return False
-    filled = value_lines(db, state)
+    try:
+        data = stamp(data, marks(db, state))
+    except Exception:
+        logger.exception("Gravure des champs échouée, à reprendre")
+        return False
+    filled = value_lines(db, state, only_unplaced=True)
     if filled:
-        # Les valeurs saisies sont gravées sur une page ajoutée, avant le scellement.
+        # Les valeurs sans place sur le document sont gravées sur une page ajoutée.
         title = f"Informations saisies par les signataires - {row.title}"
         data = certificate.append_page(data, [title, "", *filled])
     proof = certificate.render(certificate_lines(db, state, at))
@@ -293,10 +371,10 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
     except Exception:
         logger.exception("Scellement échoué, à reprendre")
         return False
-    doc_file = _store_pdf(
+    doc_file = store_pdf(
         request, db, sealed_doc, f"{row.title[:100]} (signé).pdf", row.created_by, at
     )
-    proof_file = _store_pdf(
+    proof_file = store_pdf(
         request, db, sealed_proof, "certificat-de-preuve.pdf", row.created_by, at
     )
     db.add(

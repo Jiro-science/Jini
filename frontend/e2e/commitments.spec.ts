@@ -53,6 +53,7 @@ test('finance creates a commitment and suspends one with a reason', async ({ pag
   const calls = await mock(page, [RENT], true)
   await page.goto('/engagements')
   await expect(page.getByTestId('commitment')).toHaveCount(1)
+  await page.getByTestId('commitment-new').click()
   const form = page.getByTestId('commitment-create')
   await form.locator('input[name=name]').fill('Hébergement des serveurs')
   await form.locator('select[name=kind]').selectOption('hosting')
@@ -71,6 +72,7 @@ test('finance creates a commitment and suspends one with a reason', async ({ pag
     termination_deadline: null,
     reminder_days: 30,
   })
+  await page.getByTestId('commitment').getByRole('button').click()
   await page.getByTestId('commitment-suspend').click()
   await page.locator('input[name=reason]').fill('Bureau fermé en décembre')
   await page.getByTestId('commitment-confirm').click()
@@ -94,6 +96,8 @@ test('the referent answers still useful, without management buttons', async ({ p
     false,
   )
   await page.goto('/engagements')
+  await expect(page.getByText('Toujours utile ?')).toBeVisible()
+  await page.getByTestId('commitment').getByRole('button').click()
   await expect(page.getByTestId('commitment-renewal')).toBeVisible()
   await expect(page.getByTestId('commitment-suspend')).toHaveCount(0)
   await expect(page.getByTestId('commitment-create')).toHaveCount(0)

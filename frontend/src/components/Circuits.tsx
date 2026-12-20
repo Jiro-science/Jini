@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import { ApiError, changeCircuit, fetchCircuits, type CircuitItem, type CircuitList } from '../api'
 import { CIRCUIT_LABELS } from '../labels'
+import Dialog from './Dialog'
+import { Row } from './Records'
 
 // Circuits de validation réglables (porteur, 18/11/2026) : pour chaque étape, qui valide (rôles
 // par ordre de recours) et combien de personnes. Par défaut, les circuits de la SPEC ; seul le
@@ -53,18 +55,15 @@ export default function Circuits({ canManage }: { canManage: boolean }) {
   }
 
   return (
-    <section data-testid="circuits">
-      <h2>Circuits de validation</h2>
-      <p className="subtitle">
-        Qui valide, et combien de personnes. Personne ne valide sa propre opération ; si personne ne
-        peut valider, l'opération est bloquée et une alerte part.
-      </p>
+    <section className="panel" data-testid="circuits">
+      <h2>Qui valide quoi</h2>
+      <p>Personne ne valide sa propre opération. Si personne ne peut valider, une alerte part.</p>
       {failure && (
         <p role="alert" className="notice" data-testid="circuit-error">
           {failure}
         </p>
       )}
-      <ul className="list">
+      <ul className="records">
         {list.circuits.map((circuit) => (
           <Circuit
             key={circuit.circuit}
@@ -72,6 +71,7 @@ export default function Circuits({ canManage }: { canManage: boolean }) {
             maxCount={list.max_count}
             maxSteps={list.max_steps}
             canManage={canManage}
+            failure={failure}
             save={save}
           />
         ))}
@@ -85,12 +85,14 @@ function Circuit({
   maxCount,
   maxSteps,
   canManage,
+  failure,
   save,
 }: {
   circuit: CircuitItem
   maxCount: number
   maxSteps: number
   canManage: boolean
+  failure: string | null
   save: (body: Record<string, unknown>) => Promise<boolean>
 }) {
   const [open, setOpen] = useState(false)
@@ -120,115 +122,123 @@ function Circuit({
 
   return (
     <li data-testid="circuit" data-circuit={circuit.circuit}>
-      <div>
-        <strong>{CIRCUIT_LABELS[circuit.circuit] ?? circuit.circuit}</strong>{' '}
-        <span className={circuit.is_default ? 'pill' : 'pill info'}>
-          {circuit.is_default ? 'circuit de départ' : 'réglé dans Jini'}
-        </span>
-        <ol>
+      <Row
+        editable={canManage}
+        testId="circuit-edit"
+        onOpen={() => {
+          setSteps(circuit.steps)
+          setOpen(true)
+        }}
+      >
+        <span className="record-main">
+          <strong>{CIRCUIT_LABELS[circuit.circuit] ?? circuit.circuit}</strong>
           {circuit.steps.map((step, index) => (
-            <li key={index} data-testid="circuit-step">
-              {describe(step)}
-            </li>
+            <span key={index} data-testid="circuit-step">
+              {index + 1}. {describe(step)}
+            </span>
           ))}
-        </ol>
-      </div>
-      {canManage && !open && (
-        <button
-          type="button"
-          className="button secondary"
-          data-testid="circuit-edit"
-          onClick={() => {
-            setSteps(circuit.steps)
-            setOpen(true)
-          }}
-        >
-          Modifier
-        </button>
-      )}
+        </span>
+        {circuit.is_default && (
+          <span className="setting-value">
+            <small>circuit de départ</small>
+          </span>
+        )}
+      </Row>
       {open && (
-        <form className="form" onSubmit={submit} data-testid="circuit-form">
-          {steps.map((step, index) => (
-            <fieldset key={index} className="card">
-              <legend>Étape {index + 1}</legend>
-              <p>
-                <small>Rôles, dans l'ordre de recours (le premier qui a quelqu'un valide) :</small>
-              </p>
-              {circuit.pools.map((pool) => (
-                <label key={pool} className="check">
-                  <input
-                    type="checkbox"
-                    checked={step.pools.includes(pool)}
-                    onChange={() => togglePool(index, pool)}
-                  />{' '}
-                  {CIRCUIT_LABELS[pool] ?? pool}
-                  {step.pools.includes(pool) && ` (${step.pools.indexOf(pool) + 1})`}
-                </label>
-              ))}
-              <label>
-                Nombre de personnes
-                <select
-                  value={step.count}
-                  data-testid="circuit-count"
-                  onChange={(e) => update(index, { count: Number(e.target.value) })}
-                >
-                  {Array.from({ length: maxCount }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {circuit.has_threshold && index > 0 && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={step.above_threshold}
-                    onChange={(e) => update(index, { above_threshold: e.target.checked })}
-                  />{' '}
-                  Seulement au-dessus du seuil de double validation
-                </label>
-              )}
-              {steps.length > 1 && (
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => setSteps(steps.filter((_, i) => i !== index))}
-                >
-                  Retirer l'étape
-                </button>
-              )}
-            </fieldset>
-          ))}
-          {steps.length < maxSteps && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="circuit-add-step"
-              onClick={() => setSteps([...steps, { pools: [], count: 1, above_threshold: false }])}
-            >
-              Ajouter une étape
-            </button>
+        <Dialog
+          label={CIRCUIT_LABELS[circuit.circuit] ?? circuit.circuit}
+          onClose={() => setOpen(false)}
+        >
+          {failure && (
+            <p role="alert" className="notice">
+              {failure}
+            </p>
           )}
-          <label>
-            Pourquoi
-            <input
-              name="rationale"
-              value={rationale}
-              onChange={(e) => setRationale(e.target.value)}
-              required
-              minLength={3}
-            />
-          </label>
-          <div className="actions">
-            <button type="submit" className="button" data-testid="circuit-save">
-              Enregistrer
-            </button>
-            <button type="button" className="button secondary" onClick={() => setOpen(false)}>
-              Annuler
-            </button>
-          </div>
-        </form>
+          <form className="form" onSubmit={submit} data-testid="circuit-form">
+            <h2>{CIRCUIT_LABELS[circuit.circuit] ?? circuit.circuit}</h2>
+            {steps.map((step, index) => (
+              <fieldset key={index} className="card">
+                <legend>Étape {index + 1}</legend>
+                <p>
+                  <small>
+                    Rôles, dans l'ordre de recours (le premier qui a quelqu'un valide) :
+                  </small>
+                </p>
+                {circuit.pools.map((pool) => (
+                  <label key={pool} className="check">
+                    <input
+                      type="checkbox"
+                      checked={step.pools.includes(pool)}
+                      onChange={() => togglePool(index, pool)}
+                    />{' '}
+                    {CIRCUIT_LABELS[pool] ?? pool}
+                    {step.pools.includes(pool) && ` (${step.pools.indexOf(pool) + 1})`}
+                  </label>
+                ))}
+                <label>
+                  Nombre de personnes
+                  <select
+                    value={step.count}
+                    data-testid="circuit-count"
+                    onChange={(e) => update(index, { count: Number(e.target.value) })}
+                  >
+                    {Array.from({ length: maxCount }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {circuit.has_threshold && index > 0 && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={step.above_threshold}
+                      onChange={(e) => update(index, { above_threshold: e.target.checked })}
+                    />{' '}
+                    Seulement au-dessus du seuil de double validation
+                  </label>
+                )}
+                {steps.length > 1 && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setSteps(steps.filter((_, i) => i !== index))}
+                  >
+                    Retirer l'étape
+                  </button>
+                )}
+              </fieldset>
+            ))}
+            {steps.length < maxSteps && (
+              <button
+                type="button"
+                className="button secondary"
+                data-testid="circuit-add-step"
+                onClick={() =>
+                  setSteps([...steps, { pools: [], count: 1, above_threshold: false }])
+                }
+              >
+                Ajouter une étape
+              </button>
+            )}
+            <label>
+              Pourquoi
+              <input
+                name="rationale"
+                value={rationale}
+                onChange={(e) => setRationale(e.target.value)}
+                required
+                minLength={3}
+              />
+            </label>
+            <div className="actions">
+              <button type="submit" className="button" data-testid="circuit-save">
+                Enregistrer
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </li>
   )

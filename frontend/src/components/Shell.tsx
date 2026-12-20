@@ -1,0 +1,289 @@
+import { useEffect, useState, type ReactNode } from 'react'
+
+import type { Account } from '../api'
+import { capacityLabel, functionLabel } from '../labels'
+import { GROUPS, visibleEntries, type MenuEntry } from '../menu'
+import { find } from '../search'
+import Icon, { type IconName } from './Icon'
+import SearchBox from './SearchBox'
+
+/**
+ * Cadre commun des pages : à gauche (en haut sur téléphone), la marque et les rubriques permises
+ * (le serveur reste seul juge) ; à droite, la page. Hors session, seule la marque s'affiche.
+ * `expenseCount` : les tâches qui portent sur une dépense, rappelées dans le menu.
+ * `account` : undefined pendant la lecture, null hors session.
+ */
+export default function Shell({
+  path,
+  account,
+  taskCount,
+  expenseCount,
+  children,
+}: {
+  path: string
+  account: Account | null | undefined
+  taskCount: number
+  expenseCount: number
+  children: ReactNode
+}) {
+  // Une seule structure dans les deux cas : la page garde sa place, donc ce qui y est déjà saisi,
+  // quand la réponse sur la session arrive.
+  const signedOut = account === null
+  return (
+    <div className={signedOut ? 'shell-public' : 'shell'}>
+      <a className="skip-link" href="#contenu">
+        Aller au contenu
+      </a>
+      {signedOut ? (
+        <header className="public-bar">
+          <Brand />
+        </header>
+      ) : (
+        <Sidebar path={path} account={account} expenseCount={expenseCount} />
+      )}
+      <div id="contenu" className="shell-content">
+        {account && <TopBar path={path} account={account} taskCount={taskCount} />}
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Brand() {
+  return (
+    <a className="brand" href="/" aria-label="Jini, accueil">
+      <img src="/taxipay-logo.png" alt="TaxiPay" width="68" height="40" />
+      <span>Jini</span>
+    </a>
+  )
+}
+
+// Barre du haut : où l'on est, ce qui attend, et qui est connecté.
+function TopBar({
+  path,
+  account,
+  taskCount,
+}: {
+  path: string
+  account: Account
+  taskCount: number
+}) {
+  const entry = visibleEntries(account.permissions).find((e) => e.path === path)
+  const group = GROUPS.find((g) => g.id === entry?.group)
+  return (
+    <div className="topbar">
+      <p className="crumbs">
+        {group && group.label !== entry?.label && <span>{group.label}</span>}
+        <strong>{entry?.label ?? 'Accueil'}</strong>
+      </p>
+      <a className="bell" href="/" data-testid="task-bell">
+        <Icon name="bell" />
+        {taskCount > 0 && <Count value={taskCount} />}
+        <span className="sr-only">{taskCount > 0 ? 'choses à faire' : 'Rien à faire'}</span>
+      </a>
+      <a className="me" href="/account">
+        <span className="avatar" aria-hidden="true">
+          {account.given_name ? account.given_name.slice(0, 1) : <Icon name="account" />}
+        </span>
+        <span className="me-text">
+          <strong>{account.given_name ?? 'Mon compte'}</strong>
+          <small>{roleOf(account)}</small>
+        </span>
+      </a>
+    </div>
+  )
+}
+
+function Sidebar({
+  path,
+  account,
+  expenseCount,
+}: {
+  path: string
+  account: Account | undefined
+  expenseCount: number
+}) {
+  const entries = onePerPath(visibleEntries(account?.permissions ?? []))
+  const current = entries.find((entry) => entry.path === path)
+  // Sans choix de la personne, la rubrique de la page en cours est ouverte.
+  const [chosenGroup, setChosenGroup] = useState<string | null>()
+  const openGroup = chosenGroup === undefined ? current?.group : chosenGroup
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [menuOpen])
+
+  const [query, setQuery] = useState('')
+  const found = find(query, account?.permissions ?? [])
+
+  const personal = entries.filter((entry) => entry.group === 'personal')
+  const shortcuts = SHORTCUTS.filter((s) => entries.some((entry) => entry.path === s.path))
+
+  return (
+    <header className="sidebar" data-open={menuOpen}>
+      <Brand />
+      <nav id="navigation" aria-label="Navigation">
+        {account && (
+          <SearchBox
+            label="Chercher"
+            value={query}
+            onChange={setQuery}
+            onSubmit={() => found[0] && window.location.assign(found[0].href)}
+            testId="menu-search"
+          />
+        )}
+        {query.trim() !== '' && (
+          <ul className="search-results" data-testid="menu-search-results">
+            {found.length === 0 && <li className="search-none">Rien à ce nom.</li>}
+            {found.map((item) => (
+              <li key={item.href}>
+                <a
+                  className="nav-link"
+                  href={item.href}
+                  onClick={() => {
+                    setQuery('')
+                    setMenuOpen(false)
+                  }}
+                >
+                  <span>
+                    {item.label}
+                    <small>{item.context}</small>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="nav-pages" hidden={query.trim() !== ''}>
+          <a className="nav-link" href="/" aria-current={path === '/' ? 'page' : undefined}>
+            <Icon name="home" />
+            Accueil
+          </a>
+          {GROUPS.map((group) => {
+            const items = entries.filter((entry) => entry.group === group.id)
+            const [only] = items
+            if (!only) return null
+            if (items.length === 1)
+              return (
+                <NavItem key={group.id} entry={only} path={path}>
+                  <Icon name={group.id} />
+                  {only.label}
+                  {group.id === 'expenses' && expenseCount > 0 && <Count value={expenseCount} />}
+                </NavItem>
+              )
+            const open = openGroup === group.id
+            return (
+              <div key={group.id} className="nav-group">
+                <button
+                  type="button"
+                  className="nav-link"
+                  aria-expanded={open}
+                  aria-controls={`nav-${group.id}`}
+                  onClick={() => setChosenGroup(open ? null : group.id)}
+                >
+                  <Icon name={group.id} />
+                  {group.label}
+                  <Icon name="chevron" />
+                </button>
+                <ul id={`nav-${group.id}`} hidden={!open}>
+                  {items.map((entry) => (
+                    <li key={entry.path}>
+                      <NavItem entry={entry} path={path} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
+          <div className="nav-personal">
+            {personal.map((entry) => (
+              <NavItem key={entry.path} entry={entry} path={path}>
+                <Icon name={PERSONAL_ICONS[entry.path] ?? 'account'} />
+                {entry.label}
+              </NavItem>
+            ))}
+          </div>
+        </div>
+      </nav>
+      {/* Téléphone : les pages de tous les jours sous le pouce, le reste derrière « Menu ». */}
+      <div className="bottom-bar">
+        <a href="/" aria-current={path === '/' ? 'page' : undefined}>
+          <Icon name="home" />
+          Accueil
+        </a>
+        {shortcuts.map((shortcut) => (
+          <a
+            key={shortcut.path}
+            href={shortcut.path}
+            aria-current={shortcut.path === path ? 'page' : undefined}
+          >
+            <Icon name={shortcut.icon} />
+            {shortcut.label}
+          </a>
+        ))}
+        <button
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="navigation"
+          onClick={() => setMenuOpen(!menuOpen)}
+          data-testid="menu-toggle"
+        >
+          <Icon name="menu" />
+          {menuOpen ? 'Fermer' : 'Menu'}
+        </button>
+      </div>
+    </header>
+  )
+}
+
+const PERSONAL_ICONS: Record<string, IconName> = {
+  '/fiches-de-paie': 'payslips',
+  '/files': 'files',
+  '/guide': 'guide',
+}
+
+const SHORTCUTS = [
+  { path: '/capital', label: 'Capital', icon: 'capital' },
+  { path: '/expenses', label: 'Dépenses', icon: 'expenses' },
+  { path: '/signatures', label: 'Signatures', icon: 'signatures' },
+] as const
+
+function NavItem({
+  entry,
+  path,
+  children,
+}: {
+  entry: MenuEntry
+  path: string
+  children?: ReactNode
+}) {
+  return (
+    <a
+      className="nav-link"
+      href={entry.path}
+      data-testid={`nav-${entry.testId}`}
+      aria-current={entry.path === path ? 'page' : undefined}
+    >
+      {children ?? entry.label}
+    </a>
+  )
+}
+
+function Count({ value }: { value: number }) {
+  return <span className="count">{value}</span>
+}
+
+function onePerPath(entries: MenuEntry[]): MenuEntry[] {
+  return entries.filter((entry, i) => entries.findIndex((e) => e.path === entry.path) === i)
+}
+
+function roleOf(account: Account): string | null {
+  const roles = [...account.functions.map(functionLabel), ...account.capacities.map(capacityLabel)]
+  return roles.length > 0 ? roles.join(', ') : null
+}

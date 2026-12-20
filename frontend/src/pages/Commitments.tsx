@@ -11,14 +11,16 @@ import {
   type CommitmentItem,
   type CommitmentView,
 } from '../api'
+import NewItem from '../components/NewItem'
 import Help from '../components/Help'
+import { formatDay, formatLongDay, formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
 
 // Engagements récurrents (SPEC §6.D) : loyer, assurances, abonnements… Chaque échéance crée une
 // dépense à payer qui suit le circuit de validation. La finance et le Président les gèrent ; le
 // référent répond à « Toujours utile ? » avant la date limite de résiliation. Rien ne s'efface :
 // un nouveau montant s'ajoute avec sa date d'effet ; un arrêt est définitif.
-
-const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 
 const KIND: Record<string, string> = {
   rent: 'Loyer',
@@ -34,9 +36,15 @@ const KIND: Record<string, string> = {
 }
 
 const PERIOD: Record<CommitmentItem['periodicity'], string> = {
-  monthly: 'mensuel',
-  quarterly: 'trimestriel',
-  yearly: 'annuel',
+  monthly: 'Chaque mois',
+  quarterly: 'Chaque trimestre',
+  yearly: 'Chaque année',
+}
+
+const TONE: Record<CommitmentItem['status'], string> = {
+  active: 'ok',
+  suspended: 'attente',
+  stopped: '',
 }
 
 const STATUS: Record<CommitmentItem['status'], string> = {
@@ -67,6 +75,7 @@ type State =
 export default function Commitments() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -95,12 +104,26 @@ export default function Commitments() {
 
   return (
     <main className="page">
-      <p>
-        <a href="/account">← Mon compte</a>
-      </p>
-      <h1>
-        Engagements récurrents <Help section="engagements" />
-      </h1>
+      <PageHeader
+        title="Engagements récurrents"
+        help={<Help section="engagements" />}
+        lead="Ce qui revient : loyers, abonnements, contrats."
+        action={
+          state.type === 'ready' &&
+          state.view.can_manage && (
+            <NewItem label="Nouvel engagement" testId="commitment-new" failure={failure}>
+              {(closing) => (
+                <CreateForm
+                  view={state.view}
+                  onSubmit={closing((body: Record<string, unknown>) =>
+                    run(() => createCommitment(body)),
+                  )}
+                />
+              )}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les engagements ne vous sont pas ouverts.</p>}
@@ -113,14 +136,40 @@ export default function Commitments() {
       {state.type === 'ready' && (
         <>
           {state.view.commitments.length === 0 && <p>Aucun engagement pour l'instant.</p>}
-          <ul className="list movements" data-testid="commitments">
-            {state.view.commitments.map((c) => (
-              <Commitment key={c.id} item={c} canManage={state.view.can_manage} run={run} />
-            ))}
-          </ul>
-          {state.view.can_manage && (
-            <CreateForm view={state.view} onSubmit={(body) => run(() => createCommitment(body))} />
+          {state.view.commitments.length > 0 && (
+            <div className="panel">
+              <ul className="records" data-testid="commitments">
+                {state.view.commitments.map((c) => (
+                  <RecordRow
+                    key={c.id}
+                    testId="commitment"
+                    title={c.name}
+                    note={c.rationale}
+                    date={c.next_due_on && formatLongDay(c.next_due_on)}
+                    status={
+                      c.can_answer
+                        ? { label: 'Toujours utile ?', tone: 'attente' }
+                        : { label: STATUS[c.status], tone: TONE[c.status] }
+                    }
+                    amount={c.current_amount_xaf && formatXaf(c.current_amount_xaf)}
+                    onOpen={() => setOpenId(c.id)}
+                  />
+                ))}
+              </ul>
+            </div>
           )}
+          {state.view.commitments
+            .filter((c) => c.id === openId)
+            .map((c) => (
+              <Commitment
+                key={c.id}
+                item={c}
+                canManage={state.view.can_manage}
+                run={run}
+                failure={failure}
+                onClose={() => setOpenId(null)}
+              />
+            ))}
         </>
       )}
     </main>
@@ -131,10 +180,14 @@ function Commitment({
   item: c,
   canManage,
   run,
+  failure,
+  onClose,
 }: {
   item: CommitmentItem
   canManage: boolean
   run: (action: () => Promise<unknown>) => Promise<boolean>
+  failure: string | null
+  onClose: () => void
 }) {
   const [mode, setMode] = useState<'idle' | 'amount' | 'suspend' | 'resume' | 'stop' | 'no'>('idle')
   const [reason, setReason] = useState('')
@@ -150,25 +203,138 @@ function Commitment({
   }
 
   return (
-    <li data-testid="commitment" data-status={c.status}>
-      <div>
-        <strong>{c.name}</strong> · {KIND[c.kind] ?? c.kind} · {PERIOD[c.periodicity]} ·{' '}
-        {c.current_amount_xaf
-          ? `${XAF.format(Number(c.current_amount_xaf))} XAF`
-          : 'montant à venir'}
-        <br />
-        <small>
-          {STATUS[c.status]} · {c.department} · {c.category} · référent :{' '}
-          {c.mine ? 'moi' : c.referent}
-          {c.next_due_on && ` · prochaine échéance le ${c.next_due_on}`}
-          {c.termination_deadline && ` · résiliation avant le ${c.termination_deadline}`}
-        </small>
-        <br />
-        <small>Pourquoi : {c.rationale}</small>
-      </div>
+    <RecordSheet
+      testId="commitment-sheet"
+      title={c.name}
+      amount={c.current_amount_xaf ? formatXaf(c.current_amount_xaf) : 'Montant à venir'}
+      status={{ label: STATUS[c.status], tone: TONE[c.status] }}
+      failure={failure}
+      onClose={onClose}
+      facts={[
+        ['Pourquoi', c.rationale],
+        ['Rythme', PERIOD[c.periodicity]],
+        ['Prochaine échéance', c.next_due_on && formatLongDay(c.next_due_on)],
+        ['Résilier avant', c.termination_deadline && formatLongDay(c.termination_deadline)],
+        ['Type', KIND[c.kind] ?? c.kind],
+        ['Pôle', c.department],
+        ['Catégorie', c.category],
+        ['Référent', c.mine ? 'Vous' : c.referent],
+      ]}
+      actions={
+        ((canManage && c.status !== 'stopped') || mode !== 'idle') && (
+          <>
+            {canManage && c.status !== 'stopped' && mode === 'idle' && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setMode('amount')}
+                  data-testid="commitment-amount"
+                >
+                  Nouveau montant
+                </button>
+                {c.status === 'active' && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setMode('suspend')}
+                    data-testid="commitment-suspend"
+                  >
+                    Suspendre
+                  </button>
+                )}
+                {c.status === 'suspended' && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setMode('resume')}
+                    data-testid="commitment-resume"
+                  >
+                    Reprendre
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setMode('stop')}
+                  data-testid="commitment-stop"
+                >
+                  Arrêter
+                </button>
+              </div>
+            )}
+            {mode === 'amount' && (
+              <form
+                className="form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void run(() =>
+                    addCommitmentAmount(c.id, {
+                      amount: amount.replace(/\s/g, '').replace(',', '.'),
+                      valid_from: validFrom,
+                      rationale: reason,
+                    }),
+                  ).then(done)
+                }}
+              >
+                <label>
+                  Montant (XAF)
+                  <input
+                    required
+                    inputMode="decimal"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    name="amount"
+                  />
+                </label>
+                <label>
+                  À partir du
+                  <input
+                    required
+                    type="date"
+                    value={validFrom}
+                    onChange={(e) => setValidFrom(e.target.value)}
+                    name="valid_from"
+                  />
+                </label>
+                <Reason value={reason} onChange={setReason} />
+                <button type="submit" className="button" data-testid="commitment-amount-confirm">
+                  Enregistrer le montant
+                </button>
+              </form>
+            )}
+            {(mode === 'suspend' || mode === 'resume' || mode === 'stop' || mode === 'no') && (
+              <form
+                className="form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const action =
+                    mode === 'no'
+                      ? () => answerRenewal(c.id, 'no', reason)
+                      : () => changeCommitmentStatus(c.id, mode, reason)
+                  void run(action).then(done)
+                }}
+              >
+                <Reason value={reason} onChange={setReason} />
+                <button type="submit" className="button" data-testid="commitment-confirm">
+                  {mode === 'stop' || mode === 'no'
+                    ? "Confirmer l'arrêt (définitif)"
+                    : mode === 'suspend'
+                      ? 'Confirmer la suspension'
+                      : 'Confirmer la reprise'}
+                </button>
+              </form>
+            )}
+          </>
+        )
+      }
+    >
       {c.can_answer && mode !== 'no' && (
         <div className="notice" data-testid="commitment-renewal">
-          <p>Toujours utile ? Réponse attendue avant le {c.renewal_deadline}.</p>
+          <p>
+            Toujours utile ?{' '}
+            {c.renewal_deadline && `Réponse attendue avant le ${formatDay(c.renewal_deadline)}.`}
+          </p>
           <div className="actions">
             <button
               type="button"
@@ -189,109 +355,7 @@ function Commitment({
           </div>
         </div>
       )}
-      {canManage && c.status !== 'stopped' && mode === 'idle' && (
-        <div className="actions">
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => setMode('amount')}
-            data-testid="commitment-amount"
-          >
-            Nouveau montant
-          </button>
-          {c.status === 'active' && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setMode('suspend')}
-              data-testid="commitment-suspend"
-            >
-              Suspendre
-            </button>
-          )}
-          {c.status === 'suspended' && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setMode('resume')}
-              data-testid="commitment-resume"
-            >
-              Reprendre
-            </button>
-          )}
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => setMode('stop')}
-            data-testid="commitment-stop"
-          >
-            Arrêter
-          </button>
-        </div>
-      )}
-      {mode === 'amount' && (
-        <form
-          className="form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void run(() =>
-              addCommitmentAmount(c.id, {
-                amount: amount.replace(/\s/g, '').replace(',', '.'),
-                valid_from: validFrom,
-                rationale: reason,
-              }),
-            ).then(done)
-          }}
-        >
-          <label>
-            Montant (XAF)
-            <input
-              required
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              name="amount"
-            />
-          </label>
-          <label>
-            À partir du
-            <input
-              required
-              type="date"
-              value={validFrom}
-              onChange={(e) => setValidFrom(e.target.value)}
-              name="valid_from"
-            />
-          </label>
-          <Reason value={reason} onChange={setReason} />
-          <button type="submit" className="button" data-testid="commitment-amount-confirm">
-            Enregistrer le montant
-          </button>
-        </form>
-      )}
-      {(mode === 'suspend' || mode === 'resume' || mode === 'stop' || mode === 'no') && (
-        <form
-          className="form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const action =
-              mode === 'no'
-                ? () => answerRenewal(c.id, 'no', reason)
-                : () => changeCommitmentStatus(c.id, mode, reason)
-            void run(action).then(done)
-          }}
-        >
-          <Reason value={reason} onChange={setReason} />
-          <button type="submit" className="button" data-testid="commitment-confirm">
-            {mode === 'stop' || mode === 'no'
-              ? "Confirmer l'arrêt (définitif)"
-              : mode === 'suspend'
-                ? 'Confirmer la suspension'
-                : 'Confirmer la reprise'}
-          </button>
-        </form>
-      )}
-    </li>
+    </RecordSheet>
   )
 }
 

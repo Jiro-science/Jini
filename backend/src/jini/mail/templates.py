@@ -61,6 +61,8 @@ class NotificationTitle(StrEnum):
     # Signalement sans réponse (ADR-0032) : rappel à 7 jours, remontée à 14 jours.
     REPORT_REMINDER = "Un signalement attend une réponse"
     REPORT_ESCALATED = "Un signalement sans réponse est porté au registre des décisions"
+    # Fiche de paie déposée (§6.J) : un lien vers Jini, jamais le montant ni la fiche.
+    PAYSLIP_AVAILABLE = "Une fiche de paie est disponible dans Jini"
     MONTHLY_REPORT = "Le rapport mensuel de TaxiPay est disponible dans Jini"
     # Registre des décisions (§5.4, #18) : à confirmer, ou bloquée faute de personne éligible.
     DECISION_TO_CONFIRM = "Une décision inscrite au registre attend votre confirmation"
@@ -72,6 +74,10 @@ class NotificationTitle(StrEnum):
     SIGNATURE_TO_SIGN = "Un document vous attend pour signature dans Jini"
     SIGNATURE_DECLINED = "Une demande de signature a été refusée"
     SIGNATURE_COMPLETED = "Un document a été signé par tous ses signataires"
+    SIGNATURE_REMINDER = "Rappel : un document attend une signature avant son échéance"
+    SIGNATURE_EXPIRED = "Une demande de signature est arrivée à échéance sans être terminée"
+    # Inscription (#19) : un compte attend une décision pour recevoir une qualité.
+    SIGNUP_PENDING = "Une personne s'est inscrite et attend une décision"
 
 
 @dataclass(frozen=True)

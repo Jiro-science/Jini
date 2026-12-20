@@ -174,6 +174,9 @@ jobs:
           persist-credentials: false
       - name: Variables de la pile (valeurs d'exemple, jamais réelles)
         run: grep -E '^[A-Z][A-Z0-9_]*=' .env.example >> "$GITHUB_ENV"
+      - name: Libérer de l'espace disque (outils de la machine que Jini n'utilise pas)
+        # Avec l'image de conversion Word, la pile et ses analyses remplissaient le disque.
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Construire les images une seule fois (cache des couches de GitHub)
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
@@ -192,6 +195,7 @@ jobs:
             worker.cache-from=type=gha,scope=backend
             zitadel-config.cache-from=type=gha,scope=backend
             demo-account.cache-from=type=gha,scope=backend
+            demo-seed.cache-from=type=gha,scope=backend
             storage-config.cache-from=type=gha,scope=backend
             proxy.cache-from=type=gha,scope=proxy
             proxy.cache-to=type=gha,scope=proxy,mode=max
@@ -201,45 +205,61 @@ jobs:
             zitadel.cache-to=type=gha,scope=zitadel,mode=max
             zitadel-login.cache-from=type=gha,scope=zitadel-login
             zitadel-login.cache-to=type=gha,scope=zitadel-login,mode=max
+            gotenberg.cache-from=type=gha,scope=gotenberg
+            gotenberg.cache-to=type=gha,scope=gotenberg,mode=max
+            mailpit.cache-from=type=gha,scope=mailpit
+            mailpit.cache-to=type=gha,scope=mailpit,mode=max
+            storage.cache-from=type=gha,scope=storage
+            storage.cache-to=type=gha,scope=storage,mode=max
             backup.cache-from=type=gha,scope=backup
             backup.cache-to=type=gha,scope=backup,mode=max
       - name: Trivy, vulnérabilités et secrets de toutes les images
         run: |
           # Profils « demo » et « backup » compris : leurs images sont analysées comme les autres.
+          # Toutes les images sont analysées avant d'échouer : un seul passage montre tout.
+          failed=0
           for image in $(docker compose --env-file .env.example --profile demo --profile backup config --images); do
             echo "::group::$image"
-            # Exception datée propre à l'image Zitadel construite (ADR-0013), jamais aux autres.
-            exception=""
-            if [ "$image" = jini-zitadel ]; then exception="--ignorefile /src/.trivy/zitadel.yaml"; fi
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
-              -v "$PWD/.trivy:/src/.trivy:ro" \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
-              --ignore-unfixed --exit-code 1 $exception "$image"
+              --ignore-unfixed --exit-code 1 "$image" || failed=1
             echo "::endgroup::"
           done
+          exit "$failed"
+      # Les étapes suivantes tournent même si Trivy échoue : une seule exécution montre tout, et
+      # le travail reste en échec.
       - name: Trivy, configuration (Dockerfile, Compose)
+        if: success() || failure()
         run: >-
           docker run --rm -v "$PWD:/src" -v trivy-cache:/root/.cache "$TRIVY_IMAGE"
           config --severity HIGH,CRITICAL --exit-code 1 /src
       - name: Lancer la pile (images déjà construites)
+        if: success() || failure()
         run: |
           docker compose --env-file .env.example up --no-build --detach --wait --wait-timeout 420
           # Image déjà chargée par bake : « run » ne reconstruit rien.
           docker compose --env-file .env.example --profile demo run --rm demo-account
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: success() || failure()
         with:
           node-version: "22.23.4"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Installer Playwright
+        if: success() || failure()
         working-directory: frontend
         run: |
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
       - name: Tests Playwright
+        if: success() || failure()
         working-directory: frontend
         run: npm run test:e2e
+      - name: Jeu de démonstration (vrais comptes Zitadel, vraie conversion Word)
+        if: success() || failure()
+        run: docker compose --env-file .env.example --profile demo run --rm demo-seed
       - name: Sauvegarde et restauration (#25, ADR-0027)
+        if: success() || failure()
         # Clé jetable, sauvegarde chiffrée, restauration dans des bases d'essai, contrôle des
         # lignes, des chaînes et des ancrages.
         run: sh deploy/restore-test.sh

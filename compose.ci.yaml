@@ -12,6 +12,14 @@ services:
     image: jini-zitadel-config
   demo-account:
     image: jini-demo-account
+  demo-seed:
+    image: jini-demo-seed
+  gotenberg:
+    image: jini-gotenberg
+  mailpit:
+    image: jini-mailpit
+  storage:
+    image: jini-storage
   storage-config:
     image: jini-storage-config
   backup:

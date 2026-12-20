@@ -1,0 +1,554 @@
+/* Titre d'une page et son bouton de création. */
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.35rem 0 1.4rem;
+}
+
+.title-row h1 {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.title-row + .subtitle {
+  margin-top: -1rem;
+}
+
+.title-row .button,
+.more-actions .button {
+  margin: 0;
+}
+
+.more-actions {
+  margin-top: 1.75rem;
+}
+
+.button .icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+/* Fenêtres (saisir) et volets (lire une fiche). */
+.dialog {
+  width: min(36rem, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 1.1rem;
+  background: var(--surface);
+  color: var(--texte);
+  box-shadow: 0 24px 60px rgb(22 38 59 / 25%);
+}
+
+.dialog::backdrop {
+  background: var(--voile);
+}
+
+/* Liseré aux couleurs du drapeau gabonais, repris du site TaxiPay. */
+.dialog.window {
+  background:
+    linear-gradient(90deg, #009e60 33.3%, #fcd116 0 66.6%, #3a75c4 0) top / 100% 4px no-repeat,
+    var(--surface);
+}
+
+.dialog-close:not(.button, .nav-link) {
+  position: absolute;
+  z-index: 2;
+  top: 1.1rem;
+  right: 1rem;
+  display: flex;
+  padding: 0.6rem;
+  border-color: transparent;
+  color: var(--discret);
+}
+
+.dialog .form {
+  max-width: none;
+  margin: 0;
+  padding: 1.6rem 1.5rem 1.5rem;
+  border: 0;
+  background: none;
+}
+
+.dialog .form > h2 {
+  padding-right: 3rem;
+  font-size: 1.35rem;
+}
+
+.dialog > .notice {
+  margin: 1.4rem 4.5rem 0 1.5rem;
+}
+
+.dialog .form > .button[type='submit'] {
+  justify-self: stretch;
+}
+
+.dialog.panel {
+  inset: 0 0 0 auto;
+  width: min(32rem, 100vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.sheet-body {
+  flex: 1;
+  padding: 1.5rem;
+}
+
+.sheet h2 {
+  margin: 0;
+  padding-right: 3rem;
+  font-size: 1.35rem;
+}
+
+.sheet .sheet-amount {
+  margin: 0.2rem 0 0.5rem;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sheet .details {
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.6rem 1rem;
+  margin: 1.4rem 0;
+}
+
+.sheet .details dd {
+  overflow-wrap: anywhere;
+}
+
+.sheet-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.9rem 1.5rem calc(0.9rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ligne);
+  background: var(--surface);
+}
+
+.sheet-actions > .actions {
+  flex: 1;
+  margin: 0;
+}
+
+.sheet-actions .button {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.sheet-actions > .form {
+  flex: 1 1 100%;
+  padding: 0;
+}
+
+.dialog.viewer {
+  width: min(52rem, calc(100vw - 1.5rem));
+  background: var(--surface-douce);
+}
+
+.dialog.viewer h2 {
+  margin: 1.4rem 4.5rem 1.2rem 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.dialog.viewer img {
+  display: block;
+  max-width: calc(100% - 2rem);
+  margin: 0 auto 1.5rem;
+}
+
+/* Dépôt d'un fichier et justificatifs. */
+.file-drop,
+.form label.file-drop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.95rem 1.1rem;
+  border: 1.5px dashed var(--bord-action);
+  border-radius: 0.7rem;
+  background: var(--surface-douce);
+  cursor: pointer;
+}
+
+.file-drop:hover,
+.file-drop:focus-within {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+}
+
+.file-drop .icon {
+  width: 1.7rem;
+  height: 1.7rem;
+  color: var(--primaire);
+}
+
+.file-drop strong,
+.file-drop small,
+.receipt strong,
+.receipt small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.file-drop strong,
+.receipt strong {
+  font-weight: 600;
+}
+
+.file-drop input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.receipts {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.receipts h3,
+.receipts p {
+  margin: 0;
+}
+
+.receipts .missing {
+  color: var(--ko);
+}
+
+.receipt:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border-color: var(--ligne);
+  border-radius: 0.7rem;
+  text-align: left;
+}
+
+.receipt .icon {
+  color: var(--info);
+}
+
+/* Une fiche par ligne : le nom, le pourquoi, la date, l'état, le montant. Un clic ouvre le volet. */
+.records {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.records > li + li {
+  border-top: 1px solid var(--ligne);
+}
+
+.record:not(.button, .nav-link) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.95rem 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+
+.record:hover .record-main strong {
+  color: var(--primaire-fonce);
+}
+
+.record-main {
+  grid-row: span 2;
+  min-width: 0;
+}
+
+.record-main strong,
+.record-main span {
+  display: block;
+}
+
+.record-main strong {
+  font-weight: 600;
+}
+
+.record-main span {
+  overflow: hidden;
+  color: var(--discret);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record .amount {
+  grid-row: 1;
+  grid-column: 2;
+  font-weight: 600;
+}
+
+.record .pill {
+  grid-row: 2;
+  grid-column: 2;
+  justify-self: end;
+}
+
+.record-date {
+  grid-row: 3;
+  grid-column: 1;
+  color: var(--discret);
+}
+
+@media (min-width: 48rem) {
+  .record:not(.button, .nav-link) {
+    grid-template-columns: minmax(0, 1fr) 9.5rem 10rem 9.5rem;
+    gap: 1.2rem;
+  }
+
+  .record-main,
+  .record .amount,
+  .record .pill,
+  .record-date {
+    grid-row: 1;
+  }
+
+  .record-date {
+    grid-column: 2;
+    color: var(--texte);
+  }
+
+  .record .pill {
+    grid-column: 3;
+    justify-self: start;
+  }
+
+  .record .amount {
+    grid-column: 4;
+  }
+}
+
+/* Téléphone : la fenêtre monte du bas, le volet prend tout l'écran. */
+@media (max-width: 47.99rem) {
+  .title-row .button {
+    flex: 1 1 100%;
+  }
+
+  .dialog.window {
+    width: 100vw;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-radius: 1.1rem 1.1rem 0 0;
+  }
+
+  .dialog.panel {
+    width: 100vw;
+  }
+
+  .dialog .form {
+    padding: 1.5rem 1.1rem calc(1.25rem + env(safe-area-inset-bottom));
+  }
+
+  .dialog .button {
+    min-height: 3rem;
+  }
+
+  /* 16 px : en dessous, le téléphone zoome tout seul sur le champ. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Dans un volet : étapes, historique, étiquettes, ajout sur une ligne. */
+.sheet h3 {
+  margin: 1.6rem 0 0.6rem;
+  font-size: 1.05rem;
+}
+
+.steps,
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps > li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.2rem;
+  border-top: 1px solid var(--ligne);
+}
+
+.steps > li > span:first-child {
+  flex: 1;
+}
+
+.history > li {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--ligne);
+}
+
+.history strong,
+.history small {
+  display: block;
+  font-weight: 500;
+}
+
+.inline-add {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.inline-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.inline-add .button {
+  margin: 0;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sheet .notice {
+  margin: 0 0 1rem;
+}
+
+/* Réglages : le nom et ce qu'il change, la valeur, un bouton. */
+.setting:not(.button, .nav-link) {
+  display: flex;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.2rem;
+  padding: 0.95rem 0;
+}
+
+.setting .record-main {
+  flex: 1 1 16rem;
+}
+
+.setting .record-main span {
+  overflow: visible;
+  white-space: normal;
+  color: var(--discret);
+}
+
+.setting-value strong,
+.setting-value small {
+  display: block;
+  font-weight: 600;
+}
+
+.setting-value small {
+  color: var(--discret);
+  font-weight: 400;
+}
+
+button.setting:hover .record-main strong {
+  color: var(--primaire-fonce);
+}
+
+.setting > .icon {
+  flex: none;
+  width: 1.2rem;
+  color: var(--discret);
+}
+
+/* Réglages : recherche et catégories d'un côté, les réglages de l'autre ; sur téléphone, l'un puis
+   l'autre. */
+.category {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 3.2rem;
+  padding: 0.4rem 0.9rem;
+  border-radius: var(--rayon);
+  color: var(--texte);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.category:hover {
+  background: var(--surface-douce);
+  color: var(--texte);
+}
+
+.category .icon:first-child {
+  color: var(--primaire);
+}
+
+@media (max-width: 59.99rem) {
+  .settings[data-open='true'] nav,
+  .settings[data-open='false'] > div {
+    display: none;
+  }
+
+  .category {
+    border-bottom: 1px solid var(--ligne);
+    border-radius: 0;
+  }
+}
+
+@media (min-width: 60rem) {
+  .settings {
+    display: grid;
+    grid-template-columns: 18.5rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .settings aside {
+    position: sticky;
+    top: 1.5rem;
+  }
+
+  .settings .panel:first-of-type {
+    margin-top: 0;
+  }
+
+  .settings-back {
+    display: none;
+  }
+
+  .category[aria-current] {
+    background: var(--actif);
+    color: var(--sur-actif);
+  }
+}
+
+@media (min-width: 48rem) {
+  .setting-value {
+    min-width: 11rem;
+    text-align: right;
+  }
+}

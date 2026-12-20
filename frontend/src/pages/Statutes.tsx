@@ -17,7 +17,12 @@ import {
   formatValue,
   statuteLabel,
 } from '../labels'
+import CircuitActions from '../components/CircuitActions'
+import Dialog from '../components/Dialog'
 import Help from '../components/Help'
+import { formatDay } from '../format'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet, Row } from '../components/Records'
 
 // Paramètres statutaires (SPEC §7.1, circuit 5.5) : Jini applique les mécanismes, la société
 // en définit les valeurs. Une valeur se propose avec la décision qui l'a adoptée (finance),
@@ -73,13 +78,11 @@ export default function Statutes() {
 
   return (
     <main className="page">
-      <h1>
-        Paramètres statutaires <Help section="statuts" />
-      </h1>
-      <p className="subtitle">
-        Jini applique les règles ; les valeurs sont celles que vous adoptez (statuts, pacte,
-        décisions). Une valeur entre en vigueur après validation et délai d'opposition.
-      </p>
+      <PageHeader
+        title="Paramètres statutaires"
+        help={<Help section="statuts" />}
+        lead="Les règles adoptées dans vos statuts, votre pacte et vos décisions."
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && (
@@ -93,153 +96,118 @@ export default function Statutes() {
       )}
       {state.type === 'ready' && (
         <>
-          <Pending view={state.view} run={run} />
-          <h2>Valeurs</h2>
-          <ul className="list" data-testid="parameters">
-            {state.view.parameters.map((parameter) => (
-              <Parameter key={parameter.key} parameter={parameter} view={state.view} run={run} />
-            ))}
-          </ul>
+          <Pending view={state.view} failure={failure} run={run} />
+          <div className="panel">
+            <h2>Valeurs</h2>
+            <ul className="records" data-testid="parameters">
+              {state.view.parameters.map((parameter) => (
+                <Parameter
+                  key={parameter.key}
+                  parameter={parameter}
+                  view={state.view}
+                  failure={failure}
+                  run={run}
+                />
+              ))}
+            </ul>
+          </div>
         </>
       )}
     </main>
   )
 }
 
-function Pending({
-  view,
-  run,
-}: {
-  view: StatutesView
-  run: (action: () => Promise<unknown>) => Promise<boolean>
-}) {
+type Run = (action: () => Promise<unknown>) => Promise<boolean>
+
+function Pending({ view, failure, run }: { view: StatutesView; failure: string | null; run: Run }) {
+  const [openId, setOpenId] = useState<string | null>(null)
   const kinds = new Map(view.parameters.map((p) => [p.key, p]))
-  const open = view.changes.filter((c) => c.status === 'proposed' || c.status === 'validated')
-  const done = view.changes.filter((c) => c.status !== 'proposed' && c.status !== 'validated')
+  const shown = (change: StatutoryChange) => {
+    const parameter = kinds.get(change.key)
+    return parameter ? formatValue(parameter, change.value) : change.value
+  }
+  const status = (change: StatutoryChange) => ({
+    label: CIRCUIT_STATUS_LABELS[change.status] ?? change.status,
+    tone: circuitTone(change.status),
+  })
+  const current = (c: StatutoryChange) => c.status === 'proposed' || c.status === 'validated'
+  const waiting = view.changes.filter(current)
+  const past = view.changes.filter((c) => !current(c))
+  const open = view.changes.find((c) => c.id === openId)
+  const rows = (changes: StatutoryChange[]) =>
+    changes.map((change) => (
+      <RecordRow
+        key={change.id}
+        testId="change"
+        title={statuteLabel(change.key)}
+        note={shown(change)}
+        status={status(change)}
+        onOpen={() => setOpenId(change.id)}
+      />
+    ))
   return (
     <>
-      {open.length > 0 && (
-        <>
+      {waiting.length > 0 && (
+        <div className="panel">
           <h2>En cours</h2>
-          <ul className="list" data-testid="changes">
-            {open.map((change) => (
-              <Change key={change.id} change={change} parameter={kinds.get(change.key)} run={run} />
-            ))}
+          <ul className="records" data-testid="changes">
+            {rows(waiting)}
           </ul>
-        </>
-      )}
-      {done.length > 0 && (
-        <details>
-          <summary>Historique ({done.length})</summary>
-          <ul className="list">
-            {done.map((change) => (
-              <Change key={change.id} change={change} parameter={kinds.get(change.key)} run={run} />
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
-  )
-}
-
-function Change({
-  change,
-  parameter,
-  run,
-}: {
-  change: StatutoryChange
-  parameter: StatutoryParameter | undefined
-  run: (action: () => Promise<unknown>) => Promise<boolean>
-}) {
-  const [asking, setAsking] = useState<'reject' | 'oppose' | null>(null)
-  const [reason, setReason] = useState('')
-  const value = parameter ? formatValue(parameter, change.value) : change.value
-  return (
-    <li data-testid="change" className={`etat-${circuitTone(change.status)}`}>
-      <div>
-        <strong>{statuteLabel(change.key)}</strong> : {value}
-        <br />
-        <small>
-          <span className={`pill ${circuitTone(change.status)}`}>
-            {CIRCUIT_STATUS_LABELS[change.status] ?? change.status}
-          </span>{' '}
-          · décision : {change.decision_title} · pourquoi : {change.rationale}
-        </small>
-      </div>
-      {(change.can_validate || change.can_oppose) && asking === null && (
-        <div className="actions">
-          {change.can_validate && (
-            <>
-              <button
-                type="button"
-                className="button"
-                data-testid="change-validate"
-                onClick={() => void run(() => actOnStatutoryChange(change.id, 'validate'))}
-              >
-                Valider
-              </button>
-              <button
-                type="button"
-                className="button secondary"
-                data-testid="change-reject"
-                onClick={() => setAsking('reject')}
-              >
-                Refuser
-              </button>
-            </>
-          )}
-          {change.can_oppose && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="change-oppose"
-              onClick={() => setAsking('oppose')}
-            >
-              S'opposer
-            </button>
-          )}
         </div>
       )}
-      {asking && (
-        <form
-          className="actions"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void run(() => actOnStatutoryChange(change.id, asking, reason)).then((ok) => {
-              if (ok) setAsking(null)
-            })
-          }}
-        >
-          <input
-            name="reason"
-            placeholder="Motif"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            required
-            minLength={3}
-          />
-          <button type="submit" className="button" data-testid="change-confirm">
-            Confirmer
-          </button>
-        </form>
+      {past.length > 0 && (
+        <details className="past">
+          <summary>Changements passés ({past.length})</summary>
+          <div className="panel">
+            <ul className="records">{rows(past)}</ul>
+          </div>
+        </details>
       )}
-    </li>
+      {open && (
+        <RecordSheet
+          key={open.id}
+          testId="change-sheet"
+          title={statuteLabel(open.key)}
+          amount={shown(open)}
+          status={status(open)}
+          failure={failure}
+          onClose={() => setOpenId(null)}
+          facts={[
+            ['Décision', open.decision_title],
+            ['Pourquoi', open.rationale],
+          ]}
+          actions={
+            (open.can_validate || open.can_oppose) && (
+              <CircuitActions
+                canValidate={open.can_validate}
+                canOppose={open.can_oppose}
+                testId="change"
+                onAct={(action, reason) => run(() => actOnStatutoryChange(open.id, action, reason))}
+              />
+            )
+          }
+        />
+      )}
+    </>
   )
 }
 
 function Parameter({
   parameter,
   view,
+  failure,
   run,
 }: {
   parameter: StatutoryParameter
   view: StatutesView
-  run: (action: () => Promise<unknown>) => Promise<boolean>
+  failure: string | null
+  run: Run
 }) {
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState(parameter.value ?? parameter.suggestion ?? '')
   const [decision, setDecision] = useState(view.decisions[0]?.id ?? '')
   const [rationale, setRationale] = useState('')
+  const label = statuteLabel(parameter.key)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -253,79 +221,68 @@ function Parameter({
   }
 
   return (
-    <li
-      data-testid="parameter"
-      data-key={parameter.key}
-      className={parameter.value === null ? 'etat-attente' : 'etat-ok'}
-    >
-      <div>
-        <strong>{statuteLabel(parameter.key)}</strong>
-        <br />
+    <li data-testid="parameter" data-key={parameter.key}>
+      <Row editable={view.can_propose} onOpen={() => setOpen(true)} testId="parameter-propose">
+        <span className="record-main">
+          <strong>{label}</strong>
+          {parameter.value === null && parameter.suggestion && (
+            <span>Proposé au départ : {formatValue(parameter, parameter.suggestion)}</span>
+          )}
+        </span>
         {parameter.value !== null ? (
-          <span data-testid="parameter-value">{formatValue(parameter, parameter.value)}</span>
+          <span className="setting-value">
+            <strong data-testid="parameter-value">{formatValue(parameter, parameter.value)}</strong>
+          </span>
         ) : (
           <span className="pill attente" data-testid="parameter-undefined">
             À définir
           </span>
         )}
-        {parameter.value === null && parameter.suggestion && (
-          <small>
-            {' '}
-            · valeur provisoire de la SPEC : {formatValue(parameter, parameter.suggestion)}
-          </small>
-        )}
-      </div>
-      {view.can_propose && !open && (
-        <button
-          type="button"
-          className="button secondary"
-          data-testid="parameter-propose"
-          onClick={() => setOpen(true)}
-        >
-          {parameter.value === null ? 'Définir' : 'Modifier'}
-        </button>
-      )}
+      </Row>
       {open && (
-        <form className="form" onSubmit={submit} data-testid="parameter-form">
-          <label>
-            Valeur
-            <ValueInput parameter={parameter} value={value} onChange={setValue} />
-          </label>
-          <label>
-            Décision qui l'adopte
-            <select
-              name="decision"
-              value={decision}
-              onChange={(event) => setDecision(event.target.value)}
-              required
-            >
-              {view.decisions.length === 0 && <option value="">Aucune décision effective</option>}
-              {view.decisions.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.title} ({d.decided_on})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Pourquoi
-            <input
-              name="rationale"
-              value={rationale}
-              onChange={(event) => setRationale(event.target.value)}
-              required
-              minLength={3}
-            />
-          </label>
-          <div className="actions">
+        <Dialog label={label} onClose={() => setOpen(false)}>
+          {failure && (
+            <p role="alert" className="notice">
+              {failure}
+            </p>
+          )}
+          <form className="form" onSubmit={submit} data-testid="parameter-form">
+            <h2>{label}</h2>
+            <label>
+              Valeur
+              <ValueInput parameter={parameter} value={value} onChange={setValue} />
+            </label>
+            <label>
+              Décision qui l'adopte
+              <select
+                name="decision"
+                value={decision}
+                onChange={(event) => setDecision(event.target.value)}
+                required
+              >
+                {view.decisions.length === 0 && <option value="">Aucune décision effective</option>}
+                {view.decisions.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title} ({formatDay(d.decided_on)})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Pourquoi
+              <input
+                name="rationale"
+                value={rationale}
+                onChange={(event) => setRationale(event.target.value)}
+                required
+                minLength={3}
+              />
+            </label>
             <button type="submit" className="button" data-testid="parameter-submit">
               Proposer
             </button>
-            <button type="button" className="button secondary" onClick={() => setOpen(false)}>
-              Annuler
-            </button>
-          </div>
-        </form>
+          </form>
+        </Dialog>
       )}
     </li>
   )

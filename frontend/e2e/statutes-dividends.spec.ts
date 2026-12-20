@@ -61,9 +61,9 @@ test('finance defines the legal reserve rate with its decision', async ({ page }
     'Au prorata des actions',
   )
   await reserve.getByTestId('parameter-propose').click()
-  await reserve.locator('input[name=value]').fill('10')
-  await reserve.locator('input[name=rationale]').fill('Article 32 des statuts')
-  await reserve.getByTestId('parameter-submit').click()
+  await page.locator('input[name=value]').fill('10')
+  await page.locator('input[name=rationale]').fill('Article 32 des statuts')
+  await page.getByTestId('parameter-submit').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]?.body).toEqual({
     key: 'legal_reserve_rate',
@@ -134,6 +134,7 @@ test('finance computes then proposes a distribution', async ({ page }) => {
   })
   await page.goto('/dividendes')
   await expect(page.getByTestId('dividend-rules')).toBeVisible()
+  await page.getByTestId('dividend-new').click()
   const form = page.getByTestId('dividend-form')
   await form.locator('input[name=profit]').fill('10 000 000')
   await form.locator('input[name=allocation]').fill('1000000')
@@ -187,6 +188,7 @@ test('an associate sees only their own effective dividend', async ({ page }) => 
     }),
   )
   await page.goto('/dividendes')
+  await page.getByTestId('distribution').getByRole('button').click()
   await expect(page.getByTestId('dividend-line')).toHaveCount(1)
   await expect(page.getByTestId('dividend-form')).toHaveCount(0)
   await expect(page.getByTestId('distribution-validate')).toHaveCount(0)

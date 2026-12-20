@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 
-import { fetchAccount, fetchTodo, type Todo } from './api'
-import { visibleEntries } from './menu'
-import TodoList from './pages/Todo'
+import {
+  CHANGE_EVENT,
+  fetchAccount,
+  fetchTodo,
+  type Account as AccountData,
+  type Todo,
+} from './api'
+import Shell from './components/Shell'
 import Welcome from './components/Welcome'
 
 import Account from './pages/Account'
@@ -17,103 +22,98 @@ import Dividends from './pages/Dividends'
 import Directory from './pages/Directory'
 import Expenses from './pages/Expenses'
 import Files from './pages/Files'
+import Home from './pages/Home'
 import Guide from './pages/Guide'
 import Loans from './pages/Loans'
 import MonthlyReportPage from './pages/MonthlyReport'
 import Objectives from './pages/Objectives'
+import MyPayslips from './pages/MyPayslips'
+import Payroll from './pages/Payroll'
 import Programs from './pages/Programs'
 import Revenues from './pages/Revenues'
 import SettingsPage from './pages/Settings'
 import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
+import Signup from './pages/Signup'
 import Statutes from './pages/Statutes'
+import Templates from './pages/Templates'
 import Vault from './pages/Vault'
 import Signatures from './pages/Signatures'
 import ExternalSign from './pages/ExternalSign'
 import Verify from './pages/Verify'
 
-type ApiStatus = 'checking' | 'up' | 'down'
-
-const LABELS: Record<ApiStatus, string> = {
-  checking: 'Vérification en cours…',
-  up: 'Opérationnelle',
-  down: 'Indisponible',
-}
-
-async function fetchApiStatus(signal: AbortSignal): Promise<ApiStatus> {
-  try {
-    const response = await fetch('/api/health', { signal })
-    if (!response.ok) return 'down'
-    const body: unknown = await response.json()
-    const ok = typeof body === 'object' && body !== null && 'status' in body && body.status === 'ok'
-    return ok ? 'up' : 'down'
-  } catch {
-    return 'down'
-  }
-}
-
 // Aiguillage minimal sur le chemin (sans dépendance) : Caddy renvoie l'application pour toute
 // route inconnue, la page est choisie ici.
 export default function App() {
   const path = window.location.pathname
+  const { account, todo } = useSession()
+  if (path === '/sign-in' || EXTERNAL_PATH.test(path) || SIGNUP_PATH.test(path))
+    return (
+      <Shell path={path} account={null} taskCount={0} expenseCount={0}>
+        <Page path={path} account={null} todo={null} />
+      </Shell>
+    )
   return (
-    <>
-      {path !== '/sign-in' && <TopBar path={path} />}
-      {path !== '/sign-in' && <Welcome />}
-      <Page path={path} />
-    </>
+    <Shell
+      path={path}
+      account={account}
+      taskCount={todo?.tasks.length ?? 0}
+      expenseCount={todo?.tasks.filter((t) => t.kind.startsWith('expense_')).length ?? 0}
+    >
+      <Welcome />
+      <Page path={path} account={account} todo={todo} />
+    </Shell>
   )
 }
 
-// Barre du haut : la marque et les entrées permises (le serveur reste seul juge). Hors session,
-// seule la marque s'affiche.
-function TopBar({ path }: { path: string }) {
-  const [permissions, setPermissions] = useState<readonly string[]>([])
+// Lien personnel d'un signataire externe (sans compte).
+const EXTERNAL_PATH = /^\/signer\/([A-Za-z0-9_-]{20,64})$/
+
+// Lien d'inscription, à usage unique.
+const SIGNUP_PATH = /^\/inscription\/([A-Za-z0-9_-]{20,64})$/
+
+// Les droits (menu) et les tâches (accueil, compteur du menu) de la personne connectée. Les
+// tâches sont relues après chaque action enregistrée, pour que le compteur reste juste.
+function useSession(): { account: AccountData | null | undefined; todo: Todo | null } {
+  const [account, setAccount] = useState<AccountData | null>()
+  const [todo, setTodo] = useState<Todo | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
+    const loadTodo = () => {
+      fetchTodo(controller.signal)
+        .then(setTodo)
+        .catch(() => undefined)
+    }
     fetchAccount(controller.signal)
-      .then((account) => setPermissions(account.permissions))
-      .catch(() => undefined)
-    return () => controller.abort()
+      .then(setAccount)
+      .catch(() => {
+        if (!controller.signal.aborted) setAccount(null)
+      })
+    loadTodo()
+    window.addEventListener(CHANGE_EVENT, loadTodo)
+    return () => {
+      controller.abort()
+      window.removeEventListener(CHANGE_EVENT, loadTodo)
+    }
   }, [])
 
-  const seen = new Set<string>()
-  const entries = visibleEntries(permissions).filter((entry) => {
-    if (seen.has(entry.path)) return false
-    seen.add(entry.path)
-    return true
-  })
-  return (
-    <header className="topbar">
-      <div className="topbar-inner">
-        <a className="brand" href="/" aria-label="Jini, accueil">
-          <img src="/taxipay-logo.png" alt="TaxiPay" width="55" height="32" />
-          <span>Jini</span>
-        </a>
-        {entries.length > 0 && (
-          <nav aria-label="Navigation">
-            {entries.map((entry) => (
-              <a
-                key={entry.path}
-                href={entry.path}
-                data-testid={`nav-${entry.testId}`}
-                aria-current={entry.path === path ? 'page' : undefined}
-              >
-                {entry.label}
-              </a>
-            ))}
-          </nav>
-        )}
-      </div>
-    </header>
-  )
+  return { account, todo }
 }
 
-function Page({ path }: { path: string }) {
-  // Lien personnel d'un signataire externe (sans compte).
-  const external = /^\/signer\/([A-Za-z0-9_-]{20,64})$/.exec(path)
+function Page({
+  path,
+  account,
+  todo,
+}: {
+  path: string
+  account: AccountData | null | undefined
+  todo: Todo | null
+}) {
+  const external = EXTERNAL_PATH.exec(path)
   if (external?.[1]) return <ExternalSign token={external[1]} />
+  const signup = SIGNUP_PATH.exec(path)
+  if (signup?.[1]) return <Signup token={signup[1]} />
   switch (path) {
     case '/account':
       return <Account />
@@ -157,6 +157,12 @@ function Page({ path }: { path: string }) {
       return <Objectives />
     case '/signatures':
       return <Signatures />
+    case '/modeles':
+      return <Templates />
+    case '/paie':
+      return <Payroll />
+    case '/fiches-de-paie':
+      return <MyPayslips />
     case '/verifier':
       return <Verify />
     case '/coffre-fort':
@@ -166,45 +172,6 @@ function Page({ path }: { path: string }) {
     case '/initialisation':
       return <BootstrapReview />
     default:
-      return <Home />
+      return <Home account={account} todo={todo} />
   }
-}
-
-function Home() {
-  const [status, setStatus] = useState<ApiStatus>('checking')
-  const [todo, setTodo] = useState<Todo | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    // Connecté : « À faire pour moi » ; sinon (401), l'accueil simple.
-    fetchTodo(controller.signal)
-      .then(setTodo)
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchApiStatus(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setStatus(result)
-    })
-    return () => controller.abort()
-  }, [])
-
-  return (
-    <main className="page">
-      <h1>Jini</h1>
-      <p className="subtitle">Outil interne de gestion de TaxiPay</p>
-      <p className={`status status-${status}`} role="status" aria-live="polite">
-        API :{' '}
-        <strong data-testid="api-status" data-status={status}>
-          {LABELS[status]}
-        </strong>
-      </p>
-      {todo && <TodoList todo={todo} />}
-      <a className="button" href="/account">
-        Mon compte
-      </a>
-    </main>
-  )
 }

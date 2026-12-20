@@ -1,0 +1,303 @@
+/* Signature : un plein écran avec le document au centre et la marche à suivre en bas. */
+.dialog.room {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  background: var(--surface-douce);
+}
+
+.dialog.room[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.room > h2 {
+  flex: none;
+  margin: 0;
+  padding: 1.1rem 4.5rem 1rem 1.2rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ligne);
+  background: var(--surface);
+  font-size: 1.2rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room > .dialog-close:not(.button, .nav-link) {
+  top: 0.45rem;
+  right: 0.7rem;
+}
+
+.room-document {
+  flex: 1;
+  padding: 1rem;
+  overflow: auto;
+}
+
+.pdf {
+  display: grid;
+  gap: 1rem;
+  max-width: 52rem;
+  margin: 0 auto;
+}
+
+.pdf-page {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(22 38 59 / 18%);
+}
+
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.room-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem 1.5rem;
+  max-height: 70dvh;
+  padding: 0.8rem 1.2rem calc(0.8rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-top: 1px solid var(--ligne);
+  background: var(--surface);
+}
+
+.room-bar p {
+  margin: 0;
+}
+
+.room-bar .button,
+.room-bar .actions {
+  margin: 0;
+}
+
+.room-bar > .form {
+  width: min(34rem, 100%);
+  padding: 0;
+}
+
+.consent {
+  overflow-wrap: anywhere;
+}
+
+/* Un champ sur la page. */
+.spot:not(.button, .nav-link) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid #c98a00;
+  border-radius: 0.25rem;
+  background: rgb(253 224 130 / 55%);
+  color: #16263b;
+  font-size: clamp(0.6rem, 1.6vw, 0.9rem);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.spot.done:not(.button, .nav-link) {
+  border-color: #05824e;
+  background: rgb(181 224 198 / 30%);
+}
+
+.spot svg {
+  width: 100%;
+  height: 100%;
+}
+
+.ink {
+  fill: none;
+  stroke: #225d95;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Une petite case reste facile à toucher. */
+.spot.checkbox::after {
+  content: '';
+  position: absolute;
+  inset: -0.6rem;
+}
+
+.spot.checkbox:not(.button, .nav-link) {
+  overflow: visible;
+}
+
+.signature-pad svg {
+  display: block;
+  width: 100%;
+  border: 1.5px dashed var(--bord-action);
+  border-radius: 0.7rem;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.signature-pad text {
+  fill: #6b7c90;
+  font-size: 44px;
+}
+
+.pad-line {
+  fill: none;
+  stroke: #cfd8e2;
+  stroke-width: 3;
+}
+
+.signature-pad .actions {
+  margin-top: 1rem;
+}
+
+/* Envoi : étapes, signataires, outils. */
+.steps-bar {
+  display: flex;
+  flex: none;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0.7rem 1.2rem;
+  border-bottom: 1px solid var(--ligne);
+  background: var(--surface);
+  color: var(--discret);
+  list-style: none;
+}
+
+.steps-bar [aria-current] {
+  color: var(--sur-actif);
+  font-weight: 700;
+}
+
+.room-form {
+  flex: 1;
+  width: min(36rem, 100%);
+  margin: 0 auto;
+  padding: 1.5rem 1.2rem;
+  overflow-y: auto;
+}
+
+.dialog .room-form .form {
+  padding: 1.5rem 0 0;
+}
+
+.tint-green {
+  --teinte: #05824e;
+  --teinte-fond: rgb(181 224 198 / 60%);
+}
+
+.tint-blue {
+  --teinte: #225d95;
+  --teinte-fond: rgb(195 222 244 / 65%);
+}
+
+.tint-sender {
+  --teinte: #4a5a6a;
+  --teinte-fond: rgb(226 232 238 / 80%);
+}
+
+.tint-yellow {
+  --teinte: #a87400;
+  --teinte-fond: rgb(253 238 184 / 75%);
+}
+
+.signer-row {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--ligne);
+  border-top: 3px solid var(--teinte);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+
+.signer-row legend {
+  float: left;
+  padding: 0;
+  font-weight: 700;
+}
+
+.room-tools {
+  flex: none;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--ligne);
+  background: var(--surface);
+}
+
+.room-tools > * {
+  flex: none;
+  min-height: 2.75rem;
+}
+
+.room-tools button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.room-tools .icon {
+  width: 1.1rem;
+  color: var(--primaire);
+}
+
+.room-tools select {
+  max-width: 14rem;
+  border-color: var(--teinte);
+}
+
+.spot.placing:not(.button, .nav-link) {
+  border-color: var(--teinte);
+  background: var(--teinte-fond);
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.spot.chosen:not(.button, .nav-link) {
+  z-index: 1;
+  overflow: visible;
+  outline: 2px solid var(--teinte);
+  outline-offset: 1px;
+}
+
+.spot-corner {
+  position: absolute;
+  right: -0.65rem;
+  bottom: -0.65rem;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--teinte);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.spot-editor {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.spot-editor input {
+  width: 13rem;
+}
+
+.steps > li small {
+  display: block;
+}

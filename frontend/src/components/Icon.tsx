@@ -1,0 +1,45 @@
+// Pictogrammes de l'interface : un trait, une seule taille, toujours à côté d'un texte (donc masqués
+// aux lecteurs d'écran). Dessinés ici plutôt que tirés d'une dépendance.
+const PATHS = {
+  home: 'M3.5 10.8 12 4l8.5 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.7H9.2v5.7H5A1.5 1.5 0 0 1 3.5 19Z',
+  capital: 'M11 4.2A8.3 8.3 0 1 0 19.8 13H11ZM14.5 3.7a7.3 7.3 0 0 1 5.8 5.8h-5.8Z',
+  finances:
+    'M6.5 4h11a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM8 15.5v-3M12 15.5v-7M16 15.5v-5',
+  expenses: 'M6 3.5h12v17l-2.4-1.6-2.4 1.6-1.2-.9-1.2.9-2.4-1.6L6 20.5ZM9.3 8.5h5.4M9.3 12.3h5.4',
+  documents: 'M4 6.5a2 2 0 0 1 2-2h3.6l2 2.3H18a2 2 0 0 1 2 2v8.7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z',
+  signatures: 'M4 20h16M6 16.2l.8-3.6L15.5 4l2.8 2.8-8.7 8.7Z',
+  company: 'M5 20.5V4.5h8.5v16M13.5 9.5H19v11M3.5 20.5h17M8 8.5h2.5M8 12.5h2.5M8 16.5h2.5',
+  directory: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
+  settings:
+    'M4 7.5h9M17 7.5h3M15 5.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4ZM4 16.5h3M11 16.5h9M9 14.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z',
+  guide:
+    'M12 6.5C10.3 5.2 8 4.7 4.5 4.8v13c3.5-.1 5.8.4 7.5 1.7 1.7-1.3 4-1.8 7.5-1.7v-13c-3.5-.1-5.8.4-7.5 1.7Zm0 0v13',
+  account:
+    'M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c.6-3.6 3.7-5.5 7.5-5.5s6.9 1.900 7.5 5.500',
+  files: 'M14 3H6v18h12V7zM14 3v4h4M12 17v-6M9.500 13.500 12 11l2.500 2.500',
+  payslips:
+    'M3 6.500h18v11H3zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM6 12h.1M18 12h.1',
+  search: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.300 15.300 20 20',
+  bell: 'M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5L19 18H5ZM10 20.5h4',
+  income: 'M12 19V5.5M6 11.5l6-6 6 6',
+  outcome: 'M12 5v13.5M6 12.5l6 6 6-6',
+  clock: 'M12 3.7a8.3 8.3 0 1 0 0 16.6 8.3 8.3 0 0 0 0-16.6ZM12 7.5V12l3 2',
+  alert: 'M12 4.3 3 19.5h18ZM12 10.3v4M12 16.9v.1',
+  clip: 'm8.5 12.5 6-6a2.8 2.8 0 0 1 4 4l-7.7 7.7a4.6 4.6 0 0 1-6.5-6.5L11.5 4.5',
+  check: 'm5 12.5 4.5 4.5L19 7.5',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  chevron: 'm9.5 6 6 6-6 6',
+  close: 'm6 6 12 12M18 6 6 18',
+  plus: 'M12 5v14M5 12h14',
+  camera: 'M4 8.5h3.5L9 6h6l1.5 2.5H20v10.5H4ZM12 10.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+} as const
+
+export type IconName = keyof typeof PATHS
+
+export default function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className={`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}

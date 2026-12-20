@@ -718,7 +718,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 - **Frontend** : React + TypeScript (Vite). Interface en français.
 - **Base** : PostgreSQL (une base pour l'application, une pour Zitadel, utilisateurs distincts).
 - **Tâches planifiées** : conteneur `worker` (même image que l'API) : engagements récurrents, rappels, alertes, clôture, délais d'opposition, ancrages, vérification d'intégrité, rapport mensuel, horodatages à retenter.
-- **Documents** : `docxtpl` + **Gotenberg** (conteneur isolé, sans internet, appelé uniquement par le worker) ; `pyHanko` pour le scellement (D45, D46).
+- **Documents** : `docxtpl` + **Gotenberg** (conteneur isolé, sans internet, appelé uniquement par l'API, au moment où l'on dépose ou crée le document ; ADR-0047, validé par le porteur le 20 décembre 2026) ; `pyHanko` pour le scellement (D45, D46).
 - **Fichiers** : Cloudflare R2, buckets en **juridiction UE** (fichiers ; ancrages avec verrouillage des objets).
 - **Mails** : interface d'envoi remplaçable ; **Netim** au départ (`noreply@taxipay-gabon.ga`) ; DKIM et tests de délivrabilité avant la première mise en service (D26, D35, D36).
 

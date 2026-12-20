@@ -25,7 +25,7 @@ updates:
   - package-ecosystem: docker
     # Images de départ des images maison (ADR-0006, ADR-0012) comprises : proxy (caddy), db
     # (postgres), zitadel et sa page de connexion.
-    directories: [/backend, /proxy, /db, /zitadel, /zitadel-login]
+    directories: [/backend, /proxy, /db, /zitadel, /zitadel-login, /storage, /mailpit, /gotenberg]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     ignore:

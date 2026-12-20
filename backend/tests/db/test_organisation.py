@@ -245,5 +245,5 @@ def test_directory_shows_only_names_and_current_functions(
     assert str(disabled) not in entries
     entry = entries[str(colleague)]
     # Réponse filtrée : ni adresse mail, ni qualités, ni autre champ.
-    assert set(entry) == {"user_id", "given_name", "family_name", "functions"}
+    assert set(entry) == {"user_id", "given_name", "family_name", "functions", "photo"}
     assert entry["functions"] == [{"function": "employee", "department_id": str(department)}]

@@ -32,7 +32,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from jini.db.base import Base
 from jini.identity.roles import Capacity, Function
 
-UserStatus = Literal["active", "disabled"]
+# `pending` : compte créé par un lien d'inscription, sans droit ni accès, en attente d'une
+# décision qui lui donne une qualité ou une fonction (#19, RG-36).
+UserStatus = Literal["active", "disabled", "pending"]
 SessionEndReason = Literal["logout", "expired", "revoked"]
 USER_STATUSES = get_args(UserStatus)
 SESSION_END_REASONS = get_args(SessionEndReason)

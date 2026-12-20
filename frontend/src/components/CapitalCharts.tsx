@@ -1,19 +1,18 @@
 import type { CapitalView } from '../api'
 
 // Graphiques du capital (SPEC §6.B) : répartition, souscrit et libéré, évolution dans le temps.
-// SVG simple, sans dépendance. Couleurs : palette validée (bleu, orange) en clair et en sombre,
-// jetons CSS --serie-1 et --serie-2 ; les textes restent dans les couleurs du texte. Contraste de
-// l'orange sous 3:1 en clair : chaque barre porte sa valeur, et le tableau de répartition reste
-// affiché (vue en tableau). Survol : infobulle native et mise en évidence de la marque.
+// SVG simple, sans dépendance. Couleurs : le bleu et le vert de la charte (ADR-0047), jetons CSS
+// --serie-1 et --serie-2 ; les textes restent dans les couleurs du texte. Chaque barre porte sa
+// valeur, et le tableau de répartition reste affiché (vue en tableau). Survol : infobulle native et mise en évidence de la marque.
 
 const NUMBER = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const SHORT = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 })
 const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
 
-const WIDTH = 640
-const LABEL = 150
-const ROW = 28
-const BAR = 14
+const WIDTH = 460
+const LABEL = 118
+const ROW = 34
+const BAR = 16
 
 export default function CapitalCharts({ view }: { view: CapitalView }) {
   const lines = view.positions.filter((p) => p.shares > 0)
@@ -31,6 +30,8 @@ export default function CapitalCharts({ view }: { view: CapitalView }) {
 function Distribution({ positions }: { positions: CapitalView['positions'] }) {
   const height = positions.length * ROW + 8
   const span = WIDTH - LABEL - 70
+  // La plus grande part remplit la largeur : les écarts se voient mieux, la valeur est écrite.
+  const top = Math.max(...positions.map((p) => Number(p.percent)), 1)
   return (
     <figure>
       <figcaption>Répartition du capital (actions effectives)</figcaption>
@@ -43,7 +44,7 @@ function Distribution({ positions }: { positions: CapitalView['positions'] }) {
         {positions.map((p, i) => {
           const share = Number(p.percent)
           const y = i * ROW + 6
-          const width = Math.max((share / 100) * span, 2)
+          const width = Math.max((share / top) * span, 2)
           return (
             <g key={p.shareholder_id} className="mark">
               <title>{`${p.name} : ${NUMBER.format(p.shares)} actions, ${p.percent.replace('.', ',')} %`}</title>
@@ -96,7 +97,7 @@ function SubscribedPaid({ positions }: { positions: CapitalView['positions'] }) 
                 const width = Math.max((bar.value / max) * span, 2)
                 return (
                   <g key={bar.label} className="mark">
-                    <title>{`${p.name} — ${bar.label} : ${NUMBER.format(bar.value)} XAF`}</title>
+                    <title>{`${p.name}, ${bar.label} : ${NUMBER.format(bar.value)} XAF`}</title>
                     <rect
                       x={LABEL}
                       y={y + bar.dy}

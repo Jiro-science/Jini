@@ -30,6 +30,11 @@ class Decision(Base):
             "(capital_movement_id IS NULL) = (capital_outcome IS NULL)",
             name="capital_effect_complete",
         ),
+        CheckConstraint(
+            "form IS NULL OR form IN ('assembly', 'written_consultation', 'unanimous_act', "
+            "'president')",
+            name="form_known",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -42,6 +47,9 @@ class Decision(Base):
     file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(StoredFile.id))
     capital_movement_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(CapitalMovement.id))
     capital_outcome: Mapped[str | None] = mapped_column(String(8))
+    # Registre complet (lot 5, #17) : forme de la décision et motifs (texte libre chaîné).
+    form: Mapped[str | None] = mapped_column(String(32))
+    grounds: Mapped[str | None] = mapped_column(Text)
     recorded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -120,3 +128,42 @@ class DecisionRoleRight(Base):
     role: Mapped[str] = mapped_column(String(32))
     permission: Mapped[str] = mapped_column(String(64))
     granted: Mapped[bool] = mapped_column(Boolean)
+
+
+FORMS = ("assembly", "written_consultation", "unanimous_act", "president")
+LINK_TYPES = ("objective", "asset", "signature_request", "vault_document")
+
+
+class DecisionParticipant(Base):
+    """Participant à une décision (#17) : un compte de Jini, ou un nom (invité, représentant)."""
+
+    __tablename__ = "decision_participants"
+    __table_args__ = (
+        CheckConstraint("(user_id IS NULL) <> (name IS NULL)", name="account_or_name"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Decision.id), index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    name: Mapped[str | None] = mapped_column(String(160))
+
+
+class DecisionLink(Base):
+    """Lien d'une décision vers un objectif, un bien, une signature ou un document (#17)."""
+
+    __tablename__ = "decision_links"
+    __table_args__ = (
+        CheckConstraint(
+            "target_type IN ('objective', 'asset', 'signature_request', 'vault_document')",
+            name="target_known",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Decision.id), index=True)
+    target_type: Mapped[str] = mapped_column(String(32))
+    target_id: Mapped[uuid.UUID] = mapped_column()

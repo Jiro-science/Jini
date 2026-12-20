@@ -25,6 +25,7 @@ from jini.mail import make_sender
 from jini.monthly.service import announce
 from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
+from jini.signatures.jobs import follow_up as signature_follow_up
 from jini.statutes.service import CIRCUIT as STATUTES
 from jini.statutes.service import objection_days
 from jini.vault.service import alert_expiries
@@ -163,6 +164,18 @@ def main() -> None:
                     app_engine, sender, datetime.now(UTC), tuned().vault_expiry_alert_days
                 ),
                 daily(7),
+            ),
+            # Signature (§6.H) : relances, expiration, reprise du scellement, chaque heure.
+            Job(
+                "signature_follow_up",
+                lambda _slot: signature_follow_up(
+                    app_engine,
+                    tuned(),
+                    sender,
+                    datetime.now(UTC),
+                    tuned().signature_reminder_days,
+                ),
+                next_hour,
             ),
             Job(
                 "anchoring",

@@ -15,3 +15,7 @@ Le porteur a choisi le 9 novembre 2026 une **exception datée et suivie** (compl
 - **Risque accepté** : un déni de service de Zitadel, donc de la connexion à Jini. Il n'y a ni fuite ni altération de données. Aucune mise en service réelle n'est prévue avant le lot 2, et l'audit de sécurité par agent (ADR-0004) précède toute mise en service.
 
 **Conséquences** : si la faille n'est toujours pas corrigée avant la première mise en service réelle, l'exception est réexaminée dans l'audit. La recompilation reste alors l'option de repli.
+
+## Suite : exception levée le 20 décembre 2026
+
+L'exception a expiré le 9 décembre et le porteur n'a pas souhaité la renouveler. Zitadel n'a toujours pas repris les correctifs (v4.22.1 embarque encore `x/net` v0.61.0). On applique donc le repli prévu : `zitadel/Dockerfile` recompile la v4.20.5, à code égal, avec les commandes du projet, Go 1.26.12, `x/net` v0.64.0 et `compress` v1.20.2. `.trivy/zitadel.yaml` est supprimé : plus aucune image n'a d'exception. La première construction est plus longue, les suivantes viennent du cache. Le suivi mensuel (#50) sert désormais à savoir quand revenir au programme officiel.

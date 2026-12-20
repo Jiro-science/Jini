@@ -2,6 +2,8 @@
 
 Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (règles non négociables) sans le répéter : **lire `CLAUDE.md` d'abord**, puis ce fichier. État écrit le 17 novembre 2026 ; l'état vivant est dans l'**issue #83** (journal) et dans `gh pr list`.
 
+> **19 décembre 2026 : lire d'abord [`REFONTE.md`](REFONTE.md).** La branche `feat/jini-complet` réunit `feat/coeur-final` (PR #108) et `feat/refonte-interface` (PR #136) et remplace ces deux PR. L'état du §2 ci-dessous s'arrête au 18 novembre.
+
 ## 1. Le mandat en cours
 
 - **Développement en autonomie**, accordé par le porteur le 17 novembre 2026, **jusqu'à ce qu'il écrive « plus de PR »**. L'agent développe, se relit, ouvre les PR, attend la CI et **fusionne lui-même** quand « Passage complet » est vert (exception à « seul le porteur fusionne », ADR-0005).
@@ -73,6 +75,21 @@ Confidentialité (documents personnels et sensibles), objectifs (global visible,
     3. le spec e2e ;
     4. la suite complète, Bandit, Semgrep, Playwright lié, puis un push et une PR prête.
 - **Ensuite** : le placement des champs sur la page avec un aperçu du PDF, puis les modèles remplis par Jini (moteur de documents).
+
+### Livré par #107 (fusionnée le 18/11) : signature électronique (ADR-0045)
+
+### Branche en cours : `feat/coeur-final` (ADR-0046), en cours de push
+Cœur de Jini terminé côté développement (porteur, 18/11) :
+- inscription par lien (#19) ;
+- registre des décisions complet (#17) ;
+- « pas de paiement sans justificatif » réglable ;
+- signature : suivi (relances, expiration, reprise du scellement) et signature dessinée ;
+- modèles remplis par Jini avec filigrane PROVISOIRE ;
+- cession d'actions de bout en bout.
+
+Migrations 0035 à 0039.
+
+Ensuite : **s'arrêter** pour le récapitulatif et le design de l'interface avec le porteur.
 
 ### Prochaines étapes après cette PR
 1. **Suite du lot 6** après la signature : Moteur de documents (docxtpl, Gotenberg, filigrane « PROVISOIRE »), puis signature maison (SPEC §6.H : réauthentification ou code par mail, consentement horodaté, empreinte chaînée et ancrée, scellement pyHanko, horodatage RFC 3161, certificat de preuve, copies aux signataires, code de vérification), puis cession complète. La valeur juridique doit être relue par un avocat (D8, [PROVISOIRE]) : le dire au porteur sans rien promettre. Chaque nouvelle dépendance est justifiée dans la PR.

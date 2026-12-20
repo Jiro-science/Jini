@@ -56,6 +56,7 @@ test('finance records the monthly revenue', async ({ page }) => {
   const posted = await mock(page, ['revenues.read', 'revenues.record'])
   await page.goto('/revenues')
   await expect(page.getByTestId('revenue-months')).toContainText('4 500 000')
+  await page.getByTestId('revenue-new').click()
   const form = page.getByTestId('revenue-record')
   await form.locator('input[name=period]').fill('2026-10')
   await form.locator('input[name=amount]').fill('5 200 000')

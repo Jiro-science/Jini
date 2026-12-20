@@ -1,7 +1,1 @@
-{
-  "GHSA-fc5q-39xc-vjpf": {
-    "package": "picomatch",
-    "expires": "2026-12-17",
-    "reason": "ReDoS dans picomatch, toutes versions vulnérables, aucun correctif publié au 17/11/2026. Dépendance de construction de Vite seulement (jamais livrée au navigateur ni au serveur), qui ne traite que les motifs de fichiers du dépôt. Revoir à l'expiration ou dès qu'un correctif paraît (journal #83)."
-  }
-}
+{}

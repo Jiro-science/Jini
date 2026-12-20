@@ -208,6 +208,9 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Cession (étapes) | intention → `intent` ; inaliénabilité → `lock_up` ; agrément → `approval_clause` ; préemption → `pre_emption_right` ; expertise → `expert_valuation` ; sortie conjointe → `tag_along` ; acquéreur désigné → `buyer_designated` ; documents générés → `documents_generated` ; signé → `signed` ; proposé au registre → `register_proposed` ; en opposition → `in_objection` ; inscrit → `registered` ; formalités → `formalities` ; terminé → `completed` ; annulé → `cancelled` |
 | Dépense (validation) | brouillon → `draft` ; soumise → `submitted` ; validée → `approved` ; refusée → `rejected` ; bloquée → `blocked` |
 | Dépense (paiement) | à payer → `to_pay` ; payée → `paid` ; en retard → `overdue` ; annulée → `cancelled` |
+| Paie (élément du mois) | prime → `bonus` ; heures supplémentaires → `overtime` ; absence → `absence` ; congé → `leave` ; avance → `advance` |
+| Contrat d'une personne | CDI → `permanent` ; CDD → `fixed_term` ; stage → `internship` ; autre → `other` |
+| Modèle de document | provisoire → `provisional` ; validé → `validated` |
 | Engagement récurrent | actif → `active` ; suspendu → `suspended` ; arrêté → `stopped` |
 | Bien (état) | neuf → `new` ; bon → `good` ; à réparer → `needs_repair` ; hors service → `out_of_service` ; vendu → `sold` |
 | Bien (origine) | achat → `purchase` ; don → `donation` ; apport en nature → `in_kind_contribution` |

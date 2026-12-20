@@ -92,6 +92,7 @@ test('a decision appoints a person to the finance function', async ({ page }) =>
   )
   await page.route('**/api/departments', (route) => json(route, 200, { departments: [] }))
   await page.goto('/decisions')
+  await page.getByTestId('decision-new').click()
   const form = page.getByTestId('decision-record')
   await form.locator('input[name=title]').fill('Nomination à la finance')
   await form.locator('textarea[name=summary]').fill('Assemblée du 10 novembre : nomination')
@@ -124,6 +125,7 @@ test('a decision gives a right to a role, pending a founder', async ({ page }) =
   await page.route('**/api/directory', (route) => json(route, 200, { people: [] }))
   await page.route('**/api/departments', (route) => json(route, 200, { departments: [] }))
   await page.goto('/decisions')
+  await page.getByTestId('decision-new').click()
   const form = page.getByTestId('decision-record')
   await form.locator('input[name=title]').fill('Droits du directeur général')
   await form
@@ -167,6 +169,7 @@ test('the President lists what to reassign, then closes an account', async ({ pa
     })
   })
   await page.goto('/directory')
+  await page.getByTestId('departure-new').click()
   await page.getByTestId('departure').locator('select[name=person]').selectOption('u-3')
   await page.getByTestId('departure-prepare').click()
   await expect(page.getByTestId('departure-checklist')).toContainText('Loyer du bureau')

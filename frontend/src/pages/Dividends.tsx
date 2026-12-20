@@ -12,7 +12,12 @@ import {
   type DividendView,
 } from '../api'
 import { choiceLabel, circuitTone, CIRCUIT_STATUS_LABELS, statuteLabel } from '../labels'
+import NewItem from '../components/NewItem'
+import CircuitActions from '../components/CircuitActions'
 import Help from '../components/Help'
+import { formatDay, formatXaf } from '../format'
+import PageHeader from '../components/PageHeader'
+import { RecordRow, RecordSheet } from '../components/Records'
 
 // Dividendes (SPEC §6.B, RG-09). Rien n'est figé : taux et plafond de la réserve légale et règle
 // de répartition sont des paramètres statutaires ; tant qu'ils manquent, aucune distribution.
@@ -22,7 +27,7 @@ import Help from '../components/Help'
 const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 
 function xaf(value: string | null): string {
-  return value === null ? '—' : `${XAF.format(Number(value))} XAF`
+  return value === null ? '—' : formatXaf(value)
 }
 
 function digits(value: string): string {
@@ -78,9 +83,20 @@ export default function Dividends() {
 
   return (
     <main className="page">
-      <h1>
-        Dividendes <Help section="capital" />
-      </h1>
+      <PageHeader
+        title="Dividendes"
+        help={<Help section="capital" />}
+        lead="Ce qui revient aux actionnaires."
+        action={
+          state.type === 'ready' &&
+          state.view.can_propose &&
+          state.view.statutes?.missing.length === 0 && (
+            <NewItem label="Nouvelle distribution" testId="dividend-new" failure={failure}>
+              {(closing) => <ProposalForm view={state.view} run={closing(run)} />}
+            </NewItem>
+          )
+        }
+      />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les dividendes ne vous sont pas ouverts.</p>}
@@ -93,16 +109,11 @@ export default function Dividends() {
       {state.type === 'ready' && (
         <>
           {state.view.statutes && <Rules statutes={state.view.statutes} />}
-          {state.view.can_propose && state.view.statutes?.missing.length === 0 && (
-            <ProposalForm view={state.view} run={run} />
-          )}
           <h2>{state.view.detail ? 'Distributions' : 'Mes dividendes'}</h2>
           {state.view.distributions.length === 0 && <p>Aucune distribution.</p>}
-          <ul className="list" data-testid="distributions">
-            {state.view.distributions.map((d) => (
-              <DistributionItem key={d.id} distribution={d} run={run} />
-            ))}
-          </ul>
+          {state.view.distributions.length > 0 && (
+            <Distributions items={state.view.distributions} failure={failure} run={run} />
+          )}
         </>
       )}
     </main>
@@ -195,7 +206,7 @@ function ProposalForm({
           {view.decisions.length === 0 && <option value="">Aucune décision effective</option>}
           {view.decisions.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.title} ({d.decided_on})
+              {d.title} ({formatDay(d.decided_on)})
             </option>
           ))}
         </select>
@@ -329,16 +340,16 @@ function Lines({ lines }: { lines: Distribution['lines'] }) {
         <thead>
           <tr>
             <th>Actionnaire</th>
-            <th>Base</th>
-            <th>Part</th>
+            <th className="number">Base</th>
+            <th className="number">Part</th>
           </tr>
         </thead>
         <tbody>
           {lines.map((line) => (
             <tr key={line.shareholder_id} data-testid="dividend-line">
               <td>{line.name}</td>
-              <td>{XAF.format(line.weight)}</td>
-              <td>{xaf(line.amount_xaf)}</td>
+              <td className="number">{XAF.format(line.weight)}</td>
+              <td className="number">{xaf(line.amount_xaf)}</td>
             </tr>
           ))}
         </tbody>
@@ -347,89 +358,64 @@ function Lines({ lines }: { lines: Distribution['lines'] }) {
   )
 }
 
-function DistributionItem({
-  distribution,
+function Distributions({
+  items,
+  failure,
   run,
 }: {
-  distribution: Distribution
+  items: Distribution[]
+  failure: string | null
   run: (action: () => Promise<unknown>) => Promise<boolean>
 }) {
-  const [asking, setAsking] = useState<'reject' | 'oppose' | null>(null)
-  const [reason, setReason] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const status = (d: Distribution) => ({
+    label: CIRCUIT_STATUS_LABELS[d.status] ?? d.status,
+    tone: circuitTone(d.status),
+  })
+  const open = items.find((d) => d.id === openId)
   return (
-    <li
-      data-testid="distribution"
-      className={`etat-${circuitTone(distribution.status)}`}
-      style={{ display: 'block' }}
-    >
-      <div>
-        <strong>{xaf(distribution.amount_xaf)}</strong> · exercice {distribution.fiscal_year}{' '}
-        <span className={`pill ${circuitTone(distribution.status)}`}>
-          {CIRCUIT_STATUS_LABELS[distribution.status] ?? distribution.status}
-        </span>
-        <br />
-        <small>
-          Décision : {distribution.decision_title} · réserve légale :{' '}
-          {xaf(distribution.reserve_allocation_xaf)} · {choiceLabel(distribution.rule)}
-        </small>
-      </div>
-      <Lines lines={distribution.lines} />
-      {(distribution.can_validate || distribution.can_oppose) && asking === null && (
-        <div className="actions">
-          {distribution.can_validate && (
-            <>
-              <button
-                type="button"
-                className="button"
-                data-testid="distribution-validate"
-                onClick={() => void run(() => actOnDividend(distribution.id, 'validate'))}
-              >
-                Valider
-              </button>
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => setAsking('reject')}
-              >
-                Refuser
-              </button>
-            </>
-          )}
-          {distribution.can_oppose && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="distribution-oppose"
-              onClick={() => setAsking('oppose')}
-            >
-              S'opposer
-            </button>
-          )}
-        </div>
-      )}
-      {asking && (
-        <form
-          className="actions"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void run(() => actOnDividend(distribution.id, asking, reason)).then((ok) => {
-              if (ok) setAsking(null)
-            })
-          }}
-        >
-          <input
-            name="reason"
-            placeholder="Motif"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            required
-            minLength={3}
+    <div className="panel">
+      <ul className="records" data-testid="distributions">
+        {items.map((d) => (
+          <RecordRow
+            key={d.id}
+            testId="distribution"
+            title={`Exercice ${d.fiscal_year}`}
+            note={d.decision_title}
+            status={status(d)}
+            amount={xaf(d.amount_xaf)}
+            onOpen={() => setOpenId(d.id)}
           />
-          <button type="submit" className="button">
-            Confirmer
-          </button>
-        </form>
+        ))}
+      </ul>
+      {open && (
+        <RecordSheet
+          key={open.id}
+          testId="distribution-sheet"
+          title={`Dividendes de l'exercice ${open.fiscal_year}`}
+          amount={xaf(open.amount_xaf)}
+          status={status(open)}
+          failure={failure}
+          onClose={() => setOpenId(null)}
+          facts={[
+            ['Décision', open.decision_title],
+            ['Réserve légale', xaf(open.reserve_allocation_xaf)],
+            ['Répartition', choiceLabel(open.rule)],
+          ]}
+          actions={
+            (open.can_validate || open.can_oppose) && (
+              <CircuitActions
+                canValidate={open.can_validate}
+                canOppose={open.can_oppose}
+                testId="distribution"
+                onAct={(action, reason) => run(() => actOnDividend(open.id, action, reason))}
+              />
+            )
+          }
+        >
+          <Lines lines={open.lines} />
+        </RecordSheet>
       )}
-    </li>
+    </div>
   )
 }
