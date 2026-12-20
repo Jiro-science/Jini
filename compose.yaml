@@ -98,6 +98,9 @@ services:
   zitadel:
     build:
       context: zitadel
+      args:
+        # « corrige » : recompilé avec les correctifs (CI, serveur). « officiel » : poste local.
+        ZITADEL_PROGRAM: ${JINI_ZITADEL_PROGRAM:-corrige}
     command: ["start-from-init", "--masterkeyFromEnv", "--tlsMode", "${JINI_AUTH_TLS_MODE:-disabled}"]
     environment:
       ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?Définir ZITADEL_MASTERKEY dans .env (32 caractères)}

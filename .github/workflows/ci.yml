@@ -38,6 +38,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # La CI construit, analyse et teste le programme de connexion corrigé (ADR-0013), jamais celui que
+  # .env.example choisit pour un poste local.
+  JINI_ZITADEL_PROGRAM: corrige
   GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
   SEMGREP_IMAGE: semgrep/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
@@ -226,6 +229,9 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Programme de connexion du poste local (officiel, sans recompilation)
+        if: success() || failure()
+        run: docker build --build-arg ZITADEL_PROGRAM=officiel --load --tag zitadel-poste-local zitadel
       # Les étapes suivantes tournent même si Trivy échoue : une seule exécution montre tout, et
       # le travail reste en échec.
       - name: Trivy, configuration (Dockerfile, Compose)
