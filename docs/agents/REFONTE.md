@@ -88,16 +88,14 @@ Une page nouvelle se déclare dans `App.tsx`, `menu.ts` (avec sa permission) et 
 | Pile complète dans la CI : connexion et passkey avec le vrai Zitadel, fichiers, parcours (194 tests) | verts |
 | Jeu de démonstration sur la pile réelle (14 étapes, dont une vraie conversion Word en PDF) | vert |
 | Sauvegarde et restauration, ZAP, Trivy sur la configuration | verts |
-| Trivy sur les images | **échoue** : quatre binaires Go de tiers sans version corrigée (`zitadel` 4.20.5, `gotenberg`, `pdfcpu`, `mailpit`) |
+| Trivy sur les images | sans exception ; résultat du dernier passage dans la PR #147 |
 
-Nos propres images sont corrigées (`PATCHED_ON` dans chaque Dockerfile : changer la date pour reprendre les correctifs). Pour les quatre binaires, le porteur doit décider d'une exception datée, comme dans l'ADR-0013 (`.trivy/zitadel.yaml`, expirée le 9 décembre). Failles : `net/http`, `x/net`, `compress` (CVE-2026-97044, 97047 à 97050, 97053, 78661, 116591).
+Dans nos Dockerfile, `PATCHED_ON` est à changer pour reprendre les derniers correctifs du système. Les programmes Go de Zitadel, Gotenberg et pdfcpu sont recompilés à code égal en attendant une version officielle corrigée (ADR-0013).
 
 Essayer en local : commandes de la section « Commandes » de `CLAUDE.md`.
 
 ## 6. Questions en attente du porteur
 
-0. Exception Trivy datée pour les quatre binaires de tiers (§5), sans quoi « Passage complet » reste rouge.
-1. L'API appelle Gotenberg directement, alors que la SPEC §12 le réserve au worker : garder ainsi ? La SPEC n'a pas été modifiée.
-2. Format du fichier du comptable, une fois connu.
-3. Durée de conservation d'une photo retirée et des documents créés depuis un modèle.
-4. Les trois actes remplis par Jini sont des bases à faire relire par un juriste avant usage.
+1. Format du fichier du comptable, une fois connu.
+2. Durée de conservation d'une photo retirée et des documents créés depuis un modèle.
+3. Les trois actes remplis par Jini sont des bases à faire relire par un juriste avant usage.

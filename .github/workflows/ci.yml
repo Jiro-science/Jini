@@ -220,13 +220,9 @@ jobs:
           failed=0
           for image in $(docker compose --env-file .env.example --profile demo --profile backup config --images); do
             echo "::group::$image"
-            # Exception datée propre à l'image Zitadel construite (ADR-0013), jamais aux autres.
-            exception=""
-            if [ "$image" = jini-zitadel ]; then exception="--ignorefile /src/.trivy/zitadel.yaml"; fi
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
-              -v "$PWD/.trivy:/src/.trivy:ro" \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
-              --ignore-unfixed --exit-code 1 $exception "$image" || failed=1
+              --ignore-unfixed --exit-code 1 "$image" || failed=1
             echo "::endgroup::"
           done
           exit "$failed"

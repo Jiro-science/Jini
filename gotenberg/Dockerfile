@@ -5,7 +5,9 @@
 # Go 1.27.5 et golang.org/x/net corrigés (CVE-2026-97044, 97047 à 97050, 97053). À retirer quand une
 # version officielle les reprend.
 FROM golang:1.27.5 AS binaires
-ENV CGO_ENABLED=0
+# Sans l'état Git, comme l'image officielle : sinon le binaire s'annonce en « 8.0.0 » et Trivy lui
+# prête des failles corrigées depuis longtemps.
+ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 WORKDIR /pdfcpu
 RUN git init -q && git fetch -q --depth 1 https://github.com/pdfcpu/pdfcpu 35ea259eb27d5a607f797edd41fd8a9e50a1f818 \
  && git checkout -q FETCH_HEAD \

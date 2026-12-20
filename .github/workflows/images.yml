@@ -40,13 +40,9 @@ jobs:
       - name: Vérifier (Trivy, vulnérabilités et secrets)
         run: |
           for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg; do
-            # Exception datée propre à l'image Zitadel (ADR-0013), jamais aux autres images.
-            exception=""
-            if [ "$name" = jini-zitadel ]; then exception="--ignorefile /src/.trivy/zitadel.yaml"; fi
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
-              -v "$PWD/.trivy:/src/.trivy:ro" \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
-              --ignore-unfixed --exit-code 1 $exception "$REGISTRY/$name:$GITHUB_SHA"
+              --ignore-unfixed --exit-code 1 "$REGISTRY/$name:$GITHUB_SHA"
           done
       - name: Publier (étiquette = commit, jamais d'étiquette mobile)
         env:
