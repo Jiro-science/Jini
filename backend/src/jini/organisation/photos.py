@@ -27,7 +27,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import PersonPhoto
 
 router = APIRouter(tags=["organisation"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 MAX_PHOTO_BYTES = 600 * 1024
 NOT_FOUND = {"code": "photo_not_found", "message": "Aucune photo."}
 

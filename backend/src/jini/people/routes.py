@@ -42,7 +42,7 @@ from jini.organisation.models import PersonProfile
 logger = logging.getLogger("jini.people")
 EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}")
 router = APIRouter(tags=["people"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 # Fonctions qui ne prennent fin que par une décision (§5.4).
 DIRECTION = {
     Function.PRESIDENT.value,

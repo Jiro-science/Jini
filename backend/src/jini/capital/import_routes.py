@@ -29,7 +29,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import PersonProfile
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 def _refused(status: int, code: str, message: str) -> HTTPException:

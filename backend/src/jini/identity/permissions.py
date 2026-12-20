@@ -453,7 +453,7 @@ def requires(permission: Permission, *, csrf: bool = False, recent_auth: bool = 
     def check(
         request: Request,
         session: Annotated[CurrentSession, Depends(base)],
-        db: Annotated[Session, Depends(db_session)],
+        db: Annotated[Session, Depends(db_session, scope="function")],
     ) -> CurrentSession:
         instant = now(request)
         roles = roles_of(db, session.user_id, instant)

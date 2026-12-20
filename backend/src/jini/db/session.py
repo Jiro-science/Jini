@@ -26,7 +26,12 @@ def engine_for(settings: Settings, state: object) -> Engine:
 
 
 def db_session(request: Request) -> Iterator[Session]:
-    """Dépendance FastAPI : la transaction est validée si la route réussit, annulée sinon."""
+    """Dépendance FastAPI : la transaction est validée si la route réussit, annulée sinon.
+
+    À déclarer avec `scope="function"` : la transaction est alors validée **avant** l'envoi de la
+    réponse. Par défaut, FastAPI la validerait après : la personne lirait « enregistré » alors que
+    l'écriture peut encore échouer, et la requête suivante pourrait ne pas la voir. Un test refuse
+    tout oubli (`test_db_session_scope.py`)."""
     engine = engine_for(request.app.state.settings, request.app.state)
     with Session(engine, expire_on_commit=False) as session:
         try:

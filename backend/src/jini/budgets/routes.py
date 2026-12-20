@@ -24,7 +24,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department
 
 router = APIRouter(tags=["budgets"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 def _refused(status: int, code: str, message: str) -> HTTPException:

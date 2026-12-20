@@ -59,7 +59,7 @@ from jini.policies import payroll as policy
 from jini.signatures.service import context, store_pdf
 
 router = APIRouter(tags=["payroll"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 Manager = Annotated[CurrentSession, requires(Permission.PAYROLL_MANAGE)]
 ManagerWrite = Annotated[CurrentSession, requires(Permission.PAYROLL_MANAGE, csrf=True)]
 Own = Annotated[CurrentSession, requires(Permission.PAYSLIPS_READ_OWN)]

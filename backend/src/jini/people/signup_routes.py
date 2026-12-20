@@ -42,7 +42,7 @@ from jini.people.routes import directory
 from jini.policies import decisions as decision_policy
 
 router = APIRouter(tags=["people"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 logger = logging.getLogger("jini.people")
 EMAIL = re.compile(
     r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$"

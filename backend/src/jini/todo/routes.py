@@ -51,7 +51,7 @@ from jini.reports.status import report_status
 from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["todo"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 class Task(BaseModel):

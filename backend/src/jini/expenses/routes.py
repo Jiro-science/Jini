@@ -54,7 +54,7 @@ from jini.organisation.models import Department, PersonProfile
 from jini.policies import expenses as policy
 
 router = APIRouter(tags=["expenses"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 logger = logging.getLogger("jini.expenses")
 NOT_FOUND = {"code": "expense_not_found", "message": "Dépense introuvable."}
 

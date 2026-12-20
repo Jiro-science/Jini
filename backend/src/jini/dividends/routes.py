@@ -42,7 +42,7 @@ from jini.statutes.routes import DecisionRef, effective_decisions
 from jini.statutes.service import dividend_statutes, objection_days
 
 router = APIRouter(tags=["dividends"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 Xaf = Annotated[Decimal, Field(ge=0, max_digits=20, decimal_places=0)]
 
 

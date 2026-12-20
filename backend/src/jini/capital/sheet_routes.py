@@ -30,7 +30,7 @@ from jini.policies.capital import MovementStatus
 from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "shareholder_not_found", "message": "Associé introuvable."}
 
 

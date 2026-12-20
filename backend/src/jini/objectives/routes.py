@@ -30,7 +30,7 @@ from jini.organisation.models import Department, PersonProfile
 from jini.policies import objectives as policy
 
 router = APIRouter(tags=["objectives"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "objective_not_found", "message": "Objectif introuvable."}
 MANAGEMENT = frozenset(
     {Function.PRESIDENT, Function.GENERAL_MANAGER, Function.FINANCE, Function.DEPARTMENT_HEAD}

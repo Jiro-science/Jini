@@ -24,7 +24,7 @@ from jini.integrity.anchoring import request_anchor
 from jini.policies import circuits
 
 router = APIRouter(tags=["circuits"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 CircuitName = Literal["expense", "capital"]
 
 

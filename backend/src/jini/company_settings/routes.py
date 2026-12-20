@@ -27,7 +27,7 @@ from jini.organisation.models import PersonProfile
 from jini.policies.settings import CATALOG, consistent, normalize, typed
 
 router = APIRouter(tags=["settings"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 class SettingOut(BaseModel):

@@ -24,7 +24,7 @@ from jini.identity.permissions import Permission, effective_permissions, require
 from jini.identity.sessions import CurrentSession, now
 
 router = APIRouter(tags=["guide"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 class SectionOut(BaseModel):

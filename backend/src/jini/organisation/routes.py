@@ -27,7 +27,7 @@ from jini.organisation.models import Department, PersonProfile
 from jini.organisation.photos import current_photos
 
 router = APIRouter(tags=["organisation"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 NAME_TAKEN = {"code": "department_name_taken", "message": "Un pôle actif porte déjà ce nom."}
 IN_USE = {

@@ -61,7 +61,7 @@ from jini.statutes.service import objection_days
 
 logger = logging.getLogger("jini.decisions")
 router = APIRouter(tags=["decisions"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 DECISIONS_PATH = JiniPath("/decisions")
 NOT_FOUND = {"code": "decision_not_found", "message": "Décision introuvable."}
 

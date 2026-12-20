@@ -55,7 +55,7 @@ from jini.organisation.photos import current_photos
 logger = logging.getLogger("jini.security")
 
 router = APIRouter(tags=["identity"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 LOGIN_COOKIE = "__Host-jini_login"
 LOGIN_REQUEST_LIFETIME = timedelta(minutes=10)

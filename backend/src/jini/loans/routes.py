@@ -34,7 +34,7 @@ from jini.policies import interest as interest_policy
 from jini.policies import loans as policy
 
 router = APIRouter(tags=["loans"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "loan_not_found", "message": "Prêt introuvable."}
 
 

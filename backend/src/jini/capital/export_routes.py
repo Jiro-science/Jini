@@ -36,7 +36,7 @@ from jini.organisation.models import PersonProfile
 from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 TYPES = {
     "subscription": "Souscription",

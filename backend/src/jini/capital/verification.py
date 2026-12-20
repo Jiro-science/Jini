@@ -43,7 +43,7 @@ from jini.reports.status import report_status
 logger = logging.getLogger("jini.capital")
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "not_found", "message": "Introuvable."}
 OPEN_STATUSES = (ReportStatus.OPEN, ReportStatus.UNDER_REVIEW)
 

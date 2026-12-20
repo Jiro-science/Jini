@@ -73,7 +73,7 @@ from jini.statutes.service import in_force, objection_days
 logger = logging.getLogger("jini.capital")
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "movement_not_found", "message": "Mouvement introuvable."}
 MovementType = Literal[
     "subscription",

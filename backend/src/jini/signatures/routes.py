@@ -68,7 +68,7 @@ from jini.signatures.seal import readable
 from jini.signatures.stamp import Mark, page_count, stamp
 
 router = APIRouter(tags=["signatures"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "signature_not_found", "message": "Demande introuvable."}
 EMAIL = re.compile(
     r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$"
