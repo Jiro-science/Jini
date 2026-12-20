@@ -2,7 +2,9 @@ import { useState } from 'react'
 
 import type { CapitalView } from '../api'
 import { formatXaf } from '../format'
+import { personColor } from '../people-colors'
 import Bars from './Bars'
+import Donut from './Donut'
 import { useWidth } from './useWidth'
 
 // Graphiques du capital (SPEC §6.B) : répartition, ce qui est versé, évolution dans le temps.
@@ -28,41 +30,64 @@ export default function CapitalCharts({ view }: { view: CapitalView }) {
               label: p.name,
               value: `${p.percent.replace('.', ',')} %`,
               part: Number(p.percent) / 100,
+              color: personColor(p.rank),
             }))}
           />
         </figure>
       )}
       {amounts.length > 0 && <Paid positions={amounts} />}
       {view.history.length > 0 && <Evolution history={view.history} />}
+      {holders.length > 0 && (
+        <figure>
+          <figcaption>La répartition du capital</figcaption>
+          <Donut
+            testId="chart-donut"
+            center={count(view.total_shares)}
+            caption="actions"
+            slices={holders.map((p) => ({
+              key: p.shareholder_id,
+              label: p.name,
+              value: `${p.percent.replace('.', ',')} %`,
+              part: Number(p.percent) / 100,
+              color: personColor(p.rank),
+            }))}
+          />
+        </figure>
+      )}
     </section>
   )
 }
 
-// La piste est ce qui a été promis (souscrit), le plein est ce qui a été versé (libéré) : le vide
-// qui reste est ce que l'associé doit encore.
+// Chacun s'est engagé sur un montant, puis le verse. Une phrase par personne, et une barre : le
+// vert est versé, le jaune reste à verser.
 function Paid({ positions }: { positions: CapitalView['positions'] }) {
-  const max = Math.max(...positions.map((p) => Number(p.subscribed_xaf)), 1)
   return (
     <figure>
-      <figcaption>Ce qui est versé (libéré sur souscrit)</figcaption>
-      <Bars
-        tone="green"
-        testId="chart-paid"
-        rows={positions.map((p) => {
-          const subscribed = Number(p.subscribed_xaf)
-          const paid = Number(p.paid_xaf ?? 0)
-          return {
-            key: p.shareholder_id,
-            label: p.name,
-            value:
-              paid >= subscribed
-                ? formatXaf(subscribed)
-                : `${count(paid)} sur ${formatXaf(subscribed)}`,
-            part: paid / subscribed,
-            scale: subscribed / max,
-          }
+      <figcaption>Chacun a-t-il versé ce qu'il a promis ?</figcaption>
+      <ul className="paid" data-testid="chart-paid">
+        {positions.map((p) => {
+          const promised = Number(p.subscribed_xaf)
+          const paid = Math.min(Number(p.paid_xaf ?? 0), promised)
+          const left = promised - paid
+          return (
+            <li key={p.shareholder_id}>
+              <span>{p.name}</span>
+              <span className={`pill ${left > 0 ? 'attente' : 'ok'}`}>
+                {left > 0 ? `Reste ${formatXaf(left)}` : 'Tout est versé'}
+              </span>
+              <i className="paid-bar" aria-hidden="true">
+                <b className="done" style={{ flexGrow: paid }} />
+                <b className="left" style={{ flexGrow: left }} />
+              </i>
+              <small>
+                {left > 0
+                  ? `${formatXaf(paid)} versés sur les ${formatXaf(promised)} promis`
+                  : `${formatXaf(promised)} promis et versés`}
+              </small>
+            </li>
+          )
         })}
-      />
+      </ul>
     </figure>
   )
 }
@@ -84,7 +109,7 @@ function daily(history: CapitalView['history']): { time: number; total: number }
 }
 
 function Evolution({ history }: { history: CapitalView['history'] }) {
-  const { ref, width } = useWidth<HTMLElement>(900)
+  const { ref, width } = useWidth<HTMLElement>(460)
   const [now] = useState(Date.now)
   const steps = daily(history)
   const start = steps[0]?.time ?? 0
@@ -99,7 +124,7 @@ function Evolution({ history }: { history: CapitalView['history'] }) {
   })
   path += ` H ${x(end)}`
   return (
-    <figure className="wide" ref={ref}>
+    <figure ref={ref}>
       <figcaption>Nombre total d'actions dans le temps</figcaption>
       <svg
         width={width}

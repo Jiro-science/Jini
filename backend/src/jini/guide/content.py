@@ -372,7 +372,8 @@ GUIDE: tuple[Section, ...] = (
         "/capital",
         (
             "Ouvrez « Capital ».",
-            "Regardez la répartition : chaque associé et sa part.",
+            "Regardez les apports, phase par phase. Un clic ouvre les versements et leurs preuves.",
+            "Plus bas, la répartition montre la part de chacun.",
             (
                 "Dans vos mouvements, vérifiez chaque ligne : « Cette ligne est juste », ou "
                 "signalez un problème."
@@ -422,6 +423,10 @@ GUIDE: tuple[Section, ...] = (
         theme="capital",
         summary=("La finance propose, une autre personne valide."),
         tips=(
+            (
+                "Un versement s'inscrit dans « Nouveau mouvement », type « Versement "
+                "(libération) », avec l'avis de virement en justificatif."
+            ),
             "Personne ne valide sa propre opération.",
             "Si personne ne peut valider, les fondateurs sont prévenus.",
         ),

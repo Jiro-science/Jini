@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { fetchReceipts, receiptLink, type StoredFile } from '../api'
+import { fetchReceipts, receiptLink, type ReceiptModule, type StoredFile } from '../api'
 import Dialog from './Dialog'
 import FileDrop from './FileDrop'
 import Icon from './Icon'
@@ -16,7 +16,7 @@ export default function Receipts({
   count,
   onAdd,
 }: {
-  module: 'expenses' | 'assets'
+  module: ReceiptModule
   id: string
   count: number
   onAdd?: (files: File[]) => Promise<boolean>

@@ -110,6 +110,7 @@ def test_full_flow_opens_session_without_exposing_tokens(
         "previous_login_at",
         "functions",
         "capacities",
+        "employed",
         "permissions",
         "passkey_required",
         "passkey_count",

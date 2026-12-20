@@ -1979,10 +1979,6 @@ p.notice[role='alert'] {
     grid-template-columns: 1fr 1fr;
     gap: 0 2.5rem;
   }
-
-  .charts figure.wide {
-    grid-column: 1 / -1;
-  }
 }
 
 .charts figcaption {
@@ -2471,17 +2467,16 @@ figure.charts {
 }
 
 /* La piste est le tout, le plein est la part. */
-.bars i,
-.cell-bar {
+.bars i {
   display: block;
+  flex: 0 0 100%;
   height: 0.6rem;
   overflow: hidden;
   border-radius: 999px;
   background: var(--piste);
 }
 
-.bars b,
-.cell-bar b {
+.bars b {
   display: block;
   min-width: 0.25rem;
   height: 100%;
@@ -2489,8 +2484,7 @@ figure.charts {
   background: var(--serie-1);
 }
 
-.bars.green b,
-.cell-bar.green b {
+.bars.green b {
   background: var(--serie-2);
 }
 
@@ -2503,13 +2497,6 @@ figure.charts {
 .bar-column .meter {
   max-width: none;
   margin-top: 0;
-}
-
-@media (max-width: 40rem) {
-  .table .bar-column:has(.cell-bar),
-  .table .bar-column:has(.sr-only) {
-    display: none;
-  }
 }
 
 .page-header .actions {
@@ -2641,4 +2628,318 @@ figure.charts {
   .account-leave {
     grid-column: 1 / -1;
   }
+}
+
+/* Une couleur par personne (ou par type de dépense), toujours accompagnée de son nom. */
+.person-0 {
+  --teinte: #257de0;
+}
+
+.person-1 {
+  --teinte: #f47230;
+}
+
+.person-2 {
+  --teinte: #00b894;
+}
+
+.person-3 {
+  --teinte: #f2a600;
+}
+
+.person-4 {
+  --teinte: #ee7fac;
+}
+
+.person-5 {
+  --teinte: #008a17;
+}
+
+.person-6 {
+  --teinte: #6a4ce2;
+}
+
+.person-7 {
+  --teinte: #ec4647;
+}
+
+.person-other {
+  --teinte: #98a2ad;
+}
+
+.bars b[class^='person'],
+.stage-bar i,
+i.swatch[class*='person'] {
+  background: var(--teinte);
+}
+
+.income {
+  --teinte: var(--serie-2);
+}
+
+.month-columns rect:not(.hit) {
+  fill: var(--teinte);
+}
+
+i.swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+  vertical-align: middle;
+}
+
+.donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem 2rem;
+}
+
+.donut svg {
+  flex: none;
+  width: 11rem;
+  height: 11rem;
+}
+
+.donut circle {
+  fill: none;
+  stroke-width: 16;
+}
+
+.donut-all {
+  stroke: var(--piste);
+}
+
+.donut-part {
+  stroke: var(--teinte);
+}
+
+.donut-total {
+  fill: var(--texte);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.donut-caption {
+  fill: var(--discret);
+  font-size: 8.5px;
+}
+
+.donut ul {
+  flex: 1 1 13rem;
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.donut li {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.donut li span {
+  flex: 1;
+}
+
+/* Versé ou pas encore. */
+.paid {
+  display: grid;
+  gap: 1.1rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paid li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+}
+
+.paid small {
+  color: var(--discret);
+}
+
+.paid-bar {
+  display: flex;
+  flex: 0 0 100%;
+  gap: 2px;
+  height: 0.7rem;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.paid-bar b {
+  flex-basis: 0;
+}
+
+.paid-bar .done {
+  background: var(--serie-2);
+}
+
+.paid-bar .left {
+  background: var(--soleil);
+}
+
+/* Les apports, phase par phase. */
+.stages {
+  display: grid;
+  gap: 1.25rem;
+  margin: 1rem 0 2rem;
+}
+
+.stages > .panel {
+  margin: 0;
+}
+
+.stage header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.stage h3,
+.stage header p {
+  margin: 0;
+}
+
+.stage h3 {
+  font-size: 1.15rem;
+}
+
+.stage-total strong {
+  display: block;
+  font-size: 1.3rem;
+}
+
+.stage-total small {
+  color: var(--discret);
+}
+
+.stage-bar {
+  display: flex;
+  gap: 2px;
+  height: 1rem;
+  margin: 1rem 0 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.stage-bar i {
+  flex-basis: 0;
+}
+
+.stage ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage li + li {
+  border-top: 1px solid var(--ligne);
+}
+
+.contribution:not(.button, .nav-link) {
+  display: grid;
+  grid-template-columns: auto 1fr 4.5rem 11rem 9rem;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 0.75rem 0.25rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.contribution:not(.button, .nav-link):hover {
+  background: var(--surface-douce);
+}
+
+.contribution-who strong,
+.contribution-who small {
+  display: block;
+}
+
+.contribution-who small {
+  color: var(--discret);
+  font-weight: 400;
+}
+
+.contribution-part {
+  font-weight: 650;
+  text-align: right;
+}
+
+.contribution .pill {
+  justify-self: start;
+}
+
+.contribution .amount {
+  text-align: right;
+}
+
+@media (max-width: 48rem) {
+  .contribution:not(.button, .nav-link) {
+    grid-template-columns: auto 1fr auto;
+    gap: 0.3rem 0.8rem;
+  }
+
+  .contribution-part {
+    grid-row: 2;
+    grid-column: 3;
+  }
+
+  .contribution .amount {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .contribution .pill {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
+
+.payment {
+  padding-top: 1rem;
+  border-top: 1px solid var(--ligne);
+}
+
+.payment h3,
+.payment p {
+  margin: 0 0 0.25rem;
+}
+
+.month-columns .faded {
+  opacity: 0.45;
+}
+
+.month-columns .legend span::before,
+.flow-tip .plain dt::before {
+  display: none;
+}
+
+.month-columns .legend .swatch,
+.flow-tip .plain .swatch {
+  margin-right: 0.5rem;
+}
+
+.flow-tip .plain {
+  display: block;
+}
+
+.flow-tip .plain > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
 }

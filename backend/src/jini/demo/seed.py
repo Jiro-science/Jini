@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 import jini.db.models  # noqa: F401 (tous les modèles, pour les clés étrangères)
 from jini.audit.journal import Category, record_event
-from jini.capital.models import CapitalMovement
+from jini.capital.models import CapitalMovement, CapitalMovementFile
 from jini.capital.service import record
 from jini.config import Settings
 from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpensePayment
@@ -340,6 +340,51 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
     # Capital : 1 000 actions de 10 000 FCFA (capital de 10 000 000 FCFA), déjà en vigueur : sans
     # actions effectives, un associé n'a aucun droit (RG-02) et la démonstration n'a pas de sens.
+    def funding() -> dict[str, uuid.UUID]:
+        """Un programme en trois phases, chacune ouverte par une décision qui fixe son prix."""
+        view = finance.post(
+            "/capital/programs",
+            {
+                "name": "Lancement de TaxiPay",
+                "rationale": "De l'application aux premiers véhicules",
+                "phases": [
+                    {"name": "Phase 1 : création", "rationale": "Société, application, bureau"},
+                    {"name": "Phase 2 : Libreville", "rationale": "Équiper les premiers taxis"},
+                    {"name": "Phase 3 : véhicules", "rationale": "Agrandir la flotte"},
+                ],
+            },
+        )
+        [program] = view["programs"]
+        opened = {}
+        for key, phase, day, price in (
+            ("creation", program["phases"][0], "2025-01-15", 10_000),
+            ("city", program["phases"][1], "2025-09-15", 10_000),
+            ("fleet", program["phases"][2], recent(5), 12_000),
+        ):
+            decision = president.post(
+                "/decisions",
+                {
+                    "decided_on": day,
+                    "title": f"Prix de l'action, {phase['name'].split(' :')[0].lower()}",
+                    "summary": f"Prix de l'action fixé à {price} FCFA",
+                },
+            )
+            name = f"Levée {phase['name'].split(' :')[0].lower()}"
+            rounds = finance.post(
+                "/capital/rounds",
+                {
+                    "name": name,
+                    "decision_id": decision["id"],
+                    "program_id": program["id"],
+                    "phase_id": phase["id"],
+                    "reference_price": str(price),
+                    "opened_on": day,
+                    "rationale": phase["rationale"],
+                },
+            )["rounds"]
+            opened[key] = next(uuid.UUID(r["id"]) for r in rounds if r["name"] == name)
+        return opened
+
     def capital() -> None:
         holders = {}
         for username, kind in (
@@ -351,7 +396,8 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             holders[username] = finance.post(
                 "/capital/shareholders", {"user_id": _uid(s, username), "kind": kind}
             )["id"]
-        past_capital(s, {name: uuid.UUID(value) for name, value in holders.items()})
+        stages = funding()
+        past_capital(s, {name: uuid.UUID(value) for name, value in holders.items()}, stages)
         # Deux mouvements récents, pour voir le circuit : l'un à valider, l'autre ouvert à
         # l'opposition des fondateurs.
         for username, shares, validated in (("associe", 50, True), ("fondateur", 20, False)):
@@ -361,6 +407,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                     "type": "subscription",
                     "shareholder_id": holders[username],
                     "shares": shares,
+                    "funding_round_id": str(stages["fleet"]),
                     "unit_price": "12000",
                     "currency": "XAF",
                     "amount_original": str(shares * 12000),
@@ -454,7 +501,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         s.step("Patrimoine : véhicules et matériel", assets)
 
     def running_costs() -> None:
-        lead = s.as_("fondatrice")
+        lead, invoice = s.as_("fondatrice"), ""
         for back, fuel, drivers in (
             (7, 420_000, 1_500_000),
             (6, 520_000, 1_950_000),
@@ -466,7 +513,9 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             (0, 640_000, 2_700_000),
         ):
             day = month(back).replace(day=26) if back else date.fromisoformat(recent(8))
-            invoice = receipt(lead, "Factures du mois", fuel + drivers, day.isoformat())
+            # Les premiers mois partagent une facture : démonstration plus rapide.
+            if back not in (6, 5, 4):
+                invoice = receipt(lead, "Factures du mois", fuel + drivers, day.isoformat())
             for name, amount, what, approvers in (
                 ("Carburant", fuel, "Carburant de la flotte, facture du mois", ("chef-pole",)),
                 (
@@ -992,17 +1041,28 @@ def add_revenues(s: Seeder, history: tuple[int, ...]) -> None:
                 )
 
 
-def past_capital(s: Seeder, holders: dict[str, uuid.UUID]) -> None:
-    """Constitution du capital, proposée, validée et devenue effective il y a longtemps. L'API ne
-    remonte pas le temps : les mêmes écritures (événements et journal chaîné) sont faites ici, aux
-    dates passées. L'associé extérieur n'a pas encore tout libéré."""
+def past_capital(s: Seeder, holders: dict[str, uuid.UUID], stages: dict[str, uuid.UUID]) -> None:
+    """Capital constitué en deux phases, proposé, validé et devenu effectif il y a longtemps.
+    L'API ne remonte pas le temps : les mêmes écritures (événements et journal chaîné) sont faites
+    ici, aux dates passées. L'associé extérieur n'a pas encore tout versé."""
     proposer, validator = s.ids["finance"], s.ids["president"]
+    finance = s.as_("finance")
+    founding = date(2025, 1, 15)
+    # Une seule attestation de la banque pour les fondateurs, un avis de virement par la suite.
+    proofs = {
+        "creation": receipt(finance, "Attestation de dépôt du capital", 6_500_000, "2025-01-15"),
+        "city": receipt(finance, "Avis de virement", 2_000_000, "2025-09-30"),
+        "associe": receipt(finance, "Avis de virement", 1_000_000, "2025-09-30"),
+    }
     with Session(s.engine) as db, db.begin():
-        for username, shares, day, paid in (
-            ("fondatrice", 350, date(2025, 1, 15), 350),
-            ("fondateur", 250, date(2025, 1, 15), 250),
-            ("president", 250, date(2025, 1, 15), 250),
-            ("associe", 150, date(2025, 9, 30), 100),
+        for username, stage, shares, day, paid in (
+            ("fondatrice", "creation", 250, founding, 250),
+            ("fondateur", "creation", 200, founding, 200),
+            ("president", "creation", 200, founding, 200),
+            ("fondatrice", "city", 100, date(2025, 9, 30), 100),
+            ("fondateur", "city", 50, date(2025, 9, 30), 50),
+            ("president", "city", 50, date(2025, 9, 30), 50),
+            ("associe", "city", 150, date(2025, 9, 30), 100),
         ):
             at = datetime(day.year, day.month, day.day, 9, tzinfo=UTC)
             # Personne ne valide sa propre ligne : celle du Président est validée par la finance,
@@ -1014,13 +1074,14 @@ def past_capital(s: Seeder, holders: dict[str, uuid.UUID]) -> None:
             )
             subscription = None
             for kind, count, amount, why in (
-                ("subscription", shares, shares, "Souscription au capital (statuts, Libreville)"),
-                ("capital_payment", 0, paid, "Versement des fonds sur le compte de la société"),
+                ("subscription", shares, shares, "Engagement pris en assemblée"),
+                ("capital_payment", 0, paid, "Virement sur le compte de la société"),
             ):
                 row = CapitalMovement(
                     type=kind,
                     shareholder_id=holders[username],
                     subscription_id=subscription,
+                    funding_round_id=stages[stage] if count else None,
                     shares=count,
                     unit_price=Decimal(10000) if count else None,
                     currency="XAF",
@@ -1035,6 +1096,9 @@ def past_capital(s: Seeder, holders: dict[str, uuid.UUID]) -> None:
                 db.add(row)
                 db.flush()
                 subscription = subscription or row.id
+                if not count:
+                    proof = proofs.get(username, proofs[stage])
+                    db.add(CapitalMovementFile(movement_id=row.id, file_id=uuid.UUID(proof)))
                 record(db, row, EventKind.VALIDATED, actor=checker, at=at + timedelta(hours=2))
                 record(db, row, EventKind.EFFECTIVE, actor=None, at=at + timedelta(days=8))
                 db.flush()

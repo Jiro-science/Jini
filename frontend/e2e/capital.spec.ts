@@ -35,6 +35,7 @@ function view(status: string, shares: number) {
           {
             shareholder_id: 's-1',
             name: 'Awa Exemple',
+            rank: 0,
             shares,
             percent: '100.00',
             subscribed_xaf: '1000000',
@@ -56,6 +57,42 @@ function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
+const CONTRIBUTIONS = {
+  everyone: true,
+  stages: [
+    {
+      key: 'f-1',
+      title: 'Phase 1',
+      program: 'Application TaxiPay',
+      why: 'Première version',
+      started_on: '2026-11-01',
+      paid_xaf: '600000',
+      contributions: [
+        {
+          shareholder_id: 's-1',
+          name: 'Awa Exemple',
+          rank: 0,
+          shares: 100,
+          promised_xaf: '1000000',
+          paid_xaf: '600000',
+          remaining_xaf: '400000',
+          percent: '100.0',
+          payments: [
+            {
+              id: 'm-2',
+              type: 'capital_payment',
+              occurred_on: '2026-11-05',
+              amount_xaf: '600000',
+              rationale: 'Virement reçu',
+              files: 1,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
 async function mock(page: Page) {
   let validated = false
   await page.route('**/api/me', (route) =>
@@ -75,6 +112,7 @@ async function mock(page: Page) {
   await page.route('**/api/auth/session', (route) =>
     json(route, 200, { csrf_token: 'csrf', expires_at: '2026-11-17T17:00:00Z' }),
   )
+  await page.route('**/api/capital/contributions', (route) => json(route, 200, CONTRIBUTIONS))
   await page.route('**/api/capital/reports', (route) => json(route, 200, { reports: [] }))
   await page.route('**/api/capital', (route) =>
     json(route, 200, validated ? view('validated', 0) : view('proposed', 0)),
@@ -93,6 +131,7 @@ test('charts show the distribution and the paid-up capital', async ({ page }) =>
   await expect(page.getByTestId('chart-distribution').getByRole('listitem')).toHaveCount(1)
   await expect(page.getByTestId('chart-paid').getByRole('listitem')).toHaveCount(1)
   await expect(page.getByTestId('chart-evolution').locator('circle')).toHaveCount(1)
+  await expect(page.getByTestId('chart-donut')).toContainText('100,00 %')
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({
       path: `${process.env.JINI_SCREENSHOTS}/capital-${test.info().project.name}.png`,
@@ -390,4 +429,29 @@ test('finance sets the missing figures, recomputes, then imports the workbook', 
   await page.getByTestId('workbook-commit').click()
   await expect(page.getByTestId('import-result')).toContainText('4 mouvement(s)')
   expect(committed).toMatchObject({ file_id: 'f-2', rationale: 'Reprise du classeur COMPTA' })
+})
+
+test('who contributed what, phase by phase, with its proof', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/capital/movements/m-2/files', (route) =>
+    json(route, 200, {
+      files: [
+        {
+          id: 'file-1',
+          name: 'avis.pdf',
+          kind: 'pdf',
+          size_bytes: 1200,
+          confidentiality: 'internal',
+          uploaded_at: '2026-11-05T09:00:00Z',
+        },
+      ],
+    }),
+  )
+  await page.goto('/capital')
+  const stage = page.getByTestId('contribution-stage')
+  await expect(stage).toContainText('Phase 1')
+  await expect(stage).toContainText('reste 400 000 XAF à verser')
+  await stage.getByTestId('contribution').getByRole('button').click()
+  await expect(page.getByTestId('payment')).toContainText('Virement reçu')
+  await expect(page.getByTestId('receipt-open')).toContainText('avis.pdf')
 })

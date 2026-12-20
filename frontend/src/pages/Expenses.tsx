@@ -17,7 +17,7 @@ import {
 import ExpenseStatus from '../components/ExpenseStatus'
 import ExpenseSheet from '../components/ExpenseSheet'
 import FileDrop from '../components/FileDrop'
-import { CellBar } from '../components/Bars'
+import MonthColumns from '../components/MonthColumns'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import KeyFigure from '../components/KeyFigure'
@@ -536,47 +536,27 @@ function CategoryForm({ onSubmit }: { onSubmit: (name: string) => Promise<boolea
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 function Summary({ summary }: { summary: ExpenseSummary }) {
-  const max = Math.max(...summary.totals.map((line) => Number(line.total_xaf)), 1)
   return (
     <section data-testid="expense-summary">
-      <p>
-        Dépenses approuvées : totaux par mois, pôle et catégorie. Les dépenses de plus de{' '}
-        {formatXaf(summary.threshold_xaf)} sont détaillées.
-      </p>
+      <p>Où part l'argent, mois par mois.</p>
       {summary.totals.length === 0 && <p>Aucune dépense approuvée pour le moment.</p>}
       {summary.totals.length > 0 && (
-        <div className="table-wrap">
-          <table className="table" data-testid="expense-totals">
-            <thead>
-              <tr>
-                <th>Mois</th>
-                <th>Pôle</th>
-                <th>Catégorie</th>
-                <th className="bar-column">
-                  <span className="sr-only">Comparaison</span>
-                </th>
-                <th className="number">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.totals.map((line) => (
-                <tr key={`${line.period}-${line.department}-${line.category}`}>
-                  <td>{MONTH.format(new Date(`${line.period}T00:00:00Z`))}</td>
-                  <td>{line.department}</td>
-                  <td>{line.category}</td>
-                  <td className="bar-column">
-                    <CellBar part={Number(line.total_xaf) / max} />
-                  </td>
-                  <td className="number">{formatXaf(line.total_xaf)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="panel">
+          <MonthColumns
+            label="Dépenses par mois et par type"
+            testId="expense-months"
+            rows={summary.totals.map((line) => ({
+              period: line.period,
+              type: line.category,
+              amount: Number(line.total_xaf),
+            }))}
+          />
         </div>
       )}
       {summary.large.length > 0 && (
         <>
           <h2>Dépenses importantes</h2>
+          <p>Au-dessus de {formatXaf(summary.threshold_xaf)}, chacune est expliquée.</p>
           <ul className="rows" data-testid="expense-large">
             {summary.large.map((e, index) => (
               <li key={`${e.spent_on}-${index}`} className="expense">
@@ -592,6 +572,33 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
             ))}
           </ul>
         </>
+      )}
+      {summary.totals.length > 0 && (
+        <details className="disclosure">
+          <summary>Voir chaque montant, par pôle et par type</summary>
+          <div className="table-wrap">
+            <table className="table" data-testid="expense-totals">
+              <thead>
+                <tr>
+                  <th>Mois</th>
+                  <th>Pôle</th>
+                  <th>Catégorie</th>
+                  <th className="number">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.totals.map((line) => (
+                  <tr key={`${line.period}-${line.department}-${line.category}`}>
+                    <td>{MONTH.format(new Date(`${line.period}T00:00:00Z`))}</td>
+                    <td>{line.department}</td>
+                    <td>{line.category}</td>
+                    <td className="number">{formatXaf(line.total_xaf)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
     </section>
   )

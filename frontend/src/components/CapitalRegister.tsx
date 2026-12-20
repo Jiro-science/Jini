@@ -14,6 +14,7 @@ import { formatDay, formatLongDay, formatXaf } from '../format'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 import CircuitActions from './CircuitActions'
 import DeedButton from './DeedButton'
+import Receipts from './Receipts'
 import ReasonForm from './ReasonForm'
 import { RecordRow, RecordSheet } from './Records'
 
@@ -148,6 +149,9 @@ export function Movements({
           ]}
           actions={<MovementActions movement={open} founder={founder} run={run} />}
         >
+          {(view.detail || open.mine) && (
+            <Receipts module="capital/movements" id={open.id} count={open.file_ids.length} />
+          )}
           {open.type === 'share_transfer' && canWrite && (
             <div className="actions">
               <DeedButton code="acte_cession" sourceId={open.id} label="Créer l'acte de cession" />

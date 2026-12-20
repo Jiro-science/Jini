@@ -58,7 +58,7 @@ function Brand() {
   )
 }
 
-const NOBODY = { permissions: [], capacities: [] }
+const NOBODY = { permissions: [], capacities: [], employed: false }
 
 // Barre du haut : où l'on est, ce qui attend, et qui est connecté.
 function TopBar({

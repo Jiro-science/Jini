@@ -25,6 +25,7 @@ import {
   type CapitalView,
 } from '../api'
 import CapitalCharts from '../components/CapitalCharts'
+import Contributions from '../components/Contributions'
 import { Movements, Positions, Reports } from '../components/CapitalRegister'
 import RegisterExport from '../components/RegisterExport'
 import TransferForm from '../components/TransferForm'
@@ -33,7 +34,8 @@ import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
-import { formatXaf } from '../format'
+import FileDrop from '../components/FileDrop'
+import { formatDay, formatXaf } from '../format'
 import { MOVEMENT_TYPES } from '../labels'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
@@ -80,6 +82,7 @@ function Figures({ view }: { view: CapitalView }) {
           tone="info"
           label={`Souscrit${scope}`}
           value={formatXaf(subscribed)}
+          note="le montant promis"
         />
       )}
       {paid !== null && (
@@ -88,7 +91,7 @@ function Figures({ view }: { view: CapitalView }) {
           tone="ok"
           label={`Libéré${scope}`}
           value={formatXaf(paid)}
-          note={subscribed ? `${Math.round((paid * 100) / subscribed)} % du souscrit` : undefined}
+          note={subscribed ? `${Math.round((paid * 100) / subscribed)} % déjà versé` : undefined}
         />
       )}
       {remaining !== null && remaining > 0 && (
@@ -97,6 +100,7 @@ function Figures({ view }: { view: CapitalView }) {
           tone="attente"
           label={`Reste à libérer${scope}`}
           value={formatXaf(remaining)}
+          note="pas encore versé"
         />
       )}
       {mine && (
@@ -192,7 +196,7 @@ export default function Capital() {
               <NewItem label="Nouveau mouvement" testId="movement-new" failure={failure}>
                 {(closing) => (
                   <ProposeForm
-                    positions={view.positions}
+                    view={view}
                     onSubmit={closing((movement: Parameters<typeof proposeMovement>[0]) =>
                       run(() => proposeMovement(movement)),
                     )}
@@ -209,6 +213,7 @@ export default function Capital() {
           {failure}
         </p>
       )}
+      <Contributions version={view} />
       <h2>Répartition</h2>
       <p>Un mouvement compte une fois validé, après {view.objection_days} jours sans opposition.</p>
       <CapitalCharts view={view} />
@@ -278,12 +283,14 @@ export default function Capital() {
 }
 
 function ProposeForm({
-  positions,
+  view,
   onSubmit,
 }: {
-  positions: CapitalView['positions']
+  view: CapitalView
   onSubmit: (movement: Record<string, unknown>) => Promise<boolean>
 }) {
+  const { positions } = view
+  const [files, setFiles] = useState<File[]>([])
   const [people, setPeople] = useState<CapitalPerson[]>([])
   const [decisions, setDecisions] = useState<DecisionItem[]>([])
   const [rounds, setRounds] = useState<RoundItem[]>([])
@@ -292,6 +299,7 @@ function ProposeForm({
     approval_decision_id: '',
     funding_round_id: '',
     type: 'subscription',
+    subscription_id: '',
     shareholder_id: '',
     from_shareholder_id: '',
     shares: '',
@@ -317,6 +325,14 @@ function ProposeForm({
   }, [])
 
   const shareholders = people.filter((p) => p.shareholder_id)
+  const payment = form.type === 'capital_payment'
+  // Un versement règle un engagement en vigueur de cette personne.
+  const promises = view.movements.filter(
+    (m) =>
+      m.type === 'subscription' &&
+      m.status === 'effective' &&
+      m.shareholder_id === form.shareholder_id,
+  )
   const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value })
 
   async function submit(event: FormEvent) {
@@ -324,13 +340,14 @@ function ProposeForm({
     const body: Record<string, unknown> = {
       type: form.type,
       shareholder_id: form.shareholder_id,
-      shares: form.type === 'capital_payment' ? 0 : Number(form.shares),
+      shares: payment ? 0 : Number(form.shares),
       currency: form.currency,
       amount_original: form.amount_original || '0',
       occurred_on: form.occurred_on,
       rationale: form.rationale,
     }
-    if (form.unit_price) body.unit_price = form.unit_price
+    if (payment) body.subscription_id = form.subscription_id
+    if (form.unit_price && !payment) body.unit_price = form.unit_price
     if (form.type === 'subscription' && form.due_date) body.due_date = form.due_date
     if (form.type === 'share_transfer') body.from_shareholder_id = form.from_shareholder_id
     if (form.type === 'in_kind_contribution' && form.valuation_decision_id)
@@ -340,6 +357,8 @@ function ProposeForm({
     // RG-07, RG-08 : le serveur copie le prix de la levée applicable à l'associé.
     if (form.type === 'subscription' && form.funding_round_id)
       body.funding_round_id = form.funding_round_id
+    if (files.length > 0)
+      body.file_ids = await Promise.all(files.map(async (f) => (await uploadFile(f)).id))
     if (await onSubmit(body)) setForm({ ...form, shares: '', amount_original: '', rationale: '' })
   }
 
@@ -349,13 +368,17 @@ function ProposeForm({
       <label>
         Type
         <select value={form.type} onChange={(e) => set('type')(e.target.value)} name="type">
-          {['subscription', 'share_transfer', 'cash_contribution', 'in_kind_contribution'].map(
-            (t) => (
-              <option key={t} value={t}>
-                {MOVEMENT_TYPES[t]}
-              </option>
-            ),
-          )}
+          {[
+            'subscription',
+            'capital_payment',
+            'share_transfer',
+            'cash_contribution',
+            'in_kind_contribution',
+          ].map((t) => (
+            <option key={t} value={t}>
+              {MOVEMENT_TYPES[t]}
+            </option>
+          ))}
         </select>
       </label>
       <label>
@@ -447,26 +470,48 @@ function ProposeForm({
           </small>
         </label>
       )}
-      <label>
-        Nombre d'actions
-        <input
-          required
-          type="number"
-          min={1}
-          value={form.shares}
-          onChange={(e) => set('shares')(e.target.value)}
-          name="shares"
-        />
-      </label>
-      <label>
-        Prix unitaire
-        <input
-          inputMode="decimal"
-          value={form.unit_price}
-          onChange={(e) => set('unit_price')(e.target.value)}
-          name="unit_price"
-        />
-      </label>
+      {payment && (
+        <label>
+          Pour quel engagement
+          <select
+            required
+            value={form.subscription_id}
+            onChange={(e) => set('subscription_id')(e.target.value)}
+            name="subscription_id"
+          >
+            <option value="">Choisir</option>
+            {promises.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.shares} actions, {formatXaf(m.amount_xaf)}, le {formatDay(m.occurred_on)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!payment && (
+        <>
+          <label>
+            Nombre d'actions
+            <input
+              required
+              type="number"
+              min={1}
+              value={form.shares}
+              onChange={(e) => set('shares')(e.target.value)}
+              name="shares"
+            />
+          </label>
+          <label>
+            Prix unitaire
+            <input
+              inputMode="decimal"
+              value={form.unit_price}
+              onChange={(e) => set('unit_price')(e.target.value)}
+              name="unit_price"
+            />
+          </label>
+        </>
+      )}
       <label>
         Montant
         <input
@@ -514,6 +559,11 @@ function ProposeForm({
           name="rationale"
         />
       </label>
+      <FileDrop
+        label="Justificatif (avis de virement, reçu)"
+        onFiles={setFiles}
+        testId="movement-files"
+      />
       <button type="submit" className="button">
         Proposer
       </button>
