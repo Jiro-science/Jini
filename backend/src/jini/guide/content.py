@@ -348,7 +348,10 @@ GUIDE: tuple[Section, ...] = (
         ),
         theme="money",
         summary=("Recettes, dépenses et évolution, en une page."),
-        tips=("Le rapport du mois en cours peut encore changer.",),
+        tips=(
+            "Passez sur un mois du graphique pour lire ses montants.",
+            "Le rapport du mois en cours peut encore changer.",
+        ),
     ),
     Section(
         "prets",

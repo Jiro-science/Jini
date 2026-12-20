@@ -219,6 +219,13 @@ export const MENU: readonly MenuEntry[] = [
   },
 ]
 
-export function visibleEntries(permissions: readonly string[]): MenuEntry[] {
-  return MENU.filter((entry) => permissions.includes(entry.permission))
+type Reader = { permissions: readonly string[]; capacities: readonly string[] }
+
+/** « Ma fiche d'associé » n'a de sens que pour un associé : la finance lit le capital sans en
+ * détenir. */
+export function visibleEntries({ permissions, capacities }: Reader): MenuEntry[] {
+  return MENU.filter(
+    (entry) =>
+      permissions.includes(entry.permission) && (entry.path !== '/fiche' || capacities.length > 0),
+  )
 }

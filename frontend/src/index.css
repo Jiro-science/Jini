@@ -47,6 +47,8 @@
   /* Graphiques : dépenses et souscrit en bleu profond, recettes et libéré en vert. */
   --serie-1: #225d95;
   --serie-2: #12a163;
+  /* Piste vide d'une barre. */
+  --piste: #e6edf3;
   font-family: Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
   font-size: 97%;
   line-height: 1.5;
@@ -1470,10 +1472,6 @@ small.warn {
   .tasks a:hover .row-action {
     background: none;
   }
-
-  .flow text {
-    font-size: 18px !important;
-  }
 }
 
 /* Recettes et dépenses. */
@@ -1483,7 +1481,9 @@ small.warn {
 
 .flow .legend {
   display: flex;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  white-space: nowrap;
   margin: 0 0 0.6rem;
   font-size: 0.92rem;
   font-weight: 600;
@@ -1504,20 +1504,54 @@ small.warn {
   background: var(--serie-2);
 }
 
-.flow svg {
+.flow .legend .legend-ongoing {
+  color: var(--discret);
+}
+
+.flow .legend .legend-ongoing::before {
+  height: 0;
+  border-top: 2px dashed var(--discret);
+  background: none;
+}
+
+.flow-plot {
+  position: relative;
+}
+
+.flow svg,
+.charts svg {
   display: block;
-  width: 100%;
-  height: auto;
+  max-width: 100%;
 }
 
 .flow text {
   fill: var(--discret);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 550;
+}
+
+.flow text.current {
+  fill: var(--texte);
+  font-weight: 700;
 }
 
 .flow .grid {
   stroke: var(--ligne);
+}
+
+.flow .cursor {
+  stroke: var(--discret);
+  stroke-dasharray: 3 3;
+}
+
+.flow .hit {
+  fill: transparent;
+  outline: none;
+}
+
+.flow .hit:focus-visible {
+  stroke: var(--primaire);
+  stroke-width: 2;
 }
 
 .flow polyline {
@@ -1525,6 +1559,15 @@ small.warn {
   stroke: var(--serie-1);
   stroke-width: 2.5;
   stroke-linejoin: round;
+}
+
+.flow polyline.ongoing {
+  stroke-dasharray: 5 5;
+}
+
+.flow polygon {
+  fill: var(--serie-1);
+  opacity: 0.07;
 }
 
 .flow circle {
@@ -1536,6 +1579,67 @@ small.warn {
 .flow .flow-revenues polyline,
 .flow .flow-revenues circle {
   stroke: var(--serie-2);
+}
+
+.flow .flow-revenues polygon {
+  fill: var(--serie-2);
+}
+
+/* Le mois survolé : ses montants et son solde, à côté du trait. */
+.flow-tip {
+  position: absolute;
+  top: 0.5rem;
+  z-index: 1;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(22 38 59 / 12%);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.flow-tip.after {
+  margin-left: 0.8rem;
+}
+
+.flow-tip.before {
+  transform: translateX(calc(-100% - 0.8rem));
+}
+
+.flow-tip dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.25rem 1.25rem;
+  margin: 0.4rem 0 0;
+}
+
+.flow-tip dt {
+  color: var(--discret);
+}
+
+.flow-tip dt::before {
+  content: '';
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+}
+
+.flow-tip .legend-revenues::before {
+  background: var(--serie-2);
+}
+
+.flow-tip .legend-expenses::before {
+  background: var(--serie-1);
+}
+
+.flow-tip dd {
+  margin: 0;
+  font-weight: 650;
+  text-align: right;
 }
 
 /* Part du capital. */
@@ -1876,9 +1980,8 @@ p.notice[role='alert'] {
     gap: 0 2.5rem;
   }
 
-  .charts figure:nth-child(2) {
-    grid-row: 1 / span 2;
-    grid-column: 2;
+  .charts figure.wide {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1899,15 +2002,10 @@ figure.charts {
   margin: 1rem 0;
 }
 
-.charts svg {
-  width: 100%;
-  max-width: 46rem;
-  height: auto;
-}
-
 .chart-label,
 .chart-value {
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 550;
   fill: var(--discret);
 }
 
@@ -1929,9 +2027,12 @@ figure.charts {
 }
 
 .axis {
-  stroke: var(--discret);
-  stroke-width: 1;
-  opacity: 0.4;
+  stroke: var(--ligne);
+}
+
+.charts .area {
+  fill: var(--serie-1);
+  opacity: 0.08;
 }
 
 .point {
@@ -2363,20 +2464,52 @@ figure.charts {
 }
 
 .bars li {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 0.35rem 1rem;
 }
 
-.bars i {
-  grid-column: 1 / -1;
-  height: 0.5rem;
-  border-radius: 0 0.25rem 0.25rem 0;
+/* La piste est le tout, le plein est la part. */
+.bars i,
+.cell-bar {
+  display: block;
+  height: 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--piste);
+}
+
+.bars b,
+.cell-bar b {
+  display: block;
+  min-width: 0.25rem;
+  height: 100%;
+  border-radius: 999px;
   background: var(--serie-1);
 }
 
-.bars.revenue i {
+.bars.green b,
+.cell-bar.green b {
   background: var(--serie-2);
+}
+
+.table .bar-column {
+  width: 40%;
+  min-width: 9rem;
+  vertical-align: middle;
+}
+
+.bar-column .meter {
+  max-width: none;
+  margin-top: 0;
+}
+
+@media (max-width: 40rem) {
+  .table .bar-column:has(.cell-bar),
+  .table .bar-column:has(.sr-only) {
+    display: none;
+  }
 }
 
 .page-header .actions {
@@ -2396,15 +2529,6 @@ figure.charts {
 
   .key-figures > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
-  }
-
-  .flow:has([data-testid='report-chart']) {
-    overflow-x: auto;
-  }
-
-  .flow [data-testid='report-chart'] {
-    width: 44rem;
-    max-width: none;
   }
 }
 

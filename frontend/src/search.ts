@@ -61,13 +61,13 @@ export function findSettings(query: string): Found[] {
 }
 
 /** Pages permises à la personne, puis réglages si elle les voit. */
-export function find(query: string, permissions: readonly string[]): Found[] {
+export function find(query: string, reader: Parameters<typeof visibleEntries>[0]): Found[] {
   if (!query.trim()) return []
-  const entries = visibleEntries(permissions)
+  const entries = visibleEntries(reader)
   const pages = entries
     .filter((e, i) => entries.findIndex((other) => other.path === e.path) === i)
     .filter((e) => matches(query, `${e.label} ${WORDS[e.path] ?? ''}`))
     .map((e) => ({ href: e.path, label: e.label, context: 'Page' }))
-  const settings = permissions.includes('settings.read') ? findSettings(query) : []
+  const settings = reader.permissions.includes('settings.read') ? findSettings(query) : []
   return [...pages, ...settings].slice(0, 12)
 }

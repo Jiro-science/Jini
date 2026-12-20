@@ -65,8 +65,8 @@ export default function Sheet() {
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'missing' && (
-        <p role="alert" data-testid="sheet-missing">
-          Aucune fiche d'associé à afficher.
+        <p data-testid="sheet-missing">
+          Vous n'avez pas d'actions. La part de chacun est dans « Répartition et registre ».
         </p>
       )}
       {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}

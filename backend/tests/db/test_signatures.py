@@ -72,6 +72,15 @@ def test_internal_then_external_signature_end_to_end(
     token = re.search(r"/signer/([A-Za-z0-9_-]+)", invitation.text).group(1)  # type: ignore[union-attr]
 
     public = TestClient(application, base_url="https://jini.test")
+
+    # La demande est dans « À faire pour moi » de l'employé, et de lui seul.
+    def waiting(sub: str) -> list[str]:
+        client, _ = team.as_(sub)
+        tasks = client.get("/api/todo").json()["tasks"]
+        return [t["resource_id"] for t in tasks if t["kind"] == "signature"]
+
+    assert waiting(team.employee) == [request["id"]]
+    assert waiting(team.finance) == []
     # Chacun son tour : l'externe attend l'employé.
     assert public.get(f"/api/sign/{token}").json()["my_status"] == "waiting"
     assert public.post(f"/api/sign/{token}/code").status_code == 409

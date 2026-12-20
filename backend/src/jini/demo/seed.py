@@ -421,7 +421,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 "Terminal de paiement TPE-01",
                 "Matériel informatique",
                 180_000,
-                "2026-04-15",
+                "2025-10-20",
                 "Commercial",
                 "commercial",
             ),
@@ -454,8 +454,10 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         s.step("Patrimoine : véhicules et matériel", assets)
 
     def running_costs() -> None:
-        employee = s.as_("salarie")
+        lead = s.as_("fondatrice")
         for back, fuel, drivers in (
+            (7, 420_000, 1_500_000),
+            (6, 520_000, 1_950_000),
             (5, 610_000, 2_450_000),
             (4, 680_000, 2_900_000),
             (3, 790_000, 3_350_000),
@@ -464,7 +466,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             (0, 640_000, 2_700_000),
         ):
             day = month(back).replace(day=26) if back else date.fromisoformat(recent(8))
-            invoice = receipt(employee, "Factures du mois", fuel + drivers, day.isoformat())
+            invoice = receipt(lead, "Factures du mois", fuel + drivers, day.isoformat())
             for name, amount, what, approvers in (
                 ("Carburant", fuel, "Carburant de la flotte, facture du mois", ("chef-pole",)),
                 (
@@ -606,7 +608,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
     def budgets() -> None:
         for name, amount in (
-            ("Opérations", 1_500_000),
+            ("Opérations", 6_000_000),
             ("Commercial", 600_000),
             ("Technique", 400_000),
             ("Finance", 250_000),
@@ -685,42 +687,96 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
     def objectives() -> None:
         lead = s.as_("fondatrice")
+        # Chaque étape avec son état : achevée, en cours ou à faire.
+        done, going, todo = "achieved", "in_progress", "to_do"
         for title, why, priority, items in (
             (
                 "50 taxis connectés à Libreville d'ici juin 2027",
                 "Couvrir Libreville, Akanda et Owendo aux heures de pointe",
                 "high",
-                [
-                    "Recruter 30 chauffeurs",
-                    "Équiper chaque taxi d'un téléphone",
-                    "Former les chauffeurs",
-                ],
+                (
+                    ("Recruter 30 chauffeurs", done),
+                    ("Équiper chaque taxi d'un téléphone", done),
+                    ("Former les chauffeurs", going),
+                ),
             ),
             (
                 "15 000 courses par mois",
                 "Seuil de rentabilité de l'exploitation",
                 "high",
-                ["Campagne radio", "Partenariat avec les hôtels du bord de mer"],
+                (("Campagne radio", done), ("Partenariat avec les hôtels du bord de mer", going)),
             ),
             (
                 "Ouvrir Port-Gentil",
                 "Deuxième ville du pays, forte demande",
                 "medium",
-                ["Étude de marché", "Trouver un local"],
+                (("Étude de marché", todo), ("Trouver un local", todo)),
             ),
         ):
-            lead.post(
+            created = lead.post(
                 "/objectives",
                 {
                     "title": title,
                     "rationale": why,
                     "priority": priority,
                     "owner_id": _uid(s, "fondatrice"),
-                    "items": items,
+                    "items": [name for name, _ in items],
                 },
             )
+            states = dict(items)
+            if going in states.values():
+                lead.post(f"/objectives/{created['id']}/status", {"status": going})
+            for item in created["items"]:
+                if states[item["title"]] != todo:
+                    lead.post(
+                        f"/objectives/items/{item['id']}/status",
+                        {"status": states[item["title"]]},
+                    )
 
     s.step("Objectifs", objectives)
+
+    def signatures() -> None:
+        """Une demande en attente, pour essayer la signature dès la première connexion."""
+        finance.post(
+            "/signatures",
+            {
+                "title": "Charte d'utilisation des véhicules",
+                "message": "Merci de lire et de signer avant la fin du mois.",
+                "file_id": finance.pdf(
+                    "charte-vehicules.pdf",
+                    [
+                        "Charte d'utilisation des véhicules (exemple fictif)",
+                        "",
+                        "1. Le véhicule est rendu propre, avec le plein.",
+                        "2. Chaque plein est déclaré dans Jini avec son reçu.",
+                        "3. Tout accident est signalé le jour même.",
+                    ],
+                ),
+                "sequential": False,
+                "expires_at": (datetime.now(UTC) + timedelta(days=21)).isoformat(),
+                "signers": [
+                    {
+                        "user_id": _uid(s, username),
+                        "fields": [
+                            {
+                                "label": "Signature",
+                                "kind": "signature",
+                                "place": {
+                                    "page": 1,
+                                    "x": left,
+                                    "y": 0.7,
+                                    "width": 0.3,
+                                    "height": 0.08,
+                                },
+                            }
+                        ],
+                    }
+                    for username, left in (("president", 0.1), ("salarie", 0.55))
+                ],
+            },
+        )
+
+    s.step("Signature : une charte à signer", signatures)
 
     def decisions() -> None:
         president.post(
@@ -1008,7 +1064,7 @@ def past_expense(
             description=description,
             rationale="Dépense courante de l'exploitation",
             paid_by="company",
-            author_id=s.ids["salarie"],
+            author_id=s.ids["fondatrice"],
             submitted_at=datetime(day.year, day.month, day.day, 8, tzinfo=UTC),
         )
         db.add(row)

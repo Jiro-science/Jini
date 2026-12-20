@@ -58,6 +58,8 @@ function Brand() {
   )
 }
 
+const NOBODY = { permissions: [], capacities: [] }
+
 // Barre du haut : où l'on est, ce qui attend, et qui est connecté.
 function TopBar({
   path,
@@ -68,7 +70,7 @@ function TopBar({
   account: Account
   taskCount: number
 }) {
-  const entry = visibleEntries(account.permissions).find((e) => e.path === path)
+  const entry = visibleEntries(account).find((e) => e.path === path)
   const group = GROUPS.find((g) => g.id === entry?.group)
   return (
     <div className="topbar">
@@ -103,7 +105,7 @@ function Sidebar({
   account: Account | undefined
   expenseCount: number
 }) {
-  const entries = onePerPath(visibleEntries(account?.permissions ?? []))
+  const entries = onePerPath(visibleEntries(account ?? NOBODY))
   const current = entries.find((entry) => entry.path === path)
   // Sans choix de la personne, la rubrique de la page en cours est ouverte.
   const [chosenGroup, setChosenGroup] = useState<string | null>()
@@ -120,7 +122,7 @@ function Sidebar({
   }, [menuOpen])
 
   const [query, setQuery] = useState('')
-  const found = find(query, account?.permissions ?? [])
+  const found = find(query, account ?? NOBODY)
 
   const personal = entries.filter((entry) => entry.group === 'personal')
   const shortcuts = SHORTCUTS.filter((s) => entries.some((entry) => entry.path === s.path))

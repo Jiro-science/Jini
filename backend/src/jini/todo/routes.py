@@ -2,12 +2,13 @@
 lecture à partir des circuits (aucune liste à tenir à jour, donc jamais désynchronisée).
 
 Uniquement ses propres tâches (périmètre) : ce qu'elle peut valider, ce à quoi elle peut
-s'opposer (avec l'échéance), ses lignes du capital à vérifier, les signalements qu'elle traite,
+s'opposer (avec l'échéance), ses lignes du capital à vérifier, ce qu'il lui reste à libérer, les
+documents qu'elle peut signer maintenant, les signalements qu'elle traite,
 l'initialisation à examiner, sa seconde passkey. Le tableau de bord court donne sa part du capital.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -24,6 +25,7 @@ from jini.capital.service import (
     events_of,
     holders,
     objection_period,
+    positions,
     shareholder_users,
 )
 from jini.commitments.service import states as commitment_states
@@ -45,9 +47,12 @@ from jini.policies.capital import MovementStatus, may_oppose, may_validate, vali
 from jini.policies.expenses import Circuit as ExpenseCircuit
 from jini.policies.expenses import may_decide as may_decide_expense
 from jini.policies.expenses import may_settle as may_settle_expense
+from jini.policies.signatures import may_act as may_sign
 from jini.reports.followup import escalated_ids
 from jini.reports.models import Report
 from jini.reports.status import report_status
+from jini.signatures.models import SignatureRequest, SignatureSigner
+from jini.signatures.service import state_of as signature_state
 from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["todo"])
@@ -123,6 +128,12 @@ def todo(
             tasks.append(
                 Task(kind="capital_verify", path="/capital", resource_id=row.id, due_at=None)
             )
+    statuses = {row.id: current_status(row, events[row.id], instant, period) for row in rows}
+    for shareholder_id, line in positions(rows, statuses).items():
+        if users[shareholder_id] == me and line.next_due:
+            due = datetime.combine(line.next_due, time(), tzinfo=UTC)
+            tasks.append(Task(kind="capital_payment", path="/fiche", resource_id=None, due_at=due))
+    tasks += _signature_tasks(db, me, instant)
     for report_id, handler in db.execute(select(Report.id, Report.handler_id)):
         if handler == me and report_status(db, report_id).value in ("open", "under_review"):
             tasks.append(
@@ -164,6 +175,21 @@ def todo(
             total_shares=_total_shares(db) if sees_capital else 0,
         ),
     )
+
+
+def _signature_tasks(db: Session, me: uuid.UUID, at: datetime) -> list[Task]:
+    """Documents dont c'est mon tour de signer (chacun son tour si l'ordre compte)."""
+    mine = db.execute(
+        select(SignatureRequest, SignatureSigner.id)
+        .join(SignatureSigner, SignatureSigner.request_id == SignatureRequest.id)
+        .where(SignatureSigner.user_id == me, SignatureRequest.expires_at > at)
+        .order_by(SignatureRequest.expires_at)
+    ).all()
+    return [
+        Task(kind="signature", path="/signatures", resource_id=row.id, due_at=row.expires_at)
+        for row, signer_id in mine
+        if may_sign(signature_state(db, row).plan, signer_id, at).allowed
+    ]
 
 
 def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -> list[Task]:

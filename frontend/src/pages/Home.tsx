@@ -12,7 +12,7 @@ import ExpenseStatus from '../components/ExpenseStatus'
 import FlowChart from '../components/FlowChart'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
-import { formatDay, formatXaf } from '../format'
+import { formatDay, formatXaf, latestFirst } from '../format'
 import TodoList from './Todo'
 
 // Accueil (SPEC §4.8) : d'abord ce qui attend la personne, puis un tableau de bord court, limité
@@ -263,18 +263,20 @@ function RecentExpenses({ expenses }: { expenses: ExpenseItem[] }) {
         <a href="/expenses">Tout voir</a>
       </div>
       <ul className="rows" data-testid="home-expenses">
-        {expenses.slice(0, RECENT).map((e) => (
-          <li key={e.id} className="home-expense">
-            <div>
-              <span className="row-title">{e.description}</span>
-              <small>
-                {e.mine ? 'Vous' : e.author}, {formatDay(e.spent_on)}
-              </small>
-            </div>
-            <ExpenseStatus expense={e} />
-            <span className="amount">{formatXaf(e.amount_xaf)}</span>
-          </li>
-        ))}
+        {latestFirst(expenses)
+          .slice(0, RECENT)
+          .map((e) => (
+            <li key={e.id} className="home-expense">
+              <div>
+                <span className="row-title">{e.description}</span>
+                <small>
+                  {e.mine ? 'Vous' : e.author}, {formatDay(e.spent_on)}
+                </small>
+              </div>
+              <ExpenseStatus expense={e} />
+              <span className="amount">{formatXaf(e.amount_xaf)}</span>
+            </li>
+          ))}
       </ul>
     </section>
   )

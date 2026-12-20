@@ -39,3 +39,8 @@ export function formatMonth(period: string): string {
   const text = MONTH.format(new Date(`${period}-01T00:00:00Z`))
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/** De la plus récente à la plus ancienne, à la date de la dépense. */
+export function latestFirst<T extends { spent_on: string }>(rows: T[]): T[] {
+  return rows.toSorted((a, b) => b.spent_on.localeCompare(a.spent_on))
+}

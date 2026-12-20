@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 
 import { ApiError, fetchMonthlyReport, NotSignedInError, type MonthlyReport } from '../api'
+import Bars from '../components/Bars'
 import FlowChart from '../components/FlowChart'
 import Help from '../components/Help'
 import KeyFigure from '../components/KeyFigure'
-import { formatXaf } from '../format'
+import { formatLongDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
 
 // Rapport mensuel (SPEC §6.C, §4.5) : dépenses approuvées (mois de rattachement) et recettes,
@@ -13,7 +14,6 @@ import PageHeader from '../components/PageHeader'
 // aussi les pôles et les décisions du mois.
 
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
-const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' })
 
 function at(month: string): Date {
   return new Date(`${month.slice(0, 10)}T12:00:00`)
@@ -58,7 +58,7 @@ export default function MonthlyReportPage() {
               >
                 {state.report.status === 'final'
                   ? 'Définitif'
-                  : `Provisoire, clôture le ${DAY.format(at(state.report.closes_on))}`}
+                  : `Provisoire, clôture le ${formatLongDay(state.report.closes_on)}`}
               </span>
               <input
                 type="month"
@@ -80,7 +80,14 @@ export default function MonthlyReportPage() {
   )
 }
 
+/** Les mois d'avant la première écriture sont vides : ils n'apprennent rien, on les retire. */
+function sinceStart(series: MonthlyReport['series']): MonthlyReport['series'] {
+  const first = series.findIndex((p) => Number(p.revenues_xaf) > 0 || Number(p.expenses_xaf) > 0)
+  return first <= 0 ? series : series.slice(Math.min(first, series.length - 2))
+}
+
 function Report({ report }: { report: MonthlyReport }) {
+  const series = sinceStart(report.series)
   const balance = Number(report.revenues_xaf) - Number(report.expenses_xaf)
   return (
     <>
@@ -105,8 +112,8 @@ function Report({ report }: { report: MonthlyReport }) {
         />
       </div>
       <section className="panel">
-        <h2>Sur douze mois</h2>
-        <FlowChart series={report.series} testId="report-chart" width={1000} />
+        <h2>{series.length > 1 ? `Les ${series.length} derniers mois` : 'Ce mois-ci'}</h2>
+        <FlowChart series={series} testId="report-chart" />
       </section>
       <div className="breakdowns">
         <Breakdown title="Dépenses par catégorie" rows={report.expenses_by_category} />
@@ -137,12 +144,12 @@ function Report({ report }: { report: MonthlyReport }) {
 }
 
 const REVENUE_LABELS: Record<string, string> = {
-  sales: 'Ventes',
+  sales: "Chiffre d'affaires",
   funding_round: 'Levée de fonds',
   other: 'Autres',
 }
 
-// Une barre par ligne, de la plus grande à la plus petite ; le montant est toujours écrit.
+// De la plus grande à la plus petite ; chaque barre est la part du total du mois.
 function Breakdown({
   title,
   rows,
@@ -153,25 +160,26 @@ function Breakdown({
   revenue?: boolean
 }) {
   const sorted = [...rows].sort((a, b) => Number(b.amount_xaf) - Number(a.amount_xaf))
-  const max = Math.max(...sorted.map((row) => Number(row.amount_xaf)), 1)
+  const total = sorted.reduce((sum, row) => sum + Number(row.amount_xaf), 0)
   return (
     <section className="panel">
       <h2>{title}</h2>
       {sorted.length === 0 ? (
         <p>Rien ce mois-ci.</p>
       ) : (
-        <ul className={revenue ? 'bars revenue' : 'bars'}>
-          {sorted.map((row) => (
-            <li key={row.label}>
-              <span>{row.label}</span>
-              <strong>{formatXaf(row.amount_xaf)}</strong>
-              <i
-                aria-hidden="true"
-                style={{ width: `${Math.max((Number(row.amount_xaf) / max) * 100, 0.5)}%` }}
-              />
-            </li>
-          ))}
-        </ul>
+        <Bars
+          tone={revenue ? 'green' : 'blue'}
+          rows={sorted.map((row) => {
+            const part = total > 0 ? Number(row.amount_xaf) / total : 0
+            const percent = part > 0 && part < 0.01 ? 'moins de 1' : Math.round(part * 100)
+            return {
+              key: row.label,
+              label: row.label,
+              value: `${formatXaf(row.amount_xaf)}${sorted.length > 1 ? `, ${percent} %` : ''}`,
+              part,
+            }
+          })}
+        />
       )}
     </section>
   )

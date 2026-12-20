@@ -55,7 +55,9 @@ def test_tasks_follow_the_capital_circuit(
         make_effective(app_engine, team.clock.now + period, period)
         client, _ = team.as_(team.associate)
         body = client.get("/api/todo").json()
-        assert [t["kind"] for t in body["tasks"]] == ["capital_verify"]
+        # Sa ligne à vérifier, et ce qu'il lui reste à libérer (échéance de la souscription).
+        assert [t["kind"] for t in body["tasks"]] == ["capital_verify", "capital_payment"]
+        assert body["tasks"][1]["due_at"].startswith("2027-03-31")
         assert body["dashboard"] == {"my_shares": 100, "total_shares": 100}
         # Un employé ne voit rien du capital, pas même son total (SPEC §3.2).
         client, _ = team.as_(team.employee)

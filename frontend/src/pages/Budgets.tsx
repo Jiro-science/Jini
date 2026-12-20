@@ -122,7 +122,7 @@ export default function Budgets() {
                     <th>Pôle</th>
                     <th className="number">Budget</th>
                     <th className="number">Réel (approuvé)</th>
-                    <th>%</th>
+                    <th className="bar-column">Consommé</th>
                     <th>État</th>
                   </tr>
                 </thead>
@@ -134,7 +134,7 @@ export default function Budgets() {
                         {line.budget_xaf ? formatXaf(line.budget_xaf) : '—'}
                       </td>
                       <td className="number">{formatXaf(line.spent_xaf)}</td>
-                      <td>
+                      <td className="bar-column">
                         {line.budget_xaf && Number(line.budget_xaf) > 0 ? (
                           <Meter
                             value={(Number(line.spent_xaf) / Number(line.budget_xaf)) * 100}

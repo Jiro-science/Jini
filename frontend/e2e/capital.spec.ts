@@ -90,8 +90,8 @@ test('charts show the distribution and the paid-up capital', async ({ page }) =>
   await mock(page)
   await page.route('**/api/capital', (route) => json(route, 200, view('effective', 100)))
   await page.goto('/capital')
-  await expect(page.getByTestId('chart-distribution').locator('rect')).toHaveCount(1)
-  await expect(page.getByTestId('chart-paid').locator('rect')).toHaveCount(2)
+  await expect(page.getByTestId('chart-distribution').getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByTestId('chart-paid').getByRole('listitem')).toHaveCount(1)
   await expect(page.getByTestId('chart-evolution').locator('circle')).toHaveCount(1)
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({

@@ -11,6 +11,7 @@ import {
   type RevenueView,
 } from '../api'
 import NewItem from '../components/NewItem'
+import { CellBar } from '../components/Bars'
 import Help from '../components/Help'
 import { formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
@@ -121,30 +122,7 @@ export default function Revenues() {
         <>
           <h2>Par mois</h2>
           {state.view.months.length === 0 && <p>Aucune recette pour l'instant.</p>}
-          {state.view.months.length > 0 && (
-            <div className="table-wrap">
-              <table className="table" data-testid="revenue-months">
-                <thead>
-                  <tr>
-                    <th>Mois</th>
-                    <th className="number">Chiffre d'affaires</th>
-                    <th className="number">Levées</th>
-                    <th className="number">Autres</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.view.months.map((m) => (
-                    <tr key={m.period}>
-                      <td>{month(m.period)}</td>
-                      <td className="number">{xaf(m.sales_xaf)}</td>
-                      <td className="number">{xaf(m.funding_round_xaf)}</td>
-                      <td className="number">{xaf(m.other_xaf)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {state.view.months.length > 0 && <Months months={state.view.months} />}
           <h2>Écritures</h2>
           {state.view.revenues.length > 0 && (
             <div className="panel">
@@ -179,6 +157,43 @@ export default function Revenues() {
         </>
       )}
     </main>
+  )
+}
+
+// Levées et autres recettes n'ont leur colonne que si elles existent : pas de colonne de zéros.
+function Months({ months }: { months: RevenueView['months'] }) {
+  const funding = months.some((m) => Number(m.funding_round_xaf) !== 0)
+  const other = months.some((m) => Number(m.other_xaf) !== 0)
+  const max = Math.max(...months.map((m) => Number(m.sales_xaf)), 1)
+  return (
+    <div className="table-wrap">
+      <table className="table" data-testid="revenue-months">
+        <thead>
+          <tr>
+            <th>Mois</th>
+            <th className="bar-column">
+              <span className="sr-only">Comparaison</span>
+            </th>
+            <th className="number">Chiffre d'affaires</th>
+            {funding && <th className="number">Levées</th>}
+            {other && <th className="number">Autres</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {months.map((m) => (
+            <tr key={m.period}>
+              <td>{month(m.period)}</td>
+              <td className="bar-column">
+                <CellBar part={Number(m.sales_xaf) / max} tone="green" />
+              </td>
+              <td className="number">{xaf(m.sales_xaf)}</td>
+              {funding && <td className="number">{xaf(m.funding_round_xaf)}</td>}
+              {other && <td className="number">{xaf(m.other_xaf)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
