@@ -17,7 +17,7 @@ import {
 import ExpenseStatus from '../components/ExpenseStatus'
 import ExpenseSheet from '../components/ExpenseSheet'
 import FileDrop from '../components/FileDrop'
-import MonthColumns from '../components/MonthColumns'
+import MonthLine from '../components/MonthLine'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import KeyFigure from '../components/KeyFigure'
@@ -184,6 +184,7 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
           <ExpenseRows expenses={waiting} onOpen={setOpenId} testId="expenses-waiting" />
         </section>
       )}
+      {filter === 'all' && <Trend expenses={view.expenses} />}
       {filter !== 'all' && past.length === 0 && <p>Plus rien dans cette liste.</p>}
       {past.length > 0 && (
         <section className="panel">
@@ -592,6 +593,26 @@ function CategoryForm({ onSubmit }: { onSubmit: (name: string) => Promise<boolea
 
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
+// Ce qui a été engagé chaque mois (dépenses approuvées ou payées), sur au moins deux mois.
+function Trend({ expenses }: { expenses: ExpenseItem[] }) {
+  const kept = expenses.filter((e) => e.status === 'approved' && e.payment_status !== 'cancelled')
+  if (new Set(kept.map((e) => e.spent_on.slice(0, 7))).size < 2) return null
+  return (
+    <section className="panel" data-testid="expense-trend">
+      <h2>Par mois</h2>
+      <MonthLine
+        label="Dépenses approuvées par mois"
+        testId="expense-line"
+        rows={kept.map((e) => ({
+          period: e.spent_on,
+          type: e.category,
+          amount: Number(e.amount_xaf),
+        }))}
+      />
+    </section>
+  )
+}
+
 function Summary({ summary }: { summary: ExpenseSummary }) {
   return (
     <section data-testid="expense-summary">
@@ -599,8 +620,8 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
       {summary.totals.length === 0 && <p>Aucune dépense approuvée pour le moment.</p>}
       {summary.totals.length > 0 && (
         <div className="panel">
-          <MonthColumns
-            label="Dépenses par mois et par type"
+          <MonthLine
+            label="Dépenses par mois"
             testId="expense-months"
             rows={summary.totals.map((line) => ({
               period: line.period,

@@ -11,7 +11,7 @@ import {
   type RevenueView,
 } from '../api'
 import NewItem from '../components/NewItem'
-import MonthColumns from '../components/MonthColumns'
+import MonthLine from '../components/MonthLine'
 import Help from '../components/Help'
 import { formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
@@ -121,13 +121,13 @@ export default function Revenues() {
       {state.type === 'ready' && (
         <>
           <h2>Par mois</h2>
-          <p>Plus la colonne est haute, plus il est rentré d'argent ce mois-là.</p>
+          <p>Ce qui est rentré chaque mois. Passez sur un mois pour le détail.</p>
           {state.view.months.length === 0 && <p>Aucune recette pour l'instant.</p>}
           {state.view.months.length > 0 && (
             <>
               <div className="panel">
-                <MonthColumns
-                  label="Recettes par mois et par type"
+                <MonthLine
+                  label="Recettes par mois"
                   testId="revenue-columns"
                   income
                   rows={state.view.months.flatMap((m) => [
