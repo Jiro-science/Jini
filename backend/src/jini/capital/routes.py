@@ -642,7 +642,7 @@ def alert_blocked(request: Request, db: Session, at: datetime) -> None:
     try:
         request.app.state.mail_sender.send(
             tuple(recipients),
-            NotificationAction(NotificationTitle.CAPITAL_BLOCKED, JiniPath("/capital")),
+            NotificationAction(NotificationTitle.CAPITAL_BLOCKED, JiniPath("/capital/registre")),
         )
     except MailSendError:
         logger.exception("Alerte de blocage non envoyée")

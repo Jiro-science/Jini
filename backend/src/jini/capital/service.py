@@ -267,7 +267,9 @@ def remind_unverified(engine: Engine, sender: MailSender, at: datetime) -> int:
         try:
             sender.send(
                 (email,),
-                NotificationAction(NotificationTitle.CAPITAL_LINES_TO_VERIFY, JiniPath("/capital")),
+                NotificationAction(
+                    NotificationTitle.CAPITAL_LINES_TO_VERIFY, JiniPath("/capital/registre")
+                ),
             )
             sent += 1
         except MailSendError:

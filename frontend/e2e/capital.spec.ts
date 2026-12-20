@@ -128,10 +128,11 @@ test('charts show the distribution and the paid-up capital', async ({ page }) =>
   await mock(page)
   await page.route('**/api/capital', (route) => json(route, 200, view('effective', 100)))
   await page.goto('/capital')
-  await expect(page.getByTestId('chart-distribution').getByRole('listitem')).toHaveCount(1)
-  await expect(page.getByTestId('chart-paid').getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByTestId('capital-position')).toHaveCount(1)
   await expect(page.getByTestId('chart-evolution').locator('circle')).toHaveCount(1)
   await expect(page.getByTestId('chart-donut')).toContainText('100,00 %')
+  await page.getByTestId('capital-position').getByRole('button').click()
+  await expect(page.getByTestId('position-sheet')).toContainText('Part du capital')
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({
       path: `${process.env.JINI_SCREENSHOTS}/capital-${test.info().project.name}.png`,
@@ -141,7 +142,7 @@ test('charts show the distribution and the paid-up capital', async ({ page }) =>
 
 test('the President validates a proposed capital movement', async ({ page }) => {
   await mock(page)
-  await page.goto('/capital')
+  await page.goto('/capital/registre')
   const movement = page.getByTestId('capital-movement')
   await expect(movement.getByTestId('movement-status')).toHaveText('À valider')
 
@@ -151,6 +152,7 @@ test('the President validates a proposed capital movement', async ({ page }) => 
   await expect(movement.getByTestId('movement-status')).toHaveText("En délai d'opposition")
   await expect(page.getByTestId('movement-validate')).toHaveCount(0)
   // Pas encore effectif : la répartition reste vide (RG-06).
+  await page.goto('/capital')
   await expect(page.getByTestId('capital-position')).toHaveCount(0)
 })
 
@@ -159,7 +161,7 @@ test('an old authentication asks to sign in again before validating', async ({ p
   await page.route('**/api/capital/movements/m-1/validate', (route) =>
     json(route, 403, { detail: { code: 'reauthentication_required', message: '…' } }),
   )
-  await page.goto('/capital')
+  await page.goto('/capital/registre')
   await page.getByTestId('capital-movement').getByRole('button').click()
   await page.getByTestId('movement-validate').click()
   await expect(page.getByTestId('movement-sheet').getByRole('alert')).toContainText('passkey')
@@ -188,7 +190,7 @@ test('a shareholder confirms an effective line of their own', async ({ page }) =
     verified = true
     return json(route, 200, { movement_id: 'm-1', verified_at: '2026-11-17T10:00:00Z' })
   })
-  await page.goto('/capital')
+  await page.goto('/capital/registre')
   await page.getByTestId('capital-movement').getByRole('button').click()
   await page.getByTestId('movement-verify').click()
   await expect(page.getByTestId('movement-verified')).toBeVisible()
@@ -240,7 +242,7 @@ test('finance imports the existing register and proposes the good lines', async 
     return json(route, 201, { created: 1, blocked: 0 })
   })
 
-  await page.goto('/capital')
+  await page.goto('/capital/registre')
   await page.getByTestId('register-import').click()
   await page.getByTestId('import-input').setInputFiles({
     name: 'registre.xlsx',
@@ -379,7 +381,7 @@ test('finance sets the missing figures, recomputes, then imports the workbook', 
     return json(route, 201, { import_id: 'i-1', movements: 4, blocked: 0, kept: 2 })
   })
 
-  await page.goto('/capital')
+  await page.goto('/capital/registre')
   await page.getByTestId('register-import').click()
   await page.getByTestId('import-input').setInputFiles({
     name: 'compta.xlsx',
@@ -450,8 +452,33 @@ test('who contributed what, phase by phase, with its proof', async ({ page }) =>
   await page.goto('/capital')
   const stage = page.getByTestId('contribution-stage')
   await expect(stage).toContainText('Phase 1')
+  await stage.getByTestId('stage-toggle').click()
   await expect(stage).toContainText('reste 400 000 XAF à verser')
   await stage.getByTestId('contribution').getByRole('button').click()
   await expect(page.getByTestId('payment')).toContainText('Virement reçu')
   await expect(page.getByTestId('receipt-open')).toContainText('avis.pdf')
+})
+
+test('with many shareholders, the page stays short: groups, search and more', async ({ page }) => {
+  await mock(page)
+  await page.route('**/api/capital', (route) => {
+    const base = view('effective', 100)
+    const one = base.positions[0]
+    base.positions = Array.from({ length: 20 }, (_, i) => ({
+      ...one,
+      shareholder_id: `s-${i}`,
+      name: `Associé ${String(i + 1).padStart(2, '0')}`,
+      rank: i,
+      shares: 5,
+      percent: '5.00',
+    })) as never
+    return json(route, 200, base)
+  })
+  await page.goto('/capital')
+  await expect(page.getByTestId('chart-donut')).toContainText('13 autres actionnaires')
+  await expect(page.getByTestId('capital-position')).toHaveCount(8)
+  await page.getByRole('button', { name: 'Voir plus (12)' }).click()
+  await expect(page.getByTestId('capital-position')).toHaveCount(16)
+  await page.getByPlaceholder('Chercher un actionnaire').fill('associe 17')
+  await expect(page.getByTestId('capital-position')).toHaveCount(1)
 })

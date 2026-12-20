@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import type { MonthlyReport } from '../api'
+import { area, smooth, split, type Point } from '../curve'
 import { formatXaf } from '../format'
 import { useWidth } from './useWidth'
 
@@ -58,18 +59,13 @@ export default function FlowChart({
   const y = (value: number) => HEIGHT - BOTTOM - (value / top) * (HEIGHT - TOP - BOTTOM)
   const last = series.length - 1
   const ongoing = last > 0 && isCurrent(series[last]?.month, today)
-  const solid = ongoing ? last : last + 1
   // Sur téléphone, un mois sur deux suffit quand ils sont serrés.
   const every = gap < 36 ? 2 : 1
   const lines = [
     { key: 'expenses', label: 'Dépenses', values: series.map((p) => Number(p.expenses_xaf)) },
     { key: 'revenues', label: 'Recettes', values: series.map((p) => Number(p.revenues_xaf)) },
   ]
-  const points = (values: number[], from: number, to: number) =>
-    values
-      .slice(from, to)
-      .map((v, i) => `${x(from + i)},${y(v)}`)
-      .join(' ')
+  const coords = (values: number[]): Point[] => values.map((v, i) => [x(i), y(v)])
   const shown = active === null ? undefined : series[active]
   return (
     <figure className="flow" ref={ref} onPointerLeave={() => setActive(null)}>
@@ -113,13 +109,9 @@ export default function FlowChart({
           )}
           {lines.map((line) => (
             <g key={line.key} className={`flow-${line.key}`}>
-              <polygon
-                points={`${x(0)},${y(0)} ${points(line.values, 0, last + 1)} ${x(last)},${y(0)}`}
-              />
-              <polyline points={points(line.values, 0, solid)} />
-              {ongoing && (
-                <polyline className="ongoing" points={points(line.values, last - 1, last + 1)} />
-              )}
+              <path className="flow-area" d={area(coords(line.values), y(0))} />
+              <path d={ongoing ? split(coords(line.values))[0] : smooth(coords(line.values))} />
+              {ongoing && <path className="ongoing" d={split(coords(line.values))[1]} />}
               {line.values.map((v, i) => (
                 <circle key={i} cx={x(i)} cy={y(v)} r={i === active ? 5.5 : 4} />
               ))}

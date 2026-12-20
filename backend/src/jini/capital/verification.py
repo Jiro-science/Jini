@@ -268,7 +268,8 @@ def _notify(request: Request, db: Session, handler: uuid.UUID | None) -> None:
         return
     try:
         request.app.state.mail_sender.send(
-            (email,), NotificationAction(NotificationTitle.REPORT_ASSIGNED, JiniPath("/capital"))
+            (email,),
+            NotificationAction(NotificationTitle.REPORT_ASSIGNED, JiniPath("/capital/registre")),
         )
     except MailSendError:
         logger.exception("Mail de signalement non envoyé")

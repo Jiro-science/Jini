@@ -112,21 +112,28 @@ def todo(
             and may_validate(me, policy, role_holders, instant, period).allowed
         ):
             tasks.append(
-                Task(kind="capital_validate", path="/capital", resource_id=row.id, due_at=None)
+                Task(
+                    kind="capital_validate",
+                    path="/capital/registre",
+                    resource_id=row.id,
+                    due_at=None,
+                )
             )
         if may_oppose(me, policy, role_holders, instant, period).allowed:
             start = validated_at(policy)
             tasks.append(
                 Task(
                     kind="capital_oppose_possible",
-                    path="/capital",
+                    path="/capital/registre",
                     resource_id=row.id,
                     due_at=start + period if start else None,
                 )
             )
         if status is MovementStatus.EFFECTIVE and me in policy.parties and row.id not in verified:
             tasks.append(
-                Task(kind="capital_verify", path="/capital", resource_id=row.id, due_at=None)
+                Task(
+                    kind="capital_verify", path="/capital/registre", resource_id=row.id, due_at=None
+                )
             )
     statuses = {row.id: current_status(row, events[row.id], instant, period) for row in rows}
     for shareholder_id, line in positions(rows, statuses).items():
@@ -137,7 +144,12 @@ def todo(
     for report_id, handler in db.execute(select(Report.id, Report.handler_id)):
         if handler == me and report_status(db, report_id).value in ("open", "under_review"):
             tasks.append(
-                Task(kind="report_handle", path="/capital", resource_id=report_id, due_at=None)
+                Task(
+                    kind="report_handle",
+                    path="/capital/registre",
+                    resource_id=report_id,
+                    due_at=None,
+                )
             )
 
     # Signalement porté au registre des décisions (ADR-0032) : le Président tranche.

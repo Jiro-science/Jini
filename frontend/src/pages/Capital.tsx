@@ -17,6 +17,7 @@ import {
   type CapitalReport,
   fetchAccount,
   fetchCapital,
+  fetchContributions,
   fetchCapitalPeople,
   NotSignedInError,
   proposeMovement,
@@ -24,9 +25,8 @@ import {
   type CapitalPerson,
   type CapitalView,
 } from '../api'
-import CapitalCharts from '../components/CapitalCharts'
-import Contributions from '../components/Contributions'
-import { Movements, Positions, Reports } from '../components/CapitalRegister'
+import { Overview, Phases, Shareholders, type Stages } from '../components/CapitalDashboard'
+import { Movements, Reports } from '../components/CapitalRegister'
 import RegisterExport from '../components/RegisterExport'
 import TransferForm from '../components/TransferForm'
 import WorkbookPreview from '../components/WorkbookPreview'
@@ -103,6 +103,15 @@ function Figures({ view }: { view: CapitalView }) {
           note="pas encore versé"
         />
       )}
+      {view.detail && !mine && (
+        <KeyFigure
+          icon="directory"
+          tone="info"
+          label="Actionnaires"
+          value={XAF.format(view.positions.filter((p) => p.shares > 0).length)}
+          note={`${XAF.format(view.total_shares)} actions au total`}
+        />
+      )}
       {mine && (
         <KeyFigure
           icon="account"
@@ -116,9 +125,24 @@ function Figures({ view }: { view: CapitalView }) {
   )
 }
 
-export default function Capital() {
+/** `register` : la page du registre des mouvements, outil de travail de la finance et du Président. */
+export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | 'register' }) {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [stages, setStages] = useState<Stages>(null)
+
+  // Les apports se relisent après chaque geste sur le capital (la vue change).
+  const version = state.type === 'ready' ? state.view : null
+  useEffect(() => {
+    if (!version) return
+    const controller = new AbortController()
+    fetchContributions(controller.signal)
+      .then(setStages)
+      .catch(() => {
+        if (!controller.signal.aborted) setStages(null)
+      })
+    return () => controller.abort()
+  }, [version])
 
   const load = useCallback(async () => {
     try {
@@ -175,12 +199,40 @@ export default function Capital() {
   const { view, permissions, reports } = state
   const founder = permissions.includes('capital.oppose')
   const canWrite = permissions.includes('templates.use')
+  const registerTitle = view.detail ? 'Registre des mouvements' : 'Mes mouvements'
+  if (part === 'dashboard') {
+    const pending = view.movements.filter(
+      (m) => m.status === 'proposed' || m.status === 'validated' || m.contested,
+    ).length
+    return (
+      <main className="page">
+        <PageHeader
+          title="Capital"
+          help={<Help section="capital" />}
+          lead={`${XAF.format(view.total_shares)} actions effectives.`}
+          action={
+            <a className="button secondary" href="/capital/registre" data-testid="register-link">
+              {registerTitle}
+              {pending > 0 && ` (${pending} en cours)`}
+            </a>
+          }
+        />
+        <Figures view={view} />
+        <Overview view={view} />
+        <p className="discreet">
+          Un mouvement compte une fois validé, après {view.objection_days} jours sans opposition.
+        </p>
+        <Shareholders view={view} stages={stages} />
+        <Phases stages={stages} />
+      </main>
+    )
+  }
   return (
     <main className="page">
       <PageHeader
-        title="Capital"
-        help={<Help section="capital" />}
-        lead={`${XAF.format(view.total_shares)} actions effectives.`}
+        title={registerTitle}
+        help={<Help section={view.detail ? 'capital-registre' : 'capital'} />}
+        lead="Chaque changement du capital, depuis le début. Rien ne s'efface."
         action={
           permissions.includes('capital.propose') && (
             <div className="actions">
@@ -207,19 +259,11 @@ export default function Capital() {
           )
         }
       />
-      <Figures view={view} />
       {failure && (
         <p role="alert" data-testid="capital-error">
           {failure}
         </p>
       )}
-      <Contributions version={view} />
-      <h2>Répartition</h2>
-      <p>Un mouvement compte une fois validé, après {view.objection_days} jours sans opposition.</p>
-      <CapitalCharts view={view} />
-      <Positions view={view} />
-
-      <h2>{view.detail ? 'Registre des mouvements' : 'Mes mouvements'}</h2>
       <Movements view={view} founder={founder} canWrite={canWrite} failure={failure} run={run} />
 
       {reports.length > 0 && <Reports reports={reports} failure={failure} run={run} />}

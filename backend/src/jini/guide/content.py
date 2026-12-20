@@ -371,12 +371,11 @@ GUIDE: tuple[Section, ...] = (
         "Voir mes actions",
         "/capital",
         (
-            "Ouvrez « Capital ».",
-            "Regardez les apports, phase par phase. Un clic ouvre les versements et leurs preuves.",
-            "Plus bas, la répartition montre la part de chacun.",
+            "Ouvrez « Capital », puis « Tableau de bord » : la part de chacun est en haut.",
+            "Cliquez sur un actionnaire pour voir ses apports, phase par phase, et leurs preuves.",
             (
-                "Dans vos mouvements, vérifiez chaque ligne : « Cette ligne est juste », ou "
-                "signalez un problème."
+                "Dans « Registre des mouvements », vérifiez chaque ligne : « Cette ligne est "
+                "juste », ou signalez un problème."
             ),
         ),
         tour=("Votre part du capital : vérifiez vos lignes et signalez toute erreur."),
@@ -394,9 +393,9 @@ GUIDE: tuple[Section, ...] = (
         "capital-registre",
         P.CAPITAL_READ,
         "Comprendre le registre du capital",
-        "/capital",
+        "/capital/registre",
         (
-            "Ouvrez « Capital » et descendez jusqu'au registre.",
+            "Ouvrez « Capital », puis « Registre des mouvements ».",
             "Cliquez sur une ligne pour voir qui, combien et pourquoi.",
         ),
         theme="capital",
@@ -413,9 +412,9 @@ GUIDE: tuple[Section, ...] = (
         "capital-valider",
         P.CAPITAL_VALIDATE,
         "Proposer ou valider un mouvement",
-        "/capital",
+        "/capital/registre",
         (
-            "Ouvrez le mouvement dans « Capital ».",
+            "Ouvrez le mouvement dans « Registre des mouvements ».",
             "Vérifiez les noms, le nombre d'actions et le montant.",
             "Validez, ou refusez en disant pourquoi.",
         ),
@@ -435,9 +434,9 @@ GUIDE: tuple[Section, ...] = (
         "capital-opposition",
         P.CAPITAL_OPPOSE,
         "S'opposer à un mouvement",
-        "/capital",
+        "/capital/registre",
         (
-            "Ouvrez le mouvement, depuis « À faire pour moi » ou « Capital ».",
+            "Ouvrez le mouvement, depuis « À faire pour moi » ou « Registre des mouvements ».",
             "Cliquez sur « S'opposer » et dites pourquoi.",
         ),
         theme="capital",
@@ -448,9 +447,9 @@ GUIDE: tuple[Section, ...] = (
         "cession",
         P.CAPITAL_PROPOSE,
         "Céder des actions",
-        "/capital",
+        "/capital/registre",
         (
-            "Ouvrez « Capital », puis « Céder des actions ».",
+            "Ouvrez « Registre des mouvements », puis « Céder des actions ».",
             ("Choisissez qui cède, qui reçoit, combien et à quel prix. Jini calcule le total."),
             (
                 "Cliquez sur « Faire signer » : l'acte est déjà rempli et les deux personnes "
@@ -481,9 +480,9 @@ GUIDE: tuple[Section, ...] = (
         "export",
         P.CAPITAL_EXPORT,
         "Exporter le registre du capital",
-        "/capital",
+        "/capital/registre",
         (
-            "Ouvrez « Capital », puis « Exporter le registre ».",
+            "Ouvrez « Registre des mouvements », puis « Exporter le registre ».",
             "Choisissez un mot de passe et gardez-le bien.",
         ),
         theme="capital",

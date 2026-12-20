@@ -16,65 +16,28 @@ import CircuitActions from './CircuitActions'
 import DeedButton from './DeedButton'
 import Receipts from './Receipts'
 import ReasonForm from './ReasonForm'
+import { matches } from '../matches'
+import { ListTools, MoreButton, type Sort } from './ListTools'
 import { RecordRow, RecordSheet } from './Records'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 const COUNT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const shares = (count: number) => `${COUNT.format(count)} ${count > 1 ? 'actions' : 'action'}`
-const money = (value: string | null) => (value === null ? null : formatXaf(value))
 
-/** Qui détient quoi : une ligne par associé, le détail au clic. */
-export function Positions({ view }: { view: CapitalView }) {
-  const [openId, setOpenId] = useState<string | null>(null)
-  const status = (remaining: string | null) =>
-    remaining === null
-      ? { label: 'Associé', tone: 'info' }
-      : Number(remaining) > 0
-        ? { label: 'Reste à libérer', tone: 'attente' }
-        : { label: 'Tout est libéré', tone: 'ok' }
-  const open = view.positions.find((p) => p.shareholder_id === openId)
-  return (
-    <div className="panel" data-testid="capital-positions">
-      <ul className="records">
-        {view.positions.map((p) => (
-          <RecordRow
-            key={p.shareholder_id}
-            testId="capital-position"
-            title={p.name}
-            note={`${p.percent.replace('.', ',')} % du capital`}
-            status={status(p.remaining_xaf)}
-            amount={shares(p.shares)}
-            onOpen={() => setOpenId(p.shareholder_id)}
-          />
-        ))}
-      </ul>
-      {open && (
-        <RecordSheet
-          testId="position-sheet"
-          title={open.name}
-          amount={shares(open.shares)}
-          status={status(open.remaining_xaf)}
-          failure={null}
-          onClose={() => setOpenId(null)}
-          facts={[
-            ['Part du capital', `${open.percent.replace('.', ',')} %`],
-            ['Souscrit', money(open.subscribed_xaf)],
-            ['Libéré', money(open.paid_xaf)],
-            ['Reste à libérer', money(open.remaining_xaf)],
-            ['Prochaine échéance', open.next_due && formatLongDay(open.next_due)],
-          ]}
-          actions={
-            (view.detail || open.shareholder_id === view.my_shareholder_id) && (
-              <a className="button secondary" href={`/fiche?id=${open.shareholder_id}`}>
-                Ouvrir sa fiche
-              </a>
-            )
-          }
-        />
-      )}
-    </div>
-  )
-}
+const PAGE = 12
+const MOVEMENT_SORTS: Sort<CapitalMovement>[] = [
+  {
+    key: 'recent',
+    label: 'Les plus récents',
+    compare: (a, b) => b.occurred_on.localeCompare(a.occurred_on),
+  },
+  {
+    key: 'old',
+    label: 'Les plus anciens',
+    compare: (a, b) => a.occurred_on.localeCompare(b.occurred_on),
+  },
+  { key: 'shares', label: "Nombre d'actions", compare: (a, b) => b.shares - a.shares },
+]
 
 const REPORT_KINDS: Record<string, string> = {
   dispute: 'Contestation',
@@ -97,9 +60,24 @@ export function Movements({
   run: Run
 }) {
   const [openId, setOpenId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [only, setOnly] = useState('all')
+  const [sort, setSort] = useState('recent')
+  const [shown, setShown] = useState(PAGE)
   const names = new Map(view.positions.map((p) => [p.shareholder_id, p.name]))
   const open = view.movements.find((m) => m.id === openId)
   if (view.movements.length === 0) return <p>Aucun mouvement.</p>
+  const kinds = [...new Set(view.movements.map((m) => (m.contested ? 'contested' : m.status)))]
+  const compare = (MOVEMENT_SORTS.find((s) => s.key === sort) ?? MOVEMENT_SORTS[0])?.compare
+  const found = view.movements
+    .filter((m) => only === 'all' || (only === 'contested' ? m.contested : m.status === only))
+    .filter((m) =>
+      matches(
+        `${names.get(m.shareholder_id) ?? ''} ${MOVEMENT_TYPES[m.type] ?? ''} ${m.rationale}`,
+        search,
+      ),
+    )
+    .toSorted(compare)
   const status = (m: CapitalMovement) =>
     m.contested
       ? { label: 'Contesté', tone: 'ko', testId: 'movement-status' }
@@ -110,8 +88,36 @@ export function Movements({
         }
   return (
     <div className="panel">
+      {view.movements.length > PAGE && (
+        <ListTools
+          search={search}
+          onSearch={(value) => (setSearch(value), setShown(PAGE))}
+          placeholder="Chercher : personne, type, motif"
+          sorts={MOVEMENT_SORTS}
+          sort={sort}
+          onSort={setSort}
+        >
+          {kinds.length > 1 && (
+            <label>
+              <span>État</span>
+              <select
+                value={only}
+                onChange={(event) => (setOnly(event.target.value), setShown(PAGE))}
+                data-testid="movement-filter"
+              >
+                <option value="all">Tous</option>
+                {kinds.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kind === 'contested' ? 'Contestés' : (MOVEMENT_STATUS[kind] ?? kind)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </ListTools>
+      )}
       <ul className="records" data-testid="capital-movements">
-        {view.movements.map((m) => (
+        {found.slice(0, shown).map((m) => (
           <RecordRow
             key={m.id}
             testId="capital-movement"
@@ -124,6 +130,8 @@ export function Movements({
           />
         ))}
       </ul>
+      {found.length === 0 && <p>Aucun mouvement ne correspond.</p>}
+      <MoreButton left={found.length - shown} onMore={() => setShown(shown + PAGE)} />
       {open && (
         <RecordSheet
           key={open.id}
