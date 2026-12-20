@@ -5,6 +5,11 @@
 export type Account = {
   // Prénom de la personne connectée ; null sans fiche d'annuaire.
   given_name: string | null
+  user_id: string
+  family_name: string | null
+  email: string | null
+  // Choix de photo en cours ; null : initiales.
+  photo: string | null
   connected_at: string
   session_expires_at: string
   previous_login_at: string | null
@@ -63,6 +68,10 @@ function asAccount(body: unknown): Account {
   }
   return {
     given_name: typeof body.given_name === 'string' ? body.given_name : null,
+    user_id: typeof body.user_id === 'string' ? body.user_id : '',
+    family_name: typeof body.family_name === 'string' ? body.family_name : null,
+    email: typeof body.email === 'string' ? body.email : null,
+    photo: typeof body.photo === 'string' ? body.photo : null,
     connected_at: body.connected_at,
     session_expires_at: body.session_expires_at,
     previous_login_at: body.previous_login_at,
@@ -1042,7 +1051,7 @@ export async function fetchDecisionChoices(
   }))
 }
 
-// --- Fiche par actionnaire (§6.B) ---
+// --- Fiche par associé (§6.B) ---
 
 export type ShareholderSheet = {
   shareholder_id: string
@@ -1470,7 +1479,16 @@ export async function changeObjectiveItemStatus(
 }
 
 // Mode d'emploi (SPEC §4.9, #23) : sections permises, visite guidée et notice d'information.
-export type GuideSection = { id: string; title: string; path: string; body: string[] }
+export type GuideSection = {
+  id: string
+  title: string
+  path: string
+  theme: string
+  // La réponse en une phrase, les étapes dans l'ordre, puis ce qu'il est bon de savoir.
+  summary: string
+  body: string[]
+  tips: string[]
+}
 export type TourStep = { id: string; title: string; path: string; text: string }
 export type Notice = {
   version: string
@@ -1478,7 +1496,12 @@ export type Notice = {
   parts: { title: string; text: string }[]
   acknowledged: boolean
 }
-export type GuideView = { sections: GuideSection[]; tour: TourStep[]; notice: Notice }
+export type GuideView = {
+  themes: { id: string; title: string }[]
+  sections: GuideSection[]
+  tour: TourStep[]
+  notice: Notice
+}
 
 export async function fetchGuide(signal?: AbortSignal): Promise<GuideView> {
   const body = await getJson('/api/guide', signal)

@@ -24,290 +24,119 @@ class Section:
     title: str
     # Page de Jini à laquelle la section se rapporte (l'aide « ? » de cette page l'ouvre).
     path: str
+    # Les étapes, dans l'ordre, écrites pour quelqu'un qui découvre Jini : une action par étape.
     body: tuple[str, ...]
     # Phrase de la visite guidée ; None : la section n'est pas une étape de la visite.
     tour: str | None = None
+    # Rubrique du mode d'emploi (THEMES), réponse en une phrase, et ce qu'il est bon de savoir.
+    theme: str = "start"
+    summary: str = ""
+    tips: tuple[str, ...] = ()
 
+
+# Rubriques, dans l'ordre d'affichage.
+THEMES: tuple[tuple[str, str], ...] = (
+    ("start", "Pour commencer"),
+    ("work", "Au quotidien"),
+    ("money", "L'argent de l'entreprise"),
+    ("capital", "Le capital et les associés"),
+    ("company", "La vie de l'entreprise"),
+)
 
 GUIDE: tuple[Section, ...] = (
     Section(
         "a-faire",
         P.OWN_ACCOUNT_READ,
-        "À faire pour moi",
+        "Savoir ce que je dois faire",
         "/",
         (
-            "L'accueil liste ce qui attend une action de votre part : une validation, une "
-            "vérification de votre ligne du capital, un justificatif à joindre.",
-            "Chaque tâche ouvre directement la bonne page. Un mail vous prévient aussi, sans "
-            "aucune donnée : il contient seulement un lien vers Jini.",
+            "Ouvrez l'accueil et regardez le cadre « À faire pour moi ».",
+            "Cliquez sur le bouton au bout de la ligne : Jini ouvre la bonne page.",
+            "Répondez. La ligne disparaît quand c'est fait.",
         ),
-        "Commencez chaque visite par « À faire pour moi » : tout ce qui vous attend y est.",
+        tour=(
+            "Commencez chaque visite par « À faire pour moi », sur l'accueil : tout ce qui vous "
+            "attend y est."
+        ),
+        theme="start",
+        summary=("L'accueil rassemble tout ce qui attend une réponse de votre part."),
+        tips=(
+            "Le cadre est vide ? Rien ne vous attend.",
+            "Un mail vous prévient aussi. Il contient seulement un lien vers Jini.",
+        ),
     ),
     Section(
         "compte",
         P.OWN_ACCOUNT_READ,
-        "Mon compte et ma connexion",
+        "Me connecter plus facilement",
         "/account",
         (
-            "Connectez-vous avec une passkey : l'empreinte ou le code de votre téléphone suffit. "
-            "Les rôles sensibles (fondateur, Président, finance) en exigent deux.",
-            "Sur un ordinateur partagé, n'enregistrez pas de passkey : utilisez celle de votre "
-            "téléphone en scannant le QR code de la page de connexion.",
-            "Gardez vos codes de secours en lieu sûr, hors de l'ordinateur.",
-            "« Mon compte » montre vos rôles et votre dernière connexion. Une connexion que vous "
-            "ne reconnaissez pas se signale aussitôt au Président.",
+            "Ouvrez « Mon compte », puis « Ajouter une passkey ».",
+            "Suivez l'écran. Si un QR code s'affiche, scannez-le avec votre téléphone.",
+            "Revenez dans Jini et cliquez sur « C'est fait : vérifier ».",
         ),
-        "Votre compte : vos rôles, vos passkeys et votre dernière connexion.",
-    ),
-    Section(
-        "modeles",
-        P.TEMPLATES_USE,
-        "Créer un document depuis un modèle",
-        "/modeles",
-        (
-            "Choisissez un modèle (contrat, attestation, reçu…), remplissez les champs, et le PDF "
-            "est prêt. Vous pouvez ensuite le faire signer ou le ranger dans Documents.",
-            "Un modèle est un fichier Word. Pour le changer : téléchargez-le, modifiez-le, puis "
-            "envoyez la nouvelle version. Un champ s'écrit {{ nom_du_champ }}, en minuscules.",
-            "Tant que le Président n'a pas validé une version, le document porte la mention "
-            "« PROVISOIRE, à valider ».",
+        tour=("Votre compte : vos rôles, vos passkeys et votre dernière connexion."),
+        theme="start",
+        summary=(
+            "Une passkey remplace le mot de passe par votre empreinte, votre visage ou le "
+            "code de votre téléphone."
         ),
-    ),
-    Section(
-        "paie",
-        P.PAYROLL_MANAGE,
-        "Préparer la paie du mois",
-        "/paie",
-        (
-            "Une seule fois par personne : sa fiche contrat (poste, date d'embauche, salaire de "
-            "base). Puis, chaque mois, ses primes, absences, congés et avances.",
-            "Téléchargez le fichier du mois et donnez-le au comptable. Il complète le brut, les "
-            "retenues et le net. S'il ajoute une colonne, par exemple une cotisation, elle "
-            "apparaît sur la fiche.",
-            "Renvoyez son fichier : Jini le contrôle, vous montre chaque ligne, puis crée une "
-            "fiche par personne. Vous pouvez aussi déposer un PDF déjà fait.",
-            "Jini ne calcule ni cotisation ni impôt. Une erreur se corrige par une fiche "
-            "rectificative : l'ancienne reste visible.",
-        ),
-    ),
-    Section(
-        "fiches-de-paie",
-        P.PAYSLIPS_READ_OWN,
-        "Mes fiches de paie",
-        "/fiches-de-paie",
-        (
-            "Vos fiches sont rangées par mois. Un mail vous prévient quand une nouvelle arrive.",
-            "Seuls vous, le Président et la finance peuvent les ouvrir. Chaque ouverture est "
-            "journalisée.",
+        tips=(
+            "N'enregistrez jamais de passkey sur un ordinateur partagé.",
+            "Fondateurs, Président et finance en ont besoin de deux, sur deux appareils.",
+            "Une connexion que vous ne reconnaissez pas ? Prévenez le Président.",
         ),
     ),
     Section(
         "annuaire",
         P.DIRECTORY_READ,
-        "Annuaire et organigramme",
+        "Trouver un collègue",
         "/directory",
         (
-            "L'organigramme part de la direction et descend par pôle jusqu'à chaque personne.",
-            "Votre photo est facultative : ajoutez-la ou retirez-la dans « Mon compte ». Sans "
-            "photo, vos initiales s'affichent.",
+            "Ouvrez « Annuaire et organigramme ».",
+            "Cherchez la personne par son pôle.",
+            "Pour ajouter votre photo, allez dans « Mon compte ».",
+        ),
+        theme="start",
+        summary=("L'organigramme montre qui fait quoi, de la direction jusqu'à chaque personne."),
+        tips=("La photo est facultative.",),
+    ),
+    Section(
+        "depenses",
+        P.EXPENSES_SUBMIT,
+        "Enregistrer une dépense",
+        "/expenses",
+        (
+            "Ouvrez « Dépenses », puis « Nouvelle dépense ».",
+            "Prenez le reçu en photo.",
+            "Indiquez le montant, la date et pourquoi vous avez dépensé.",
+            "Envoyez. Vous suivez ensuite la réponse dans la même page.",
+        ),
+        tour=("Une dépense se saisit depuis le téléphone, photo du reçu comprise."),
+        theme="work",
+        summary=("Une dépense se saisit dès qu'elle a lieu, depuis votre téléphone."),
+        tips=(
+            (
+                "Vous avez payé de votre poche ? Indiquez une fois comment vous rembourser, "
+                "dans « Mon compte »."
+            ),
+            "Un reçu qui manque vous est rappelé.",
         ),
     ),
     Section(
         "justificatifs",
         P.FILES_UPLOAD,
-        "Justificatifs",
+        "Retrouver un fichier que j'ai envoyé",
         "/files",
         (
-            "Formats acceptés : PDF, JPG, PNG, HEIC, DOCX, XLSX. Sur téléphone, prenez la pièce "
-            "en photo directement.",
-            "Vous retrouvez vos pièces ; un justificatif ne s'efface jamais.",
+            "Ouvrez « Mes fichiers envoyés ».",
+            "Cliquez sur un fichier pour l'ouvrir.",
         ),
-    ),
-    Section(
-        "capital",
-        P.CAPITAL_READ_OWN,
-        "Ma part du capital",
-        "/capital",
-        (
-            "La page Capital montre la répartition et vos lignes : actions, montant souscrit, "
-            "libéré, reste à libérer.",
-            "Vérifiez chacune de vos lignes. Si l'une est fausse, signalez-la avec un pourquoi : "
-            "un fondateur la traite et la discussion reste attachée à la ligne.",
-            "Votre fiche d'actionnaire, les programmes, les prêts et les dividendes sont dans le "
-            "menu.",
-        ),
-        "Votre part du capital : vérifiez vos lignes et signalez toute erreur.",
-    ),
-    Section(
-        "capital-registre",
-        P.CAPITAL_READ,
-        "Registre du capital",
-        "/capital",
-        (
-            "Le registre complet est en ajout seul : une erreur se corrige par une écriture liée "
-            "avec son pourquoi, jamais par effacement.",
-            "Un mouvement n'est effectif qu'après sa validation et la fin du délai d'opposition "
-            "des fondateurs.",
-        ),
-    ),
-    Section(
-        "capital-valider",
-        P.CAPITAL_VALIDATE,
-        "Proposer et valider un mouvement",
-        "/capital",
-        (
-            "La finance propose, une autre personne éligible valide : personne ne valide sa "
-            "propre opération.",
-            "Si personne n'est éligible, l'opération est bloquée et une alerte part ; rien n'est "
-            "validé automatiquement.",
-        ),
-        "Les mouvements du capital à proposer ou valider vous attendent ici.",
-    ),
-    Section(
-        "capital-opposition",
-        P.CAPITAL_OPPOSE,
-        "S'opposer à un mouvement",
-        "/capital",
-        (
-            "Pendant le délai d'opposition, un fondateur peut s'opposer avec un pourquoi : le "
-            "mouvement est alors suspendu.",
-        ),
-    ),
-    Section(
-        "statuts",
-        P.CAPITAL_READ,
-        "Paramètres statutaires",
-        "/statuts",
-        (
-            "Les règles des statuts sont des valeurs saisies ici (délai d'opposition, cessions, "
-            "dividendes) ; un changement suit son circuit de validation.",
-        ),
-    ),
-    Section(
-        "export",
-        P.CAPITAL_EXPORT,
-        "Export chiffré du registre",
-        "/capital",
-        (
-            "Le fichier Excel est chiffré par un mot de passe que vous choisissez et que Jini ne "
-            "garde pas. Il ne part jamais par mail ; sa conservation vous revient.",
-        ),
-    ),
-    Section(
-        "depenses",
-        P.EXPENSES_SUBMIT,
-        "Saisir une dépense",
-        "/expenses",
-        (
-            "Saisissez la dépense dès qu'elle a lieu, depuis votre téléphone, avec sa photo.",
-            "Avance de frais : renseignez une fois votre moyen de remboursement (RIB ou Airtel "
-            "Money, Moov Money).",
-            "Un justificatif manquant est rappelé après trois puis sept jours.",
-        ),
-        "Une dépense se saisit depuis le téléphone, photo du justificatif comprise.",
-    ),
-    Section(
-        "depenses-valider",
-        P.EXPENSES_VALIDATE,
-        "Valider une dépense",
-        "/expenses",
-        (
-            "Vous validez les dépenses de votre périmètre, jamais les vôtres. Un refus exige un "
-            "pourquoi.",
-            "Au-dessus du seuil de double validation, une seconde personne valide aussi.",
-        ),
-        "Les dépenses à valider de votre périmètre arrivent dans « À faire pour moi ».",
-    ),
-    Section(
-        "depenses-payer",
-        P.EXPENSES_PAY,
-        "Payer une dépense approuvée",
-        "/expenses",
-        (
-            "Marquez la dépense payée avec la date et la référence du virement. Le moyen de "
-            "remboursement complet n'est visible que par vous, et chaque consultation est "
-            "journalisée.",
-        ),
-        "Les paiements à faire : chaque dépense approuvée attend sa date et sa référence.",
-    ),
-    Section(
-        "depenses-synthese",
-        P.EXPENSES_SUMMARY,
-        "Dépenses de l'entreprise",
-        "/expenses",
-        ("Vous voyez les totaux et le détail des dépenses importantes approuvées.",),
-    ),
-    Section(
-        "recettes",
-        P.REVENUES_READ,
-        "Recettes",
-        "/revenues",
-        (
-            "Les recettes du mois par catégorie. Un mois clos ne change plus : une correction va "
-            "dans le mois ouvert.",
-        ),
-    ),
-    Section(
-        "engagements",
-        P.COMMITMENTS_LIST,
-        "Engagements récurrents",
-        "/engagements",
-        (
-            "Loyers, assurances, abonnements : chaque échéance crée la dépense à payer. Le "
-            "référent répond régulièrement à « Toujours utile ? ».",
-        ),
-    ),
-    Section(
-        "budgets",
-        P.BUDGETS_READ,
-        "Budgets des pôles",
-        "/budgets",
-        ("Le budget mensuel de chaque pôle et ce qui en est consommé.",),
-    ),
-    Section(
-        "prets",
-        P.LOANS_READ,
-        "Prêts à l'entreprise",
-        "/prets",
-        ("Ce que l'entreprise doit, à qui, ses remboursements et ses intérêts.",),
-    ),
-    Section(
-        "patrimoine",
-        P.ASSETS_USE,
-        "Patrimoine",
-        "/patrimoine",
-        (
-            "Chaque bien a sa fiche : état, pôle, personne à qui il est confié, historique.",
-            "Un bien acheté est confirmé quand sa dépense est approuvée. Un bien hors service ou "
-            "vendu exige un pourquoi.",
-            "À votre départ, les biens qui vous sont confiés sont réattribués.",
-        ),
-        "Les biens qui vous sont confiés et leur état sont dans « Patrimoine ».",
-    ),
-    Section(
-        "objectifs",
-        P.OBJECTIVES_USE,
-        "Objectifs",
-        "/objectifs",
-        (
-            "Chaque objectif a un porteur, des pôles concernés, une priorité et des déclinaisons "
-            "qui donnent son avancement.",
-            "Un abandon exige un pourquoi ; toutes les modifications restent dans l'historique.",
-        ),
-        "Les objectifs de l'entreprise et leur avancement sont dans « Objectifs ».",
-    ),
-    Section(
-        "coffre-fort",
-        P.VAULT_USE,
-        "Coffre-fort documentaire",
-        "/coffre-fort",
-        (
-            "Statuts, pacte, RCCM, contrats, assurances : chaque document a son public (des "
-            "rôles, des pôles, des personnes), et vous ne voyez que ceux qui vous concernent.",
-            "La finance et le Président ajoutent les documents ; une nouvelle version remplace "
-            "l'ancienne, qui reste consultable. Chaque consultation est journalisée.",
-            "Une échéance déclenche une alerte avant la date. Jini n'est jamais la seule copie "
-            "des documents fondamentaux : gardez les originaux.",
+        theme="work",
+        summary=("Tous vos reçus et documents envoyés restent disponibles."),
+        tips=(
+            "Formats acceptés : PDF, photo, Word et Excel.",
+            "Un fichier envoyé ne s'efface pas.",
         ),
     ),
     Section(
@@ -316,43 +145,296 @@ GUIDE: tuple[Section, ...] = (
         "Signer un document",
         "/signatures",
         (
-            "Les documents à signer apparaissent ici. Ouvrez le document : le bouton du bas vous "
-            "mène à chaque champ à remplir.",
-            "Dessinez votre signature au doigt ou à la souris, cochez le consentement, puis "
-            "signez. Jini peut vous demander de vous reconnecter avec votre passkey.",
-            "Vous pouvez refuser, avec un motif. Quand tous ont signé, le document et son "
-            "certificat de preuve sont scellés et envoyés à chacun.",
-            "Un tiers vérifie un document signé avec son code, sur la page « Vérifier ».",
+            "Ouvrez « Signatures » et choisissez le document.",
+            (
+                "Lisez-le, puis appuyez sur le bouton du bas : il vous mène à chaque champ à "
+                "remplir."
+            ),
+            "Dessinez votre signature.",
+            "Cochez que vous êtes d'accord, puis signez.",
         ),
-        "Les documents qui attendent votre signature sont dans « Signatures ».",
+        tour=("Les documents qui attendent votre signature sont dans « Signatures »."),
+        theme="work",
+        summary=("Lisez le document, puis signez du doigt ou à la souris."),
+        tips=(
+            "Vous n'êtes pas d'accord ? Refusez et dites pourquoi.",
+            ("Quand tout le monde a signé, chacun reçoit le document et sa preuve par mail."),
+        ),
     ),
     Section(
         "signatures-envoi",
         P.SIGNATURES_SEND,
-        "Envoyer un document à signer",
+        "Faire signer un document",
         "/signatures",
         (
-            "Choisissez un document (PDF, Word, Excel ou photo), puis les signataires : personnes "
-            "de Jini ou extérieures. Posez ensuite leurs signatures sur la page.",
-            "Un signataire extérieur reçoit un lien personnel, puis un code à usage unique par "
-            "mail au moment de signer. Vous pouvez annuler une demande en cours, avec un motif.",
-            "Champs à remplir : pour un signataire, pour tous, ou pour vous (rempli à l'envoi). "
-            "Nom, mail et date sont écrits par Jini ; un montant l'est en chiffres et en lettres.",
-            "Glissez un champ pour le déplacer, tirez son coin pour l'agrandir. Une relance part "
-            "quelques jours avant l'échéance (réglable).",
+            "Ouvrez « Signatures », puis « Faire signer », et choisissez le document.",
+            "Choisissez les signataires et la date limite.",
+            (
+                "Choisissez une personne en haut, puis cliquez sur « Signature » pour poser "
+                "son emplacement. Glissez-le au bon endroit."
+            ),
+            "Recommencez pour chaque personne, puis envoyez.",
+        ),
+        theme="work",
+        summary=(
+            "Envoyez un PDF, un Word, un Excel ou une photo à signer, même à quelqu'un d'extérieur."
+        ),
+        tips=(
+            "Chaque personne signe une seule fois.",
+            "« Pour tous » pose le même champ pour chacun.",
+            ("« Moi, avant l'envoi » sert à écrire vous-même quelque chose sur le document."),
+            "Une personne extérieure reçoit un lien, puis un code par mail.",
         ),
     ),
     Section(
-        "inscription",
-        P.SHAREHOLDERS_REGISTER,
-        "Inviter une personne non listée",
-        "/directory",
+        "modeles",
+        P.TEMPLATES_USE,
+        "Créer un contrat ou une attestation",
+        "/modeles",
         (
-            "Depuis l'annuaire, créez un lien d'inscription (usage unique, durée réglable) et "
-            "envoyez-le à la personne : elle crée son compte avec sa passkey.",
-            "Son compte reste en attente, sans accès, jusqu'à une décision qui lui donne son rôle "
-            "(associé, fonction) : elle apparaît alors dans la page Décisions.",
+            "Ouvrez « Modèles » et choisissez un modèle.",
+            "Remplissez les champs demandés.",
+            "Faites-le signer, ou rangez-le dans « Documents ».",
         ),
+        theme="work",
+        summary=("Jini remplit un modèle Word à votre place et vous donne un PDF."),
+        tips=(
+            "Pour changer un modèle : téléchargez le Word, modifiez-le, puis renvoyez-le.",
+            ("La mention « PROVISOIRE » reste tant que le Président n'a pas validé le modèle."),
+        ),
+    ),
+    Section(
+        "coffre-fort",
+        P.VAULT_USE,
+        "Trouver un document de l'entreprise",
+        "/coffre-fort",
+        (
+            "Ouvrez « Documents ».",
+            "Cliquez sur un document pour le lire.",
+        ),
+        theme="work",
+        summary=("Statuts, contrats et assurances sont rangés au même endroit."),
+        tips=(
+            "Vous ne voyez que les documents qui vous concernent.",
+            "Gardez toujours les originaux importants ailleurs.",
+        ),
+    ),
+    Section(
+        "fiches-de-paie",
+        P.PAYSLIPS_READ_OWN,
+        "Voir mes fiches de paie",
+        "/fiches-de-paie",
+        (
+            "Ouvrez « Mes fiches de paie ».",
+            "Cliquez sur un mois pour ouvrir la fiche.",
+        ),
+        theme="work",
+        summary=("Vos fiches sont rangées par mois."),
+        tips=("Seuls vous, le Président et la finance peuvent les ouvrir.",),
+    ),
+    Section(
+        "depenses-valider",
+        P.EXPENSES_VALIDATE,
+        "Valider une dépense",
+        "/expenses",
+        (
+            "Ouvrez la dépense depuis le cadre « À faire pour moi » ou la page « Dépenses ».",
+            "Regardez le reçu et le motif.",
+            "Validez, ou refusez en disant pourquoi.",
+        ),
+        tour=("Les dépenses à valider arrivent dans le cadre « À faire pour moi »."),
+        theme="money",
+        summary=("Vous décidez des dépenses de votre équipe, jamais des vôtres."),
+        tips=("Une grosse dépense demande l'accord d'une deuxième personne.",),
+    ),
+    Section(
+        "depenses-payer",
+        P.EXPENSES_PAY,
+        "Payer une dépense validée",
+        "/expenses",
+        (
+            "Ouvrez la dépense validée.",
+            "Faites le paiement avec vos moyens habituels.",
+            "Notez la date et la référence du paiement.",
+        ),
+        tour=("Les paiements à faire : chaque dépense validée attend sa date et sa référence."),
+        theme="money",
+        summary=("Une fois le virement fait, notez-le dans Jini."),
+        tips=(
+            (
+                "Vous seul voyez les coordonnées de remboursement en entier. Chaque "
+                "consultation est notée."
+            ),
+        ),
+    ),
+    Section(
+        "depenses-synthese",
+        P.EXPENSES_SUMMARY,
+        "Voir ce que l'entreprise dépense",
+        "/expenses",
+        (
+            "Ouvrez « Dépenses ».",
+            "Regardez les totaux par mois et par type.",
+        ),
+        theme="money",
+        summary=("Vous voyez les totaux et les dépenses importantes."),
+    ),
+    Section(
+        "recettes",
+        P.REVENUES_READ,
+        "Suivre les recettes",
+        "/revenues",
+        (
+            "Ouvrez « Recettes ».",
+            "Choisissez un mois pour voir son détail.",
+        ),
+        theme="money",
+        summary=("Ce que l'entreprise a encaissé, mois par mois."),
+        tips=("Un mois fermé ne change plus. Une correction se note dans le mois en cours.",),
+    ),
+    Section(
+        "budgets",
+        P.BUDGETS_READ,
+        "Suivre le budget d'un pôle",
+        "/budgets",
+        (
+            "Ouvrez « Budgets des pôles ».",
+            "Regardez la barre de chaque pôle : elle montre ce qui est utilisé.",
+        ),
+        theme="money",
+        summary=("Ce que chaque pôle peut dépenser, et ce qu'il a déjà dépensé."),
+    ),
+    Section(
+        "engagements",
+        P.COMMITMENTS_LIST,
+        "Suivre un loyer ou un abonnement",
+        "/engagements",
+        (
+            "Ouvrez « Engagements récurrents ».",
+            "Cliquez sur une ligne pour voir la prochaine échéance.",
+            "Si vous en êtes responsable, répondez à « Toujours utile ? ».",
+        ),
+        theme="money",
+        summary=("Jini crée tout seul la dépense à chaque échéance."),
+    ),
+    Section(
+        "paie",
+        P.PAYROLL_MANAGE,
+        "Préparer la paie du mois",
+        "/paie",
+        (
+            "La première fois : créez le contrat de chaque personne.",
+            "Chaque mois : ajoutez primes, absences, congés et avances.",
+            "Téléchargez le fichier du mois et donnez-le au comptable.",
+            "Renvoyez son fichier dans Jini, vérifiez, puis créez les fiches.",
+        ),
+        theme="money",
+        summary=(
+            "Jini rassemble les informations, le comptable calcule, Jini distribue les fiches."
+        ),
+        tips=(
+            "Jini ne calcule ni cotisation ni impôt.",
+            "Une erreur ? Faites une fiche corrigée. L'ancienne reste visible.",
+        ),
+    ),
+    Section(
+        "rapport",
+        P.MONTHLY_REPORT_READ,
+        "Lire le rapport du mois",
+        "/rapport-mensuel",
+        (
+            "Ouvrez « Rapport mensuel ».",
+            "Choisissez le mois.",
+        ),
+        theme="money",
+        summary=("Recettes, dépenses et évolution, en une page."),
+        tips=("Le rapport du mois en cours peut encore changer.",),
+    ),
+    Section(
+        "prets",
+        P.LOANS_READ,
+        "Voir les prêts de l'entreprise",
+        "/prets",
+        (
+            "Ouvrez « Prêts à l'entreprise ».",
+            "Cliquez sur un prêt pour voir ses remboursements.",
+        ),
+        theme="money",
+        summary=("Ce que l'entreprise doit, à qui, et ce qui est déjà remboursé."),
+    ),
+    Section(
+        "capital",
+        P.CAPITAL_READ_OWN,
+        "Voir mes actions",
+        "/capital",
+        (
+            "Ouvrez « Capital ».",
+            "Regardez la répartition : chaque associé et sa part.",
+            (
+                "Dans vos mouvements, vérifiez chaque ligne : « Cette ligne est juste », ou "
+                "signalez un problème."
+            ),
+        ),
+        tour=("Votre part du capital : vérifiez vos lignes et signalez toute erreur."),
+        theme="capital",
+        summary=("Combien d'actions vous avez, et la part de chacun."),
+        tips=(
+            (
+                "« Souscrit » : ce que vous avez promis de verser. « Libéré » : ce que vous "
+                "avez déjà versé."
+            ),
+            "Le détail est dans « Ma fiche d'associé ».",
+        ),
+    ),
+    Section(
+        "capital-registre",
+        P.CAPITAL_READ,
+        "Comprendre le registre du capital",
+        "/capital",
+        (
+            "Ouvrez « Capital » et descendez jusqu'au registre.",
+            "Cliquez sur une ligne pour voir qui, combien et pourquoi.",
+        ),
+        theme="capital",
+        summary=("La liste de tout ce qui a changé dans le capital, depuis le début."),
+        tips=(
+            "Rien ne s'efface. Une erreur se corrige par une nouvelle ligne.",
+            (
+                "Une ligne compte après sa validation et quelques jours laissés aux "
+                "fondateurs pour s'opposer."
+            ),
+        ),
+    ),
+    Section(
+        "capital-valider",
+        P.CAPITAL_VALIDATE,
+        "Proposer ou valider un mouvement",
+        "/capital",
+        (
+            "Ouvrez le mouvement dans « Capital ».",
+            "Vérifiez les noms, le nombre d'actions et le montant.",
+            "Validez, ou refusez en disant pourquoi.",
+        ),
+        tour=("Les mouvements du capital à proposer ou à valider vous attendent ici."),
+        theme="capital",
+        summary=("La finance propose, une autre personne valide."),
+        tips=(
+            "Personne ne valide sa propre opération.",
+            "Si personne ne peut valider, les fondateurs sont prévenus.",
+        ),
+    ),
+    Section(
+        "capital-opposition",
+        P.CAPITAL_OPPOSE,
+        "S'opposer à un mouvement",
+        "/capital",
+        (
+            "Ouvrez le mouvement, depuis « À faire pour moi » ou « Capital ».",
+            "Cliquez sur « S'opposer » et dites pourquoi.",
+        ),
+        theme="capital",
+        summary=("Un fondateur a quelques jours pour bloquer un mouvement validé."),
+        tips=("Le mouvement est suspendu jusqu'à une décision.",),
     ),
     Section(
         "cession",
@@ -360,55 +442,130 @@ GUIDE: tuple[Section, ...] = (
         "Céder des actions",
         "/capital",
         (
-            "« Céder des actions » inscrit le mouvement au registre, calcule le prix total et "
-            "remplit l'acte de cession. « Faire signer » l'ouvre avec les deux parties déjà "
-            "choisies : posez leurs signatures, puis envoyez.",
-            "L'acte et l'ordre de mouvement se créent aussi plus tard, depuis la fiche de la "
-            "cession.",
-            "La cession est libre ; agrément ou préemption ne s'appliquent que si les paramètres "
-            "statutaires les prévoient.",
+            "Ouvrez « Capital », puis « Céder des actions ».",
+            ("Choisissez qui cède, qui reçoit, combien et à quel prix. Jini calcule le total."),
+            (
+                "Cliquez sur « Faire signer » : l'acte est déjà rempli et les deux personnes "
+                "déjà choisies."
+            ),
         ),
+        theme="capital",
+        summary=("Un associé vend ou donne ses actions à un autre."),
+        tips=(
+            "L'acte peut aussi se créer plus tard, depuis la fiche de la cession.",
+            "Si les statuts demandent un accord, Jini vous le dit.",
+        ),
+    ),
+    Section(
+        "statuts",
+        P.CAPITAL_READ,
+        "Voir les règles des statuts",
+        "/statuts",
+        (
+            "Ouvrez « Paramètres statutaires ».",
+            ("Pour en changer une, cliquez dessus et choisissez la décision qui l'autorise."),
+        ),
+        theme="capital",
+        summary=("Les règles de vos statuts que Jini applique."),
+        tips=("Un changement doit être validé.",),
+    ),
+    Section(
+        "export",
+        P.CAPITAL_EXPORT,
+        "Exporter le registre du capital",
+        "/capital",
+        (
+            "Ouvrez « Capital », puis « Exporter le registre ».",
+            "Choisissez un mot de passe et gardez-le bien.",
+        ),
+        theme="capital",
+        summary=("Un fichier Excel protégé par un mot de passe."),
+        tips=("Jini ne garde pas ce mot de passe et n'envoie jamais ce fichier par mail.",),
     ),
     Section(
         "decisions",
         P.DECISIONS_READ,
-        "Registre des décisions",
+        "Noter une décision",
         "/decisions",
         (
-            "Les décisions qui nomment, retirent une qualité, suspendent ou lèvent une "
-            "opération. Une décision suit un circuit d'inscription et de confirmation.",
+            "Ouvrez « Décisions » pour lire celles déjà prises.",
+            "Pour en ajouter une : « Nouvelle décision », un titre et un résumé.",
+            "Ajoutez les participants et les motifs si vous voulez un procès-verbal.",
+        ),
+        theme="company",
+        summary=("Chaque décision importante garde sa trace, avec ses raisons."),
+        tips=(
+            "C'est aussi une décision qui donne ou retire un rôle à quelqu'un.",
+            "Une autre personne doit parfois confirmer.",
         ),
     ),
     Section(
-        "rapport",
-        P.MONTHLY_REPORT_READ,
-        "Rapport mensuel",
-        "/rapport-mensuel",
-        ("Le rapport est provisoire tant que le mois est ouvert, définitif après sa clôture.",),
-    ),
-    Section(
-        "reglages",
-        P.SETTINGS_READ,
-        "Réglages",
-        "/reglages",
+        "objectifs",
+        P.OBJECTIVES_USE,
+        "Suivre les objectifs",
+        "/objectifs",
         (
-            "Seuils et délais courants. Seul le Président les change, avec un pourquoi ; chaque "
-            "changement est tracé.",
-            "Circuits de validation : pour les dépenses et le capital, qui valide à chaque étape "
-            "et combien de personnes. Par défaut, les circuits de départ ; personne ne valide sa "
-            "propre opération, et une opération sans valideur possible est bloquée avec une "
-            "alerte.",
+            "Ouvrez « Objectifs ».",
+            "Cliquez sur un objectif pour voir ses étapes.",
         ),
+        tour=("Les objectifs de l'entreprise et leur avancement sont dans « Objectifs »."),
+        theme="company",
+        summary=("Où va l'entreprise, et où elle en est."),
+        tips=("Abandonner un objectif demande de dire pourquoi.",),
+    ),
+    Section(
+        "patrimoine",
+        P.ASSETS_USE,
+        "Voir le matériel",
+        "/patrimoine",
+        (
+            "Ouvrez « Patrimoine ».",
+            "Cliquez sur un bien pour voir son état et à qui il est confié.",
+        ),
+        tour=("Les biens qui vous sont confiés et leur état sont dans « Patrimoine »."),
+        theme="company",
+        summary=("Véhicules, ordinateurs, terminaux : chaque bien a sa fiche."),
+        tips=("Un bien cassé ou vendu se note avec la raison.",),
+    ),
+    Section(
+        "inscription",
+        P.SHAREHOLDERS_REGISTER,
+        "Inviter quelqu'un dans Jini",
+        "/directory",
+        (
+            "Ouvrez « Annuaire », puis « Inviter par un lien ».",
+            "Copiez le lien et envoyez-le.",
+            "Quand elle est inscrite, créez une décision qui lui donne son rôle.",
+        ),
+        theme="company",
+        summary=("La personne s'inscrit elle-même avec un lien."),
+        tips=("Sans rôle, elle ne voit rien. Le lien ne sert qu'une fois.",),
     ),
     Section(
         "depart",
         P.PEOPLE_OFFBOARD,
-        "Départ d'un collaborateur",
+        "Gérer un départ",
         "/directory",
         (
-            "La liste de départ montre ce qu'il faut réattribuer (fonctions, engagements, biens) "
-            "avant de clore le compte.",
+            "Ouvrez « Annuaire », puis « Départ d'un collaborateur ».",
+            "Choisissez la personne et confiez ses tâches et son matériel à d'autres.",
+            "Fermez son compte.",
         ),
+        theme="company",
+        summary=("Jini liste ce qu'il faut confier à quelqu'un d'autre."),
+    ),
+    Section(
+        "reglages",
+        P.SETTINGS_READ,
+        "Changer un réglage",
+        "/reglages",
+        (
+            "Ouvrez « Réglages » et cherchez un mot, par exemple « signature ».",
+            "Cliquez sur la ligne, changez la valeur et dites pourquoi.",
+        ),
+        theme="company",
+        summary=("Seuils, délais, et qui valide quoi."),
+        tips=("Seul le Président change un réglage. Chaque changement est noté.",),
     ),
 )
 
@@ -449,7 +606,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-11-18.2"
+NOTICE_VERSION = "2026-12-20"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -478,7 +635,7 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Combien de temps",
         "Les pièces comptables 10 ans ; le registre du capital et les décisions toute la vie de "
         "la société ; les adresses IP et appareils 12 mois. Un compte désactivé est ensuite "
-        "anonymisé, sauf pour les actionnaires et les fondateurs.",
+        "anonymisé, sauf pour les associés et les fondateurs.",
     ),
     (
         "Vos droits",

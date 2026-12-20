@@ -46,7 +46,7 @@ from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 Amount = Annotated[Decimal, Field(gt=0, max_digits=20, decimal_places=2)]
 

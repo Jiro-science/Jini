@@ -39,7 +39,7 @@ from jini.policies import vault as policy
 from jini.vault.models import VaultAudience, VaultDocument
 
 router = APIRouter(tags=["vault"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "document_not_found", "message": "Document introuvable."}
 
 

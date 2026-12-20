@@ -1,6 +1,6 @@
 """Signalements sur le capital (SPEC §4.4, §5.6, D39).
 
-- Qui signale : l'actionnaire sur ses propres lignes, les fondateurs sur toutes ; pourquoi
+- Qui signale : l'associé sur ses propres lignes, les fondateurs sur toutes ; pourquoi
   obligatoire.
 - Qui traite : un fondateur non concerné (ni auteur, ni valideur, ni partie de la ligne),
   désigné à tour de rôle : celui qui a le moins de signalements en cours, puis l'ordre stable des
@@ -40,7 +40,7 @@ def may_report(
 ) -> PolicyDecision:
     if actor in set(line_owners) or actor in set(founders):
         return allow({actor})
-    return block("Seul l'actionnaire concerné ou un fondateur peut signaler cette ligne")
+    return block("Seul l'associé concerné ou un fondateur peut signaler cette ligne")
 
 
 def choose_handler(

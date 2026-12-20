@@ -28,7 +28,7 @@ from jini.signatures.service import context, store_pdf
 logger = logging.getLogger("jini.signatures")
 
 router = APIRouter(tags=["signatures"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 CONVERTIBLE = (FileKind.DOCX, FileKind.XLSX, FileKind.JPEG, FileKind.PNG)
 MAX_PDF_BYTES = 50 * 1024 * 1024
 

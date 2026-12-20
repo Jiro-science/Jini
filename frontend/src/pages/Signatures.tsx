@@ -43,7 +43,7 @@ function message(error: unknown): string {
     if (error.code === 'signature_document_changed')
       return 'Le document a changé depuis votre lecture : rechargez la page.'
     if (error.code === 'signature_setup_invalid')
-      return 'Vérifiez les signataires (chacun une fois) et l’échéance.'
+      return `${error.reason ?? 'Vérifiez les signataires et la date limite'}. Revenez à l’étape « Signataires ».`
     if (error.code === 'signature_pdf_required' || error.code === 'signature_pdf_unreadable')
       return 'Seul un PDF lisible peut être signé.'
     if (error.code === 'signature_field_invalid')

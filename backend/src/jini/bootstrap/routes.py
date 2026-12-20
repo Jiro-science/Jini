@@ -44,7 +44,7 @@ from jini.policies.bootstrap import (
 logger = logging.getLogger("jini.bootstrap")
 
 router = APIRouter(tags=["bootstrap"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 REVIEW_PAGE = "/initialisation"
 NOT_FOUND = {"code": "bootstrap_not_found", "message": "Aucune initialisation à examiner."}
 PASSKEY = {"code": "passkey_required", "message": "Connectez-vous avec votre passkey."}

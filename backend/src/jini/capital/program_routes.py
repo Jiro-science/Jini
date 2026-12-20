@@ -1,7 +1,7 @@
 """Programmes d'investissement et levées (SPEC §6.B).
 
-- Lecture : toute personne qui voit le capital (actionnaires compris) ; les montants affichés
-  sont des totaux par programme, jamais la part d'une personne (fiche actionnaire).
+- Lecture : toute personne qui voit le capital (associés compris) ; les montants affichés
+  sont des totaux par programme, jamais la part d'une personne (fiche associé).
 - Création : la finance et le Président (choix prudent, journal #83) ; une levée exige une
   décision **effective** du registre des décisions, qui fixe son prix (§6.B).
 - Ajout seul : un programme, une phase ou une levée ne se modifient pas.
@@ -29,7 +29,7 @@ from jini.identity.permissions import Permission, effective_permissions, require
 from jini.identity.sessions import CurrentSession, now
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 Amount = Annotated[Decimal, Field(gt=0, max_digits=20, decimal_places=2)]
 
 

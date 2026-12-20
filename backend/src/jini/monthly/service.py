@@ -72,7 +72,7 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
 
 
 def recipients(db: Session, at: datetime) -> set[uuid.UUID]:
-    """Les associés (tout actionnaire), les fondateurs, le Président et la finance."""
+    """Les associés (tout associé), les fondateurs, le Président et la finance."""
     role_holders = holders(db, at)
     users = set(db.scalars(select(Shareholder.user_id)))
     return users | role_holders.founders | role_holders.presidents | role_holders.finance

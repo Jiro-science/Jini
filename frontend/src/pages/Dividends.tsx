@@ -86,7 +86,7 @@ export default function Dividends() {
       <PageHeader
         title="Dividendes"
         help={<Help section="capital" />}
-        lead="Ce qui revient aux actionnaires."
+        lead="Ce qui revient aux associés."
         action={
           state.type === 'ready' &&
           state.view.can_propose &&
@@ -339,7 +339,7 @@ function Lines({ lines }: { lines: Distribution['lines'] }) {
       <table className="table">
         <thead>
           <tr>
-            <th>Actionnaire</th>
+            <th>Associé</th>
             <th className="number">Base</th>
             <th className="number">Part</th>
           </tr>

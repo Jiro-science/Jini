@@ -148,7 +148,7 @@ def _capital(line: PreviewLine, settings: Settings, sheet: str) -> PlannedLine:
                 else:
                     plan.subscribe.append(extra)
     if not line.known and plan.subscribe:
-        plan.blocking.append("personne inconnue de Jini : l'enregistrer comme actionnaire d'abord")
+        plan.blocking.append("personne inconnue de Jini : l'enregistrer comme associé d'abord")
     return plan
 
 
@@ -171,9 +171,7 @@ def _charges(line: PreviewLine, settings: Settings, sheet: str) -> PlannedLine:
         else:
             plan.subscribe.append(made)
         if not line.known:
-            plan.blocking.append(
-                "personne inconnue de Jini : l'enregistrer comme actionnaire d'abord"
-            )
+            plan.blocking.append("personne inconnue de Jini : l'enregistrer comme associé d'abord")
     return plan
 
 

@@ -39,7 +39,7 @@ from jini.statutes.models import StatutoryChange
 from jini.statutes.service import CIRCUIT, in_force, objection_days
 
 router = APIRouter(tags=["statutes"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 def _refused(status: int, code: str, message: str) -> HTTPException:

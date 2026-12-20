@@ -4,7 +4,7 @@
 - RG-08 : sans prix de catégorie, le prix « tous » s'applique ; un prix `founder` prévaut pour
   les fondateurs.
 - RG-07 : le prix est copié dans le mouvement ; une souscription rattachée à une levée doit porter
-  exactement le prix applicable à l'actionnaire (jamais recalculé ensuite).
+  exactement le prix applicable à l'associé (jamais recalculé ensuite).
 Interface pure ; tests/test_policies_rounds.py en est la spécification.
 """
 

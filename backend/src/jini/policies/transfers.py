@@ -4,8 +4,8 @@ Porteur, 18/11/2026 : « c'est cession libre ». Une cession ne demande donc pas
 défaut ; une décision effective n'est exigée que si un paramètre statutaire en vigueur le prévoit :
 - `transfer_between_shareholders` = `approval` : agrément ;
 - `inalienability_end` : avant cette date, accord (décision) ;
-- `third_party_approval_majority` défini et acquéreur pas encore actionnaire : agrément.
-Si `buyer_joins_pact` = `required`, un nouvel actionnaire joint son adhésion au pacte
+- `third_party_approval_majority` défini et acquéreur pas encore associé : agrément.
+Si `buyer_joins_pact` = `required`, un nouvel associé joint son adhésion au pacte
 (justificatif). Le cédant ne cède jamais plus que ses actions effectives (vérifié ailleurs).
 Interface pure ; tests/test_policies_transfers.py en est la spécification.
 """

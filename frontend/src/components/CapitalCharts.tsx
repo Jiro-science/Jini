@@ -10,7 +10,9 @@ const SHORT = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFract
 const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
 
 const WIDTH = 460
-const LABEL = 118
+// Un nom long est abrégé : le nom entier reste dans l'infobulle et dans la liste.
+const brief = (name: string) => (name.length > 20 ? `${name.slice(0, 19)}…` : name)
+const LABEL = 168
 const ROW = 34
 const BAR = 16
 
@@ -49,7 +51,7 @@ function Distribution({ positions }: { positions: CapitalView['positions'] }) {
             <g key={p.shareholder_id} className="mark">
               <title>{`${p.name} : ${NUMBER.format(p.shares)} actions, ${p.percent.replace('.', ',')} %`}</title>
               <text x={LABEL - 8} y={y + BAR - 2} className="chart-label" textAnchor="end">
-                {p.name}
+                {brief(p.name)}
               </text>
               <rect x={LABEL} y={y} width={width} height={BAR} rx={4} className="serie-1" />
               <text x={LABEL + width + 6} y={y + BAR - 2} className="chart-value">
@@ -88,7 +90,7 @@ function SubscribedPaid({ positions }: { positions: CapitalView['positions'] }) 
           return (
             <g key={p.shareholder_id}>
               <text x={LABEL - 8} y={y + BAR + 4} className="chart-label" textAnchor="end">
-                {p.name}
+                {brief(p.name)}
               </text>
               {[
                 { value: subscribed, cls: 'serie-1', label: 'Souscrit', dy: 0 },

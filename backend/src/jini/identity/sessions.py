@@ -136,7 +136,7 @@ def end_session(session: UserSession, instant: datetime, reason: SessionEndReaso
 
 
 def current_session(
-    request: Request, db: Annotated[Session, Depends(db_session)]
+    request: Request, db: Annotated[Session, Depends(db_session, scope="function")]
 ) -> CurrentSession:
     """Dépendance : la session valide du navigateur, sinon 401 (message générique)."""
     token = request.cookies.get(COOKIE_SESSION)

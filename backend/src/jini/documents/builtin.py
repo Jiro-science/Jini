@@ -172,7 +172,7 @@ BUILTINS: tuple[Builtin, ...] = (
             (
                 "p",
                 "La cession prend effet le {{ date_cession }}, sous réserve des statuts et du "
-                "pacte d'actionnaires.",
+                "pacte d'associés.",
             ),
             ("h", "4. Opposabilité"),
             (

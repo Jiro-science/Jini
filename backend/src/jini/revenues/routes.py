@@ -28,7 +28,7 @@ from jini.policies import closing
 from jini.revenues.models import Revenue
 
 router = APIRouter(tags=["revenues"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 def _refused(status: int, code: str, message: str) -> HTTPException:

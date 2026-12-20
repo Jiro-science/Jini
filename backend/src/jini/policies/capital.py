@@ -88,7 +88,7 @@ class MovementEvent:
 @dataclass(frozen=True)
 class Movement:
     proposer: uuid.UUID
-    # Comptes des actionnaires concernés (bénéficiaire, cédant) : ils ne valident jamais.
+    # Comptes des associés concernés (bénéficiaire, cédant) : ils ne valident jamais.
     parties: frozenset[uuid.UUID]
     events: tuple[MovementEvent, ...] = ()
 

@@ -24,7 +24,7 @@ from jini.monthly.service import months
 from jini.policies import closing
 
 router = APIRouter(tags=["monthly"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
 class Amount(BaseModel):

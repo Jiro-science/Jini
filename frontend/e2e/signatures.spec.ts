@@ -318,6 +318,10 @@ test('a field can be for everyone, and the sender writes their own before sendin
   // Un acte créé par Jini arrive avec ses deux parties déjà choisies.
   await page.goto(`/signatures#document=${id(9)}&title=Acte&signers=${id(1)},${id(2)}`)
   await expect(page.getByTestId('signature-person')).toHaveCount(2)
+  // Chacun signe une seule fois : une personne déjà choisie ne se choisit plus ailleurs.
+  const persons = page.getByTestId('signature-person')
+  await expect(persons.nth(1).locator(`option[value="${id(1)}"]`)).toBeDisabled()
+  await expect(persons.nth(0).locator(`option[value="${id(1)}"]`)).toBeEnabled()
   await page.getByTestId('send-next').click()
   await expect(page.getByTestId('pdf')).toBeVisible()
   const target = page.getByTestId('place-signer')

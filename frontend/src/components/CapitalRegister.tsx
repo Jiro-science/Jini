@@ -22,12 +22,12 @@ const COUNT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 const shares = (count: number) => `${COUNT.format(count)} ${count > 1 ? 'actions' : 'action'}`
 const money = (value: string | null) => (value === null ? null : formatXaf(value))
 
-/** Qui détient quoi : une ligne par actionnaire, le détail au clic. */
+/** Qui détient quoi : une ligne par associé, le détail au clic. */
 export function Positions({ view }: { view: CapitalView }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const status = (remaining: string | null) =>
     remaining === null
-      ? { label: 'Actionnaire', tone: 'info' }
+      ? { label: 'Associé', tone: 'info' }
       : Number(remaining) > 0
         ? { label: 'Reste à libérer', tone: 'attente' }
         : { label: 'Tout est libéré', tone: 'ok' }
@@ -133,10 +133,7 @@ export function Movements({
           failure={failure}
           onClose={() => setOpenId(null)}
           facts={[
-            [
-              open.type === 'share_transfer' ? 'Reçoit' : 'Actionnaire',
-              names.get(open.shareholder_id),
-            ],
+            [open.type === 'share_transfer' ? 'Reçoit' : 'Associé', names.get(open.shareholder_id)],
             ['Cède', open.from_shareholder_id && names.get(open.from_shareholder_id)],
             [
               'Montant',

@@ -1,6 +1,6 @@
 """Vérification des lignes et signalements sur le capital (#86, SPEC §4.4, §5.2, §5.6, D20, D39).
 
-- `POST /api/capital/movements/{id}/verify` : l'actionnaire concerné confirme une ligne effective.
+- `POST /api/capital/movements/{id}/verify` : l'associé concerné confirme une ligne effective.
   Jamais de confirmation automatique : sans elle, la ligne reste « non vérifiée ».
 - `POST /api/capital/movements/{id}/reports` : signaler (dispute, erreur, oubli), pourquoi
   obligatoire ; traité par un fondateur non concerné, désigné à tour de rôle et prévenu par mail.
@@ -43,7 +43,7 @@ from jini.reports.status import report_status
 logger = logging.getLogger("jini.capital")
 
 router = APIRouter(tags=["capital"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "not_found", "message": "Introuvable."}
 OPEN_STATUSES = (ReportStatus.OPEN, ReportStatus.UNDER_REVIEW)
 

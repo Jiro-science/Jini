@@ -8,7 +8,7 @@ export type Found = { href: string; label: string; context: string }
 
 // Mots qu'on tape en cherchant une page, en plus de son nom.
 const WORDS: Record<string, string> = {
-  '/capital': 'actions actionnaires parts registre associés céder cession',
+  '/capital': 'actions associés parts registre associés céder cession',
   '/fiche': 'mes actions ma part',
   '/programmes': 'investissement levée de fonds',
   '/prets': 'emprunt dette remboursement intérêts',

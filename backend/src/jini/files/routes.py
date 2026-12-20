@@ -43,7 +43,7 @@ from jini.storage import StorageNotConfiguredError
 logger = logging.getLogger("jini.files")
 
 router = APIRouter(tags=["files"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 MAX_NAME = 160
 NOT_FOUND = {"code": "file_not_found", "message": "Fichier introuvable."}
 FORMATS = "Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX."

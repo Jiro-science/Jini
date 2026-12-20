@@ -19,9 +19,11 @@ test('user signs in with Zitadel and lands on the account page', async ({ page }
   await expect(page.getByTestId('signed-in')).toBeVisible()
   // Menu filtré par les permissions : « Mon compte » et l'annuaire pour toute session valide ;
   // la gestion des pôles est réservée au Président (#20).
-  await expect(page.getByTestId('menu-account')).toBeVisible()
-  await expect(page.getByTestId('menu-departments')).toHaveCount(0)
-  await page.getByTestId('menu-directory').click()
+  const toggle = page.getByTestId('menu-toggle')
+  if (await toggle.isVisible()) await toggle.click()
+  await expect(page.getByTestId('nav-menu-account')).toBeVisible()
+  await expect(page.getByTestId('nav-menu-departments')).toHaveCount(0)
+  await page.getByTestId('nav-menu-directory').click()
   await expect(page.getByTestId('org-chart')).toBeVisible()
   await expect(page.getByTestId('directory-person').first()).toBeVisible()
   await page.goto('/account')

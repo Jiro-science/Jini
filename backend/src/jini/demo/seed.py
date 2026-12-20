@@ -17,6 +17,7 @@ Une seconde exécution ne recrée rien : le jeu est déjà là.
 
 import logging
 import sys
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -30,13 +31,19 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 import jini.db.models  # noqa: F401 (tous les modèles, pour les clés étrangères)
+from jini.audit.journal import Category, record_event
+from jini.capital.models import CapitalMovement
+from jini.capital.service import record
 from jini.config import Settings
+from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpensePayment
+from jini.expenses.service import CHAIN as EXPENSE_CHAIN
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.oidc import VerifiedIdentity
 from jini.identity.sessions import COOKIE_SESSION, end_session, hash_token, open_session
 from jini.identity.zitadel_config import ConfigSettings, Zitadel, ZitadelConfigError
 from jini.log_config import configure_logging
 from jini.organisation.models import Department, PersonProfile
+from jini.policies.capital import EventKind
 from jini.revenues.models import Revenue
 from jini.signatures.certificate import render
 
@@ -101,6 +108,12 @@ def month(back: int) -> date:
     today = datetime.now(UTC).date()
     index = today.year * 12 + today.month - 1 - back
     return date(index // 12, index % 12 + 1, 1)
+
+
+def recent(days: int) -> str:
+    """Il y a `days` jours, sans quitter le mois en cours."""
+    today = datetime.now(UTC).date()
+    return max(today - timedelta(days=days), month(0)).isoformat()
 
 
 def last_month(day: int) -> str:
@@ -216,6 +229,9 @@ class Api:
 
     def post(self, path: str, body: Any = None) -> Any:
         response = self.http.post(f"/api{path}", json=body)
+        if response.status_code == 429:  # limite de débit de Jini : attendre, puis reprendre
+            time.sleep(int(response.headers.get("Retry-After", "60")))
+            response = self.http.post(f"/api{path}", json=body)
         if response.status_code >= 400:
             raise SeedError(f"POST {path} : {response.status_code} {response.text[:300]}")
         return response.json()
@@ -228,11 +244,18 @@ class Api:
 
     def pdf(self, name: str, lines: list[str]) -> str:
         """Téléverse un PDF fictif et renvoie son identifiant."""
-        response = self.http.post(
-            "/api/files",
-            content=render(lines),
-            headers={"X-File-Name": quote(name), "Content-Type": "application/octet-stream"},
-        )
+
+        def send() -> httpx.Response:
+            return self.http.post(
+                "/api/files",
+                content=render(lines),
+                headers={"X-File-Name": quote(name), "Content-Type": "application/octet-stream"},
+            )
+
+        response = send()
+        if response.status_code == 429:
+            time.sleep(int(response.headers.get("Retry-After", "60")))
+            response = send()
         if response.status_code >= 400:
             raise SeedError(f"fichier {name} : {response.status_code} {response.text[:200]}")
         return str(response.json()["id"])
@@ -315,7 +338,8 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
     dep = {name: str(i) for name, i in departments.items()}
     finance, president = s.as_("finance"), s.as_("president")
 
-    # Capital : 1 000 actions de 10 000 FCFA (capital de 10 000 000 FCFA).
+    # Capital : 1 000 actions de 10 000 FCFA (capital de 10 000 000 FCFA), déjà en vigueur : sans
+    # actions effectives, un associé n'a aucun droit (RG-02) et la démonstration n'a pas de sens.
     def capital() -> None:
         holders = {}
         for username, kind in (
@@ -327,30 +351,27 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             holders[username] = finance.post(
                 "/capital/shareholders", {"user_id": _uid(s, username), "kind": kind}
             )["id"]
-        for username, shares, day in (
-            ("fondatrice", 350, "2025-01-15"),
-            ("fondateur", 250, "2025-01-15"),
-            ("associe", 150, "2025-09-30"),
-            ("president", 250, "2025-01-15"),
-        ):
+        past_capital(s, {name: uuid.UUID(value) for name, value in holders.items()})
+        # Deux mouvements récents, pour voir le circuit : l'un à valider, l'autre ouvert à
+        # l'opposition des fondateurs.
+        for username, shares, validated in (("associe", 50, True), ("fondateur", 20, False)):
             created = finance.post(
                 "/capital/movements",
                 {
                     "type": "subscription",
                     "shareholder_id": holders[username],
                     "shares": shares,
-                    "unit_price": "10000",
+                    "unit_price": "12000",
                     "currency": "XAF",
-                    "amount_original": str(shares * 10000),
-                    "occurred_on": day,
-                    "rationale": "Souscription au capital de constitution (statuts, Libreville)",
+                    "amount_original": str(shares * 12000),
+                    "occurred_on": recent(3),
+                    "rationale": "Augmentation de capital pour de nouveaux véhicules",
                 },
             )
-            # Le Président ne valide pas son propre mouvement : il reste en attente (circuit).
-            if username != "president":
+            if validated:
                 president.post(f"/capital/movements/{created['id']}/validate")
 
-    s.step("Capital : actionnaires et souscriptions", capital)
+    s.step("Capital : associés, actions en vigueur et mouvements récents", capital)
 
     categories: dict[str, str] = {}
 
@@ -369,143 +390,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
     s.step("Dépenses : catégories", expense_categories)
 
-    def expenses() -> None:
-        employee, head = s.as_("salarie"), s.as_("chef-pole")
-        rows = (
-            (
-                "Carburant",
-                45000,
-                last_month(3),
-                "Plein Total, station de Louis",
-                "Taxi GR-412-AB",
-                "paid",
-            ),
-            (
-                "Entretien des véhicules",
-                85000,
-                last_month(8),
-                "Vidange et filtres, garage d'Owendo",
-                "Révision des 10 000 km",
-                "paid",
-            ),
-            (
-                "Carburant",
-                52000,
-                last_month(17),
-                "Plein Petro Gabon, Akanda",
-                "Courses de nuit",
-                "paid",
-            ),
-            (
-                "Télécoms et mobile money",
-                30000,
-                last_month(21),
-                "Recharges Airtel des chauffeurs",
-                "Forfaits data de l'application",
-                "paid",
-            ),
-            (
-                "Entretien des véhicules",
-                30000,
-                last_month(4),
-                "Réparation d'un pneu, Nzeng-Ayong",
-                "Crevaison en course",
-                "approved",
-            ),
-            (
-                "Carburant",
-                48500,
-                last_month(10),
-                "Plein Oilibya, Glass",
-                "Taxi GR-118-CD",
-                "pending",
-            ),
-            (
-                "Fournitures de bureau",
-                12000,
-                last_month(12),
-                "Carnets de reçus",
-                "Reçus pour les clients sans mobile money",
-                "rejected",
-            ),
-            (
-                "Carburant",
-                41000,
-                last_month(15),
-                "Plein Total, Owendo",
-                "Taxi GR-412-AB",
-                "pending",
-            ),
-        )
-        for category, amount, day, description, why, outcome in rows:
-            created = employee.post(
-                "/expenses",
-                {
-                    "department_id": dep["Opérations"],
-                    "category_id": categories[category],
-                    "amount": str(amount),
-                    "currency": "XAF",
-                    "spent_on": day,
-                    "description": description,
-                    "rationale": why,
-                    "paid_by": "employee",
-                },
-            )
-            if outcome in ("approved", "paid"):
-                head.post(f"/expenses/{created['id']}/approve")
-            if outcome == "paid":
-                finance.post(
-                    f"/expenses/{created['id']}/pay",
-                    {"paid_on": day, "reference": f"AM-{day.replace('-', '')}-{amount}"},
-                )
-            if outcome == "rejected":
-                head.post(
-                    f"/expenses/{created['id']}/reject",
-                    {"reason": "Déjà commandés par le pôle Finance"},
-                )
-        sales = s.as_("commercial")
-        sales.post(
-            "/expenses",
-            {
-                "department_id": dep["Commercial"],
-                "category_id": categories["Marketing"],
-                "amount": "120000",
-                "currency": "XAF",
-                "spent_on": last_month(6),
-                "description": "Impression de 2 000 flyers, Mont-Bouët",
-                "rationale": "Campagne de lancement à Akanda",
-                "paid_by": "company",
-            },
-        )
-
-    if categories:
-        s.step("Dépenses : notes de frais", expenses)
-
-    def budgets() -> None:
-        for name, amount in (
-            ("Opérations", 1_500_000),
-            ("Commercial", 600_000),
-            ("Technique", 400_000),
-            ("Finance", 250_000),
-        ):
-            for back in (2, 1, 0):
-                finance.post(
-                    "/budgets",
-                    {
-                        "department_id": dep[name],
-                        "month": month(back).isoformat(),
-                        "amount_xaf": str(amount),
-                        "rationale": "Budget mensuel voté pour le second semestre",
-                    },
-                )
-
-    s.step("Budgets mensuels par pôle", budgets)
-
-    def revenues() -> None:
-        add_revenues(s, DEMO_REVENUES)
-
-    s.step("Recettes mensuelles", revenues)
-
+    # Le passé d'abord : les dernières dépenses affichées sont alors les plus récentes.
     def assets() -> None:
         for name, kind, amount, day, department, assignee in (
             (
@@ -541,7 +426,8 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 "commercial",
             ),
         ):
-            finance.post(
+            # Le Président déclare : la finance, qui paie, ne peut pas payer ses propres dépenses.
+            created = president.post(
                 "/assets",
                 {
                     "name": name,
@@ -556,11 +442,204 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                     "amount": str(amount),
                     "currency": "XAF",
                     "paid_by": "company",
+                    "file_ids": [receipt(president, name, amount, day)],
                 },
+            )
+            approvers = ("chef-pole", "finance") if department == "Opérations" else ("finance",)
+            settle_in_the_past(
+                s, uuid.UUID(created["expense_id"]), date.fromisoformat(day), approvers
             )
 
     if categories:
         s.step("Patrimoine : véhicules et matériel", assets)
+
+    def running_costs() -> None:
+        employee = s.as_("salarie")
+        for back, fuel, drivers in (
+            (5, 610_000, 2_450_000),
+            (4, 680_000, 2_900_000),
+            (3, 790_000, 3_350_000),
+            (2, 850_000, 3_900_000),
+            (1, 930_000, 4_400_000),
+            (0, 640_000, 2_700_000),
+        ):
+            day = month(back).replace(day=26) if back else date.fromisoformat(recent(8))
+            invoice = receipt(employee, "Factures du mois", fuel + drivers, day.isoformat())
+            for name, amount, what, approvers in (
+                ("Carburant", fuel, "Carburant de la flotte, facture du mois", ("chef-pole",)),
+                (
+                    "Entretien des véhicules",
+                    drivers,
+                    "Location et entretien des véhicules partenaires",
+                    ("chef-pole", "president"),
+                ),
+            ):
+                past_expense(
+                    s,
+                    department=departments["Opérations"],
+                    category=uuid.UUID(categories[name]),
+                    amount=amount,
+                    day=day,
+                    description=what,
+                    file_id=invoice,
+                    approvers=approvers,
+                )
+
+    if categories:
+        s.step("Dépenses : exploitation des derniers mois", running_costs)
+
+    def expenses() -> None:
+        employee, head = s.as_("salarie"), s.as_("chef-pole")
+        rows = (
+            (
+                "Carburant",
+                45000,
+                last_month(3),
+                "Plein Total, station de Louis",
+                "Taxi GR-412-AB",
+                "paid",
+            ),
+            (
+                "Entretien des véhicules",
+                85000,
+                last_month(8),
+                "Vidange et filtres, garage d'Owendo",
+                "Révision des 10 000 km",
+                "paid",
+            ),
+            (
+                "Carburant",
+                52000,
+                recent(6),
+                "Plein Petro Gabon, Akanda",
+                "Courses de nuit",
+                "paid",
+            ),
+            (
+                "Télécoms et mobile money",
+                30000,
+                last_month(21),
+                "Recharges Airtel des chauffeurs",
+                "Forfaits data de l'application",
+                "paid",
+            ),
+            (
+                "Entretien des véhicules",
+                30000,
+                recent(5),
+                "Réparation d'un pneu, Nzeng-Ayong",
+                "Crevaison en course",
+                "approved",
+            ),
+            (
+                "Carburant",
+                48500,
+                recent(4),
+                "Plein Oilibya, Glass",
+                "Taxi GR-118-CD",
+                "pending",
+            ),
+            (
+                "Fournitures de bureau",
+                12000,
+                last_month(12),
+                "Carnets de reçus",
+                "Reçus pour les clients sans mobile money",
+                "rejected",
+            ),
+            (
+                "Carburant",
+                41000,
+                recent(2),
+                "Plein Total, Owendo",
+                "Taxi GR-412-AB",
+                "pending",
+            ),
+        )
+        for category, amount, day, description, why, outcome in rows:
+            created = employee.post(
+                "/expenses",
+                {
+                    "department_id": dep["Opérations"],
+                    "category_id": categories[category],
+                    "amount": str(amount),
+                    "currency": "XAF",
+                    "spent_on": day,
+                    "description": description,
+                    "rationale": why,
+                    "paid_by": "employee",
+                    "file_ids": [receipt(employee, description, amount, day)]
+                    if day != last_month(21)
+                    else [],
+                },
+            )
+            if outcome in ("approved", "paid"):
+                head.post(f"/expenses/{created['id']}/approve")
+            if outcome == "paid":
+                finance.post(
+                    f"/expenses/{created['id']}/pay",
+                    {"paid_on": day, "reference": f"AM-{day.replace('-', '')}-{amount}"},
+                )
+            if outcome == "rejected":
+                head.post(
+                    f"/expenses/{created['id']}/reject",
+                    {"reason": "Déjà commandés par le pôle Finance"},
+                )
+        sales = s.as_("commercial")
+        sales.post(
+            "/expenses",
+            {
+                "department_id": dep["Commercial"],
+                "category_id": categories["Marketing"],
+                "amount": "120000",
+                "currency": "XAF",
+                "spent_on": recent(7),
+                "description": "Impression de 2 000 flyers, Mont-Bouët",
+                "rationale": "Campagne de lancement à Akanda",
+                "paid_by": "company",
+                "file_ids": [receipt(sales, "Impression de 2 000 flyers", 120_000, recent(7))],
+            },
+        )
+
+    if categories:
+        s.step("Dépenses : notes de frais", expenses)
+
+    def budgets() -> None:
+        for name, amount in (
+            ("Opérations", 1_500_000),
+            ("Commercial", 600_000),
+            ("Technique", 400_000),
+            ("Finance", 250_000),
+        ):
+            for back in (2, 1, 0):
+                finance.post(
+                    "/budgets",
+                    {
+                        "department_id": dep[name],
+                        "month": month(back).isoformat(),
+                        "amount_xaf": str(amount),
+                        "rationale": "Budget mensuel voté pour le second semestre",
+                    },
+                )
+
+    s.step("Budgets mensuels par pôle", budgets)
+
+    def revenues() -> None:
+        add_revenues(s, DEMO_REVENUES)
+        # Le mois en cours, déjà entamé : l'accueil ne montre pas un mois à zéro.
+        today = datetime.now(UTC).date()
+        finance.post(
+            "/revenues",
+            {
+                "period": today.strftime("%Y-%m"),
+                "category": "sales",
+                "amount": str(330_000 * today.day),
+                "currency": "XAF",
+                "description": "Commissions sur les courses, mois en cours",
+            },
+        )
+
+    s.step("Recettes mensuelles", revenues)
 
     def commitments() -> None:
         for name, kind, amount, category in (
@@ -781,7 +860,20 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 },
             )
 
-    s.step("Paie : contrats et éléments du mois", payroll)
+        for username in ("salarie", "commercial", "chef-pole", "finance"):
+            finance.post(
+                "/payroll/payslips",
+                {
+                    "user_id": _uid(s, username),
+                    "period": month(1).strftime("%Y-%m"),
+                    "file_id": finance.pdf(
+                        f"fiche-{username}.pdf",
+                        ["Fiche de paie (exemple fictif)", f"Période : {month(1):%m/%Y}", username],
+                    ),
+                },
+            )
+
+    s.step("Paie : contrats, éléments du mois et fiches", payroll)
 
     def minutes() -> None:
         decision = next(
@@ -792,6 +884,12 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         president.post("/templates/proces_verbal/from-register", {"source_id": decision["id"]})
 
     s.step("Modèles : procès-verbal de l'assemblée", minutes)
+
+
+def receipt(api: Api, what: str, amount: int, day: str) -> str:
+    """Justificatif fictif : sans lui, chacun verrait des rappels partout."""
+    lines = ["Reçu (exemple fictif)", what, f"{amount} FCFA", f"Le {day}", str(uuid.uuid4())]
+    return api.pdf(f"recu-{day}.pdf", lines)
 
 
 def _field(
@@ -836,6 +934,132 @@ def add_revenues(s: Seeder, history: tuple[int, ...]) -> None:
                         recorded_at=datetime.now(UTC),
                     )
                 )
+
+
+def past_capital(s: Seeder, holders: dict[str, uuid.UUID]) -> None:
+    """Constitution du capital, proposée, validée et devenue effective il y a longtemps. L'API ne
+    remonte pas le temps : les mêmes écritures (événements et journal chaîné) sont faites ici, aux
+    dates passées. L'associé extérieur n'a pas encore tout libéré."""
+    proposer, validator = s.ids["finance"], s.ids["president"]
+    with Session(s.engine) as db, db.begin():
+        for username, shares, day, paid in (
+            ("fondatrice", 350, date(2025, 1, 15), 350),
+            ("fondateur", 250, date(2025, 1, 15), 250),
+            ("president", 250, date(2025, 1, 15), 250),
+            ("associe", 150, date(2025, 9, 30), 100),
+        ):
+            at = datetime(day.year, day.month, day.day, 9, tzinfo=UTC)
+            # Personne ne valide sa propre ligne : celle du Président est validée par la finance,
+            # sur proposition de la Directrice générale.
+            by, checker = (
+                (s.ids["fondatrice"], proposer)
+                if username == "president"
+                else (proposer, validator)
+            )
+            subscription = None
+            for kind, count, amount, why in (
+                ("subscription", shares, shares, "Souscription au capital (statuts, Libreville)"),
+                ("capital_payment", 0, paid, "Versement des fonds sur le compte de la société"),
+            ):
+                row = CapitalMovement(
+                    type=kind,
+                    shareholder_id=holders[username],
+                    subscription_id=subscription,
+                    shares=count,
+                    unit_price=Decimal(10000) if count else None,
+                    currency="XAF",
+                    amount_original=Decimal(amount * 10000),
+                    amount_xaf=Decimal(amount * 10000),
+                    due_date=month(-6) if count and paid < shares else None,
+                    occurred_on=day,
+                    rationale=why,
+                    proposed_by=by,
+                    proposed_at=at,
+                )
+                db.add(row)
+                db.flush()
+                subscription = subscription or row.id
+                record(db, row, EventKind.VALIDATED, actor=checker, at=at + timedelta(hours=2))
+                record(db, row, EventKind.EFFECTIVE, actor=None, at=at + timedelta(days=8))
+                db.flush()
+
+
+def past_expense(
+    s: Seeder,
+    *,
+    department: uuid.UUID,
+    category: uuid.UUID,
+    amount: int,
+    day: date,
+    description: str,
+    file_id: str,
+    approvers: tuple[str, ...],
+) -> None:
+    """Dépense d'un mois déjà clôturé. Passée par l'API aujourd'hui, elle compterait dans le mois
+    encore ouvert (règle de Jini) : les mêmes lignes sont donc écrites ici, à leur date."""
+    with Session(s.engine) as db, db.begin():
+        row = Expense(
+            department_id=department,
+            category_id=category,
+            amount_original=Decimal(amount),
+            currency="XAF",
+            amount_xaf=Decimal(amount),
+            spent_on=day,
+            description=description,
+            rationale="Dépense courante de l'exploitation",
+            paid_by="company",
+            author_id=s.ids["salarie"],
+            submitted_at=datetime(day.year, day.month, day.day, 8, tzinfo=UTC),
+        )
+        db.add(row)
+        db.flush()
+        db.add(ExpenseFile(expense_id=row.id, file_id=uuid.UUID(file_id)))
+        expense_id = row.id
+    settle_in_the_past(s, expense_id, day, approvers)
+
+
+def settle_in_the_past(
+    s: Seeder, expense_id: uuid.UUID, day: date, approvers: tuple[str, ...]
+) -> None:
+    """Validations puis paiement par la finance, à la date de la dépense."""
+    at = datetime(day.year, day.month, day.day, 10, tzinfo=UTC)
+    with Session(s.engine) as db, db.begin():
+
+        def trace(kind: str, actor: uuid.UUID, when: datetime) -> None:
+            record_event(
+                db,
+                category=Category.BUSINESS,
+                action=f"expense.{kind}",
+                actor_id=actor,
+                resource_type="expense",
+                resource_id=expense_id,
+                occurred_at=when,
+                chain=EXPENSE_CHAIN,
+            )
+
+        for hours, username in enumerate(approvers):
+            when = at + timedelta(hours=hours)
+            db.add(
+                ExpenseEvent(
+                    expense_id=expense_id,
+                    kind="approved",
+                    actor_id=s.ids[username],
+                    occurred_at=when,
+                )
+            )
+            trace("approved", s.ids[username], when)
+        when = at + timedelta(hours=5)
+        db.add(
+            ExpensePayment(
+                expense_id=expense_id,
+                kind="paid",
+                paid_on=day,
+                reference=f"VIR-{day:%Y%m%d}",
+                actor_id=s.ids["finance"],
+                occurred_at=when,
+            )
+        )
+        trace("paid", s.ids["finance"], when)
 
 
 def already_seeded(db: Session) -> bool:

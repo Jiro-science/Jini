@@ -178,12 +178,35 @@
   font-weight: 700;
 }
 
-.room-form {
+.room-form,
+.form.room-form {
   flex: 1;
+  align-content: start;
+  max-width: none;
+  border: 0;
   width: min(36rem, 100%);
   margin: 0 auto;
   padding: 1.5rem 1.2rem;
   overflow-y: auto;
+}
+
+.room-split {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.room-split > .room-document {
+  display: none;
+  flex: 1.2;
+}
+
+/* Le document reste sous les yeux pendant le choix des signataires, si la place le permet. */
+@media (min-width: 64rem) {
+  .room-split > .room-document {
+    display: block;
+    border-left: 1px solid var(--ligne);
+  }
 }
 
 .dialog .room-form .form {

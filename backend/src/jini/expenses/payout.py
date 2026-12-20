@@ -29,7 +29,7 @@ from jini.mail import NotificationTitle
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["expenses"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 
 _RIB_NOISE = re.compile(r"[\s\-.]")
 _PHONE_NOISE = re.compile(r"[\s\-.()]")

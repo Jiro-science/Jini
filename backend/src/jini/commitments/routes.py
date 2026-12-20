@@ -30,7 +30,7 @@ from jini.organisation.models import Department, PersonProfile
 from jini.policies import commitments as policy
 
 router = APIRouter(tags=["commitments"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 Kind = Literal[
     "rent",
     "insurance",

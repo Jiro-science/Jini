@@ -49,7 +49,7 @@ from jini.signatures.service import context, store_pdf
 from jini.signatures.stamp import watermark
 
 router = APIRouter(tags=["templates"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 WATERMARK = "PROVISOIRE, à valider"
 NOT_FOUND = {"code": "template_not_found", "message": "Modèle introuvable."}
 

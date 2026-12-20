@@ -44,7 +44,7 @@ from jini.policies import expenses as expense_policy
 from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["assets"])
-DB = Annotated[Session, Depends(db_session)]
+DB = Annotated[Session, Depends(db_session, scope="function")]
 NOT_FOUND = {"code": "asset_not_found", "message": "Bien introuvable."}
 
 

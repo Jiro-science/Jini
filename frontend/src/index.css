@@ -949,27 +949,6 @@ input[type='file']::file-selector-button {
   overflow-wrap: anywhere;
 }
 
-/* Raccourcis de « Mon compte ». */
-.menu {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  column-gap: 2rem;
-  margin: 1rem 0 2rem;
-}
-
-.menu a {
-  padding: 0.65rem 0;
-  border-bottom: 1px solid var(--ligne);
-  color: var(--texte);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.menu a:hover {
-  border-color: var(--primaire);
-  color: var(--primaire);
-}
-
 /* Tableaux : des filets, les chiffres alignés. */
 .table {
   width: 100%;
@@ -2015,19 +1994,121 @@ figure.charts {
   background: var(--primaire-doux);
 }
 
-.guide-index {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1.25rem;
+.guide > .search-box {
+  max-width: 36rem;
+}
+
+.guide > .search-box {
   margin-bottom: 1.5rem;
 }
 
-.guide-section {
-  margin-bottom: 1rem;
-  scroll-margin-top: 1.5rem;
+.guide-theme {
+  margin-bottom: 1.25rem;
 }
 
-.guide-section h2,
+.guide-topic {
+  border-top: 1px solid var(--ligne);
+  scroll-margin-top: 5rem;
+}
+
+.guide-topic h3 {
+  margin: 0;
+}
+
+.guide-question:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.5rem 0.25rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.guide-question .icon {
+  color: var(--discret);
+  transform: rotate(90deg);
+}
+
+.guide-question[aria-expanded='true'] .icon {
+  transform: rotate(-90deg);
+}
+
+.guide-answer {
+  padding: 0 0.25rem 1.5rem;
+}
+
+.guide-answer > p:first-child {
+  margin-top: 0;
+  color: var(--discret);
+}
+
+/* Des étapes numérotées, une action par ligne. */
+.guide-steps {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 0;
+  counter-reset: etape;
+  list-style: none;
+}
+
+.guide-steps li {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: 0.75rem;
+  line-height: 2rem;
+  counter-increment: etape;
+}
+
+.guide-steps li::before {
+  content: counter(etape);
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--primaire-doux);
+  color: var(--primaire-fonce);
+  font-weight: 700;
+  text-align: center;
+}
+
+.guide-answer > .button {
+  justify-self: start;
+}
+
+/* Sur grand écran : les étapes à gauche, ce qu'il est bon de savoir à droite. */
+@media (min-width: 75rem) {
+  .guide-answer:has(.guide-tips) {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    column-gap: 2rem;
+    align-items: start;
+  }
+
+  .guide-answer:has(.guide-tips) > p {
+    grid-column: 1 / -1;
+  }
+}
+
+.guide-tips {
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--rayon);
+  background: var(--surface-douce);
+}
+
+.guide-tips ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+
 .welcome h2 {
   margin-top: 0;
 }
@@ -2324,5 +2405,116 @@ figure.charts {
   .flow [data-testid='report-chart'] {
     width: 44rem;
     max-width: none;
+  }
+}
+
+/* Mon compte : qui je suis, ma sécurité, mes remboursements, puis la sortie. */
+.account {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.account > .panel {
+  margin: 0;
+  padding-bottom: 1.1rem;
+}
+
+.account-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.account-profile .portrait {
+  width: 5.5rem;
+  height: 5.5rem;
+  font-size: 1.8rem;
+}
+
+.account-who {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-who h2,
+.account-who p,
+.account-leave h2,
+.account-leave p {
+  margin: 0;
+}
+
+.account-who h2 {
+  font-size: 1.4rem;
+}
+
+.discreet {
+  color: var(--discret);
+}
+
+.photo-pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.photo-pick:focus-within {
+  outline: 3px solid var(--primaire);
+  outline-offset: 2px;
+}
+
+.account-rows {
+  margin: 0;
+}
+
+.account-rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--ligne);
+}
+
+.account-rows dt {
+  color: var(--discret);
+}
+
+.account-rows dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.account-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.button.danger {
+  margin: 0;
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #fff;
+}
+
+.button.danger:hover {
+  border-color: #8f1d17;
+  background: #8f1d17;
+}
+
+@media (min-width: 64rem) {
+  .account {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .account-profile,
+  .account-leave {
+    grid-column: 1 / -1;
   }
 }

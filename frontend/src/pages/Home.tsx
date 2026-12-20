@@ -108,7 +108,7 @@ function Dashboard({ account, todo }: { account: Account | null | undefined; tod
       <Figures report={report} expenses={expenses} />
       <div className="columns">
         <section className="panel">
-          <h2>À faire</h2>
+          <h2>À faire pour moi</h2>
           <TodoList todo={todo} />
         </section>
         {report && report.series.length > 1 && (

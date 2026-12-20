@@ -29,7 +29,7 @@ export const STATUTE_LABELS: Record<string, string> = {
   principal_founder_status: 'Statut de « Fondateur principal »',
   share_categories: "Catégories ou attributs d'actions",
   inalienability_end: "Fin de la période d'inaliénabilité",
-  transfer_between_shareholders: 'Cession entre actionnaires',
+  transfer_between_shareholders: 'Cession entre associés',
   third_party_approval_majority: "Majorité d'agrément pour une cession à un tiers (%)",
   buyer_joins_pact: "Adhésion de l'acquéreur au pacte",
   preemption_order: 'Ordre de priorité de la préemption',
@@ -55,7 +55,7 @@ export const STATUTE_LABELS: Record<string, string> = {
   guarantee_approval_majority: 'Caution ou aval de la société : agrément (% des actions)',
   heirs_opposition_days: 'Héritiers : délai d’opposition du Président (jours)',
   non_compete_years: 'Non-concurrence après la sortie (années)',
-  pact_duration_years: 'Durée du pacte d’actionnaires (années)',
+  pact_duration_years: 'Durée du pacte d’associés (années)',
 }
 
 export const CHOICE_LABELS: Record<string, string> = {
@@ -292,7 +292,7 @@ export const OBJECTIVE_LABELS: Record<string, string> = {
   high: 'Priorité haute',
   urgent: 'Urgent',
   all: 'Visible de tous',
-  management_and_shareholders: 'Direction et actionnaires',
+  management_and_shareholders: 'Direction et associés',
   founders: 'Fondateurs seulement',
 }
 
@@ -346,7 +346,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'capital.propose': 'Proposer un mouvement de capital',
   'capital.validate': 'Valider un mouvement de capital',
   'capital.oppose': "S'opposer à un mouvement de capital",
-  'shareholders.register': 'Inscrire un actionnaire',
+  'shareholders.register': 'Inscrire un associé',
   'revenues.read': 'Voir les recettes',
   'revenues.record': 'Saisir les recettes',
   'expenses.summary': 'Voir le résumé des dépenses',
