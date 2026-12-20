@@ -84,7 +84,7 @@ def test_problems_are_reported_per_line() -> None:
         ]
     )
     rows, _ = parse(data, KEYS)
-    assert rows[0].problems == ["Actionnaire inconnu"]
+    assert rows[0].problems == ["Associé inconnu"]
     assert set(rows[1].problems) == {
         "Type de mouvement inconnu",
         "Date manquante ou illisible",

@@ -8,6 +8,7 @@ Parcours : /api/auth/login (départ vers Zitadel) → page de connexion de Zitad
 import hmac
 import logging
 import secrets
+import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -49,6 +50,7 @@ from jini.identity.sessions import (
     open_session,
 )
 from jini.organisation.models import PersonProfile
+from jini.organisation.photos import current_photos
 
 logger = logging.getLogger("jini.security")
 
@@ -275,6 +277,11 @@ def logout(
 class AccountResponse(BaseModel):
     # Son propre prénom (fiche d'annuaire), pour l'accueil ; None sans fiche.
     given_name: str | None
+    # Sa propre fiche, pour « Mon compte » : nom, adresse et choix de photo en cours.
+    user_id: uuid.UUID
+    family_name: str | None
+    email: str | None
+    photo: uuid.UUID | None
     connected_at: datetime
     session_expires_at: datetime
     previous_login_at: datetime | None
@@ -295,8 +302,13 @@ class AccountResponse(BaseModel):
 def _account(request: Request, db: Session, session: CurrentSession) -> AccountResponse:
     roles = roles_of(db, session.user_id, now(request))
     profile = db.get(PersonProfile, session.user_id)
+    photo = current_photos(db, [session.user_id]).get(session.user_id)
     return AccountResponse(
         given_name=profile.given_name if profile else None,
+        user_id=session.user_id,
+        family_name=profile.family_name if profile else None,
+        email=profile.email if profile else None,
+        photo=photo.id if photo else None,
         connected_at=session.created_at,
         session_expires_at=session.expires_at,
         previous_login_at=session.previous_login_at,

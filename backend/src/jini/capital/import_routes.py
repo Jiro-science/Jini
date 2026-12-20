@@ -37,7 +37,7 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
 
 
 def _shareholder_keys(db: Session) -> dict[str, uuid.UUID]:
-    """« prénom nom », « nom prénom » et adresse, normalisés → actionnaire."""
+    """« prénom nom », « nom prénom » et adresse, normalisés → associé."""
     keys: dict[str, uuid.UUID] = {}
     rows = db.execute(
         select(
@@ -115,7 +115,7 @@ def commit_import(
     selected = {r.line: r for r in rows if r.line in set(body.lines)}
     if set(body.lines) - set(selected):
         raise _refused(422, "import_line_unknown", "Ligne absente du fichier.")
-    # Souscriptions d'abord : une libération se rattache à la souscription de son actionnaire.
+    # Souscriptions d'abord : une libération se rattache à la souscription de son associé.
     ordered = sorted(selected.values(), key=lambda r: (r.values["type"] != "subscription", r.line))
     subscriptions: dict[str, list[uuid.UUID]] = {}
     for sid, mid in db.execute(

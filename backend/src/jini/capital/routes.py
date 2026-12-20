@@ -1,9 +1,9 @@
 """Registre du capital : routes (SPEC §3.2, §5.2, §6.B, #84).
 
-- `GET /api/capital` : répartition (actions effectives) pour tout actionnaire ; le registre des
+- `GET /api/capital` : répartition (actions effectives) pour tout associé ; le registre des
   mouvements en détail pour fondateurs, Président et finance, et seulement ses propres mouvements
   pour un associé extérieur (§3.2, réponse filtrée).
-- `POST /api/capital/shareholders` : enregistrer un actionnaire (finance, Président).
+- `POST /api/capital/shareholders` : enregistrer un associé (finance, Président).
 - `POST /api/capital/movements` : proposer un mouvement (circuit 5.2, `policies.capital`).
 - `POST /api/capital/movements/{id}/validate|reject|oppose` : actions sensibles (RG-22 :
   authentification récente) ; refus et opposition motivés (RG-11).
@@ -302,7 +302,7 @@ def capital(
     )
 
 
-# --- Actionnaires ------------------------------------------------------------------------------
+# --- Associés ------------------------------------------------------------------------------
 
 
 class ShareholderIn(BaseModel):
@@ -330,7 +330,7 @@ class CandidateList(BaseModel):
 def people(
     _session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ)], db: DB
 ) -> CandidateList:
-    """Comptes actifs, avec leur fiche d'actionnaire s'ils en ont une (pré-remplissage, §4.6)."""
+    """Comptes actifs, avec leur fiche d'associé s'ils en ont une (pré-remplissage, §4.6)."""
     users = {uid: sid for sid, uid in shareholder_users(db).items()}
     active = set(db.scalars(select(User.id).where(User.status == "active")))
     names = _names(db, active)
@@ -353,7 +353,7 @@ def register_shareholder(
     if user is None or user.status != "active":
         raise _refused(404, "user_not_found", "Compte introuvable.")
     if db.scalar(select(Shareholder.id).where(Shareholder.user_id == body.user_id)):
-        raise _refused(409, "shareholder_exists", "Cette personne est déjà actionnaire.")
+        raise _refused(409, "shareholder_exists", "Cette personne est déjà associée.")
     instant = now(request)
     row = Shareholder(
         user_id=body.user_id,
@@ -452,7 +452,7 @@ def create_movement(
     users = shareholder_users(db)
     for shareholder in (body.shareholder_id, body.from_shareholder_id):
         if shareholder is not None and shareholder not in users:
-            raise _refused(422, "shareholder_unknown", "Actionnaire inconnu.")
+            raise _refused(422, "shareholder_unknown", "Associé inconnu.")
     for linked, expected in ((body.subscription_id, "subscription"), (body.corrects_id, None)):
         if linked is None:
             continue
@@ -460,7 +460,7 @@ def create_movement(
         if target is None or (expected and target.type != expected):
             raise _refused(422, "movement_link_invalid", "Mouvement lié introuvable.")
         if expected and target.shareholder_id != body.shareholder_id:
-            raise _refused(422, "movement_link_invalid", "Souscription d'un autre actionnaire.")
+            raise _refused(422, "movement_link_invalid", "Souscription d'un autre associé.")
     # Une cession ne porte que sur des actions effectives du cédant (pas de ligne négative).
     # L'import de l'historique en est dispensé : ses souscriptions ne sont pas encore effectives.
     if check_holdings and body.type == "share_transfer" and body.from_shareholder_id is not None:

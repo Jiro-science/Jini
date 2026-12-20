@@ -64,6 +64,10 @@ const byTheSender = (kind: FieldKind) => kind !== 'signature' && kind !== 'menti
 const TINTS = ['green', 'blue', 'yellow']
 const FORMATS = '.pdf,.docx,.xlsx,.jpg,.jpeg,.png'
 
+// Durée maximale d'une demande par défaut ; le serveur applique le réglage en vigueur.
+const LONGEST = 89
+const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10)
+
 function refusal(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'conversion_unavailable')
@@ -99,9 +103,7 @@ export default function SendRoom({
   const [message, setMessage] = useState('')
   const [sequential, setSequential] = useState(true)
   // Échéance proposée : dans deux semaines (calculée une fois).
-  const [expires, setExpires] = useState(() =>
-    new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10),
-  )
+  const [expires, setExpires] = useState(() => day(14))
   const [signers, setSigners] = useState<Signer[]>(() => {
     const known = (ready?.signers ?? []).filter((id) => people.some((p) => p.user_id === id))
     if (known.length === 0) return [newSigner(1)]
@@ -244,6 +246,11 @@ export default function SendRoom({
     setStep(3)
   }
 
+  const addresses = signers
+    .filter((s) => s.external && s.email.trim())
+    .map((s) => s.email.trim().toLowerCase())
+  const twice = new Set(addresses).size < addresses.length
+
   const selected = spots.find((s) => s.key === chosen)
   const unsigned = signers.filter(
     (s) => !spots.some((spot) => spot.signer === s.key && spot.kind === 'signature'),
@@ -312,75 +319,92 @@ export default function SendRoom({
       )}
 
       {step === 2 && (
-        <form className="form room-form" onSubmit={toPlacing}>
-          {signers.map((s, index) => (
-            <SignerRow
-              key={s.key}
-              signer={s}
-              rank={index + 1}
-              tint={tint(s.key)}
-              people={people}
-              onChange={(patch) =>
-                setSigners(signers.map((o) => (o.key === s.key ? { ...o, ...patch } : o)))
-              }
-              onRemove={
-                signers.length > 1
-                  ? () => {
-                      setSigners(signers.filter((o) => o.key !== s.key))
-                      setSpots(spots.filter((spot) => spot.signer !== s.key))
-                    }
-                  : undefined
-              }
-            />
-          ))}
-          {signers.length < 20 && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="signature-add-signer"
-              onClick={() => setSigners([...signers, newSigner(nextKey(signers))])}
-            >
-              Ajouter un signataire
-            </button>
-          )}
-          {signers.length > 1 && (
-            <label className="check">
+        <div className="room-split">
+          <form className="form room-form" onSubmit={toPlacing}>
+            {signers.map((s, index) => (
+              <SignerRow
+                key={s.key}
+                signer={s}
+                rank={index + 1}
+                tint={tint(s.key)}
+                people={people}
+                taken={signers.filter((o) => o.key !== s.key).map((o) => o.user_id)}
+                onChange={(patch) =>
+                  setSigners(signers.map((o) => (o.key === s.key ? { ...o, ...patch } : o)))
+                }
+                onRemove={
+                  signers.length > 1
+                    ? () => {
+                        setSigners(signers.filter((o) => o.key !== s.key))
+                        setSpots(spots.filter((spot) => spot.signer !== s.key))
+                      }
+                    : undefined
+                }
+              />
+            ))}
+            {signers.length < 20 && (
+              <button
+                type="button"
+                className="button secondary"
+                data-testid="signature-add-signer"
+                onClick={() => setSigners([...signers, newSigner(nextKey(signers))])}
+              >
+                Ajouter un signataire
+              </button>
+            )}
+            {signers.length > 1 && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={sequential}
+                  onChange={(e) => setSequential(e.target.checked)}
+                />{' '}
+                Chacun son tour, dans cet ordre
+              </label>
+            )}
+            <label>
+              À signer avant le
               <input
-                type="checkbox"
-                checked={sequential}
-                onChange={(e) => setSequential(e.target.checked)}
-              />{' '}
-              Chacun son tour, dans cet ordre
+                type="date"
+                name="expires_on"
+                value={expires}
+                min={day(1)}
+                max={day(LONGEST)}
+                required
+                onChange={(e) => setExpires(e.target.value)}
+              />
             </label>
+            <label>
+              Message (facultatif)
+              <input
+                name="message"
+                maxLength={2000}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+              />
+            </label>
+            {twice && (
+              <p role="alert" className="notice" data-testid="signer-twice">
+                Deux signataires ont la même adresse. Chaque personne signe une seule fois.
+              </p>
+            )}
+            <div className="actions">
+              <button type="button" className="button secondary" onClick={() => setStep(1)}>
+                Revenir
+              </button>
+              <button type="submit" className="button" disabled={twice} data-testid="send-next">
+                Placer les signatures
+              </button>
+            </div>
+          </form>
+          {file && (
+            <div className="room-document preview" aria-label="Aperçu du document">
+              <Suspense fallback={<p role="status">Ouverture du document…</p>}>
+                <PdfPages data={file.data} />
+              </Suspense>
+            </div>
           )}
-          <label>
-            À signer avant le
-            <input
-              type="date"
-              name="expires_on"
-              value={expires}
-              required
-              onChange={(e) => setExpires(e.target.value)}
-            />
-          </label>
-          <label>
-            Message (facultatif)
-            <input
-              name="message"
-              maxLength={2000}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-            />
-          </label>
-          <div className="actions">
-            <button type="button" className="button secondary" onClick={() => setStep(1)}>
-              Revenir
-            </button>
-            <button type="submit" className="button" data-testid="send-next">
-              Placer les signatures
-            </button>
-          </div>
-        </form>
+        </div>
       )}
 
       {step === 3 && file && (
@@ -565,6 +589,7 @@ function SignerRow({
   rank,
   tint,
   people,
+  taken,
   onChange,
   onRemove,
 }: {
@@ -572,6 +597,8 @@ function SignerRow({
   rank: number
   tint: string
   people: Person[]
+  // Déjà choisis pour une autre signature : chacun signe une seule fois.
+  taken: string[]
   onChange: (patch: Partial<Signer>) => void
   onRemove?: () => void
 }) {
@@ -595,8 +622,9 @@ function SignerRow({
           <option value="">Choisir…</option>
           <option value="external">Une personne extérieure</option>
           {people.map((p) => (
-            <option key={p.user_id} value={p.user_id}>
+            <option key={p.user_id} value={p.user_id} disabled={taken.includes(p.user_id)}>
               {p.given_name} {p.family_name}
+              {taken.includes(p.user_id) ? ' (déjà choisi)' : ''}
             </option>
           ))}
         </select>

@@ -1,8 +1,8 @@
-"""Dividendes (SPEC §6.B, RG-09) : distribution votée, parts par actionnaire, circuit.
+"""Dividendes (SPEC §6.B, RG-09) : distribution votée, parts par associé, circuit.
 
 En ajout seul. Une distribution porte la décision d'assemblée qui l'a votée (pas de pourquoi
 libre, §4), les montants votés, les paramètres statutaires appliqués (copiés : jamais recalculés)
-et une part par actionnaire, calculée à la date de la décision. Même circuit que le capital
+et une part par associé, calculée à la date de la décision. Même circuit que le capital
 (§5.2) : la finance propose, le Président valide, les fondateurs peuvent s'opposer.
 """
 

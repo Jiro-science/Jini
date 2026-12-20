@@ -37,15 +37,13 @@ test('a sensitive role is asked for a second passkey, then gets its rights', asy
   await mockAccount(page, account({}))
   await page.route('**/api/me/passkeys/refresh', (route) => {
     expect(route.request().headers()['x-csrf-token']).toBe('csrf')
-    return json(
-      route,
-      200,
-      account({
-        passkey_count: 2,
-        second_passkey_required: false,
-        permissions: [...BASE, 'departments.manage'],
-      }),
-    )
+    const opened = account({
+      passkey_count: 2,
+      second_passkey_required: false,
+      permissions: [...BASE, 'departments.manage'],
+    })
+    void page.route('**/api/me', (me) => json(me, 200, opened))
+    return json(route, 200, opened)
   })
 
   await page.goto('/account')
@@ -55,12 +53,12 @@ test('a sensitive role is asked for a second passkey, then gets its rights', asy
   const link = page.getByTestId('passkey-setup-link')
   await expect(link).toHaveAttribute('href', '/api/me/passkeys/setup')
   await expect(link).toHaveAttribute('target', '_blank')
-  await expect(page.getByTestId('menu-departments')).toHaveCount(0)
+  await expect(page.getByTestId('nav-menu-departments')).toHaveCount(0)
 
   await page.getByTestId('passkey-refresh').click()
 
   await expect(notice).toHaveCount(0)
-  await expect(page.getByTestId('menu-departments')).toBeVisible()
+  await expect(page.getByTestId('nav-menu-departments')).toHaveCount(1)
 })
 
 test('a failed check keeps the notice and says so', async ({ page }) => {

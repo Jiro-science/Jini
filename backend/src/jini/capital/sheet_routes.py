@@ -1,4 +1,4 @@
-"""Fiche par actionnaire (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
+"""Fiche par associé (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 échéance, part actuelle, mouvements, programmes financés, prêts à l'entreprise.
 
 - Sans `shareholder_id` : sa propre fiche. Avec : la fiche d'un autre, réservée à qui voit tout
@@ -31,7 +31,7 @@ from jini.statutes.service import objection_days
 
 router = APIRouter(tags=["capital"])
 DB = Annotated[Session, Depends(db_session)]
-NOT_FOUND = {"code": "shareholder_not_found", "message": "Actionnaire introuvable."}
+NOT_FOUND = {"code": "shareholder_not_found", "message": "Associé introuvable."}
 
 
 class SubscriptionLine(BaseModel):
@@ -54,7 +54,7 @@ class MovementLine(BaseModel):
     shares: int
     amount_xaf: Decimal
     status: str
-    # Cession : actions perdues par cet actionnaire (cédant).
+    # Cession : actions perdues par cet associé (cédant).
     outgoing: bool
 
 

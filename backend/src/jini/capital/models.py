@@ -1,4 +1,4 @@
-"""Registre du capital (SPEC §6.B, §8.3) : actionnaires, mouvements et événements du circuit.
+"""Registre du capital (SPEC §6.B, §8.3) : associés, mouvements et événements du circuit.
 
 Tout est en ajout seul (« rien ne s'efface », RG-03) : le rôle applicatif n'a ni UPDATE ni
 DELETE. Une erreur se corrige par un mouvement `correction` lié. Le statut d'un mouvement est
@@ -41,7 +41,7 @@ MAX_REASON = 500
 
 
 class Shareholder(Base):
-    """Actionnaire : un compte de Jini (D48 : identité dans person_profiles)."""
+    """Associé : un compte de Jini (D48 : identité dans person_profiles)."""
 
     __tablename__ = "shareholders"
     __table_args__ = (CheckConstraint(f"kind IN {KINDS}", name="kind_known"),)
@@ -150,7 +150,7 @@ class CapitalMovementEvent(Base):
 
 
 class CapitalLineVerification(Base):
-    """« Je confirme cette ligne » : l'actionnaire concerné, une fois par mouvement (D20).
+    """« Je confirme cette ligne » : l'associé concerné, une fois par mouvement (D20).
     Jamais de confirmation automatique : sans elle, la ligne reste « non vérifiée »."""
 
     __tablename__ = "capital_line_verifications"

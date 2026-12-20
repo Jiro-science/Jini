@@ -1,8 +1,8 @@
 """Arrivées et départs (SPEC §3.4, #19, #24).
 
 - `POST /api/capital/shareholders/invite` : la finance ou le Président inscrivent un nouvel
-  actionnaire qui n'a pas encore de compte : compte Zitadel sans mot de passe, profil, ligne
-  d'actionnaire, puis invitation par un mail typé (le code n'est jamais écrit ni journalisé).
+  associé qui n'a pas encore de compte : compte Zitadel sans mot de passe, profil, ligne
+  d'associé, puis invitation par un mail typé (le code n'est jamais écrit ni journalisé).
   Aucun droit n'est donné : la qualité découle d'une décision (§5.4) ou des actions effectives.
 - `GET /api/people/{id}/departure` : ce qu'il faut réattribuer avant un départ (fonctions,
   qualités, validations attendues, engagements dont la personne est référente).

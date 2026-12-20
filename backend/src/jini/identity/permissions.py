@@ -69,7 +69,7 @@ class Permission(StrEnum):
     # fichiers) est vérifié par la route.
     FILES_UPLOAD = "files.upload"
     FILES_READ_OWN = "files.read_own"
-    # Capital (SPEC §3.2, §5.2, #84) : la répartition et ses propres lignes pour tout actionnaire ;
+    # Capital (SPEC §3.2, §5.2, #84) : la répartition et ses propres lignes pour tout associé ;
     # le registre en détail pour les fondateurs, le Président et la finance. Qui propose, valide
     # ou s'oppose à un mouvement donné est décidé par `policies.capital`.
     CAPITAL_READ_OWN = "capital.read_own"

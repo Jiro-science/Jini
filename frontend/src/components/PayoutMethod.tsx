@@ -53,8 +53,8 @@ export default function PayoutMethod() {
   }
 
   return (
-    <section className="form" data-testid="payout-method">
-      <h2>Remboursement de mes notes de frais</h2>
+    <section className="panel" data-testid="payout-method">
+      <h2>Mes remboursements</h2>
       {current ? (
         <p data-testid="payout-current">
           {current.kind === 'bank'
@@ -64,13 +64,11 @@ export default function PayoutMethod() {
         </p>
       ) : (
         <p data-testid="payout-none">
-          Aucun moyen de remboursement : indiquez-le pour être remboursé de vos avances.
+          Vous avancez parfois des frais ? Dites-nous où vous rembourser.
         </p>
       )}
-      <p>
-        <small>
-          Seule la finance le voit en entier. Chaque modification vous est signalée par mail.
-        </small>
+      <p className="discreet">
+        Seule la finance le voit en entier. Chaque changement vous est signalé par mail.
       </p>
       {failure && (
         <p role="alert" data-testid="payout-error">

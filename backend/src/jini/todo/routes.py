@@ -35,6 +35,7 @@ from jini.expenses.service import events_of as expense_events_of
 from jini.expenses.service import threshold as expense_threshold
 from jini.identity.permissions import (
     Permission,
+    effective_permissions,
     requires,
     roles_of,
     second_passkey_missing,
@@ -153,9 +154,15 @@ def todo(
                 )
             )
 
+    # Le capital n'est montré qu'à qui peut le lire (SPEC §3.2) : jamais à un employé.
+    rights = effective_permissions(roles, session.amr, session.passkey_count)
+    sees_capital = Permission.CAPITAL_READ_OWN in rights
     return TodoOut(
         tasks=tasks,
-        dashboard=Dashboard(my_shares=effective_shares(db, me), total_shares=_total_shares(db)),
+        dashboard=Dashboard(
+            my_shares=effective_shares(db, me),
+            total_shares=_total_shares(db) if sees_capital else 0,
+        ),
     )
 
 
@@ -204,5 +211,5 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
 
 
 def _total_shares(db: Session) -> int:
-    """Actions effectives de tous les actionnaires (répartition, RG-06)."""
+    """Actions effectives de tous les associés (répartition, RG-06)."""
     return sum(max(effective_shares(db, user_id), 0) for user_id in shareholder_users(db).values())

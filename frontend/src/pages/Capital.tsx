@@ -46,7 +46,7 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
       return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
-    if (error.code === 'shareholder_exists') return 'Cette personne est déjà actionnaire.'
+    if (error.code === 'shareholder_exists') return 'Cette personne est déjà associée.'
     if (error.code === 'report_window_closed')
       return 'Délai de 30 jours écoulé : demandez une correction à la finance (circuit du capital).'
     if (error.status === 422) return 'Vérifiez les champs : une valeur est refusée.'
@@ -222,7 +222,7 @@ export default function Capital() {
       <div className="actions more-actions">
         {permissions.includes('shareholders.register') && (
           <NewItem
-            label="Inviter un actionnaire"
+            label="Inviter un associé"
             testId="shareholder-invite-new"
             failure={failure}
             secondary
@@ -238,7 +238,7 @@ export default function Capital() {
         )}
         {permissions.includes('shareholders.register') && (
           <NewItem
-            label="Inscrire un actionnaire"
+            label="Inscrire un associé"
             testId="shareholder-register-new"
             failure={failure}
             secondary
@@ -337,7 +337,7 @@ function ProposeForm({
       body.valuation_decision_id = form.valuation_decision_id
     if (form.type === 'share_transfer' && form.approval_decision_id)
       body.approval_decision_id = form.approval_decision_id
-    // RG-07, RG-08 : le serveur copie le prix de la levée applicable à l'actionnaire.
+    // RG-07, RG-08 : le serveur copie le prix de la levée applicable à l'associé.
     if (form.type === 'subscription' && form.funding_round_id)
       body.funding_round_id = form.funding_round_id
     if (await onSubmit(body)) setForm({ ...form, shares: '', amount_original: '', rationale: '' })
@@ -359,7 +359,7 @@ function ProposeForm({
         </select>
       </label>
       <label>
-        {form.type === 'share_transfer' ? 'Acquéreur' : 'Actionnaire'}
+        {form.type === 'share_transfer' ? 'Acquéreur' : 'Associé'}
         <select
           required
           value={form.shareholder_id}
@@ -581,7 +581,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
       <h2>Importer le registre existant (Excel)</h2>
       <p>
         <small>
-          Colonnes reconnues : Actionnaire, Type (souscription, libération, cession, apport en
+          Colonnes reconnues : Associé, Type (souscription, libération, cession, apport en
           numéraire, apport en nature), Date, Nombre d'actions, Prix unitaire, Montant, Devise,
           Échéance, Cédant, Pourquoi. Les lignes retenues deviennent des propositions.
         </small>
@@ -645,7 +645,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
   )
 }
 
-// Nouvel actionnaire sans compte : Jini crée le compte et envoie l'invitation ; aucun droit
+// Nouvel associé sans compte : Jini crée le compte et envoie l'invitation ; aucun droit
 // n'est donné tant qu'une décision ou des actions effectives ne le prévoient pas.
 function InviteForm({
   onSubmit,
@@ -670,7 +670,7 @@ function InviteForm({
         })
       }}
     >
-      <h2 style={{ margin: 0 }}>Inviter un nouvel actionnaire</h2>
+      <h2 style={{ margin: 0 }}>Inviter un nouvel associé</h2>
       <label>
         Prénom
         <input
@@ -733,7 +733,7 @@ function RegisterForm({ onSubmit }: { onSubmit: (id: string, kind: string) => Pr
       }}
       data-testid="shareholder-register"
     >
-      <h2>Enregistrer un actionnaire</h2>
+      <h2>Enregistrer un associé</h2>
       <label>
         Personne
         <select required value={userId} onChange={(e) => setUserId(e.target.value)}>

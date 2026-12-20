@@ -30,7 +30,7 @@ class IdentityAccounts(Protocol):
 
 
 class AccountDirectory(IdentityAccounts, Protocol):
-    """Comptes gérés depuis l'application : invitation d'un actionnaire, départ (#24)."""
+    """Comptes gérés depuis l'application : invitation d'un associé, départ (#24)."""
 
     def deactivate(self, subject: str) -> None: ...
 

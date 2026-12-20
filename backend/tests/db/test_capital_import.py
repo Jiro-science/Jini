@@ -79,7 +79,7 @@ def test_preview_then_import_proposes_the_good_lines(
     preview = _post(team, team.finance, "/api/capital/import/preview", {"file_id": file_id})
     assert preview.status_code == 200
     rows = preview.json()["rows"]
-    assert [r["problems"] for r in rows] == [[], [], ["Actionnaire inconnu"]]
+    assert [r["problems"] for r in rows] == [[], [], ["Associé inconnu"]]
 
     refused = _post(
         team, team.finance, "/api/capital/import", {"file_id": file_id, "lines": [2, 3, 4]}

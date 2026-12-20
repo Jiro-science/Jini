@@ -8,7 +8,7 @@ import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 
-// Fiche par actionnaire (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
+// Fiche par associé (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 // échéance, part actuelle, mouvements, programmes financés et prêts. Sa propre fiche par
 // défaut ; celle d'un autre (`?id=`) seulement pour qui voit tout le capital.
 
@@ -48,7 +48,7 @@ export default function Sheet() {
     <main className="page">
       <PageHeader
         title={
-          state.type === 'ready' && !state.sheet.mine ? state.sheet.name : 'Ma fiche d’actionnaire'
+          state.type === 'ready' && !state.sheet.mine ? state.sheet.name : 'Ma fiche d’associé'
         }
         help={<Help section="capital" />}
         lead={
@@ -66,7 +66,7 @@ export default function Sheet() {
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'missing' && (
         <p role="alert" data-testid="sheet-missing">
-          Aucune fiche d'actionnaire à afficher.
+          Aucune fiche d'associé à afficher.
         </p>
       )}
       {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}

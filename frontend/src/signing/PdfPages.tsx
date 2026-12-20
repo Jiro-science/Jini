@@ -15,7 +15,7 @@ export default function PdfPages({
   onReady,
 }: {
   data: ArrayBuffer
-  overlay: (page: number) => ReactNode
+  overlay?: (page: number) => ReactNode
   onReady?: (pages: number) => void
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
@@ -45,7 +45,7 @@ export default function PdfPages({
     <div className="pdf" data-testid="pdf">
       {Array.from({ length: pdf.numPages }, (_, i) => (
         <PdfPage key={i} pdf={pdf} number={i + 1}>
-          {overlay(i + 1)}
+          {overlay?.(i + 1)}
         </PdfPage>
       ))}
     </div>

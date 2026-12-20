@@ -77,7 +77,7 @@ def holders(db: Session, at: datetime) -> Holders:
 
 
 def shareholder_users(db: Session) -> dict[uuid.UUID, uuid.UUID]:
-    """Compte de chaque actionnaire."""
+    """Compte de chaque associé."""
     return {sid: uid for sid, uid in db.execute(select(Shareholder.id, Shareholder.user_id))}
 
 
@@ -142,7 +142,7 @@ def record(
 
 @dataclass
 class Position:
-    """Ligne d'un actionnaire : actions effectives, souscrit, libéré (RG-06, RG-34)."""
+    """Ligne d'un associé : actions effectives, souscrit, libéré (RG-06, RG-34)."""
 
     shares: int = 0
     subscribed_xaf: Decimal = Decimal(0)
@@ -212,7 +212,7 @@ def current_status(
 
 
 def unverified_owner_emails(db: Session) -> list[str]:
-    """Adresses des actionnaires actifs qui ont au moins une ligne effective non vérifiée (D20)."""
+    """Adresses des associés actifs qui ont au moins une ligne effective non vérifiée (D20)."""
     from jini.capital.models import CapitalLineVerification
     from jini.organisation.models import PersonProfile
 

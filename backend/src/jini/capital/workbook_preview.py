@@ -73,7 +73,7 @@ STATUS_OF = {
 class PreviewLine:
     line: int
     label: str
-    # Nom reconnu parmi les actionnaires de Jini (nom et prénom, dans un sens ou dans l'autre).
+    # Nom reconnu parmi les associés de Jini (nom et prénom, dans un sens ou dans l'autre).
     known: bool
     amounts: dict[str, Decimal | None]
     texts: dict[str, str]

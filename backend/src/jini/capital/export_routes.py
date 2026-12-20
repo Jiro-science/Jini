@@ -98,7 +98,7 @@ def build_workbook(db: Session, author: str, at: datetime, period_days: int) -> 
     _row(info, ["Source", "Jini : mouvements effectifs seulement dans la répartition"])
 
     split = book.create_sheet("Répartition")
-    _row(split, ["Actionnaire", "Qualité", "Actions", "Part (%)", "Souscrit", "Libéré", "Reste"])
+    _row(split, ["Associé", "Qualité", "Actions", "Part (%)", "Souscrit", "Libéré", "Reste"])
     total = sum(max(p.shares, 0) for p in lines.values())
     for shareholder_id, position in sorted(lines.items(), key=lambda item: -item[1].shares):
         holder = holders.get(shareholder_id)
@@ -123,7 +123,7 @@ def build_workbook(db: Session, author: str, at: datetime, period_days: int) -> 
     movements = book.create_sheet("Mouvements")
     _row(
         movements,
-        ["Date", "Type", "Actionnaire", "Cédant", "Actions", "Montant (XAF)", "Statut"],
+        ["Date", "Type", "Associé", "Cédant", "Actions", "Montant (XAF)", "Statut"],
     )
     for row in rows:
         _row(

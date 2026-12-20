@@ -2,7 +2,7 @@
 
 Lecture seule de la première feuille (openpyxl, XML durci par defusedxml), colonnes reconnues par
 leur en-tête (synonymes ci-dessous, sans tenir compte des accents ni de la casse). Chaque ligne est
-convertie en mouvement à proposer, avec la liste de ses problèmes (actionnaire inconnu, montant
+convertie en mouvement à proposer, avec la liste de ses problèmes (associé inconnu, montant
 manquant…). Rien n'est enregistré ici : les lignes retenues deviennent des mouvements PROPOSÉS qui
 suivent le circuit 5.2, puis chaque associé vérifie ses lignes.
 """
@@ -95,7 +95,7 @@ def _columns(header: tuple[object, ...]) -> dict[str, int]:
 
 def parse(data: bytes, shareholders: dict[str, uuid.UUID]) -> tuple[list[ImportRow], list[str]]:
     """Lignes à proposer et problèmes du fichier. `shareholders` : nom ou adresse normalisés →
-    identifiant d'actionnaire (« prénom nom », « nom prénom » et adresse)."""
+    identifiant d'associé (« prénom nom », « nom prénom » et adresse)."""
     workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
         sheet = workbook.worksheets[0]
@@ -138,7 +138,7 @@ def _row(
 
     owner = shareholders.get(normalize(get("shareholder")))
     if owner is None:
-        row.problems.append("Actionnaire inconnu")
+        row.problems.append("Associé inconnu")
     kind = TYPES.get(normalize(get("type")))
     if kind is None:
         row.problems.append("Type de mouvement inconnu")

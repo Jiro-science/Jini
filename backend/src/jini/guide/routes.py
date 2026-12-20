@@ -32,6 +32,14 @@ class SectionOut(BaseModel):
     title: str
     path: str
     body: list[str]
+    theme: str
+    summary: str
+    tips: list[str]
+
+
+class ThemeOut(BaseModel):
+    id: str
+    title: str
 
 
 class TourStep(BaseModel):
@@ -54,6 +62,7 @@ class NoticeOut(BaseModel):
 
 
 class GuideOut(BaseModel):
+    themes: list[ThemeOut]
     sections: list[SectionOut]
     tour: list[TourStep]
     notice: NoticeOut
@@ -84,8 +93,17 @@ def guide(
     roles = roles_of(db, session.user_id, now(request))
     granted = {str(p) for p in effective_permissions(roles, session.amr, session.passkey_count)}
     return GuideOut(
+        themes=[ThemeOut(id=i, title=t) for i, t in content.THEMES],
         sections=[
-            SectionOut(id=s.id, title=s.title, path=s.path, body=list(s.body))
+            SectionOut(
+                id=s.id,
+                title=s.title,
+                path=s.path,
+                theme=s.theme,
+                summary=s.summary,
+                body=list(s.body),
+                tips=list(s.tips),
+            )
             for s in content.sections_for(granted)
         ],
         tour=[

@@ -100,7 +100,11 @@ def test_full_flow_opens_session_without_exposing_tokens(
     user = client.get("/api/me")
     assert user.status_code == 200
     assert set(user.json()) == {
+        "user_id",
         "given_name",
+        "family_name",
+        "email",
+        "photo",
         "connected_at",
         "session_expires_at",
         "previous_login_at",

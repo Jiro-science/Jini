@@ -135,10 +135,12 @@ def valid_setup(
     if not 1 <= len(signers) <= 20:
         return "De 1 à 20 signataires"
     keys = [str(u) if u is not None else (e or "").strip().lower() for u, e in signers]
-    if any(not k for k in keys) or len(set(keys)) != len(keys):
-        return "Chaque signataire est un compte ou une adresse, une seule fois"
+    if any(not k for k in keys):
+        return "Il manque une personne ou une adresse mail"
+    if len(set(keys)) != len(keys):
+        return "La même personne est choisie deux fois"
     if not starts + timedelta(days=1) <= expires_at <= starts + timedelta(days=max_days):
-        return f"L'échéance est entre 1 et {max_days} jours"
+        return f"La date limite doit être entre demain et dans {max_days} jours"
     return None
 
 

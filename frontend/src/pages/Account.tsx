@@ -8,11 +8,12 @@ import {
   signOut,
   type Account as AccountData,
 } from '../api'
-import { Menu } from '../components/Menu'
+import Avatar from '../components/Avatar'
 import PhotoForm from '../components/PhotoForm'
 import PayoutMethod from '../components/PayoutMethod'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
+import { capacityLabel, functionLabel } from '../labels'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
@@ -79,7 +80,7 @@ export default function Account() {
               </a>
             </div>
           )}
-          {!state.account.passkey_required && (
+          {!state.account.passkey_required && state.account.second_passkey_required && (
             <PasskeySetup
               account={state.account}
               onRefreshed={(account) => setState({ type: 'signed-in', account })}
@@ -96,35 +97,101 @@ export default function Account() {
               </a>
             </div>
           )}
-          <p data-testid="signed-in">Vous êtes connecté.</p>
-          <dl className="details">
-            <dt>Connecté depuis</dt>
-            <dd>{formatDate(state.account.connected_at)}</dd>
-            <dt>Fin de la session au plus tard</dt>
-            <dd>{formatDate(state.account.session_expires_at)}</dd>
-            <dt>Connexion précédente</dt>
-            <dd>
-              {state.account.previous_login_at
-                ? formatDate(state.account.previous_login_at)
-                : 'Aucune'}
-            </dd>
-          </dl>
-          {state.account.permissions.includes('files.upload') && <PhotoForm />}
-          {state.account.permissions.includes('payout.own') && <PayoutMethod />}
-          <button
-            type="button"
-            className="button secondary"
-            onClick={handleSignOut}
-            disabled={signingOut}
-            data-testid="sign-out-button"
-          >
-            Se déconnecter
-          </button>
-          <h2>Toutes les rubriques</h2>
-          <Menu permissions={state.account.permissions} />
+          <div className="account" data-testid="signed-in">
+            <Profile
+              account={state.account}
+              onChanged={async () => setState({ type: 'signed-in', account: await fetchAccount() })}
+            />
+            <section className="panel">
+              <h2>Connexion et sécurité</h2>
+              <dl className="account-rows">
+                <div>
+                  <dt>Passkeys</dt>
+                  <dd>{passkeys(state.account.passkey_count)}</dd>
+                </div>
+                <div>
+                  <dt>Connexion en cours</dt>
+                  <dd>Depuis le {formatDate(state.account.connected_at)}</dd>
+                </div>
+                <div>
+                  <dt>Connexion précédente</dt>
+                  <dd>
+                    {state.account.previous_login_at
+                      ? formatDate(state.account.previous_login_at)
+                      : 'Aucune'}
+                  </dd>
+                </div>
+              </dl>
+              {!state.account.passkey_required && !state.account.second_passkey_required && (
+                <PasskeySetup
+                  account={state.account}
+                  onRefreshed={(account) => setState({ type: 'signed-in', account })}
+                />
+              )}
+              <p className="discreet">
+                Une connexion que vous ne reconnaissez pas ? Prévenez le Président.
+              </p>
+            </section>
+            {state.account.permissions.includes('payout.own') && <PayoutMethod />}
+            <section className="panel account-leave">
+              <div>
+                <h2>Quitter Jini</h2>
+                <p>
+                  Sans action de votre part, la session se ferme le{' '}
+                  {formatDate(state.account.session_expires_at)}.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="button danger"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                data-testid="sign-out-button"
+              >
+                Se déconnecter
+              </button>
+            </section>
+          </div>
         </>
       )}
     </main>
+  )
+}
+
+function passkeys(count: number | null): string {
+  if (count === null) return 'Nombre inconnu'
+  if (count === 0) return 'Aucune'
+  return count === 1 ? '1 enregistrée' : `${count} enregistrées`
+}
+
+/** Qui je suis dans Jini : photo, nom, rôles et adresse. */
+function Profile({ account, onChanged }: { account: AccountData; onChanged: () => Promise<void> }) {
+  const name = [account.given_name, account.family_name].filter(Boolean).join(' ')
+  const roles = [
+    ...account.functions.map(functionLabel),
+    ...account.capacities.map(capacityLabel),
+  ].join(', ')
+  return (
+    <section className="panel account-profile">
+      <Avatar
+        person={{
+          user_id: account.user_id,
+          given_name: account.given_name ?? '',
+          family_name: account.family_name ?? '',
+          photo: account.photo,
+          functions: [],
+        }}
+        tint="green"
+      />
+      <div className="account-who">
+        <h2>{name || 'Votre compte'}</h2>
+        {roles && <p>{roles}</p>}
+        {account.email && <p className="discreet">{account.email}</p>}
+      </div>
+      {account.permissions.includes('files.upload') && (
+        <PhotoForm present={account.photo !== null} onChanged={onChanged} />
+      )}
+    </section>
   )
 }
 
@@ -164,7 +231,11 @@ function PasskeySetup({
     setChecking(true)
     setFailed(false)
     try {
-      onRefreshed(await refreshPasskeys())
+      const refreshed = await refreshPasskeys()
+      // Des accès viennent de s'ouvrir : le menu se relit avec eux.
+      if (account.second_passkey_required && !refreshed.second_passkey_required)
+        window.location.reload()
+      else onRefreshed(refreshed)
     } catch {
       setFailed(true)
     } finally {
@@ -193,9 +264,8 @@ function PasskeySetup({
       )}
       {advice === 'backup' && (
         <p>
-          Ajoutez une seconde passkey sur un autre appareil (ordinateur personnel, clé de sécurité).
-          Si vous perdez le premier, elle vous permettra encore de vous connecter ; sans elle, il
-          faudra un déblocage confirmé par deux personnes.
+          Ajoutez une seconde passkey sur un autre appareil : si vous perdez le premier, vous
+          pourrez encore vous connecter.
         </p>
       )}
       <p>
@@ -214,7 +284,7 @@ function PasskeySetup({
       </a>{' '}
       <button
         type="button"
-        className="button"
+        className="button secondary"
         onClick={() => void check()}
         disabled={checking}
         data-testid="passkey-refresh"

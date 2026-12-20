@@ -44,7 +44,7 @@ export const MENU: readonly MenuEntry[] = [
   },
   {
     path: '/fiche',
-    label: "Ma fiche d'actionnaire",
+    label: "Ma fiche d'associé",
     group: 'capital',
     permission: 'capital.read_own',
     testId: 'menu-sheet',

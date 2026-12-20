@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 
 from jini.demo import seed
@@ -48,6 +48,29 @@ def leave_no_trace(migrator_engine: Engine, migrated_db: None) -> Iterator[None]
         left = refused
 
 
+def check_roles(settings: Any, ids: dict[str, Any]) -> None:
+    """Chaque rôle a quelque chose à voir : sans action effective, un associé n'a aucun droit."""
+    engine = create_engine(settings.app_database_url())
+    seeder = seed.Seeder(engine, settings, "")
+    seeder.ids = ids
+    try:
+        shares = {"president": 250, "fondatrice": 350, "fondateur": 250, "associe": 150}
+        for username, owned in shares.items():
+            api = seeder.as_(username)
+            todo = api.get("/todo")["dashboard"]
+            assert (todo["my_shares"], todo["total_shares"]) == (owned, 1000), username
+            held = {p["shares"] for p in api.get("/capital")["positions"]}
+            assert held == set(shares.values()), username
+        for username in ("finance", "fondatrice", "president"):
+            month = datetime.now(UTC).strftime("%Y-%m")
+            report = seeder.as_(username).get(f"/monthly-report?month={month}")
+            assert float(report["revenues_xaf"]) > 0
+            assert float(report["expenses_xaf"]) > 0
+    finally:
+        seeder.close()
+        engine.dispose()
+
+
 @pytest.mark.usefixtures("leave_no_trace", "store")
 def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch: Any) -> None:
     # Les sessions du jeu s'ouvrent à l'heure réelle : celle de l'API doit avancer aussi.
@@ -70,5 +93,6 @@ def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch:
     result = seed.seed(subjects, settings, "")
     assert result.failed == []
     assert len(result.done) >= 14
+    check_roles(settings, result.ids)
     # Une seconde exécution ne recrée rien.
     assert seed.seed(subjects, settings, "").done == []

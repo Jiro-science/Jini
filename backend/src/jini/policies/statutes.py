@@ -49,9 +49,7 @@ CATALOG: tuple[Parameter, ...] = (
     # suggestion. Statuts art. 11 : deux tiers ; pacte art. 2.1 : unanimité (divergence notée).
     Parameter("third_party_approval_majority", ValueKind.PERCENT),
     Parameter("buyer_joins_pact", ValueKind.CHOICE, ("required", "optional"), "required"),
-    Parameter(
-        "preemption_order", ValueKind.TEXT, suggestion="Fondateurs, puis autres actionnaires"
-    ),
+    Parameter("preemption_order", ValueKind.TEXT, suggestion="Fondateurs, puis autres associés"),
     Parameter("preemption_days", ValueKind.DAYS),
     # Pacte art. 4.1 et 4.2 : sortie totale si un majoritaire cède tout, proportionnelle sinon.
     Parameter(

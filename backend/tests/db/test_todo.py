@@ -57,6 +57,9 @@ def test_tasks_follow_the_capital_circuit(
         body = client.get("/api/todo").json()
         assert [t["kind"] for t in body["tasks"]] == ["capital_verify"]
         assert body["dashboard"] == {"my_shares": 100, "total_shares": 100}
+        # Un employé ne voit rien du capital, pas même son total (SPEC §3.2).
+        client, _ = team.as_(team.employee)
+        assert client.get("/api/todo").json()["dashboard"] == {"my_shares": 0, "total_shares": 0}
         assert _kinds(team, team.founder) == []  # délai écoulé : plus d'opposition possible
     finally:
         with migrator_engine.begin() as c:

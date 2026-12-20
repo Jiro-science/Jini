@@ -1,6 +1,6 @@
 """Vérification des lignes et signalements sur le capital (#86, SPEC §4.4, §5.2, §5.6, D20, D39).
 
-- `POST /api/capital/movements/{id}/verify` : l'actionnaire concerné confirme une ligne effective.
+- `POST /api/capital/movements/{id}/verify` : l'associé concerné confirme une ligne effective.
   Jamais de confirmation automatique : sans elle, la ligne reste « non vérifiée ».
 - `POST /api/capital/movements/{id}/reports` : signaler (dispute, erreur, oubli), pourquoi
   obligatoire ; traité par un fondateur non concerné, désigné à tour de rôle et prévenu par mail.

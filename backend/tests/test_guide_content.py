@@ -23,6 +23,8 @@ def test_every_section_has_a_known_permission_and_a_unique_id() -> None:
     assert len(ids) == len(set(ids))
     assert all(isinstance(s.permission, Permission) for s in content.GUIDE)
     assert all(s.body and s.path.startswith("/") for s in content.GUIDE)
+    assert {s.theme for s in content.GUIDE} == {theme for theme, _ in content.THEMES}
+    assert all(s.summary for s in content.GUIDE)
     assert set(content.TOUR_ORDER) <= set(ids)
     assert all(content.GUIDE[ids.index(k)].tour for k in content.TOUR_ORDER)
 

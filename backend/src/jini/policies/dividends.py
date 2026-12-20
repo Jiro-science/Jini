@@ -75,7 +75,7 @@ def distributable(proposal: Proposal) -> Decimal:
 
 
 def weights(rule: str, holdings: list[Holding]) -> dict[uuid.UUID, int]:
-    """Poids de chaque actionnaire selon la règle des statuts (poids nuls écartés)."""
+    """Poids de chaque associé selon la règle des statuts (poids nuls écartés)."""
     if rule == "pro_rata_paid_capital":
         found = {h.shareholder: int(h.paid_xaf) for h in holdings}
     else:
@@ -123,7 +123,7 @@ def check(proposal: Proposal, statutes: Statutes, holdings: list[Holding]) -> Po
         return block("Le montant dépasse le bénéfice distribuable")
     shares = weights(rule, holdings)
     if not shares:
-        return block("Aucun actionnaire à la date de la décision")
+        return block("Aucun associé à la date de la décision")
     if split(proposal.amount_xaf, shares) is None:
         return block("Le montant ne se répartit pas au franc près")
     return allow()
