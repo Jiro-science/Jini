@@ -13,7 +13,7 @@ from jini.files.storage import MemoryFileStore
 from jini.mail import MemorySender
 from jini.signatures import certificate
 
-from .capital_support import Team, _code
+from .capital_support import Team, _code, _register
 from .login_support import _sign_in
 from .test_files import _upload
 from .test_files import store as store
@@ -136,6 +136,30 @@ def test_payroll_from_the_contract_to_the_payslip(
     assert _call(team, team.finance, "POST", "/api/payroll/import/commit", corrected).is_success
     mine = _call(team, team.employee, "GET", "/api/payslips").json()["payslips"]
     assert [p["rectification"] for p in mine] == [True, False]  # l'ancienne reste visible
+
+
+def test_an_outside_shareholder_is_not_listed_for_payroll(
+    team: Team, app_engine: Engine, migrator_engine: Engine
+) -> None:
+    """Il investit, il n'est pas salarié : pas de « contrat à saisir » pour lui."""
+    associate = team.user_id(app_engine, team.associate)
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "VALUES (:u, 'Asa', 'Fictif', 'asa@example.org')"
+            ),
+            {"u": associate},
+        )
+
+    def listed() -> set[str]:
+        view = _call(team, team.finance, "GET", f"/api/payroll?period={MONTH}").json()
+        return {e["user_id"] for e in view["employees"]}
+
+    assert associate in listed()
+    _register(team, app_engine, team.associate, "external_shareholder")
+    assert associate not in listed()
+    assert team.user_id(app_engine, team.employee) in listed()
 
 
 def test_only_the_employee_the_president_and_finance_open_a_payslip(

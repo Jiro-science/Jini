@@ -143,7 +143,9 @@ function Content({ people, departments }: { people: Person[]; departments: Depar
 function roles(person: Person, departments: Department[]): string {
   const held = person.functions.map((f) => {
     const department = departments.find((d) => d.id === f.department_id)
-    return department ? `${label(f.function)}, ${department.name}` : label(f.function)
+    return department && department.name !== label(f.function)
+      ? `${label(f.function)}, ${department.name}`
+      : label(f.function)
   })
   return held.join(' ; ') || 'Sans fonction pour le moment'
 }

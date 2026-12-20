@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import Icon, { type IconName } from '../components/Icon'
+import { formatLongDay } from '../format'
 import type { Todo as TodoData, TodoTask } from '../api'
 
 // « À faire pour moi » (#22, SPEC §4.8) : tâches calculées par le serveur à partir des circuits.
@@ -31,6 +32,20 @@ const LABELS: Record<
     action: 'Vérifier',
     icon: 'check',
     tone: 'info',
+  },
+  capital_payment: {
+    one: 'Il vous reste une partie de vos actions à libérer',
+    many: () => 'Il vous reste une partie de vos actions à libérer',
+    action: 'Voir',
+    icon: 'capital',
+    tone: 'info',
+  },
+  signature: {
+    one: 'Un document attend votre signature',
+    many: (n) => `${n} documents attendent votre signature`,
+    action: 'Signer',
+    icon: 'signatures',
+    tone: 'attente',
   },
   report_handle: {
     one: 'Un signalement sur le capital vous est confié',
@@ -96,6 +111,8 @@ const DATE = new Intl.DateTimeFormat('fr-FR', {
   hour: '2-digit',
   minute: '2-digit',
 })
+// Échéances fixées au jour : l'heure n'apprendrait rien.
+const BY_DAY = new Set(['capital_payment', 'signature'])
 const SOON_MS = 3 * 24 * 3600 * 1000
 
 type TaskGroup = { kind: string; path: string; count: number; due_at: string | null }
@@ -145,7 +162,10 @@ export default function TodoList({ todo }: { todo: TodoData }) {
               </span>
               {group.due_at && (
                 <span className={soon ? 'due soon' : 'due'}>
-                  avant le {DATE.format(new Date(group.due_at))}
+                  avant le{' '}
+                  {BY_DAY.has(group.kind)
+                    ? formatLongDay(group.due_at)
+                    : DATE.format(new Date(group.due_at))}
                 </span>
               )}
               <span className="row-action">{label?.action ?? 'Ouvrir'}</span>

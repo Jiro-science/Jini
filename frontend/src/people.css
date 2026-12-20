@@ -150,16 +150,15 @@
 @media (min-width: 60rem) {
   .org-branches {
     display: flex;
-    justify-content: center;
-    width: max-content;
-    min-width: 100%;
+    justify-content: safe center;
   }
 
   .org-branches > li {
     position: relative;
-    flex: 1 0 15.5rem;
+    flex: 1 1 0;
+    min-width: 12.5rem;
     max-width: 19rem;
-    padding: 1.75rem 0.75rem 0;
+    padding: 1.75rem 0.4rem 0;
   }
 
   .org-branches > li::before {

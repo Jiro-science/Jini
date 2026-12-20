@@ -7,6 +7,9 @@ import Avatar from './Avatar'
 type Seat = { person: Person; fn: string }
 type Branch = { id: string; code: string; name: string; head: Seat[]; members: Seat[] }
 
+// Déjà en haut de l'organigramme : pas répétés dans un pôle.
+const TOP = new Set(['president', 'general_manager'])
+
 function name(person: Person): string {
   return `${person.given_name} ${person.family_name}`
 }
@@ -32,14 +35,19 @@ export default function OrgChart({
   const levels = [holding(people, 'president'), holding(people, 'general_manager')].filter(
     (level) => level.length > 0,
   )
-  const finance = holding(people, 'finance')
+  const active = new Set(departments.filter((d) => d.active).map((d) => d.id))
+  // Chacun une seule fois : la finance rattachée à un pôle s'affiche dans son pôle.
+  const finance = holding(people, 'finance').filter(
+    ({ person }) =>
+      !person.functions.some((f) => f.function === 'finance' && active.has(f.department_id ?? '')),
+  )
   const branches: Branch[] = departments
     .filter((d) => d.active)
     .map((d) => {
       const seats = people
         .flatMap((person) =>
           person.functions
-            .filter((f) => f.department_id === d.id)
+            .filter((f) => f.department_id === d.id && !TOP.has(f.function))
             .map((f) => ({ person, fn: f.function })),
         )
         .sort((a, b) => name(a.person).localeCompare(name(b.person), 'fr'))

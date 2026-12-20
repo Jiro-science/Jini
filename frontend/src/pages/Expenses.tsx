@@ -17,11 +17,12 @@ import {
 import ExpenseStatus from '../components/ExpenseStatus'
 import ExpenseSheet from '../components/ExpenseSheet'
 import FileDrop from '../components/FileDrop'
+import { CellBar } from '../components/Bars'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
-import { formatDay, formatLongDay, formatXaf } from '../format'
+import { formatDay, formatLongDay, formatXaf, latestFirst } from '../format'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
 // pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
@@ -129,7 +130,7 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
   const waiting = view.expenses.filter(needsMe)
-  const past = view.expenses.filter((e) => !needsMe(e))
+  const past = latestFirst(view.expenses.filter((e) => !needsMe(e)))
   const found = past.filter((e) => matches(e, search))
   return (
     <>
@@ -535,6 +536,7 @@ function CategoryForm({ onSubmit }: { onSubmit: (name: string) => Promise<boolea
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 function Summary({ summary }: { summary: ExpenseSummary }) {
+  const max = Math.max(...summary.totals.map((line) => Number(line.total_xaf)), 1)
   return (
     <section data-testid="expense-summary">
       <p>
@@ -550,6 +552,9 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
                 <th>Mois</th>
                 <th>Pôle</th>
                 <th>Catégorie</th>
+                <th className="bar-column">
+                  <span className="sr-only">Comparaison</span>
+                </th>
                 <th className="number">Total</th>
               </tr>
             </thead>
@@ -559,6 +564,9 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
                   <td>{MONTH.format(new Date(`${line.period}T00:00:00Z`))}</td>
                   <td>{line.department}</td>
                   <td>{line.category}</td>
+                  <td className="bar-column">
+                    <CellBar part={Number(line.total_xaf) / max} />
+                  </td>
                   <td className="number">{formatXaf(line.total_xaf)}</td>
                 </tr>
               ))}

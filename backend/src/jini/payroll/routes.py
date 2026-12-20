@@ -27,6 +27,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
+from jini.capital.models import Shareholder
 from jini.capital.notify import notify
 from jini.db.session import db_session
 from jini.documents import engine
@@ -43,7 +44,7 @@ from jini.files.routes import (
 )
 from jini.files.types import MEDIA_TYPES, FileKind
 from jini.http.file_response import TemplateFileResponse, VerifiedFileResponse
-from jini.identity.models import User
+from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
 from jini.mail import JiniPath, NotificationTitle
@@ -259,6 +260,19 @@ def _names(db: Session) -> dict[uuid.UUID, str]:
     }
 
 
+def _outside(db: Session) -> set[uuid.UUID]:
+    """Associés extérieurs sans fonction : ils investissent, ils ne sont pas salariés. Les
+    proposer ici (« Contrat à saisir ») laisserait croire qu'il manque quelque chose."""
+    working = select(FunctionAssignment.user_id).where(FunctionAssignment.ended_at.is_(None))
+    return set(
+        db.scalars(
+            select(Shareholder.user_id).where(
+                Shareholder.kind == "external_shareholder", Shareholder.user_id.not_in(working)
+            )
+        )
+    )
+
+
 def _payslip_out(row: Payslip) -> PayslipOut:
     return PayslipOut(
         id=row.id,
@@ -281,8 +295,11 @@ def _view(db: Session, period: date) -> PayrollView:
         )
     }
     employees = []
+    outside = _outside(db)
     for user_id, name in _names(db).items():
         contract = contracts.get(user_id)
+        if user_id in outside and not (contract or user_id in slips or user_id in items):
+            continue
         gone = contract is not None and not policy.under_contract(
             contract.hired_on, contract.ended_on, period
         )
