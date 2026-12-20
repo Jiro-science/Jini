@@ -2733,8 +2733,73 @@ i.swatch[class*='person'] {
   --teinte: var(--serie-2);
 }
 
-.month-columns rect:not(.hit) {
+.spending {
+  --teinte: var(--serie-1);
+}
+
+.month-line .curve {
+  fill: none;
+  stroke: var(--teinte);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.month-line .curve.ongoing {
+  stroke-dasharray: 5 5;
+}
+
+.month-line .area-top {
+  stop-color: var(--teinte);
+  stop-opacity: 0.28;
+}
+
+.month-line .area-bottom {
+  stop-color: var(--teinte);
+  stop-opacity: 0;
+}
+
+.month-line .dot {
   fill: var(--teinte);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.month-line .quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.8rem;
+  margin: 0 0 0.6rem;
+  color: var(--discret);
+}
+
+.month-line .quote strong {
+  color: var(--texte);
+  font-size: 1.4rem;
+  letter-spacing: -0.015em;
+}
+
+.month-line .quote .up,
+.month-line .quote .down {
+  font-weight: 650;
+}
+
+.income .quote .up,
+.spending .quote .down {
+  color: var(--ok);
+}
+
+.income .quote .down,
+.spending .quote .up {
+  color: var(--ko);
+}
+
+.flow-tip .plain .total {
+  margin-top: 0.3rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--ligne);
+  font-weight: 650;
 }
 
 i.swatch {
@@ -2976,16 +3041,10 @@ i.swatch {
   margin: 0 0 0.25rem;
 }
 
-.month-columns .faded {
-  opacity: 0.45;
-}
-
-.month-columns .legend span::before,
 .flow-tip .plain dt::before {
   display: none;
 }
 
-.month-columns .legend .swatch,
 .flow-tip .plain .swatch {
   margin-right: 0.5rem;
 }
