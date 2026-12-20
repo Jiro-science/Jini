@@ -99,7 +99,7 @@ PEOPLE = (
     Person("associe", "Hortense", "Mabika", "Associée extérieure", capacity="external_shareholder"),
 )
 # Recettes des derniers mois terminés, du plus ancien au plus récent.
-DEMO_REVENUES = (3_200_000, 4_150_000, 5_080_000, 5_960_000, 7_240_000, 8_120_000, 9_350_000)
+DEMO_REVENUES = (3_200_000, 4_650_000, 4_080_000, 5_960_000, 5_340_000, 7_820_000, 9_350_000)
 DEPARTMENTS = ("Direction", "Finance", "Opérations", "Technique", "Commercial")
 
 
@@ -504,11 +504,11 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         lead, invoice = s.as_("fondatrice"), ""
         for back, fuel, drivers in (
             (7, 420_000, 1_500_000),
-            (6, 520_000, 1_950_000),
-            (5, 610_000, 2_450_000),
-            (4, 680_000, 2_900_000),
-            (3, 790_000, 3_350_000),
-            (2, 850_000, 3_900_000),
+            (6, 580_000, 2_350_000),
+            (5, 510_000, 1_900_000),
+            (4, 720_000, 3_100_000),
+            (3, 650_000, 2_600_000),
+            (2, 880_000, 3_800_000),
             (1, 930_000, 4_400_000),
             (0, 640_000, 2_700_000),
         ):
