@@ -25,7 +25,7 @@ import {
   type CapitalPerson,
   type CapitalView,
 } from '../api'
-import { Overview, Phases, Shareholders, type Stages } from '../components/CapitalDashboard'
+import { Overview, Phases, Shareholders, Watch, type Stages } from '../components/CapitalDashboard'
 import { Movements, Reports } from '../components/CapitalRegister'
 import RegisterExport from '../components/RegisterExport'
 import TransferForm from '../components/TransferForm'
@@ -130,6 +130,8 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
   const [stages, setStages] = useState<Stages>(null)
+  const [peopleSort, setPeopleSort] = useState('share')
+  const [phaseSort, setPhaseSort] = useState('recent')
 
   // Les apports se relisent après chaque geste sur le capital (la vue change).
   const version = state.type === 'ready' ? state.view : null
@@ -218,12 +220,24 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
           }
         />
         <Figures view={view} />
+        <Watch
+          view={view}
+          stages={stages}
+          onOwed={() => {
+            setPeopleSort('left')
+            document.getElementById('actionnaires')?.scrollIntoView({ behavior: 'smooth' })
+          }}
+          onUnproven={() => {
+            setPhaseSort('missing')
+            document.getElementById('phases')?.scrollIntoView({ behavior: 'smooth' })
+          }}
+        />
         <Overview view={view} />
         <p className="discreet">
           Un mouvement compte une fois validé, après {view.objection_days} jours sans opposition.
         </p>
-        <Shareholders view={view} stages={stages} />
-        <Phases stages={stages} />
+        <Shareholders view={view} stages={stages} sort={peopleSort} onSort={setPeopleSort} />
+        <Phases stages={stages} sort={phaseSort} onSort={setPhaseSort} />
       </main>
     )
   }

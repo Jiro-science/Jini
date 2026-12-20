@@ -2088,6 +2088,7 @@ figure.charts {
 }
 
 .overview .area,
+.person-charts .area,
 .charts .area {
   fill: var(--serie-1);
   opacity: 0.08;
@@ -3078,6 +3079,7 @@ i.swatch {
 }
 
 .overview figcaption,
+.person-charts figcaption,
 .person-charts h3 {
   margin-bottom: 0.8rem;
   font-weight: 700;
@@ -3250,4 +3252,36 @@ i.swatch {
   .list-tools input[type='search'] {
     width: 100%;
   }
+}
+
+/* Ce qui demande un geste, juste sous les chiffres clés. */
+.watch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0 0 1.1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--soleil) 45%, var(--ligne));
+  border-radius: var(--rayon-panneau);
+  background: color-mix(in srgb, var(--soleil) 8%, var(--surface));
+  list-style: none;
+}
+
+.watch a,
+.watch .link-button:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--texte);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.watch a:hover,
+.watch .link-button:not(.button, .nav-link):hover {
+  text-decoration: underline;
+}
+
+.person-charts figure {
+  margin: 0 0 1.3rem;
 }

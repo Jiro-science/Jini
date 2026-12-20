@@ -65,7 +65,13 @@ export function Overview({ view }: { view: CapitalView }) {
           slices={slices}
         />
       </figure>
-      {view.history.length > 0 && <Evolution history={view.history} />}
+      {view.history.length > 0 && (
+        <Evolution
+          steps={daily(view.history)}
+          caption="Nombre d'actions dans le temps"
+          testId="chart-evolution"
+        />
+      )}
     </section>
   )
 }
@@ -78,8 +84,8 @@ const BOTTOM = 28
 const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
 
 /** Un point par jour : plusieurs effets du même jour n'en font qu'un. */
-function daily(history: CapitalView['history']): { time: number; total: number }[] {
-  const days = new Map<string, { time: number; total: number }>()
+function daily(history: CapitalView['history']): Step[] {
+  const days = new Map<string, Step>()
   for (const h of history) {
     const date = new Date(h.at)
     days.set(date.toDateString(), { time: date.getTime(), total: h.total_shares })
@@ -87,10 +93,11 @@ function daily(history: CapitalView['history']): { time: number; total: number }
   return [...days.values()].sort((a, b) => a.time - b.time)
 }
 
-function Evolution({ history }: { history: CapitalView['history'] }) {
+type Step = { time: number; total: number }
+
+function Evolution({ steps, caption, testId }: { steps: Step[]; caption: string; testId: string }) {
   const { ref, width } = useWidth<HTMLElement>(460)
   const [now] = useState(Date.now)
-  const steps = daily(history)
   const start = steps[0]?.time ?? 0
   // La courbe va jusqu'à aujourd'hui : le total n'a pas bougé depuis le dernier effet.
   const end = Math.max(now, start + 1)
@@ -110,14 +117,8 @@ function Evolution({ history }: { history: CapitalView['history'] }) {
   if (last) points.push([x(end), y(last.total)])
   return (
     <figure ref={ref}>
-      <figcaption>Nombre d'actions dans le temps</figcaption>
-      <svg
-        width={width}
-        height={HEIGHT}
-        role="img"
-        aria-label="Évolution du nombre d'actions"
-        data-testid="chart-evolution"
-      >
+      <figcaption>{caption}</figcaption>
+      <svg width={width} height={HEIGHT} role="img" aria-label={caption} data-testid={testId}>
         {[0, max / 2, max].map((value) => (
           <g key={value}>
             <line x1={LEFT} x2={width} y1={y(value)} y2={y(value)} className="axis" />
@@ -177,9 +178,18 @@ const PEOPLE_SORTS: Sort<CapitalPosition>[] = [
   },
 ]
 
-export function Shareholders({ view, stages }: { view: CapitalView; stages: Stages }) {
+export function Shareholders({
+  view,
+  stages,
+  sort,
+  onSort,
+}: {
+  view: CapitalView
+  stages: Stages
+  sort: string
+  onSort: (key: string) => void
+}) {
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState('share')
   const [shown, setShown] = useState(PEOPLE)
   const [openId, setOpenId] = useState<string | null>(null)
   const compare = (PEOPLE_SORTS.find((s) => s.key === sort) ?? PEOPLE_SORTS[0])?.compare
@@ -187,7 +197,7 @@ export function Shareholders({ view, stages }: { view: CapitalView; stages: Stag
   const open = view.positions.find((p) => p.shareholder_id === openId)
   const many = view.positions.length > PEOPLE
   return (
-    <section className="panel" data-testid="capital-positions">
+    <section className="panel" id="actionnaires" data-testid="capital-positions">
       <div className="section-head">
         <h2>Actionnaires ({view.positions.length})</h2>
         <ListTools
@@ -196,7 +206,7 @@ export function Shareholders({ view, stages }: { view: CapitalView; stages: Stag
           placeholder="Chercher un actionnaire"
           sorts={PEOPLE_SORTS}
           sort={sort}
-          onSort={setSort}
+          onSort={onSort}
         />
       </div>
       <p className="discreet">
@@ -238,6 +248,24 @@ export function Shareholders({ view, stages }: { view: CapitalView; stages: Stag
 }
 
 const PAID: Record<string, string> = { capital_payment: 'Versement' }
+
+/** Ses actions dans le temps, à partir de ses mouvements effectifs (comme la répartition). */
+function personSteps(view: CapitalView, id: string): Step[] {
+  let total = 0
+  const steps: Step[] = []
+  for (const m of view.movements
+    .filter((m) => m.status === 'effective' && m.shares > 0)
+    .toSorted((a, b) => a.occurred_on.localeCompare(b.occurred_on))) {
+    const change = m.shareholder_id === id ? m.shares : m.from_shareholder_id === id ? -m.shares : 0
+    if (change === 0) continue
+    total += change
+    const time = new Date(`${m.occurred_on}T12:00:00`).getTime()
+    const last = steps.at(-1)
+    if (last && last.time === time) last.total = total
+    else steps.push({ time, total })
+  }
+  return steps
+}
 
 function Person({
   position: p,
@@ -283,6 +311,13 @@ function Person({
       }
     >
       <section className="person-charts">
+        {personSteps(view, p.shareholder_id).length > 1 && (
+          <Evolution
+            steps={personSteps(view, p.shareholder_id)}
+            caption="Ses actions dans le temps"
+            testId="person-evolution"
+          />
+        )}
         <h3>Part du capital</h3>
         <Bars
           rows={[
@@ -366,12 +401,81 @@ const PHASE_SORTS: Sort<ContributionStage>[] = [
     label: 'Montant versé',
     compare: (a, b) => Number(b.paid_xaf ?? 0) - Number(a.paid_xaf ?? 0),
   },
+  {
+    key: 'missing',
+    label: 'Justificatifs manquants',
+    compare: (a, b) => unproven([b]) - unproven([a]),
+  },
 ]
+
+/** Versements sans justificatif, sur une ou plusieurs phases. */
+function unproven(stages: ContributionStage[]): number {
+  return stages
+    .flatMap((s) => s.contributions)
+    .flatMap((c) => c.payments)
+    .filter((p) => p.files === 0).length
+}
+
+/** Ce qui demande un geste, en tête du tableau de bord ; chaque ligne mène à sa liste. */
+export function Watch({
+  view,
+  stages,
+  onOwed,
+  onUnproven,
+}: {
+  view: CapitalView
+  stages: Stages
+  onOwed: () => void
+  onUnproven: () => void
+}) {
+  const pending = view.movements.filter(
+    (m) => m.status === 'proposed' || m.status === 'validated' || m.contested,
+  ).length
+  const owed = view.positions.filter((p) => Number(p.remaining_xaf ?? 0) > 0)
+  const due = owed.reduce((sum, p) => sum + Number(p.remaining_xaf), 0)
+  const missing = stages ? unproven(stages.stages) : 0
+  if (pending + owed.length + missing === 0) return null
+  return (
+    <ul className="watch" data-testid="capital-watch">
+      {pending > 0 && (
+        <li>
+          <a href="/capital/registre">
+            <span className="pill attente">{pending}</span>
+            {pending > 1 ? 'mouvements en cours' : 'mouvement en cours'} dans le registre
+          </a>
+        </li>
+      )}
+      {owed.length > 0 && (
+        <li>
+          <button type="button" className="link-button" onClick={onOwed}>
+            <span className="pill attente">{owed.length}</span>
+            {owed.length > 1 ? 'personnes doivent' : 'personne doit'} encore {formatXaf(due)}
+          </button>
+        </li>
+      )}
+      {missing > 0 && (
+        <li>
+          <button type="button" className="link-button" onClick={onUnproven}>
+            <span className="pill attente">{missing}</span>
+            {missing > 1 ? 'versements sans justificatif' : 'versement sans justificatif'}
+          </button>
+        </li>
+      )}
+    </ul>
+  )
+}
 
 type Open = { stage: ContributionStage; who: Contribution }
 
-export function Phases({ stages }: { stages: Stages }) {
-  const [sort, setSort] = useState('recent')
+export function Phases({
+  stages,
+  sort,
+  onSort,
+}: {
+  stages: Stages
+  sort: string
+  onSort: (key: string) => void
+}) {
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PHASES)
   const [open, setOpen] = useState<Open | null>(null)
@@ -381,7 +485,7 @@ export function Phases({ stages }: { stages: Stages }) {
     .filter((s) => matches(`${s.title ?? 'Hors levée'} ${s.program ?? ''} ${s.why ?? ''}`, search))
     .toSorted(compare)
   return (
-    <section data-testid="contributions">
+    <section id="phases" data-testid="contributions">
       <div className="section-head">
         <h2>{stages.everyone ? 'Les apports, phase par phase' : 'Vos apports, phase par phase'}</h2>
         <ListTools
@@ -394,7 +498,7 @@ export function Phases({ stages }: { stages: Stages }) {
           placeholder="Chercher une phase"
           sorts={PHASE_SORTS}
           sort={sort}
-          onSort={setSort}
+          onSort={onSort}
         />
       </div>
       <div className="stages">

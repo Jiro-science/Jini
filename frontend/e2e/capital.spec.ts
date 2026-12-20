@@ -129,6 +129,9 @@ test('charts show the distribution and the paid-up capital', async ({ page }) =>
   await page.route('**/api/capital', (route) => json(route, 200, view('effective', 100)))
   await page.goto('/capital')
   await expect(page.getByTestId('capital-position')).toHaveCount(1)
+  await expect(page.getByTestId('capital-watch')).toContainText(
+    '1 personne doit encore 1 000 000 XAF',
+  )
   await expect(page.getByTestId('chart-evolution').locator('circle')).toHaveCount(1)
   await expect(page.getByTestId('chart-donut')).toContainText('100,00 %')
   await page.getByTestId('capital-position').getByRole('button').click()
