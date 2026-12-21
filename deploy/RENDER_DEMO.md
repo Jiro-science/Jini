@@ -412,6 +412,14 @@ La pile Compose n'est pas transposable telle quelle : elle repose sur quatre ré
 | Page Zitadel Login | Private Service Docker | Routage sous le domaine auth, cohérence des cookies et des en-têtes transmis. |
 | PostgreSQL | Render Postgres managé | Préparer explicitement les deux bases (`jini`, `zitadel`) et les rôles SQL. Le mécanisme actuel d'init du conteneur `db` ne s'exécute pas sur une base managée. |
 | Gotenberg | Private Service Docker | API seule autorisée à le joindre ; vérifier les limites mémoire et le temps de conversion sur le plan retenu. |
+
+### Périmètre des services pour la première démo
+
+Ne pas déployer tous les conteneurs Compose par réflexe. Le worker n'est pas un simple composant facultatif : il exécute les tâches planifiées, notamment le cycle de conservation/purge et les opérations qui dépendent du stockage d'ancrages. Il doit donc être inclus si ces fonctions restent activées dans la démo, avec ses rôles PostgreSQL et ses identifiants S3 propres ; ne pas lui donner les identifiants de l'API ou de Zitadel par commodité.
+
+Gotenberg peut être omis uniquement si les parcours de démonstration n'appellent aucune génération ou conversion PDF. Si une fonctionnalité Jini testée l'utilise, le déployer comme service privé et vérifier le timeout, la mémoire et le réseau depuis l'API. Une simple absence de Gotenberg ne doit pas produire un succès silencieux : les fonctionnalités PDF doivent être explicitement désactivées ou signaler une indisponibilité claire.
+
+Le conteneur `backup` du dépôt est un job spécialisé qui lit plusieurs bases et écrit une sauvegarde chiffrée. Il ne faut pas le lancer avec un rôle Render non validé, ni lui transmettre le credential propriétaire. Pour une démo temporaire sur Postgres managé, s'appuyer sur les sauvegardes natives disponibles sur le plan choisi et documenter leur rétention ; si l'on utilise le conteneur PostgreSQL auto-hébergé, prévoir un plan de sauvegarde/restauration distinct avant d'y mettre des données de test importantes.
 | Stockage fichiers et ancrages | Cloudflare R2, buckets distincts | Garder les buckets privés, juridiction UE, droits minimaux et verrouillage des ancrages déjà requis par les ADR. |
 | `migrate` | Pre-deploy command ou tâche dédiée | Ne lancer Alembic qu'une fois, avec le rôle migrateur et après disponibilité de PostgreSQL. Vérifier les limites de durée et l'ordre des services. |
 | `zitadel-config` | Tâche d'initialisation dédiée | Le service actuel écrit des identifiants et un jeton de service dans des volumes partagés. Render ne partage pas un disque persistant entre services : il faut remplacer ce transfert de fichiers par un mécanisme sûr de secrets/configuration, sans mettre les jetons dans les logs ni dans Git. |
