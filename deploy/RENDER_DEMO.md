@@ -492,3 +492,21 @@ La documentation Render confirme les identifiants PostgreSQL gérés, mais ne ga
 ### Point d'arrêt
 
 À ce stade, aucune migration ou configuration de base n'a été modifiée. Le premier test doit être un prototype jetable, hors de toute donnée de production, pour vérifier les privilèges réellement accordés par Render. Tant que ce test n'a pas prouvé les permissions minimales, aucun `render.yaml` ne doit supposer que l'initialisation SQL est automatisable.
+
+## Précision sur le nombre d'instances PostgreSQL (21/12/2026)
+
+La documentation Render confirme qu'une instance Render Postgres peut héberger plusieurs bases : une seconde base se crée avec `CREATE DATABASE` via la commande PSQL fournie dans le Dashboard. La recommandation précédente de créer deux instances Postgres distinctes était donc trop prudente et augmente inutilement le coût de la première démo. **Cible révisée : une seule instance Render Postgres en région Frankfurt, avec deux bases distinctes `jini` et `zitadel`**, sous réserve de valider les rôles et privilèges sur une instance jetable. Les bases restent logiquement séparées, mais partagent le même serveur, les mêmes ressources et le même domaine de panne ; ce n'est pas une isolation équivalente à deux instances.
+
+La gestion des credentials Render permet d'ajouter/supprimer des utilisateurs PostgreSQL et de faire tourner le credential par défaut. Les utilisateurs créés avec `CREATE USER` ne sont pas gérés par Render. La documentation ne précise pas les privilèges exacts accordés à chaque utilisateur géré, ni si l'utilisateur initial peut créer les rôles Jini et les grants complexes du script local. Ces points restent donc à vérifier sur l'instance temporaire. <https://render.com/docs/postgresql-creating-connecting> <https://render.com/docs/postgresql-credentials>
+
+### Procédure de validation à exécuter sur la base jetable
+
+1. Créer une instance Postgres Render de test, version 18, région Frankfurt, accès externe désactivé après provisionnement ; ne pas créer de service applicatif avant d'avoir vérifié les droits.
+2. Avec la commande PSQL fournie par Render, créer la base `zitadel` sur la même instance (Render documente explicitement cette opération). Garder `jini` comme base initiale.
+3. Tester si le compte initial peut créer les rôles `jini_migrator`, `jini_app`, `jini_purge`, `jini_backup` et `zitadel`, créer le schéma `jini`, changer les propriétaires et accorder les privilèges nécessaires. Ne pas présumer que `CREATEROLE`, `pg_read_all_data` ou l'équivalent du superutilisateur sont disponibles.
+4. Si les rôles peuvent être créés, utiliser des identifiants techniques séparés et appliquer les GRANT minimaux du script existant ; sinon, arrêter et revoir l'architecture plutôt que donner le compte propriétaire à l'API.
+5. Tester les connexions Jini et Zitadel séparément, les migrations Alembic, les privilèges de suppression de l'API et du worker, puis supprimer l'instance jetable après avoir conservé les résultats non sensibles.
+
+Pour le premier environnement de test, les sauvegardes natives Render peuvent couvrir la récupération de l'instance Postgres payante. Les instances gratuites ne fournissent pas PITR ni export logique géré ; la base gratuite est limitée dans le temps (30 jours) et ne doit pas servir de stockage durable pour une démo partagée. <https://render.com/docs/postgresql-backups> <https://render.com/hosting/postgresql>
+
+Le code Jini compose aujourd'hui son URL depuis `JINI_DB_HOST`, `JINI_DB_PORT`, `JINI_DB_NAME`, les noms d'utilisateurs et les secrets distincts ; il ne consomme pas directement `DATABASE_URL`. Render recommande l'URL interne lorsque le service et la base sont dans la même région. Le TLS interne est facultatif et utilise un certificat auto-signé ; `sslmode=require` le force, mais `verify-ca` et `verify-full` ne sont pas pris en charge avec ce certificat. Pour une URL externe, TLS est obligatoire et `sslmode=disable` est rejeté. <https://render.com/docs/postgresql-creating-connecting>
