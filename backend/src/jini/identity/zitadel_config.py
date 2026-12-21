@@ -1,11 +1,13 @@
-"""Configuration versionnée de Zitadel (ticket #11, SPEC §10.2, ADR-0011).
+"""Configuration du projet et des comptes techniques Zitadel (ADR-0011, ADR-0020).
 
-Lancé par le service `zitadel-config` après le démarrage de Zitadel, avec le jeton du compte de
-service créé par la première instance. Idempotent : chaque lancement remet Zitadel dans l'état
-décrit ici (politique de connexion, projet, application OIDC, compte de service de l'API).
-L'identifiant et le secret du client OIDC, et le jeton du compte de service `jini-api`
-(ADR-0020), sont écrits dans des volumes privés lus par l'API ; un secret ou un jeton n'est
-régénéré que s'il manque. Rien n'est journalisé d'un secret ni d'un jeton.
+Lancé avec le PAT d'un compte de service autorisé au niveau de l'organisation. Idempotent :
+configure le projet, l'application OIDC et le compte de service de l'API. Les politiques
+globales de connexion de l'instance sont volontairement hors de ce script : elles nécessitent
+des droits d'administration d'instance et doivent être configurées séparément.
+
+L'identifiant et le secret du client OIDC, et le jeton du compte de service `jini-api`,
+sont écrits dans des volumes privés lus par l'API ; rien n'est journalisé d'un secret ni d'un
+jeton.
 
 Usage : `python -m jini.identity.zitadel_config`.
 """
@@ -286,7 +288,7 @@ def main() -> int:
     app_settings = ConfigSettings()
     zitadel = Zitadel(app_settings)
     try:
-        configure_policies(zitadel)
+        # Les politiques globales sont gérées séparément par l'administrateur humain.
         project = configure_project(zitadel)
         configure_application(zitadel, app_settings, project)
         configure_service_account(zitadel, app_settings)
