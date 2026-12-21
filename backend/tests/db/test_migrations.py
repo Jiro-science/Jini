@@ -126,6 +126,70 @@ def test_demo_import_role_has_only_tracking_table_privileges(
     )
 
 
+def test_demo_import_role_can_manage_tracking_rows_only(
+    settings: Settings, migrated_db: None
+) -> None:
+    """Le compte dédié s'authentifie et écrit dans le suivi, sans pouvoir effacer."""
+    import os
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import URL
+
+    password = os.environ.get(
+        "JINI_DB_DEMO_IMPORT_PASSWORD", "demo-import-test-only"
+    )
+    url = URL.create(
+        "postgresql+psycopg",
+        username="jini_demo_import",
+        password=password,
+        host=settings.db_host,
+        port=settings.db_port,
+        database=settings.db_name,
+    )
+    engine = create_engine(url)
+    try:
+        with engine.begin() as connection:
+            run_id = connection.execute(
+                text(
+                    "INSERT INTO jini.demo_fixture_runs "
+                    "(fixture_key, fixture_version, status) "
+                    "VALUES ('permission-smoke-test', 1, 'pending') RETURNING id"
+                )
+            ).scalar_one()
+            connection.execute(
+                text(
+                    "INSERT INTO jini.demo_fixture_steps "
+                    "(run_id, step_key, status) "
+                    "VALUES (:run_id, 'profiles', 'pending')"
+                ),
+                {"run_id": run_id},
+            )
+            assert connection.execute(
+                text(
+                    "SELECT count(*) FROM jini.demo_fixture_steps "
+                    "WHERE run_id = :run_id"
+                ),
+                {"run_id": run_id},
+            ).scalar_one() == 1
+            connection.execute(
+                text(
+                    "UPDATE jini.demo_fixture_runs SET status = 'running', "
+                    "started_at = now() WHERE id = :run_id"
+                ),
+                {"run_id": run_id},
+            )
+            assert connection.execute(
+                text(
+                    "SELECT has_table_privilege(current_user, "
+                    "'jini.demo_fixture_runs', 'DELETE')"
+                )
+            ).scalar_one() is False
+            # Le contexte transactionnel est annulé à la sortie explicite ci-dessous.
+            connection.rollback()
+    finally:
+        engine.dispose()
+
+
 def test_demo_fixture_tracking_constraints_are_installed(
     migrator_engine: Engine, migrated_db: None
 ) -> None:
