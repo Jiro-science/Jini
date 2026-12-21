@@ -90,8 +90,23 @@ def upgrade() -> None:
         unique=False,
         schema="jini",
     )
+    # Le rôle est opt-in dans l'initialisation PostgreSQL. Les environnements qui
+    # n'activent pas l'import de démonstration peuvent appliquer cette migration.
     op.execute("REVOKE ALL ON TABLE jini.demo_fixture_runs FROM jini_app")
     op.execute("REVOKE ALL ON TABLE jini.demo_fixture_steps FROM jini_app")
+    op.execute(
+        """
+        DO $
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'jini_demo_import') THEN
+                GRANT SELECT, INSERT, UPDATE
+                    ON TABLE jini.demo_fixture_runs, jini.demo_fixture_steps
+                    TO jini_demo_import;
+            END IF;
+        END
+        $;
+        """
+    )
 
 
 def downgrade() -> None:
