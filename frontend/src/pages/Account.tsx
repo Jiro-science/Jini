@@ -234,7 +234,6 @@ function PasskeySetup({
   const [checking, setChecking] = useState(false)
   const [failed, setFailed] = useState(false)
   const advice = adviceFor(account)
-  if (advice === null) return null
 
   async function check() {
     setChecking(true)
@@ -251,6 +250,27 @@ function PasskeySetup({
       setChecking(false)
     }
   }
+
+  // Retour depuis Zitadel après l'ajout (« Continuer » mène à /account?passkey=added), ou
+  // retour sur cet onglet après l'avoir fait dans un autre : Jini relève les passkeys tout seul.
+  const waiting = advice !== null
+  useEffect(() => {
+    if (!waiting) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('passkey') === 'added') {
+      window.history.replaceState(null, '', window.location.pathname)
+      void check()
+    }
+    const back = () => {
+      if (document.visibilityState === 'visible') void check()
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+    // `check` change à chaque rendu ; seul le besoin d'une passkey compte ici.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting])
+
+  if (advice === null) return null
 
   return (
     <div

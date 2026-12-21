@@ -52,6 +52,12 @@ def callback_url(app_url: str) -> str:
     return f"{app_url.rstrip('/')}/api/auth/callback"
 
 
+def passkey_return_url(app_url: str) -> str:
+    """Où Zitadel renvoie après l'ajout d'une passkey hors d'une connexion (« Continuer ») :
+    « Mon compte », qui relève aussitôt les passkeys."""
+    return f"{app_url.rstrip('/')}/account?passkey=added"
+
+
 def post_logout_url(app_url: str) -> str:
     """Adresse où Zitadel renvoie le navigateur après la déconnexion."""
     return f"{app_url.rstrip('/')}/"
