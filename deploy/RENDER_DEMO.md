@@ -327,3 +327,14 @@ Points de vigilance :
 - le compte ne doit pas être utilisé pour exécuter des migrations ni pour se connecter depuis l'API.
 
 Cette première étape prépare l'isolation du job, mais ne constitue pas encore un importateur opérationnel. Les tests d'intégration du rôle doivent être ajoutés avant d'utiliser cette configuration sur Render.
+
+
+## Validation CI et limite actuelle du rôle d'import (21/12/2026)
+
+La CI du commit `7694c9e` (run 50781656755) est terminée : le job Backend (format Ruff, lint, Mypy, PostgreSQL, migrations et tests) est vert ; Gitleaks, Bandit et Semgrep sont également verts. Pytest rapporte **1 207 tests réussis**. Le job Frontend et la pile complète ont été ignorés par les règles de sélection des changements. Le job final « Passage complet » échoue parce que la PR est encore en brouillon : ce résultat ne signifie pas que le backend échoue.
+
+La revue du seed existant confirme qu'il crée des sessions synthétiques en déclarant notamment `amr=["user", "mfa"]` et `passkey_count=2`. Ce code reste réservé au local et ne doit pas être exécuté sur Render.
+
+Le rôle `jini_demo_import` est volontairement limité aux tables `demo_fixture_runs` et `demo_fixture_steps`. Il ne peut pas écrire dans `jini.users` ni dans les autres tables métier. **Il ne constitue donc pas encore un compte d'import métier opérationnel.** Il ne faut pas élargir ses droits globalement ni lui accorder les droits du migrateur. Avant de coder le premier import, il faut définir une frontière de privilèges explicite : soit des opérations métier étroites exposées par une procédure contrôlée, soit un rôle distinct aux droits table-par-table minimaux, avec tests négatifs sur les tables sensibles (décisions, signatures, validations et sessions).
+
+Le test de connexion du rôle de suivi insère et met à jour une exécution et une étape, puis annule sa transaction. Il prouve l'accès aux tables de suivi, pas la capacité à importer des données métier. Cette distinction doit rester visible dans les critères d'acceptation.
