@@ -148,7 +148,8 @@ def test_demo_import_role_can_manage_tracking_rows_only(
     )
     engine = create_engine(url)
     try:
-        with engine.begin() as connection:
+        with engine.connect() as connection:
+            transaction = connection.begin()
             run_id = connection.execute(
                 text(
                     "INSERT INTO jini.demo_fixture_runs "
@@ -184,8 +185,7 @@ def test_demo_import_role_can_manage_tracking_rows_only(
                     "'jini.demo_fixture_runs', 'DELETE')"
                 )
             ).scalar_one() is False
-            # Le contexte transactionnel est annulé à la sortie explicite ci-dessous.
-            connection.rollback()
+            transaction.rollback()
     finally:
         engine.dispose()
 
