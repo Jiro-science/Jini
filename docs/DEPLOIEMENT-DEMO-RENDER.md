@@ -414,3 +414,15 @@ Pour éviter de transformer des suppositions en faits :
 - les éléments qui peuvent avoir changé depuis les contrôles doivent être revérifiés dans les consoles concernées.
 
 La prochaine personne qui reprend le travail doit donc commencer par comparer l'état réel des consoles avec cette documentation, puis actualiser ce journal après chaque nouveau test.
+
+## Fichiers R2 : point d'accès européen (21/12/2026)
+
+Les buckets `jini-files` et `jini-anchors` sont créés sous la juridiction **EU** de R2. Ils ne
+répondent qu'au point d'accès `https://<compte>.eu.r2.cloudflarestorage.com` ; l'adresse sans
+`.eu` renvoie `AccessDenied` sur `PutObject`, même avec une clé valide. `JINI_FILES_S3_ENDPOINT`
+et `JINI_ANCHOR_S3_ENDPOINT` portent donc l'adresse `.eu`. Clé R2 : « Object Read & Write »,
+limitée aux buckets de la démo.
+
+Après correction et remise à zéro (jeton `remise-2026-12-21-b`) : `demo.data : 15 étapes faites,
+1 non faite`. L'étape restante, le procès-verbal produit depuis un modèle, exige le service de
+conversion (`conversion_unavailable`, 503), absent de la démo Render : écart accepté.
