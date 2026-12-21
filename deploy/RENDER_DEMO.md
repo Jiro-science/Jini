@@ -374,3 +374,23 @@ Pour une première démo publique, deux parcours restent acceptables à étudier
 - **Parcours de fixtures techniques :** concevoir un import distinct, versionné et relançable, qui ne crée pas de droits actifs par lui-même. Les identités doivent être créées/activées par un parcours OIDC normal ; les profils et référentiels importés ne doivent pas être présentés comme une validation humaine. Toute création d'affectation doit préserver le modèle de droits existant et faire l'objet d'une décision métier explicite.
 
 Avant toute modification du bootstrap, ajouter des tests démontrant le comportement attendu en cas de contestation puis de nouvelle exécution, ainsi que la vérification réelle de l'adresse côté Zitadel. Les permissions SQL du rôle `jini_demo_import` restent limitées aux tables de suivi : aucune extension de privilèges n'est justifiée à ce stade.
+
+## Vérification de la CI et portée réelle du seed local (21/12/2026)
+
+Le workflow CI #331 associé au commit `e28dff7` est terminé. Les jobs Gitleaks, Bandit/Semgrep et Backend sont réussis ; le backend exécute formatage Ruff, lint Ruff, Mypy et Pytest (**1 207 tests réussis**). Frontend et pile complète sont ignorés par les filtres de chemins. Le job final échoue uniquement parce que la PR est encore en brouillon : le log indique explicitement `DRAFT=true`, avec les résultats des contrôles précédents tous en succès. Ce n'est pas un échec de tests.
+
+Le test `test_every_step_of_the_demo_data_goes_through` confirme aussi que le seed local complet est idempotent dans son périmètre : une deuxième exécution n'ajoute aucune étape. Il le fait toutefois en créant des identités de test, en ouvrant des sessions synthétiques et en passant les opérations métier par l'API sous l'identité de chaque rôle. Cette idempotence locale ne rend pas le mécanisme acceptable en staging : les sessions synthétiques, claims MFA/passkey et actes métier attribués à des personnes restent interdits pour la démo publique.
+
+### Conséquence pour le périmètre Render
+
+Le jeu local ne peut pas être simplement « copié » dans Render. Il sert à tester l'ensemble des circuits métier, mais une grande partie de sa valeur vient précisément de l'exécution d'actes au nom des personnes (décisions, apports, paiements, justificatifs et validations). Créer ces lignes directement par SQL, ou les faire passer par l'API avec des sessions fabriquées, produirait une fausse histoire d'activité.
+
+La prochaine implémentation ne doit donc pas être un portage partiel de `seed.py`. Le premier lot Render doit rester limité à :
+
+- déployer une pile isolée avec base et stockage dédiés ;
+- migrer le schéma ;
+- créer les vrais comptes de test via le parcours d'inscription/invitation Zitadel ;
+- créer uniquement les données de référence explicitement autorisées et sans effet d'autorisation ;
+- fournir un parcours de prise en main qui demande aux testeurs d'effectuer eux-mêmes les premières actions dans l'application.
+
+Le chargement d'un historique financier fictif complet est reporté jusqu'à ce qu'un mode de démonstration métier soit spécifié : chaque donnée doit être explicitement marquée comme fixture, ne pas être confondue avec un acte humain réel, ne pas ouvrir de droits et ne pas entrer dans les chaînes de preuve ou d'audit comme si elle avait été signée. Aucun schéma de ce type n'est encore implémenté.
