@@ -26,6 +26,9 @@ RUN apt-get update \
  && rm -rf /usr/local/lib/python3.13/ensurepip \
  && groupadd --system --gid 10001 jini \
  && useradd --system --uid 10001 --gid jini --no-create-home --shell /usr/sbin/nologin jini \
+ # Render expose ses secret files à l'utilisateur via le groupe 1000 (docs Render Docker secrets). \
+ && (getent group 1000 >/dev/null || groupadd --gid 1000 render-secrets) \
+ && usermod --append --groups 1000 jini \
  && mkdir -p /var/lib/jini/oidc /var/lib/jini/zitadel \
  && chown 1000:10001 /var/lib/jini/oidc /var/lib/jini/zitadel \
  && chmod 2750 /var/lib/jini/oidc /var/lib/jini/zitadel
