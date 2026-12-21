@@ -433,3 +433,34 @@ Un Blueprint incomplet donnerait l'impression que le déploiement est prêt alor
 ### CI de la branche
 
 Le workflow #332 associé au commit précédent `e66cec1` est terminé : Gitleaks, Backend (Ruff format/lint, Mypy, Pytest) et Bandit/Semgrep sont réussis. Frontend et pile complète sont ignorés par les filtres de chemins. Le seul job en échec est le contrôle final qui refuse explicitement les PR en brouillon (`DRAFT=true`) ; le log montre `RESULTS=success success success success skipped skipped`. Cela ne correspond pas à un échec du code backend. Le présent document n'est pas encore validé par sa propre CI.
+
+## Correction : distribution des secrets avec les Environment Groups Render (21/12/2026)
+
+La contrainte de partage des secrets peut être résolue sans volume partagé et sans changement immédiat de l'API. Render permet de lier un même Environment Group à plusieurs services ; il peut contenir des variables et des Secret Files, accessibles à l'exécution dans chaque service lié. Pour les services Docker, un Secret File nommé `oidc_client_secret` est lisible à `/etc/secrets/oidc_client_secret`. Les fichiers sont disponibles au runtime, pas à utiliser comme secrets dans une image construite.
+
+Le code actuel de Jini prend déjà en charge les interfaces nécessaires :
+
+- `JINI_OIDC_CLIENT_ID` peut fournir directement l'identifiant du client OIDC ;
+- `JINI_OIDC_CLIENT_SECRET_FILE=/etc/secrets/oidc_client_secret` fournit le secret du client ;
+- `JINI_ZITADEL_SERVICE_TOKEN_FILE=/etc/secrets/zitadel_service_token` fournit le PAT du compte de service `jini-api`.
+
+### Procédure de provisionnement retenue pour le premier environnement de test
+
+1. Démarrer Zitadel avec son stockage persistant et son accès console initial, sans exposer de compte de production.
+2. Effectuer une configuration initiale contrôlée dans la console Zitadel : projet Jini, application OIDC confidentielle (Authorization Code), URL de callback et logout correspondant au domaine Render, politiques de connexion/passkeys, compte machine `jini-api` et rôle minimal `ORG_USER_MANAGER` prévu par ADR-0020.
+3. Créer le PAT du compte machine et récupérer le secret OIDC une seule fois par un canal d'administration contrôlé. Ne jamais les imprimer dans les logs ni les committer.
+4. Créer un Environment Group propre à l'environnement Render de démonstration. Y ajouter `JINI_OIDC_CLIENT_ID` comme variable et deux Secret Files : `oidc_client_secret` et `zitadel_service_token`.
+5. Lier ce groupe uniquement à l'API (et au worker seulement si un usage explicite du client OIDC ou du compte de service est confirmé). Définir les chemins `JINI_OIDC_CLIENT_SECRET_FILE` et `JINI_ZITADEL_SERVICE_TOKEN_FILE` dans les services concernés.
+6. Ne pas déployer `zitadel-config` dans ce premier parcours : ce job écrit ses sorties dans des volumes locaux à Compose et ne sait pas publier de façon sûre les nouvelles valeurs dans un Environment Group Render. L'automatisation de ce provisionnement sera un lot distinct si elle devient nécessaire.
+
+### Conditions de sécurité et rotation
+
+- Un Environment Group dédié à la démo ; ne jamais réutiliser celui de production.
+- Ne lier le PAT qu'aux services qui en ont réellement besoin. Le worker n'en a pas besoin par défaut ; l'API l'utilise pour gérer les comptes de l'organisation.
+- PAT machine dédié, rôle minimal, durée de vie/rotation planifiée ; révoquer l'ancien PAT après rotation et redéployer les services concernés.
+- Secret OIDC distinct de tout autre environnement, redirection HTTPS exacte, issuer identique au domaine public Zitadel.
+- Les secrets ne sont pas transmis comme Docker build args, copiés dans l'image, écrits dans le dépôt ou affichés dans les journaux.
+
+Cette approche évite de partager un disque Render (impossible entre services), conserve le modèle fichier en lecture seule de Jini et ne nécessite pas de faire sortir automatiquement des secrets générés d'un job vers le plan de contrôle Render. Elle implique une étape de provisionnement initiale manuelle, assumée pour une démo temporaire.
+
+Références : documentation Render « Environment Variables and Secrets » et « Using Secrets with Docker » (Secret Files à `/etc/secrets/`, Environment Groups liés à plusieurs services).
