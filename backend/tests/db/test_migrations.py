@@ -7,6 +7,8 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect
 
+from jini.config import Settings
+
 
 def test_each_migration_applies_and_reverts(
     alembic_config: Config, migrator_engine: Engine
