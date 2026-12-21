@@ -531,6 +531,16 @@ La documentation Render confirme qu'une instance Render Postgres peut héberger 
 
 La gestion des credentials Render permet d'ajouter/supprimer des utilisateurs PostgreSQL et de faire tourner le credential par défaut. Les utilisateurs créés avec `CREATE USER` ne sont pas gérés par Render. La documentation ne précise pas les privilèges exacts accordés à chaque utilisateur géré, ni si l'utilisateur initial peut créer les rôles Jini et les grants complexes du script local. Ces points restent donc à vérifier sur l'instance temporaire. <https://render.com/docs/postgresql-creating-connecting> <https://render.com/docs/postgresql-credentials>
 
+### Exécution du diagnostic en lecture seule
+
+Le fichier `deploy/render-postgres-capabilities.sql` est un relevé de l'état courant, pas un test actif de création de rôles ou de bases. Après création de l'instance Render Postgres jetable, exécuter ce fichier avec le compte initial depuis la commande PSQL du Dashboard :
+
+```bash
+psql "$RENDER_PG_EXTERNAL_URL" -v ON_ERROR_STOP=1 -f deploy/render-postgres-capabilities.sql
+```
+
+Ne jamais inscrire l'URL contenant le mot de passe dans le dépôt, un ticket ou les logs CI. Conserver uniquement les résultats non sensibles : `is_superuser`, `can_create_database`, `can_create_roles`, droits sur le schéma et appartenance à `pg_read_all_data`. Le relevé n'établit pas à lui seul que `CREATE ROLE`, `ALTER DEFAULT PRIVILEGES`, `GRANT` sur toutes les tables et changement de propriétaire fonctionneront ; ces opérations doivent être testées séparément sur l'instance jetable, avec des rôles et objets temporaires, puis nettoyées. Le script de diagnostic ne modifie rien.
+
 ### Procédure de validation à exécuter sur la base jetable
 
 1. Créer une instance Postgres Render de test, version 18, région Frankfurt, accès externe désactivé après provisionnement ; ne pas créer de service applicatif avant d'avoir vérifié les droits.
