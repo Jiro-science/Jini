@@ -327,6 +327,8 @@ GUIDE: tuple[Section, ...] = (
             "Chaque mois : ajoutez primes, absences, congés et avances.",
             "Téléchargez le fichier du mois et donnez-le au comptable.",
             "Renvoyez son fichier dans Jini, vérifiez, puis créez les fiches.",
+            "Le comptable fait ses fiches lui-même ? Choisissez « Déposer les fiches du mois ».",
+            "Vérifiez à qui va chaque fiche, corrigez ou retirez une ligne, puis envoyez.",
         ),
         theme="money",
         summary=(
@@ -335,6 +337,22 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Jini ne calcule ni cotisation ni impôt.",
             "Une erreur ? Faites une fiche corrigée. L'ancienne reste visible.",
+        ),
+    ),
+    Section(
+        "masse-salariale",
+        P.PAYROLL_MASS_READ,
+        "Voir la masse salariale",
+        "/masse-salariale",
+        (
+            "Ouvrez « Masse salariale ».",
+            "Choisissez le mois : le total, puis une ligne par pôle.",
+        ),
+        theme="money",
+        summary=("Ce que coûtent les salaires de base, sans jamais montrer celui d'une personne."),
+        tips=(
+            "Un pôle de moins de deux personnes rejoint « Autres pôles ».",
+            "Sous deux personnes, rien n'est montré.",
         ),
     ),
     Section(

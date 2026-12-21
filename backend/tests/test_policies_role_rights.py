@@ -39,6 +39,16 @@ from jini.policies.role_rights import RightChange, apply, may_change, net
             False,
         ),
         (
+            "la masse salariale ne s'ouvre jamais à un employé",
+            RightChange("employee", "payroll.mass_read", True),
+            False,
+        ),
+        (
+            "ni à un responsable de pôle",
+            RightChange("department_head", "payroll.mass_read", True),
+            False,
+        ),
+        (
             "retirer l'export aux fondateurs est possible",
             RightChange("founder", "capital.export", False),
             True,
@@ -73,3 +83,16 @@ def test_apply_adds_and_removes_but_never_for_the_tech_admin() -> None:
     assert Permission.CAPITAL_READ not in admin
     founder = apply(ROLE_PERMISSIONS[Capacity.FOUNDER], "founder", adjustments)
     assert founder == ROLE_PERMISSIONS[Capacity.FOUNDER]  # sans changement
+
+
+def test_the_payroll_mass_goes_to_the_roles_chosen_by_the_owner() -> None:
+    """Porteur, 20/12/2026 : fondateurs, associés, Président et finance ; personne d'autre."""
+    holders = {
+        role for role, rights in ROLE_PERMISSIONS.items() if Permission.PAYROLL_MASS_READ in rights
+    }
+    assert holders == {
+        Capacity.FOUNDER,
+        Capacity.EXTERNAL_SHAREHOLDER,
+        Function.PRESIDENT,
+        Function.FINANCE,
+    }

@@ -1891,6 +1891,59 @@ export async function fetchPayroll(period: string, signal?: AbortSignal): Promis
   return body as unknown as PayrollView
 }
 
+// Dépôt groupé des fiches de paie (#170) : Jini propose la personne d'après le nom du fichier,
+// la finance confirme, tout part ensemble.
+export type PayslipMatch = { filename: string; user_id: string | null }
+
+export async function matchPayslips(filenames: string[]): Promise<PayslipMatch[]> {
+  const body = await sendJson('POST', '/api/payroll/payslips/match', { filenames })
+  if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
+  return body.lines as PayslipMatch[]
+}
+
+export async function depositPayslips(
+  period: string,
+  lines: { user_id: string; file_id: string; rationale?: string }[],
+): Promise<number> {
+  const body = await sendJson('POST', '/api/payroll/payslips/batch', { period, lines })
+  if (!isObject(body) || typeof body.payslips !== 'number') throw new Error('Réponse inattendue')
+  return body.payslips
+}
+
+/** Envoi d'un fichier qui attend son tour : la limite d'envoi (30 par minute) s'applique à
+ * tout le monde ; au-delà, Jini patiente puis reprend, sans rien perdre. */
+export async function uploadPatiently(file: File, attempts = 3): Promise<StoredFile> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await uploadFile(file)
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 429 || attempt >= attempts) throw error
+      await new Promise((resolve) => setTimeout(resolve, 30_000))
+    }
+  }
+}
+
+// Masse salariale (SPEC §3.3) : totaux par pôle, jamais une personne.
+export type PayrollMassGroup = {
+  department_id: string | null
+  name: string
+  headcount: number
+  total_xaf: string
+  budget_xaf: string | null
+}
+export type PayrollMass = {
+  period: string
+  headcount: number
+  total_xaf: string | null
+  groups: PayrollMassGroup[]
+}
+
+export async function fetchPayrollMass(period: string, signal?: AbortSignal): Promise<PayrollMass> {
+  const body = await getJson(`/api/payroll/mass?period=${encodeURIComponent(period)}`, signal)
+  if (!isObject(body) || !Array.isArray(body.groups)) throw new Error('Réponse inattendue')
+  return body as unknown as PayrollMass
+}
+
 export async function payrollAction(
   action: 'contracts' | 'items' | 'payslips' | 'import/commit',
   body: Record<string, unknown>,

@@ -26,6 +26,7 @@ import Home from './pages/Home'
 import Guide from './pages/Guide'
 import Loans from './pages/Loans'
 import MonthlyReportPage from './pages/MonthlyReport'
+import PayrollMassPage from './pages/PayrollMass'
 import Objectives from './pages/Objectives'
 import MyPayslips from './pages/MyPayslips'
 import Payroll from './pages/Payroll'
@@ -151,6 +152,8 @@ function Page({
       return <Dividends />
     case '/reglages':
       return <SettingsPage />
+    case '/masse-salariale':
+      return <PayrollMassPage />
     case '/rapport-mensuel':
       return <MonthlyReportPage />
     case '/patrimoine':
