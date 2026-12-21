@@ -172,13 +172,13 @@ def test_demo_import_role_can_manage_tracking_rows_only(
                 ),
                 {"run_id": run_id},
             )
-            assert connection.execute(
-                text(
-                    "SELECT count(*) FROM jini.demo_fixture_steps "
-                    "WHERE run_id = :run_id"
-                ),
-                {"run_id": run_id},
-            ).scalar_one() == 1
+            assert (
+                connection.execute(
+                    text("SELECT count(*) FROM jini.demo_fixture_steps WHERE run_id = :run_id"),
+                    {"run_id": run_id},
+                ).scalar_one()
+                == 1
+            )
             connection.execute(
                 text(
                     "UPDATE jini.demo_fixture_runs SET status = 'running', "
@@ -186,16 +186,18 @@ def test_demo_import_role_can_manage_tracking_rows_only(
                 ),
                 {"run_id": run_id},
             )
-            assert connection.execute(
-                text(
-                    "SELECT has_table_privilege(current_user, "
-                    "'jini.demo_fixture_runs', 'DELETE')"
-                )
-            ).scalar_one() is False
+            assert (
+                connection.execute(
+                    text(
+                        "SELECT has_table_privilege(current_user, "
+                        "'jini.demo_fixture_runs', 'DELETE')"
+                    )
+                ).scalar_one()
+                is False
+            )
             transaction.rollback()
     finally:
         engine.dispose()
-
 
 def test_demo_fixture_tracking_constraints_are_installed(
     migrator_engine: Engine, migrated_db: None
