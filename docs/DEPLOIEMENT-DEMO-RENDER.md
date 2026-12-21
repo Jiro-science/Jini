@@ -102,7 +102,10 @@ Procédure, une seule fois, depuis le poste du porteur :
 - Le déploiement automatique est **désactivé** sur le service : il faut lancer chaque déploiement à la main (*Manual Deploy* puis *Deploy latest commit*). La commande Docker n'est pas surchargée : `start-render.sh` est bien la commande de démarrage.
 - Les variables de base sont toutes présentes (`JINI_DB_*`, dont `JINI_DB_SSLMODE`). Le journal du déploiement affiche `Migrations : début`, puis `Migrations : terminées (0041 (head))` : **la base est migrée**. Le script `deploy/render-postgres-init.sql` n'a donc pas été nécessaire sur cette base.
 - En ligne : `/` répond 200 avec la CSP, HSTS et `X-Frame-Options: DENY` ; `/api/auth/login` redirige vers Zitadel Cloud (`jini-demo-l4q0qv.eu1.zitadel.cloud`) avec PKCE et le bon callback.
-- La page de connexion Zitadel garde l'apparence par défaut tant que l'étape d'apparence n'a pas été appliquée à l'organisation.
+- **Zitadel Cloud, organisation de la démo (réglé le 21/12/2026 depuis la console, avec la session du porteur)** :
+  - Apparence publiée : logo et icône TaxiPay, vert `#05824e`, fond blanc, texte `#16263b`, thème clair seul, sans filigrane. Vérifié sur la page de connexion de la démo.
+  - Politique de connexion propre à l'organisation : copie à l'identique de celle de l'instance, avec en plus la « Default Redirect URI » `https://jini-demo-api.onrender.com/account?passkey=added` (correctif passkey #176).
+  - Point ouvert : cette politique a `forceMfa` à faux, comme celle de l'instance. Zitadel n'impose donc pas de second facteur à la connexion. Elle n'a pas été modifiée sans l'accord du porteur.
 
 ### Politique de connexion Zitadel (fusion de `main`, correctif passkey #176)
 
