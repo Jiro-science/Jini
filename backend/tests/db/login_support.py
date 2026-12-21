@@ -188,7 +188,7 @@ def _sign_in(client: TestClient, idp: FakeOidcProvider, sub: str, **authorizatio
 
 def _signed_in(client: TestClient, idp: FakeOidcProvider, sub: str, **authorization: Any) -> str:
     response = _sign_in(client, idp, sub, **authorization)
-    assert response.status_code == 302 and response.headers["location"] == "/account"
+    assert response.status_code == 302 and response.headers["location"] == "/"
     session = client.get("/api/auth/session")
     assert session.status_code == 200
     csrf_token: str = session.json()["csrf_token"]

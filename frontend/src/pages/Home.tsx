@@ -54,7 +54,7 @@ export default function Home({
   if (todo) return <Dashboard account={account} todo={todo} />
   if (account)
     return (
-      <main className="page">
+      <main className="page" data-testid="home">
         <h1>Accueil</h1>
         <ApiState />
       </main>
@@ -92,7 +92,7 @@ function Dashboard({ account, todo }: { account: Account | null | undefined; tod
   const expenses = useExpenses(can('expenses.read'))
   const name = account?.given_name
   return (
-    <main className="page">
+    <main className="page" data-testid="home">
       <PageHeader
         banner
         title={name ? `Bonjour, ${name}` : 'Bonjour'}
@@ -105,6 +105,12 @@ function Dashboard({ account, todo }: { account: Account | null | undefined; tod
           )
         }
       />
+      {account?.passkey_required && (
+        <p className="notice" role="status" data-testid="home-passkey">
+          Votre rôle demande une passkey pour vous connecter.{' '}
+          <a href="/account">Ajoutez-la dans « Mon compte »</a>.
+        </p>
+      )}
       <Figures report={report} expenses={expenses} />
       <div className="columns">
         <section className="panel">

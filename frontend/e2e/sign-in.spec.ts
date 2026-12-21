@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 
 import { signInAtZitadel } from './zitadel.ts'
 
-test('user signs in with Zitadel and lands on the account page', async ({ page }) => {
+test('user signs in with Zitadel and lands on the home page', async ({ page }) => {
   // Le TOTP impose d'attendre la période suivante (jusqu'à 30 s) entre deux codes.
   test.setTimeout(90_000)
   await page.goto('/account')
@@ -15,7 +15,10 @@ test('user signs in with Zitadel and lands on the account page', async ({ page }
   await page.getByTestId('sign-in-link').click()
   await signInAtZitadel(page)
 
-  await expect(page).toHaveURL('/account')
+  // Après la connexion, on arrive sur l'accueil.
+  await expect(page).toHaveURL('/')
+  await expect(page.getByTestId('home')).toBeVisible()
+  await page.goto('/account')
   await expect(page.getByTestId('signed-in')).toBeVisible()
   // Menu filtré par les permissions : « Mon compte » et l'annuaire pour toute session valide ;
   // la gestion des pôles est réservée au Président (#20).

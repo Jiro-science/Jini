@@ -83,7 +83,7 @@ def test_full_flow_opens_session_without_exposing_tokens(
     response = _sign_in(client, idp, sub)
 
     assert response.status_code == 302
-    assert response.headers["location"] == "/account"
+    assert response.headers["location"] == "/"
     cookies = _set_cookies(response)
     session = cookies[COOKIE_SESSION]
     assert "HttpOnly" in session and "Secure" in session and "SameSite=lax" in session
@@ -192,7 +192,7 @@ def test_replayed_callback_refused(
     login_start = client.get("/api/auth/login")
     callback_params = idp.authorize(login_start.headers["location"], create_user())
     first = client.get("/api/auth/callback", params=callback_params)
-    assert first.headers["location"] == "/account"
+    assert first.headers["location"] == "/"
     client.cookies.clear()
     client.cookies.set(LOGIN_COOKIE, callback_params["state"])
 
