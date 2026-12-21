@@ -464,3 +464,31 @@ Le code actuel de Jini prend déjà en charge les interfaces nécessaires :
 Cette approche évite de partager un disque Render (impossible entre services), conserve le modèle fichier en lecture seule de Jini et ne nécessite pas de faire sortir automatiquement des secrets générés d'un job vers le plan de contrôle Render. Elle implique une étape de provisionnement initiale manuelle, assumée pour une démo temporaire.
 
 Références : documentation Render « Environment Variables and Secrets » et « Using Secrets with Docker » (Secret Files à `/etc/secrets/`, Environment Groups liés à plusieurs services).
+
+## PostgreSQL managé Render : ce qui est compatible et ce qui reste à prouver (21/12/2026)
+
+### Capacités confirmées dans la documentation Render
+
+- Une instance Render Postgres peut contenir plusieurs bases ; une base supplémentaire se crée avec `CREATE DATABASE` via la session PSQL fournie par Render.
+- Les services Render de la même région utilisent l'URL interne, sans traverser Internet. Les connexions internes peuvent aussi imposer TLS avec `sslmode=require` (certificat interne auto-signé ; ne pas utiliser `verify-ca`/ `verify-full` avec ce certificat).
+- Render permet de créer et supprimer des identifiants PostgreSQL gérés depuis le Dashboard ou l'API. Les utilisateurs créés directement par `CREATE USER` restent valides, mais ne sont pas gérés/visibles dans cette interface.
+- Render fournit des sauvegardes et, sur les plans payants, la restauration à un instant donné. La suppression d'une instance Postgres supprime aussi ses sauvegardes conservées par Render : exporter avant suppression.
+
+### Ce qui ne se transpose pas depuis `db/init/10-roles.sh`
+
+Ce script est exécuté par l'entrypoint de l'image officielle PostgreSQL au premier démarrage du volume, sous le compte propriétaire initial. Il crée les rôles `jini_migrator`, `jini_app`, `jini_purge`, éventuellement `jini_demo_import`, puis `zitadel` et `jini_backup` (membre de `pg_read_all_data`). Il crée aussi la base `zitadel` et attribue son propriétaire. Render Postgres ne lance pas cette image ni ses scripts `/docker-entrypoint-initdb.d`.
+
+La documentation Render confirme les identifiants PostgreSQL gérés, mais ne garantit pas que l'utilisateur par défaut dispose de `CREATEROLE`, des droits nécessaires pour accorder l'appartenance à `pg_read_all_data`, ou de la capacité de créer et posséder les deux bases comme dans le conteneur local. **Ne pas supposer que le script peut être exécuté tel quel** et ne pas accorder de privilèges superuser à l'API pour le contourner.
+
+### Cible prudente pour le premier déploiement
+
+1. Prévoir deux instances Render Postgres distinctes, dans la même région que les services (Frankfurt à évaluer) : une pour Jini, une pour Zitadel. Cela maintient la séparation des données et des cycles de vie sans dépendre de la création d'une seconde base par un compte non-superuser. Cette option coûte plus cher qu'une instance unique ; elle est proposée pour réduire le risque du premier déploiement, pas comme exigence Render.
+2. Créer les identifiants nécessaires via la gestion de credentials Render, plutôt que par `CREATE ROLE` au runtime. Pour Jini, préserver les rôles distincts migrateur, API et purge ; ne pas faire tourner l'API avec le credential propriétaire par défaut. La faisabilité des GRANT, du propriétaire de schéma et des droits de suppression table par table doit être démontrée sur une instance jetable avant d'écrire l'initialiseur.
+3. Pour la démo, utiliser les sauvegardes natives Render pour les bases managées et ne pas déployer le conteneur `backup` avant d'avoir vérifié les permissions de `pg_read_all_data` et le besoin réel d'un export chiffré applicatif. Cela n'autorise pas à supprimer ou affaiblir les garanties de sauvegarde exigées en production.
+4. Adapter la configuration de l'API à l'hôte interne Render : `JINI_DB_HOST`, `JINI_DB_PORT`, `JINI_DB_NAME` et les secrets des rôles. Le code construit aujourd'hui l'URL SQLAlchemy depuis ces champs, et non depuis une variable `DATABASE_URL`. Ajouter un réglage explicite de TLS PostgreSQL (par exemple `JINI_DB_SSLMODE=require`) avant de l'utiliser sur Render, puis tester SQLAlchemy/Alembic avec le certificat interne Render.
+5. Configurer Zitadel avec son URL PostgreSQL interne et `sslmode=require` ; le DSN Compose actuel utilise `sslmode=disable` et ne doit pas être repris sur Render.
+6. Tester la procédure sur des bases jetables : création des rôles, propriétaire du schéma, migrations Alembic, permissions effectives de l'API (pas de DELETE), permissions ciblées du worker/purge, et connexion Zitadel. Capturer les résultats des requêtes `has_database_privilege`, `has_schema_privilege`, `has_table_privilege` et `pg_has_role` dans les tests/documentation.
+
+### Point d'arrêt
+
+À ce stade, aucune migration ou configuration de base n'a été modifiée. Le premier test doit être un prototype jetable, hors de toute donnée de production, pour vérifier les privilèges réellement accordés par Render. Tant que ce test n'a pas prouvé les permissions minimales, aucun `render.yaml` ne doit supposer que l'initialisation SQL est automatisable.
