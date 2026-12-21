@@ -80,6 +80,23 @@ Le service dispose de variables de configuration pour le rôle applicatif et le 
 
 Point de sécurité à traiter : éviter que le processus API conserve les identifiants du rôle migrateur. Préférer une commande de pré-déploiement ou un job ponctuel de migration isolé. Si une solution transitoire consiste à retirer les variables de migration avant le lancement d'Uvicorn, vérifier que la configuration de l'application n'en dépend pas et que les secrets ne sont jamais journalisés.
 
+### Cause identifiée et correction (21 décembre 2026, soir)
+
+Les migrations supposent que le schéma `jini` et les rôles `jini_migrator`, `jini_app` et `jini_purge` existent déjà : la migration `0001` retire par exemple des droits à `jini_app`. En local, `db/init/10-roles.sh` les crée au premier démarrage du volume ; **Render Postgres n'exécute pas ce script**. Sur la base Render, la migration ne pouvait donc rien créer.
+
+Correction :
+- `deploy/render-postgres-init.sql` reproduit la partie Jini de `10-roles.sh` : rôles, schéma possédé par le migrateur, privilèges par défaut sans DELETE pour l'API. Le script refuse une base dont le nom ne contient pas `demo` et peut être relancé sans risque.
+- **Testé** sur un PostgreSQL 18 jetable, avec un compte initial propriétaire de la base, `CREATEROLE`, sans droits de superutilisateur (comme chez Render). Le script tourne deux fois sans erreur, puis `alembic upgrade head` avec `jini_migrator` crée 101 tables à la révision `0041` (head). `jini_app` n'a pas accès à `alembic_version`, comme attendu.
+- **Non testé sur Render** : il reste à vérifier que le compte initial Render a bien `CREATEROLE` (voir `deploy/render-postgres-capabilities.sql`).
+- `backend/start-render.sh` journalise le début et la fin des migrations et la révision atteinte. Il retire ensuite `JINI_DB_MIGRATOR_PASSWORD` de l'environnement avant de lancer Uvicorn : le processus de l'API ne garde plus le secret du migrateur.
+
+Procédure, une seule fois, depuis le poste du porteur :
+
+1. Choisir trois mots de passe forts et les garder dans l'environnement du poste : `JINI_DB_MIGRATOR_PASSWORD`, `JINI_DB_APP_PASSWORD`, `JINI_DB_PURGE_PASSWORD`.
+2. Lancer `psql "<URL externe de la base>" -v migrator_pw="$JINI_DB_MIGRATOR_PASSWORD" -v app_pw="$JINI_DB_APP_PASSWORD" -v purge_pw="$JINI_DB_PURGE_PASSWORD" -f deploy/render-postgres-init.sql`. Le script se termine en listant les trois rôles et le propriétaire du schéma.
+3. Dans les variables du service `jini-demo-api` : `JINI_DB_HOST` (hôte interne de la base), `JINI_DB_NAME=jini_render_demo_probe`, `JINI_DB_SSLMODE=require`, `JINI_DB_MIGRATOR_PASSWORD`, `JINI_DB_APP_PASSWORD`. Les utilisateurs par défaut (`jini_migrator`, `jini_app`) conviennent.
+4. Redéployer, puis chercher dans les journaux `Migrations : terminées (0041 (head))` avant de considérer la base comme migrée.
+
 ## 4. Modifications déjà faites sur la branche
 
 Les changements suivants ont été apportés à `test/render-demo` :
@@ -87,7 +104,9 @@ Les changements suivants ont été apportés à `test/render-demo` :
 - `frontend/src/pages/SignIn.tsx` : page de connexion rebrandée, avec le logo TaxiPay, le titre « Bienvenue dans Jini », et un appel vers `/api/auth/login`.
 - `frontend/src/index.css` : styles associés à la page de connexion.
 - `frontend/index.html` : versionnement de l'URL du favicon avec `?v=2`.
-- `backend/start-render.sh` : tentative d'exécuter `alembic upgrade head` avant de lancer l'API.
+- `backend/start-render.sh` : migrations avant l'API, puis retrait du secret du migrateur.
+- `backend/src/jini/http/frontend.py` : sert l'interface compilée et pose les en-têtes de sécurité de `proxy/Caddyfile` (CSP, HSTS, interdiction des cadres, cache). Sans cela, les pages web sortaient sans en-tête de sécurité sur Render, faute de Caddy.
+- `deploy/render-postgres-init.sql` : rôles et schéma de Jini sur Render Postgres.
 
 Le commit de migration cité plus haut est le dernier commit identifié lors du contrôle du déploiement. Vérifier l'historique de la branche avant de réappliquer des modifications.
 

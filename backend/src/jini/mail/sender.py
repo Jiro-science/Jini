@@ -90,9 +90,7 @@ class SmtpSender:
 class ResendSender:
     """Envoi via l'API HTTPS Resend (compatible avec les hébergeurs bloquant SMTP)."""
 
-    def __init__(
-        self, settings: Settings, transport: httpx.BaseTransport | None = None
-    ) -> None:
+    def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None) -> None:
         if settings.resend_api_key is None:
             raise ValueError("JINI_RESEND_API_KEY manquant")
         self._settings = settings

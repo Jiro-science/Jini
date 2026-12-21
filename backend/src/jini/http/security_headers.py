@@ -29,9 +29,8 @@ class SecurityHeaders:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope["path"] != "/api" and not scope["path"].startswith("/api/")
+        if scope["type"] != "http" or (
+            scope["path"] != "/api" and not scope["path"].startswith("/api/")
         ):
             await self.app(scope, receive, send)
             return

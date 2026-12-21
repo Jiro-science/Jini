@@ -22,14 +22,14 @@ from jini.mail import (
     JiniPath,
     LogSender,
     MailMessage,
-    MemorySender,
     MailSendError,
+    MemorySender,
     NotificationAction,
     NotificationTitle,
     OneTimeCode,
+    ResendSender,
     SequenceNumber,
     SignedDocumentCopy,
-    ResendSender,
     SmtpSender,
     UtcTimestamp,
     VerificationCode,
@@ -272,8 +272,6 @@ def test_invalid_recipient_refused_on_send() -> None:
 
 
 # --- Choix de l'implémentation et configuration ------------------------------------------------
-
-
 
 
 def test_resend_sender_uses_https_api_without_exposing_secret() -> None:
