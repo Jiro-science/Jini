@@ -187,6 +187,7 @@ def config_oidc(app_settings: ConfigSettings) -> dict[str, Any]:
 
 def _write(directory: Path, name: str, content: str) -> None:
     """Écriture atomique, lisible par le seul propriétaire et son groupe."""
+    directory.mkdir(parents=True, exist_ok=True)
     temp_path = directory / f".{name}.tmp"
     fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
     with os.fdopen(fd, "w", encoding="utf-8") as file:
