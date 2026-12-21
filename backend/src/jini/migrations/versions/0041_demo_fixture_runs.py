@@ -96,7 +96,8 @@ def upgrade() -> None:
     op.execute("REVOKE ALL ON TABLE jini.demo_fixture_steps FROM jini_app")
     op.execute(
         """
-        DO $$        BEGIN
+        DO $
+        BEGIN
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'jini_demo_import') THEN
                 GRANT SELECT, INSERT, UPDATE
                     ON TABLE jini.demo_fixture_runs, jini.demo_fixture_steps
