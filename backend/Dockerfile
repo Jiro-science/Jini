@@ -1,4 +1,6 @@
 # Construction du frontend React/Vite depuis la branche de démonstration.
+# Le service Render conserve backend comme répertoire racine : on récupère donc
+# le frontend depuis le dépôt public au même commit de branche.
 FROM node:22-bookworm-slim AS frontend-build
 RUN apt-get update && apt-get install -y --no-install-recommends git \
  && rm -rf /var/lib/apt/lists/*
