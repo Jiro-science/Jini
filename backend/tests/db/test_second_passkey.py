@@ -42,7 +42,7 @@ def _code(response: Any) -> str | None:
     return detail.get("code") if isinstance(detail, dict) else None
 
 
-def test_sensitive_role_with_one_passkey_keeps_base_permissions(
+def test_sensitive_role_without_a_counted_passkey_keeps_base_permissions(
     client: TestClient,
     idp: FakeOidcProvider,
     passkeys: FakePasskeys,
@@ -51,11 +51,12 @@ def test_sensitive_role_with_one_passkey_keeps_base_permissions(
 ) -> None:
     sub = create_user()
     assign(sub, function=Function.PRESIDENT)
-    passkeys.counts[sub] = 1
+    # Passkey retirée de Zitadel depuis la connexion : plus aucune enregistrée.
+    passkeys.counts[sub] = 0
     csrf = _signed_in(client, idp, sub, claims=PASSKEY)
 
     account = client.get("/api/me").json()
-    assert account["passkey_count"] == 1
+    assert account["passkey_count"] == 0
     assert account["second_passkey_required"] is True
     assert account["passkey_required"] is False
     assert account["permissions"] == BASE
@@ -63,7 +64,7 @@ def test_sensitive_role_with_one_passkey_keeps_base_permissions(
     assert refused.status_code == 403 and _code(refused) == "second_passkey_required"
 
 
-def test_sensitive_role_with_two_passkeys_has_its_rights(
+def test_sensitive_role_with_one_passkey_has_its_rights(
     client: TestClient, idp: FakeOidcProvider, create_user: Any, assign: Any
 ) -> None:
     sub = create_user()
@@ -110,7 +111,7 @@ def test_non_sensitive_role_is_not_restricted(
     assert account["second_passkey_required"] is False
 
 
-def test_refresh_opens_rights_once_the_second_passkey_exists(
+def test_refresh_opens_rights_once_the_passkey_is_counted(
     client: TestClient,
     idp: FakeOidcProvider,
     passkeys: FakePasskeys,
@@ -120,7 +121,7 @@ def test_refresh_opens_rights_once_the_second_passkey_exists(
 ) -> None:
     sub = create_user()
     assign(sub, function=Function.PRESIDENT)
-    passkeys.counts[sub] = 1
+    passkeys.counts[sub] = 0
     csrf = _signed_in(client, idp, sub, claims=PASSKEY)
 
     # Sans jeton CSRF : refusé, rien n'est relevé.
@@ -128,7 +129,7 @@ def test_refresh_opens_rights_once_the_second_passkey_exists(
     assert client.post("/api/me/passkeys/refresh").status_code == 403
     assert passkeys.calls == calls
 
-    passkeys.counts[sub] = 2
+    passkeys.counts[sub] = 1
     refreshed = client.post("/api/me/passkeys/refresh", headers={"X-CSRF-Token": csrf})
     assert refreshed.status_code == 200
     assert refreshed.json()["second_passkey_required"] is False
@@ -146,7 +147,7 @@ def test_refresh_opens_rights_once_the_second_passkey_exists(
             ),
             {"sub": sub},
         ).all()
-    assert [(dict(b), dict(a)) for b, a in events] == [({"passkey_count": 1}, {"passkey_count": 2})]
+    assert [(dict(b), dict(a)) for b, a in events] == [({"passkey_count": 0}, {"passkey_count": 1})]
 
 
 def test_refresh_recovers_from_an_unknown_count(

@@ -1,5 +1,7 @@
 # Activation : seconde passkey exigée par Jini, codes de secours reportés
 
+> **Remplacé en partie par l'ADR-0050 (21/12/2026)** : une passkey suffit désormais pour un rôle sensible ; la seconde reste recommandée.
+
 ADR-0014 prévoit à l'activation : passkey proposée en premier, deux passkeys pour les rôles sensibles (D19), codes de secours remis à tous. Il demandait de vérifier ce que Zitadel v4 permet (ticket #16), et de laisser le porteur trancher ce qui manque.
 
 ## Constats (Zitadel v4.20.2, login v2, vérifiés le 15 novembre 2026)

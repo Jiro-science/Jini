@@ -62,8 +62,8 @@ const LABELS: Record<
     tone: 'attente',
   },
   second_passkey: {
-    one: 'Enregistrez une seconde passkey pour ouvrir vos accès',
-    many: () => 'Enregistrez une seconde passkey pour ouvrir vos accès',
+    one: 'Faites relever votre passkey pour ouvrir vos accès',
+    many: () => 'Faites relever votre passkey pour ouvrir vos accès',
     action: 'Enregistrer',
     icon: 'account',
     tone: 'attente',

@@ -21,8 +21,9 @@ from jini.identity.zitadel_config import ZitadelConfigError
 
 logger = logging.getLogger("jini.identity")
 
-# D19 : au moins deux passkeys pour un rôle sensible.
-REQUIRED_PASSKEYS = 2
+# D19 revu par le porteur le 21/12/2026 (ADR-0050) : une passkey suffit pour un rôle sensible ;
+# chacun peut en ajouter d'autres sur ses autres appareils. Un nombre inconnu reste un refus.
+REQUIRED_PASSKEYS = 1
 
 
 def registry(request: Request) -> PasskeyRegistry | None:

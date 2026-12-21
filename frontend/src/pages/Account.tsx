@@ -280,9 +280,9 @@ function PasskeySetup({
     >
       {advice === 'required' && (
         <p>
-          Votre fonction exige deux passkeys, sur deux appareils différents (
-          {account.passkey_count ?? '?'} enregistrée pour l'instant). Vos accès s'ouvriront dès la
-          seconde. Si vous perdez un appareil, l'autre vous permettra encore de vous connecter.
+          Votre fonction exige une passkey. Jini n'a pas encore pu la compter : vos accès
+          s'ouvriront dès qu'elle sera relevée. Après l'avoir ajoutée, choisissez « C'est fait :
+          vérifier ».
         </p>
       )}
       {advice === 'first' && (
@@ -293,7 +293,7 @@ function PasskeySetup({
       )}
       {advice === 'backup' && (
         <p>
-          Ajoutez une seconde passkey sur un autre appareil : si vous perdez le premier, vous
+          Vous pouvez ajouter une passkey sur un autre appareil : si vous perdez le premier, vous
           pourrez encore vous connecter.
         </p>
       )}

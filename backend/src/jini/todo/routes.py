@@ -4,7 +4,8 @@ lecture à partir des circuits (aucune liste à tenir à jour, donc jamais désy
 Uniquement ses propres tâches (périmètre) : ce qu'elle peut valider, ce à quoi elle peut
 s'opposer (avec l'échéance), ses lignes du capital à vérifier, ce qu'il lui reste à libérer, les
 documents qu'elle peut signer maintenant, les signalements qu'elle traite,
-l'initialisation à examiner, sa seconde passkey. Le tableau de bord court donne sa part du capital.
+l'initialisation à examiner, sa passkey à faire relever. Le tableau de bord court donne sa part
+du capital.
 """
 
 import uuid
