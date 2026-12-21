@@ -91,6 +91,41 @@ def test_demo_fixture_tracking_tables_are_private_to_import_job(
     assert privileges == (False, False, False, False, False, False)
 
 
+def test_demo_import_role_has_only_tracking_table_privileges(
+    migrator_engine: Engine, migrated_db: None
+) -> None:
+    """Le rôle du job ne peut écrire que dans les tables de suivi, pas dans les données métier."""
+    from sqlalchemy import text
+
+    with migrator_engine.connect() as connection:
+        role_exists = connection.execute(
+            text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'jini_demo_import')")
+        ).scalar_one()
+        assert role_exists, "Le rôle jini_demo_import doit être initialisé dans db-test"
+
+        privileges = connection.execute(
+            text(
+                "SELECT "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_runs', 'SELECT'), "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_runs', 'INSERT'), "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_runs', 'UPDATE'), "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_runs', 'DELETE'), "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_steps', 'SELECT'), "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_steps', 'INSERT'), "
+                "has_table_privilege('jini_demo_import', 'jini_demo_fixture_steps', 'UPDATE'), "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_steps', 'DELETE'), "
+                "has_table_privilege('jini_demo_import', 'jini.users', 'SELECT'), "
+                "has_table_privilege('jini_demo_import', 'jini.users', 'INSERT')"
+            )
+        ).one()
+
+    assert privileges == (
+        True, True, True, False,
+        True, True, True, False,
+        False, False,
+    )
+
+
 def test_demo_fixture_tracking_constraints_are_installed(
     migrator_engine: Engine, migrated_db: None
 ) -> None:
