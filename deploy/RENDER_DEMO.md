@@ -83,7 +83,6 @@ Les services doivent communiquer sur le réseau privé Render autant que possibl
 
 Cette PR ajoute le cadrage et la documentation de la tentative Render. Elle ne prétend pas que Jini est déjà déployé sur Render, ne crée aucune ressource Render et ne modifie pas les paramètres de production. Les adaptations de code nécessaires au seed sécurisé et la configuration Render exécutable feront l'objet des commits suivants sur cette branche, après validation des choix d'architecture et des limites du plan Render.
 
-
 ## Résultats de l'étude Render (21/12/2026)
 
 La lecture de la documentation Render et des fichiers de déploiement du dépôt fait apparaître des contraintes plus précises que le simple découpage Compose :
@@ -106,7 +105,7 @@ Le seed actuel :
 - ouvre lui-même des sessions applicatives synthétiques avec un niveau MFA déclaré ;
 - insère ensuite les données via l'API au nom de chaque personne.
 
-Ce mécanisme est pratique pour le poste local, mais il ne prouve pas qu'un testeur a réellement accompli les facteurs d'authentification. Il ne faut pas l'activer tel quel sur une URL publique. La solution devra créer les utilisateurs et leurs rôles sans fabriquer de sessions utilisateur ; les testeurs devront se connecter normalement et satisfaire les exigences de passkey/MFA de Jini.
+Ce mécanisme est pratique pour le poste local, mais ne prouve pas qu'un testeur a réellement accompli les facteurs d'authentification. Il ne faut pas l'activer tel quel sur une URL publique. La solution devra créer les utilisateurs et leurs rôles sans fabriquer de sessions utilisateur ; les testeurs devront se connecter normalement et satisfaire les exigences de passkey/MFA de Jini.
 
 ### 4. Architecture recommandée pour le prototype Render
 
@@ -122,7 +121,6 @@ Cette architecture suppose la disponibilité d'une instance Zitadel dédiée et 
 ### 5. Ce qui n'a pas encore été exécuté
 
 Aucune ressource Render n'a été créée, aucun déploiement n'a été lancé et aucun secret n'a été demandé ou ajouté. Le dépôt ne contient pas encore de Blueprint Render exécutable. C'est volontaire : le créer avant de résoudre le partage des secrets et l'initialisation PostgreSQL produirait un manifeste trompeur, qui échouerait au démarrage ou conduirait à affaiblir la sécurité.
-
 
 ## Compléments après vérification de la documentation Render (21/12/2026)
 
@@ -151,7 +149,6 @@ Références :
 ### État exact après cette vérification
 
 Le manifeste Render n'est toujours pas ajouté : les références de services et les variables peuvent être décrites, mais le processus de provisionnement des rôles PostgreSQL et le parcours de seed sans session synthétique ne sont pas encore validés. Ajouter maintenant un Blueprint qui prétend créer une démo complète serait prématuré. Aucun service ni aucune base Render n'ont été créés.
-
 
 ## Analyse du seed existant et blocage de sécurité
 
@@ -190,3 +187,13 @@ Ce travail n'est pas un simple changement de configuration : les routes métier 
 - aucun secret ni jeton ne figure dans les logs, les artefacts ou le dépôt.
 
 **Décision :** ne pas modifier aujourd'hui le garde-fou du seed ni exposer le mode local sur Render. Le chantier d'importateur doit être traité comme une évolution fonctionnelle et de sécurité, puis testé en local/CI avant d'être intégré au Blueprint.
+
+## Disponibilité des workflows GitHub Actions (21/12/2026)
+
+Les logs fournis pour le run GitHub Actions `50767221991` montrent que les jobs `Parties modifiées`, `Secrets (gitleaks, tout l'historique)` et `Passage complet` **n'ont pas démarré**. GitHub affiche explicitement : « The job was not started because recent account payments have failed or your spending limit needs to be increased. »
+
+Il ne s'agit donc pas d'un échec des scripts de CI ni d'une détection Gitleaks. Les tests backend/frontend et les contrôles statiques ont été ignorés parce que les jobs prérequis n'ont pas pu être lancés. Le statut de cette exécution ne permet aucune conclusion sur la qualité du code.
+
+Action requise côté compte GitHub : vérifier **Settings → Billing & plans** (moyen de paiement récent et/ou limite de dépenses Actions), puis relancer le workflow. Aucun contrôle de sécurité ne doit être désactivé pour contourner ce blocage.
+
+En attendant le rétablissement de GitHub Actions, les modifications de cette branche doivent être vérifiées localement avec les commandes du dépôt et leurs résultats consignés ; les jobs distants devront ensuite être relancés.
