@@ -122,3 +122,32 @@ Cette architecture suppose la disponibilité d'une instance Zitadel dédiée et 
 ### 5. Ce qui n'a pas encore été exécuté
 
 Aucune ressource Render n'a été créée, aucun déploiement n'a été lancé et aucun secret n'a été demandé ou ajouté. Le dépôt ne contient pas encore de Blueprint Render exécutable. C'est volontaire : le créer avant de résoudre le partage des secrets et l'initialisation PostgreSQL produirait un manifeste trompeur, qui échouerait au démarrage ou conduirait à affaiblir la sécurité.
+
+
+## Compléments après vérification de la documentation Render (21/12/2026)
+
+La documentation officielle confirme les points suivants :
+
+- Un Blueprint `render.yaml` peut décrire des services Docker `web`, `pserv` (privés), `worker`, `cron`, ainsi que des bases PostgreSQL gérées. Il sait relier les variables d'environnement entre services et bases. Les secrets peuvent être demandés au premier provisionnement (`sync: false`) ou gérés dans des groupes de variables ; ils ne doivent pas être écrits en clair dans le manifeste.
+- Un disque persistant n'est accessible qu'à une seule instance de service. Il n'est pas disponible pendant un build, un pre-deploy ou un one-off job. Cela confirme que le volume de bootstrap Zitadel partagé par Compose doit disparaître de l'architecture Render.
+- Render Postgres permet de créer plusieurs bases dans une même instance et de créer des utilisateurs PostgreSQL additionnels. Cela rend plausible une seule instance dédiée à la démo pour les bases `jini` et `zitadel`, tout en gardant des rôles distincts. En revanche, la documentation publique consultée ne garantit pas les privilèges exacts du compte initial pour reproduire toutes les commandes de `db/init/10-roles.sh` (notamment création de rôles, bases, propriétaires et privilèges par défaut). Il faudra valider ces commandes sur une base de test avant de choisir définitivement Render Postgres plutôt qu'une image PostgreSQL dédiée.
+- Les services privés Render ne sont pas joignables depuis Internet, mais peuvent communiquer avec les services du même réseau privé. C'est adapté à l'API, au worker et à Gotenberg ; un worker ne reçoit pas de trafic entrant privé, contrairement à un service privé qui écoute sur un port.
+
+Références :
+- [Blueprint YAML Reference](https://render.com/docs/blueprint-spec)
+- [Persistent Disks](https://render.com/docs/disks)
+- [Private Services](https://render.com/docs/private-services)
+- [Create and Connect to Render Postgres](https://render.com/docs/postgresql-creating-connecting)
+- [Database Credential Rotations](https://render.com/docs/postgresql-credentials)
+
+### Décisions de mise en œuvre pour la démo
+
+1. **Identité séparée** : utiliser une instance Zitadel dédiée à la démo, distincte de toute instance de production. Elle doit conserver la politique de connexion de Jini (MFA obligatoire, passkeys disponibles/exigées selon les rôles, pas d'inscription libre). Il faut confirmer le mode d'hébergement et le support de Login v2 avant de figer les URL et le manifeste.
+2. **Données** : utiliser une base dédiée à la démo, jamais une base de production. Les rôles `jini_migrator`, `jini_app`, `jini_purge`, `jini_backup` et `zitadel` restent séparés. Si les privilèges Render Postgres ne permettent pas de les créer correctement, basculer vers le conteneur PostgreSQL du dépôt avec un disque persistant attaché à ce seul service.
+3. **Secrets OIDC et Zitadel** : remplacer les dépendances aux volumes partagés par des secrets runtime propres à chaque service (fichiers secrets Render ou variables secrètes lorsque le code le permet). Le PAT d'administration ne doit être monté que dans le job de configuration/seed qui en a strictement besoin ; il ne doit jamais être transmis à l'API publique ni au frontend.
+4. **Données fictives** : conserver les dix profils et le contenu métier existants, mais ne pas exécuter `jini.demo.seed` sur Render en l'état. Il crée des sessions synthétiques avec un niveau MFA déclaré. La prochaine adaptation doit séparer la création des identités et des données métier de la création de sessions. Aucun utilisateur ne doit pouvoir se connecter avec un profil pré-authentifié ou un contournement de passkey/MFA.
+5. **Périmètre d'accès** : seul le frontend/proxy reçoit du trafic public. L'API peut être un service privé si le proxy peut la joindre sur le réseau privé Render ; les bases, le worker et Gotenberg restent non publics. Les buckets de fichiers et d'ancrages sont privés et réservés à la démo.
+
+### État exact après cette vérification
+
+Le manifeste Render n'est toujours pas ajouté : les références de services et les variables peuvent être décrites, mais le processus de provisionnement des rôles PostgreSQL et le parcours de seed sans session synthétique ne sont pas encore validés. Ajouter maintenant un Blueprint qui prétend créer une démo complète serait prématuré. Aucun service ni aucune base Render n'ont été créés.
