@@ -122,9 +122,16 @@ def test_demo_import_role_has_only_tracking_table_privileges(
         ).one()
 
     assert privileges == (
-        True, True, True, False,
-        True, True, True, False,
-        False, False,
+        True,
+        True,
+        True,
+        False,
+        True,
+        True,
+        True,
+        False,
+        False,
+        False,
     )
 
 
@@ -137,9 +144,7 @@ def test_demo_import_role_can_manage_tracking_rows_only(
     from sqlalchemy import create_engine, text
     from sqlalchemy.engine import URL
 
-    password = os.environ.get(
-        "JINI_DB_DEMO_IMPORT_PASSWORD", "demo-import-test-only"
-    )
+    password = os.environ.get("JINI_DB_DEMO_IMPORT_PASSWORD", "demo-import-test-only")
     url = URL.create(
         "postgresql+psycopg",
         username="jini_demo_import",
@@ -201,14 +206,11 @@ def test_demo_fixture_tracking_constraints_are_installed(
     assert {"demo_fixture_runs", "demo_fixture_steps"} <= tables
 
     run_checks = {
-        item["name"] for item in inspector.get_check_constraints(
-            "demo_fixture_runs", schema="jini"
-        )
+        item["name"] for item in inspector.get_check_constraints("demo_fixture_runs", schema="jini")
     }
     step_checks = {
-        item["name"] for item in inspector.get_check_constraints(
-            "demo_fixture_steps", schema="jini"
-        )
+        item["name"]
+        for item in inspector.get_check_constraints("demo_fixture_steps", schema="jini")
     }
     assert {
         "ck_demo_fixture_runs_fixture_version_positive",
