@@ -82,3 +82,43 @@ Les services doivent communiquer sur le réseau privé Render autant que possibl
 ## Périmètre de cette PR
 
 Cette PR ajoute le cadrage et la documentation de la tentative Render. Elle ne prétend pas que Jini est déjà déployé sur Render, ne crée aucune ressource Render et ne modifie pas les paramètres de production. Les adaptations de code nécessaires au seed sécurisé et la configuration Render exécutable feront l'objet des commits suivants sur cette branche, après validation des choix d'architecture et des limites du plan Render.
+
+
+## Résultats de l'étude Render (21/12/2026)
+
+La lecture de la documentation Render et des fichiers de déploiement du dépôt fait apparaître des contraintes plus précises que le simple découpage Compose :
+
+### 1. Le volume d'amorçage Zitadel n'est pas partageable
+
+Le Compose actuel monte le même volume `zitadel-bootstrap` dans Zitadel, Login v2, `zitadel-config` et le seed. Render indique qu'un disque persistant appartient à un seul service et qu'il n'est pas accessible depuis les autres services. Un job ponctuel ne peut pas non plus lire le disque d'un autre service.
+
+Conséquence : traduire chaque service Compose en service Render sans changer le mécanisme de secrets ne fonctionnera pas. Il faut remplacer ce partage de fichiers par un mécanisme inter-services adapté (par exemple des secrets d'environnement individuels ou un stockage de secrets externe), sans exposer les PAT dans les logs ni dans le dépôt. La configuration OIDC actuelle attend également des fichiers pour le secret client et le jeton de service ; ces interfaces doivent être adaptées et testées.
+
+### 2. La base PostgreSQL doit conserver les rôles séparés
+
+Le script `db/init/10-roles.sh` crée les rôles `jini_migrator`, `jini_app`, `jini_purge`, `jini_backup` et `zitadel`, ainsi que la base Zitadel. Cette séparation est intentionnelle : l'API ne doit notamment pas disposer du droit DELETE. Le déploiement doit donc vérifier que l'utilisateur d'administration de la base Render permet l'initialisation nécessaire, ou conserver une instance PostgreSQL dédiée basée sur l'image `db/Dockerfile` avec un disque persistant. Il ne faut pas remplacer les rôles par un compte superutilisateur partagé entre les applications.
+
+### 3. Le seed ne peut pas être simplement lancé comme un job Render
+
+Le seed actuel :
+- lit le PAT d'amorçage de Zitadel depuis un fichier ;
+- crée des identités dans Zitadel ;
+- ouvre lui-même des sessions applicatives synthétiques avec un niveau MFA déclaré ;
+- insère ensuite les données via l'API au nom de chaque personne.
+
+Ce mécanisme est pratique pour le poste local, mais il ne prouve pas qu'un testeur a réellement accompli les facteurs d'authentification. Il ne faut pas l'activer tel quel sur une URL publique. La solution devra créer les utilisateurs et leurs rôles sans fabriquer de sessions utilisateur ; les testeurs devront se connecter normalement et satisfaire les exigences de passkey/MFA de Jini.
+
+### 4. Architecture recommandée pour le prototype Render
+
+Pour limiter la quantité de changements et éviter le partage de disques :
+- conserver une base PostgreSQL dédiée à la démo, avec les rôles et les deux bases attendues ;
+- utiliser un fournisseur Zitadel séparé pour la démo (instance dédiée, domaine HTTPS dédié), plutôt que déployer immédiatement Zitadel et Login v2 en deux services Render qui dépendent de fichiers partagés ;
+- adapter les interfaces de configuration Jini pour accepter les secrets nécessaires de manière sûre sans volume partagé, puis valider l'issuer, les URLs de callback et les permissions de l'application OIDC ;
+- conserver le stockage de fichiers et d'ancrages dans des buckets S3/R2 privés distincts ;
+- déployer API, worker, Gotenberg et proxy comme services séparés, puis exécuter un seed révisé qui ne crée aucune session authentifiée à la place des testeurs.
+
+Cette architecture suppose la disponibilité d'une instance Zitadel dédiée et de ses secrets d'administration/client pour la démo. Si l'on veut absolument auto-héberger Zitadel sur Render, il faudra d'abord revoir plus profondément le bootstrap et le transfert sécurisé des identifiants entre services.
+
+### 5. Ce qui n'a pas encore été exécuté
+
+Aucune ressource Render n'a été créée, aucun déploiement n'a été lancé et aucun secret n'a été demandé ou ajouté. Le dépôt ne contient pas encore de Blueprint Render exécutable. C'est volontaire : le créer avant de résoudre le partage des secrets et l'initialisation PostgreSQL produirait un manifeste trompeur, qui échouerait au démarrage ou conduirait à affaiblir la sécurité.
