@@ -103,7 +103,7 @@ def upgrade() -> None:
                     ON TABLE jini.demo_fixture_runs, jini.demo_fixture_steps
                     TO jini_demo_import;
             END IF;
-        END
+        END;
         $do$;
         """
     )
