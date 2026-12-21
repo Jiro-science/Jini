@@ -420,8 +420,11 @@ def effective_permissions(
 
 
 def recently_authenticated(session: CurrentSession, instant: datetime, settings: Settings) -> bool:
-    """Authentification avec second facteur datant de moins de `reauthentication_minutes`."""
-    if session.auth_time is None or SECOND_FACTOR_AMR not in session.amr:
+    """Authentification avec second facteur datant de moins de `reauthentication_minutes`.
+    Comptes de test et démo Render (`_waived`) : le mot de passe seul suffit, mais récent."""
+    if session.auth_time is None:
+        return False
+    if SECOND_FACTOR_AMR not in session.amr and not _waived:
         return False
     age = instant - session.auth_time
     return timedelta(0) <= age <= timedelta(minutes=settings.reauthentication_minutes)

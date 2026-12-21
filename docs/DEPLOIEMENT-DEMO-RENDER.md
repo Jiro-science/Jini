@@ -117,7 +117,7 @@ Procédure, une seule fois, depuis le poste du porteur :
 
 **Activer les deux interrupteurs en même temps.** Le jeu complet ne tourne que si ses pôles n'existent pas encore : si les comptes seuls ont été importés avant, il ne se lance plus.
 
-Connexion des testeurs : identifiant (`president`, `finance`…) et mot de passe commun. Zitadel demande d'enregistrer un second facteur à la première connexion. Pour les rôles sensibles (Président, fondateurs, finance, administrateur technique), Jini demande en plus une passkey.
+Connexion des testeurs (porteur, 22/12/2026 : « sur mot de passe seulement sur la démo », la passkey est trop compliquée sur téléphone) : identifiant (`president`, `finance`…) et mot de passe commun, **sans second facteur ni passkey**. Côté Jini, sur la démo seulement (`passkeys_waived`) : aucun rôle n'exige de passkey, et une connexion par mot de passe récente suffit pour les actions sensibles (signer, valider). Côté Zitadel, la politique de connexion de l'organisation de la démo n'impose plus de second facteur et n'autorise plus la connexion par passkey. Rien de cela ne vaut hors de la démo.
 
 Contrôle dans le journal Render : `demo.accounts : 10 créés…` puis `demo.data : N étapes faites, 0 non faites`.
 

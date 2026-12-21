@@ -1,5 +1,8 @@
 """Comptes de test du local (porteur, 18/11/2026) : passkey non exigée, en local seulement."""
 
+import uuid
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from pydantic import ValidationError
 
@@ -7,10 +10,12 @@ from jini.config import Settings
 from jini.identity.permissions import (
     Roles,
     passkey_missing,
+    recently_authenticated,
     second_passkey_missing,
     waive_passkeys,
 )
 from jini.identity.roles import Function
+from jini.identity.sessions import CurrentSession
 
 
 def _president() -> Roles:
@@ -56,3 +61,37 @@ def test_the_render_demo_waives_passkeys_only_on_a_demo_database(
         local_test_accounts=False,
     )
     assert settings.passkeys_waived() is waived
+
+
+def test_the_demo_accepts_a_recent_password_sign_in_for_sensitive_actions() -> None:
+    """Démo Render, téléphone sans passkey : mot de passe seul, toujours récent."""
+    now = datetime.now(UTC)
+    settings = Settings(local_test_accounts=False)
+
+    def session(amr: tuple[str, ...], minutes: int) -> CurrentSession:
+        return CurrentSession(
+            id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            csrf_token=uuid.uuid4().hex,
+            created_at=now,
+            expires_at=now + timedelta(hours=1),
+            previous_login_at=None,
+            auth_time=now - timedelta(minutes=minutes),
+            amr=amr,
+            passkey_count=0,
+        )
+
+    demo = Settings.model_construct(
+        environment="staging",
+        db_name="jini_render_demo",
+        demo_accounts=True,
+        local_test_accounts=False,
+    )
+    try:
+        assert not recently_authenticated(session(("pwd",), 1), now, settings)
+        waive_passkeys(demo)
+        assert recently_authenticated(session(("pwd",), 1), now, settings)
+        assert not recently_authenticated(session(("pwd",), 60), now, settings)  # trop ancien
+    finally:
+        waive_passkeys(Settings(local_test_accounts=False))
+    assert not recently_authenticated(session(("pwd",), 1), now, settings)
