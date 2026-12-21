@@ -199,6 +199,7 @@ def test_demo_import_role_can_manage_tracking_rows_only(
     finally:
         engine.dispose()
 
+
 def test_demo_fixture_tracking_constraints_are_installed(
     migrator_engine: Engine, migrated_db: None
 ) -> None:
