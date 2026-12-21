@@ -314,3 +314,16 @@ La migration `0041_demo_fixture_runs.py` a été alignée sur la convention de n
 - vérification que les tables et contraintes d'état/version sont présentes après migration.
 
 Ces tests utilisent les fixtures PostgreSQL de test existantes et le compte applicatif réel `jini_app`. Ils ne valident pas encore l'isolation d'un rôle de job dédié (à créer avant l'exécution distante), ni un gestionnaire de reprise. Le nouveau run CI doit confirmer la migration et les droits en pratique ; aucun résultat n'est présumé avant sa fin.
+
+
+## Rôle PostgreSQL dédié à l'import (21/12/2026)
+
+La branche ajoute maintenant un rôle optionnel `jini_demo_import` dans `db/init/10-roles.sh`. Il n'est créé que si `JINI_DB_DEMO_IMPORT_PASSWORD` est fourni à l'initialisation d'une base neuve. La migration `0041` lui accorde alors SELECT, INSERT et UPDATE sur les deux tables de suivi des imports ; elle continue de retirer tous ces droits à `jini_app`.
+
+Points de vigilance :
+- ne pas définir le secret dans les environnements qui n'utilisent pas l'import de démonstration ;
+- l'initialisation `10-roles.sh` est exécutée à la création du volume PostgreSQL : ajouter la variable après l'initialisation d'un volume existant ne crée pas automatiquement le rôle ;
+- le rôle n'a encore aucun droit sur les tables métier ; c'est volontaire tant que le périmètre du futur importateur n'est pas spécifié ;
+- le compte ne doit pas être utilisé pour exécuter des migrations ni pour se connecter depuis l'API.
+
+Cette première étape prépare l'isolation du job, mais ne constitue pas encore un importateur opérationnel. Les tests d'intégration du rôle doivent être ajoutés avant d'utiliser cette configuration sur Render.
