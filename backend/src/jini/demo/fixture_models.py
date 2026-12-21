@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     UniqueConstraint,
     func,
@@ -59,6 +60,7 @@ class DemoFixtureStep(Base):
     __tablename__ = "demo_fixture_steps"
     __table_args__ = (
         UniqueConstraint("run_id", "step_key"),
+        Index("ix_jini_demo_fixture_steps_run_id", "run_id"),
         CheckConstraint(
             "status IN ('pending', 'running', 'completed', 'failed')",
             name="status_known",
