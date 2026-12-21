@@ -118,6 +118,21 @@ Pour limiter la quantité de changements et éviter le partage de disques :
 
 Cette architecture suppose la disponibilité d'une instance Zitadel dédiée et de ses secrets d'administration/client pour la démo. Si l'on veut absolument auto-héberger Zitadel sur Render, il faudra d'abord revoir plus profondément le bootstrap et le transfert sécurisé des identifiants entre services.
 
+### 6. Décision PostgreSQL : Render Postgres managé, sous réserve d'un test de privilèges
+
+Pour le prototype, retenir **Render Postgres managé** plutôt que d'héberger PostgreSQL dans un service Docker avec disque persistant : cela réduit l'exploitation, donne accès aux sauvegardes et exports gérés sur les offres payantes, et permet des connexions privées entre services de la même région. Le Blueprint peut déclarer la base et injecter sa chaîne de connexion interne via `fromDatabase`.
+
+Cette décision n'autorise pas à considérer l'initialisation Jini comme compatible sans test. `db/init/10-roles.sh` attend de pouvoir créer plusieurs rôles (`jini_migrator`, `jini_app`, `jini_purge`, `jini_backup`, `zitadel`), créer la base `zitadel`, modifier les privilèges de schémas et accorder `pg_read_all_data` au rôle de sauvegarde. La documentation Render décrit les identifiants gérés et la création de bases supplémentaires, mais ne garantit pas que le rôle initial possède les privilèges requis pour toutes ces opérations ni l'administration des rôles prédéfinis PostgreSQL.
+
+**Plan de validation avant Blueprint exécutable :**
+1. Créer une instance Render Postgres temporaire, isolée, sans donnée réelle.
+2. Avec son utilisateur initial, tester séparément `CREATE DATABASE`, `CREATE ROLE`, `ALTER DEFAULT PRIVILEGES`, `GRANT` sur schémas et tables, et l'appartenance à `pg_read_all_data`.
+3. Ne pas exécuter le script actuel en bloc avant de connaître le résultat de chaque capacité.
+4. Si les opérations nécessaires sont permises, adapter le bootstrap pour Render, en supprimant du périmètre démo le rôle `jini_backup` s'il n'est pas nécessaire et en conservant les comptes applicatifs séparés. Les sauvegardes natives Render remplacent alors le conteneur backup pour cette démo.
+5. Si la création des rôles ou les grants requis sont refusés, ne pas donner le compte propriétaire à l'API : basculer vers le conteneur PostgreSQL existant sur disque persistant, ou revoir l'architecture des bases après un test dédié.
+
+Render permet de créer des bases supplémentaires sur une même instance et ses connexions internes entre services d'une même région sont privées. L'URL interne n'exige pas TLS, mais `sslmode=require` peut être activé ; les connexions externes imposent TLS. Les Blueprints permettent de déclarer la base, sa région, son utilisateur initial et de référencer sa chaîne de connexion. Références : documentation Render Postgres, Blueprint YAML et gestion des identifiants.
+
 ### 5. Ce qui n'a pas encore été exécuté
 
 Aucune ressource Render n'a été créée, aucun déploiement n'a été lancé et aucun secret n'a été demandé ou ajouté. Le dépôt ne contient pas encore de Blueprint Render exécutable. C'est volontaire : le créer avant de résoudre le partage des secrets et l'initialisation PostgreSQL produirait un manifeste trompeur, qui échouerait au démarrage ou conduirait à affaiblir la sécurité.
