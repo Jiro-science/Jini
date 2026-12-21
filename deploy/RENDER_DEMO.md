@@ -289,3 +289,17 @@ Décision pour la première démo distante : importer uniquement les identités/
 
 L'ADR définit aussi les états d'import (`pending`, `running`, `completed`, `failed`), les clés stables, la reprise après interruption, les critères d'acceptation et les alternatives rejetées. Il ne modifie aucun modèle et ne prétend pas qu'un importateur existe déjà.
 
+
+
+## Première brique d'implémentation : suivi versionné des fixtures
+
+L'ADR-0050 est maintenant suivi d'une première brique de schéma, sans encore importer de données métier :
+
+- `backend/src/jini/demo/fixture_models.py` définit `DemoFixtureRun` et `DemoFixtureStep` ;
+- `backend/src/jini/migrations/versions/0041_demo_fixture_runs.py` crée les deux tables, avec contraintes d'état cohérentes, unicité du jeu/version et unicité de chaque étape par exécution ;
+- `backend/src/jini/db/models.py` enregistre les modèles pour la comparaison Alembic ;
+- les privilèges `jini_app` sont explicitement révoqués sur ces tables : l'API métier ne peut pas modifier l'état de l'import. Le job d'import devra utiliser un rôle distinct et limité.
+
+Les états autorisés sont `pending`, `running`, `completed` et `failed`. Les contraintes SQL imposent la cohérence entre état, dates de début/fin et code d'erreur. L'index et les contraintes uniques empêchent de créer plusieurs exécutions concurrentes du même jeu/version ou plusieurs occurrences d'une étape dans la même exécution.
+
+**Limite actuelle :** ce commit pose uniquement le modèle et la migration. Il n'existe pas encore de runner, de logique de reprise, de fixtures, de CLI ni de service Render. La prochaine étape est d'ajouter des tests de migration/contraintes, puis un service de suivi transactionnel qui n'ouvre aucune session utilisateur.
