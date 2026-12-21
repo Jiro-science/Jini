@@ -103,3 +103,50 @@ def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch:
     check_roles(settings, result.ids)
     # Une seconde exécution ne recrée rien.
     assert seed.seed(subjects, settings, "").done == []
+
+
+
+def test_demo_seed_refuses_server_environment_before_zitadel(
+    monkeypatch: Any,
+) -> None:
+    """Le seed local ne doit jamais contacter Zitadel depuis staging/production."""
+    from types import SimpleNamespace
+
+    from pydantic import SecretStr
+
+    settings = SimpleNamespace(
+        environment="staging",
+        demo_password=SecretStr("unused"),
+        seed_api_url="https://api.demo.invalid",
+    )
+    monkeypatch.setattr(seed, "SeedSettings", lambda: settings)
+    monkeypatch.setattr(
+        seed,
+        "Zitadel",
+        lambda *_args, **_kwargs: pytest.fail("Zitadel ne doit pas être contacté hors local"),
+    )
+
+    assert seed.main([]) == 1
+
+
+def test_demo_seed_refuses_missing_password_before_zitadel(
+    monkeypatch: Any,
+) -> None:
+    """Une configuration locale incomplète ne doit pas déclencher d'appel externe."""
+    from types import SimpleNamespace
+
+    from pydantic import SecretStr
+
+    settings = SimpleNamespace(
+        environment="local",
+        demo_password=SecretStr(""),
+        seed_api_url="http://api:8000",
+    )
+    monkeypatch.setattr(seed, "SeedSettings", lambda: settings)
+    monkeypatch.setattr(
+        seed,
+        "Zitadel",
+        lambda *_args, **_kwargs: pytest.fail("Zitadel ne doit pas être contacté sans secret"),
+    )
+
+    assert seed.main([]) == 1
