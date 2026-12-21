@@ -303,3 +303,14 @@ L'ADR-0050 est maintenant suivi d'une première brique de schéma, sans encore i
 Les états autorisés sont `pending`, `running`, `completed` et `failed`. Les contraintes SQL imposent la cohérence entre état, dates de début/fin et code d'erreur. L'index et les contraintes uniques empêchent de créer plusieurs exécutions concurrentes du même jeu/version ou plusieurs occurrences d'une étape dans la même exécution.
 
 **Limite actuelle :** ce commit pose uniquement le modèle et la migration. Il n'existe pas encore de runner, de logique de reprise, de fixtures, de CLI ni de service Render. La prochaine étape est d'ajouter des tests de migration/contraintes, puis un service de suivi transactionnel qui n'ouvre aucune session utilisateur.
+
+
+
+## Tests DB du suivi des fixtures (21/12/2026)
+
+La migration `0041_demo_fixture_runs.py` a été alignée sur la convention de nommage des contraintes SQLAlchemy/Alembic. Deux tests DB ont été ajoutés dans `backend/tests/db/test_migrations.py` :
+
+- vérification que le rôle applicatif ne possède aucun droit SELECT/INSERT/UPDATE sur `demo_fixture_runs` et `demo_fixture_steps` ;
+- vérification que les tables et contraintes d'état/version sont présentes après migration.
+
+Ces tests utilisent les fixtures PostgreSQL de test existantes et le compte applicatif réel `jini_app`. Ils ne valident pas encore l'isolation d'un rôle de job dédié (à créer avant l'exécution distante), ni un gestionnaire de reprise. Le nouveau run CI doit confirmer la migration et les droits en pratique ; aucun résultat n'est présumé avant sa fin.
