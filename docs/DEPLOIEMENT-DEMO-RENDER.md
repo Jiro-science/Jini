@@ -101,6 +101,21 @@ Procédure, une seule fois, depuis le poste du porteur :
 
 Depuis #176, `zitadel_config` règle dans la politique de connexion l'adresse de retour par défaut, pour que « Continuer » ramène dans Jini après l'ajout d'une passkey. Le PAT d'organisation de la démo n'a pas les droits d'instance : la démo pose donc `JINI_ZITADEL_CONFIGURE_POLICIES=false`, et l'administrateur règle à la main, dans la politique de connexion de la console Zitadel, la « Default Redirect URI » à l'adresse de retour des passkeys (`passkey_return_url` dans `jini/identity/oidc.py`, sur le domaine Render). En local, la valeur par défaut (`true`) garde le comportement de `main`.
 
+### Apparence de la page de connexion Zitadel
+
+`zitadel_config` applique à l'organisation la politique d'apparence de Jini : vert `#05824e` pour les actions, fond blanc, texte `#16263b`, thème clair seul, sans filigrane Zitadel, logo TaxiPay. Ce réglage passe par l'API de gestion de l'organisation : le PAT de l'organisation suffit. **Vérifié en local** : la page Login v2 affiche le logo TaxiPay sur une carte blanche, avec un champ bordé de vert.
+
+Pour la démo Render, `zitadel-config` n'est pas déployé. Lancer une fois, depuis le dépôt sur le poste du porteur (dans `backend/`) :
+
+```sh
+JINI_ZITADEL_API_URL=https://<domaine Zitadel> JINI_AUTH_HOST=<domaine Zitadel> \
+JINI_ZITADEL_PAT_FILE=<fichier du PAT d'organisation, hors du dépôt> \
+JINI_ZITADEL_LOGO_FILE=../frontend/public/taxipay-logo.png \
+uv run python -m jini.identity.zitadel_config --branding
+```
+
+Cette commande ne touche ni aux secrets OIDC ni aux jetons. Elle peut être relancée sans risque : rien n'est republié si l'apparence est déjà en place. À défaut, faire le même réglage à la main dans la console Zitadel, rubrique Organisation puis Apparence.
+
 ## 4. Modifications déjà faites sur la branche
 
 Les changements suivants ont été apportés à `test/render-demo` :

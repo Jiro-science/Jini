@@ -10,7 +10,8 @@ L'identifiant et le secret du client OIDC, et le jeton du compte de service `jin
 sont écrits dans des volumes privés lus par l'API ; rien n'est journalisé d'un secret ni d'un
 jeton.
 
-Usage : `python -m jini.identity.zitadel_config`.
+Usage : `python -m jini.identity.zitadel_config` ; `--branding` n'applique que l'apparence de la
+page de connexion (démo Render).
 """
 
 import logging
@@ -68,6 +69,22 @@ MULTI_FACTORS = {"MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION"}
 # Identifiants des erreurs « aucun changement » de Zitadel (connexion, application, verrouillage).
 NO_CHANGE_ERRORS = ("INSTANCE-5M9vdd", "COMMAND-1m88i", "INSTANCE-0psjF")
 
+# Apparence de la page de connexion (Login v2) : celle de Jini (frontend/src/index.css), fond
+# blanc, vert TaxiPay pour les actions, thème clair seul, sans le filigrane de Zitadel.
+LABEL_POLICY: dict[str, Any] = {
+    "primaryColor": "#05824e",
+    "backgroundColor": "#ffffff",
+    "warnColor": "#bc332e",
+    "fontColor": "#16263b",
+    "primaryColorDark": "#05824e",
+    "backgroundColorDark": "#ffffff",
+    "warnColorDark": "#bc332e",
+    "fontColorDark": "#16263b",
+    "hideLoginNameSuffix": True,
+    "disableWatermark": True,
+    "themeMode": "THEME_MODE_LIGHT",
+}
+
 
 class ConfigSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="JINI_", extra="ignore")
@@ -83,6 +100,8 @@ class ConfigSettings(BaseSettings):
     # Politiques globales de connexion : exigent des droits d'administration de l'instance.
     # Désactivées pour la démo Render, dont le PAT n'est valable que pour l'organisation.
     zitadel_configure_policies: bool = True
+    # Logo TaxiPay de l'interface compilée, repris sur la page de connexion de Zitadel.
+    zitadel_logo_file: Path = Path("/app/frontend/taxipay-logo.png")
 
     @property
     def dev_mode(self) -> bool:
@@ -137,6 +156,26 @@ class Zitadel:
             if exc.identifier not in NO_CHANGE_ERRORS:
                 raise
 
+    def upload(self, path: str, filename: str, content: bytes, media_type: str) -> None:
+        """Envoi d'un fichier (multipart) : l'en-tête JSON du client est remplacé pour cet appel."""
+        boundary = os.urandom(16).hex()
+        body = (
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                f"Content-Type: {media_type}\r\n\r\n"
+            ).encode()
+            + content
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        response = self._http.post(
+            path,
+            content=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        if response.status_code >= 400:
+            raise ZitadelConfigError(f"POST {path}", response.status_code, "inconnu")
+
     def close(self) -> None:
         self._http.close()
 
@@ -167,6 +206,38 @@ def configure_policies(zitadel: Zitadel, app_settings: ConfigSettings) -> None:
 
 def _name_query(name: str) -> dict[str, Any]:
     return {"queries": [{"nameQuery": {"name": name, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
+
+
+def configure_branding(zitadel: Zitadel, app_settings: ConfigSettings) -> None:
+    """Apparence de la page de connexion pour l'organisation : couleurs et logo de Jini.
+
+    Niveau organisation (API de gestion) : possible avec le PAT de la démo Render, qui n'a pas
+    les droits d'instance. Zitadel modifie un brouillon, publié par « _activate » ; rien n'est
+    publié si tout est déjà en place.
+    """
+    preview = zitadel.call("GET", "/management/v1/policies/label/_preview")["policy"]
+    if preview.get("isDefault", False):
+        zitadel.call("POST", "/management/v1/policies/label", LABEL_POLICY)
+    elif _differs(preview):
+        zitadel.call("PUT", "/management/v1/policies/label", LABEL_POLICY)
+    if not preview.get("logoUrl"):
+        if app_settings.zitadel_logo_file.is_file():
+            zitadel.upload(
+                "/assets/v1/org/policy/label/logo",
+                "taxipay-logo.png",
+                app_settings.zitadel_logo_file.read_bytes(),
+                "image/png",
+            )
+        else:
+            logger.info("zitadel_config.logo_missing")
+    active = zitadel.call("GET", "/management/v1/policies/label")["policy"]
+    if active.get("isDefault", False) or _differs(active) or not active.get("logoUrl"):
+        zitadel.call("POST", "/management/v1/policies/label/_activate", {})
+        logger.info("zitadel_config.branding_activated")
+
+
+def _differs(policy: dict[str, Any]) -> bool:
+    return any(policy.get(key) != value for key, value in LABEL_POLICY.items())
 
 
 def configure_project(zitadel: Zitadel) -> str:
@@ -299,12 +370,18 @@ def main() -> int:
     app_settings = ConfigSettings()
     zitadel = Zitadel(app_settings)
     try:
+        if "--branding" in sys.argv[1:]:
+            # Démo Render : seule l'apparence, lancée depuis le poste du porteur avec le PAT
+            # de l'organisation ; ni secret OIDC ni jeton n'est écrit.
+            configure_branding(zitadel, app_settings)
+            return 0
         if app_settings.zitadel_configure_policies:
             configure_policies(zitadel, app_settings)
         else:
             # Démo Render : le PAT de l'organisation n'a pas les droits d'instance ; la politique
             # de connexion (dont l'adresse de retour des passkeys) est réglée à la main.
             logger.info("zitadel_config.policies_skipped")
+        configure_branding(zitadel, app_settings)
         project = configure_project(zitadel)
         configure_application(zitadel, app_settings, project)
         configure_service_account(zitadel, app_settings)
