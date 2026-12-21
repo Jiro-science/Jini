@@ -105,7 +105,7 @@ services:
     command: ["start-from-init", "--masterkeyFromEnv", "--tlsMode", "${JINI_AUTH_TLS_MODE:-disabled}"]
     environment:
       ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?Définir ZITADEL_MASTERKEY dans .env (32 caractères)}
-      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}@db:5432/zitadel?sslmode=disable
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}@db:5432/zitadel?sslmode=${JINI_ZITADEL_DB_SSLMODE:-disable}
       ZITADEL_EXTERNALDOMAIN: ${JINI_AUTH_HOST:-auth.localhost}
       ZITADEL_EXTERNALPORT: ${JINI_AUTH_PORT:-8080}
       ZITADEL_EXTERNALSECURE: ${JINI_AUTH_SECURE:-false}
