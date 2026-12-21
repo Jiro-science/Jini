@@ -119,7 +119,10 @@ def zitadel_user(zitadel: Zitadel, person: Person, password: SecretStr) -> str:
 
 
 def jini_people(
-    db: Session, subjects: dict[str, str], departments: dict[str, uuid.UUID] | None
+    db: Session,
+    subjects: dict[str, str],
+    departments: dict[str, uuid.UUID] | None,
+    domain: str = DOMAIN,
 ) -> None:
     """Comptes, fiches et qualités ; fonctions sans pôle tant que `departments` est vide, puis
     fonctions de pôle une fois les pôles créés (les attributions ne se modifient pas)."""
@@ -138,7 +141,7 @@ def jini_people(
                     user_id=user.id,
                     given_name=person.given_name,
                     family_name=person.family_name,
-                    email=f"{person.username}@{DOMAIN}",
+                    email=f"{person.username}@{domain}",
                 )
             )
         needs_department = person.department is not None and person.function != "president"
@@ -1140,7 +1143,11 @@ def already_seeded(db: Session) -> bool:
 
 
 def seed(
-    subjects: dict[str, str], app_settings: Settings, base: str, only_revenues: bool = False
+    subjects: dict[str, str],
+    app_settings: Settings,
+    base: str,
+    only_revenues: bool = False,
+    domain: str = DOMAIN,
 ) -> Seeder:
     """Remplit Jini pour ces comptes ; le résultat dit ce qui est fait et ce qui ne l'est pas."""
     engine = create_engine(app_settings.app_database_url())
@@ -1150,7 +1157,7 @@ def seed(
             fresh = not already_seeded(db)
             # Les pôles se créent par l'API, mais les rôles des chefs en dépendent : le Président
             # d'abord, puis les pôles, puis les autres rôles.
-            jini_people(db, subjects, None)
+            jini_people(db, subjects, None, domain)
         for p in PEOPLE:
             with Session(engine) as db:
                 found = db.scalar(select(User.id).where(User.idp_subject == subjects[p.username]))
@@ -1173,7 +1180,7 @@ def seed(
                 )
             with Session(engine) as db, db.begin():
                 # Fonctions rattachées à un pôle, maintenant qu'ils existent.
-                jini_people(db, subjects, departments)
+                jini_people(db, subjects, departments, domain)
             seed_data(seeder, departments)
         elif only_revenues:
             seeder.step("Recettes mensuelles", lambda: add_revenues(seeder, DEMO_REVENUES))

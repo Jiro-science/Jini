@@ -1,30 +1,32 @@
-"""Comptes de démonstration sur Render (ADR-0050) : dix profils fictifs, sans session simulée.
+"""Démonstration sur Render : dix comptes fictifs et, sur option, le jeu complet du local.
 
-Différences avec le jeu local (`jini.demo.seed`, réservé au local) :
-- aucune session, aucun cookie, aucune preuve de second facteur ou de passkey n'est fabriqué ;
-  aucune action métier n'est faite au nom d'une personne : les testeurs les font eux-mêmes ;
-- les comptes Zitadel sont de vrais comptes, créés par le compte de service de l'API
-  (ADR-0020) avec le mot de passe de démonstration `JINI_DEMO_PASSWORD` ; Zitadel impose le
-  second facteur à la première connexion, et Jini une passkey pour les rôles sensibles ;
-- les comptes Jini, fiches, pôles, fonctions et qualités sont créés dans une seule
-  transaction : une interruption ne laisse rien de partiel, une relance ne crée rien deux fois ;
-- chaque création est tracée sans acteur humain (`actor_id=None`), puis l'import entier par
-  l'événement `demo.fixture.imported` avec la version du jeu.
+1. Comptes (ADR-0050) : vrais comptes Zitadel, créés par le compte de service de l'API (ADR-0020)
+   avec le mot de passe `JINI_DEMO_PASSWORD` ; Zitadel impose le second facteur à la première
+   connexion, Jini une passkey pour les rôles sensibles. Comptes Jini, fiches, pôles, fonctions et
+   qualités en une transaction : une relance ne crée rien deux fois ; chaque création est tracée
+   sans acteur humain, puis l'import par l'événement `demo.fixture.imported`.
+2. Jeu complet (`JINI_DEMO_DATA=true`, ADR-0051, choix du porteur du 21/12/2026) : le jeu local
+   (`jini.demo.seed.seed`) remplit Jini par l'API qui vient de démarrer, au nom des personnes
+   fictives, avec des sessions ouvertes et fermées aussitôt. Aucune route ne l'expose ; il ne
+   tourne qu'au démarrage du service, une seule fois (il s'arrête si ses pôles existent déjà).
 
-Garde-fous : refus en production, refus sans `JINI_DEMO_ACCOUNTS=true`, refus si le nom de la
-base ne contient pas « demo », refus d'un mot de passe de moins de 12 caractères.
+Garde-fous, avant tout appel : refus en production, refus sans `JINI_DEMO_ACCOUNTS=true`, refus
+si le nom de la base ne contient pas « demo », refus d'un mot de passe de moins de 12 caractères.
+Le garde-fou « local seulement » de `python -m jini.demo.seed` reste inchangé.
 
-Usage (démarrage du service Render, `start-render.sh`) : `python -m jini.demo.remote`.
+Usage : lancé par `start-render.sh`, en arrière-plan de l'API : `python -m jini.demo.remote`.
 """
 
 import logging
 import sys
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+import httpx2 as httpx
 from pydantic import SecretStr
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session
@@ -32,6 +34,7 @@ from sqlalchemy.orm import Session
 import jini.db.models  # noqa: F401 (tous les modèles, pour les clés étrangères)
 from jini.audit.journal import Category, record_event
 from jini.config import Settings
+from jini.demo import seed
 from jini.demo.people import DEPARTMENTS, PEOPLE, Person
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.zitadel_config import ConfigSettings, Zitadel, ZitadelConfigError
@@ -53,6 +56,9 @@ MIN_PASSWORD = 12
 class DemoSettings(Settings):
     demo_accounts: bool = False
     demo_password: SecretStr = SecretStr("")
+    # Jeu complet du local (ADR-0051) : actions faites au nom des personnes fictives.
+    demo_data: bool = False
+    demo_api_url: str = "http://127.0.0.1:8000"
 
 
 class DemoRefusedError(RuntimeError):
@@ -249,6 +255,44 @@ def import_accounts(db: Session, subjects: dict[str, str], instant: datetime) ->
     return Outcome(created, reused, assignments)
 
 
+def _wait_for_api(base: str, attempts: int = 60) -> bool:
+    for _ in range(attempts):
+        try:
+            if httpx.get(f"{base}/api/health", timeout=5).status_code == 200:
+                return True
+        except httpx.HTTPError:
+            pass
+        time.sleep(2)
+    return False
+
+
+def _full_data(settings: DemoSettings, subjects: dict[str, str]) -> None:
+    """Jeu complet du local, par l'API qui vient de démarrer (ADR-0051). Une seule fois : le
+    jeu local ne recommence pas quand ses pôles existent déjà."""
+    if not _wait_for_api(settings.demo_api_url):
+        logger.error("Jeu de démonstration non fait : l'API ne répond pas")
+        return
+    seeder = seed.seed(subjects, settings, settings.demo_api_url, domain=EMAIL_DOMAIN)
+    if seeder.done:
+        engine = create_engine(settings.app_database_url())
+        try:
+            with Session(engine) as db, db.begin():
+                _event(
+                    db,
+                    "demo.fixture.imported",
+                    "demo_fixture",
+                    None,
+                    {
+                        "set": "render-demo-data",
+                        "version": FIXTURE_VERSION,
+                        "steps": len(seeder.done),
+                    },
+                )
+        finally:
+            engine.dispose()
+    logger.info("demo.data : %d étapes faites, %d non faites", len(seeder.done), len(seeder.failed))
+
+
 def main() -> int:
     configure_logging()
     settings = DemoSettings()
@@ -269,6 +313,8 @@ def main() -> int:
         return 1
     finally:
         identities.close()
+    if settings.demo_data:
+        _full_data(settings, subjects)
     engine = create_engine(settings.app_database_url())
     try:
         with Session(engine) as db, db.begin():

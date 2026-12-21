@@ -107,6 +107,22 @@ Procédure, une seule fois, depuis le poste du porteur :
   - Politique de connexion propre à l'organisation : copie à l'identique de celle de l'instance, avec en plus la « Default Redirect URI » `https://jini-demo-api.onrender.com/account?passkey=added` (correctif passkey #176).
   - Point ouvert : cette politique a `forceMfa` à faux, comme celle de l'instance. Zitadel n'impose donc pas de second facteur à la connexion. Elle n'a pas été modifiée sans l'accord du porteur.
 
+### Dix profils et données de démonstration (ADR-0050, ADR-0051)
+
+`backend/start-render.sh` lance `python -m jini.demo.remote` en arrière-plan de l'API :
+
+- `JINI_DEMO_ACCOUNTS=true` : crée dans Zitadel les dix comptes (`president`, `fondatrice`, `fondateur`, `finance`, `admin`, `chef-pole`, `rh`, `salarie`, `commercial`, `associe`) avec le compte de service de l'API, puis les comptes Jini, fiches, pôles, fonctions et qualités.
+- `JINI_DEMO_DATA=true` : en plus, remplit Jini avec le même jeu qu'en local (capital, dépenses, recettes, paie, signatures…), au nom des personnes fictives (ADR-0051).
+- `JINI_DEMO_PASSWORD` (au moins 12 caractères, saisi par le porteur, jamais versionné) : mot de passe commun des dix comptes.
+
+**Activer les deux interrupteurs en même temps.** Le jeu complet ne tourne que si ses pôles n'existent pas encore : si les comptes seuls ont été importés avant, il ne se lance plus.
+
+Connexion des testeurs : identifiant (`president`, `finance`…) et mot de passe commun. Zitadel demande d'enregistrer un second facteur à la première connexion. Pour les rôles sensibles (Président, fondateurs, finance, administrateur technique), Jini demande en plus une passkey.
+
+Contrôle dans le journal Render : `demo.accounts : 10 créés…` puis `demo.data : N étapes faites, 0 non faites`.
+
+Réinitialiser la base de démo (après un jeu partiel) : l'opération est destructive et demande la confirmation du porteur. Recréer la base Render de démo, puis redéployer : les migrations et le jeu repartent de zéro. Les comptes Zitadel déjà créés sont retrouvés par leur identifiant.
+
 ### Politique de connexion Zitadel (fusion de `main`, correctif passkey #176)
 
 Depuis #176, `zitadel_config` règle dans la politique de connexion l'adresse de retour par défaut, pour que « Continuer » ramène dans Jini après l'ajout d'une passkey. Le PAT d'organisation de la démo n'a pas les droits d'instance : la démo pose donc `JINI_ZITADEL_CONFIGURE_POLICIES=false`, et l'administrateur règle à la main, dans la politique de connexion de la console Zitadel, la « Default Redirect URI » à l'adresse de retour des passkeys (`passkey_return_url` dans `jini/identity/oidc.py`, sur le domaine Render). En local, la valeur par défaut (`true`) garde le comportement de `main`.

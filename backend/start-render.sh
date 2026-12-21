@@ -17,11 +17,12 @@ else
   echo "Migrations : ignorées (JINI_DB_MIGRATOR_PASSWORD absent)"
 fi
 
-# Démo Render (ADR-0050) : dix comptes fictifs, si JINI_DEMO_ACCOUNTS=true. Idempotent ; un échec
-# est journalisé sans empêcher l'API de démarrer. Le mot de passe de démo ne reste pas dans
-# l'environnement de l'API.
+# Démo Render (ADR-0050, ADR-0051) : dix comptes fictifs si JINI_DEMO_ACCOUNTS=true, et le jeu
+# complet du local si JINI_DEMO_DATA=true. En arrière-plan : le jeu complet passe par l'API, qui
+# démarre juste après. Idempotent ; un échec est journalisé sans arrêter l'API. Le mot de passe
+# de démonstration ne reste pas dans l'environnement de l'API.
 if [ "${JINI_DEMO_ACCOUNTS:-false}" = "true" ]; then
-  python -m jini.demo.remote || echo "Comptes de démonstration : échec (voir le journal)"
+  (python -m jini.demo.remote || echo "Démonstration : échec (voir le journal)") &
 fi
 unset JINI_DEMO_PASSWORD
 
