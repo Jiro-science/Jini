@@ -245,3 +245,6 @@ frontend/playwright/.cache/
 *.sql.gz
 *.dump
 backups/
+
+# Secrets locaux de la démo Render (PAT Zitadel, client OIDC, jeton de service).
+.render-secrets/
