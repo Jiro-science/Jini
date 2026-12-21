@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from jini.policies import vault as policy
 from jini.policies.vault import (
     Audience,
     Document,
@@ -150,3 +151,61 @@ def test_a_personal_document_is_never_for_everyone() -> None:
 )
 def test_expiry(expires_on: date | None, status: str) -> None:
     assert expiry_status(expires_on, date(2026, 11, 18), 30) == status
+
+
+# --- Tâches de lecture (#169) : qui demande, à qui ; la tâche ne donne aucun droit ---
+
+OPS, SALES = uuid.uuid4(), uuid.uuid4()
+PRES = policy.Viewer(roles=frozenset({"president"}))
+FIN = policy.Viewer(roles=frozenset({"finance"}))
+HEAD = policy.Viewer(roles=frozenset({"department_head"}), departments=frozenset({OPS}))
+AUTHOR = policy.Viewer(roles=frozenset({"employee"}), departments=frozenset({SALES}))
+OPS_EMP = policy.Viewer(roles=frozenset({"employee"}), departments=frozenset({OPS}))
+SALES_EMP = policy.Viewer(roles=frozenset({"employee"}), departments=frozenset({SALES}))
+OUTSIDER = policy.Viewer(roles=frozenset({"employee"}))
+# Procédure ouverte aux pôles Opérations et Commercial : l'employé sans pôle ne la voit pas.
+PROCEDURE = policy.Document(
+    "other",
+    AUTHOR.id,
+    policy.Audience(roles=frozenset({"president", "finance"}), departments=frozenset({OPS, SALES})),
+    sensitive=False,
+)
+
+
+@pytest.mark.parametrize(
+    ("case", "requester", "headed", "target", "allowed"),
+    [
+        ("le Président à un employé qui voit le document", PRES, set(), OPS_EMP, True),
+        ("la finance aussi", FIN, set(), SALES_EMP, True),
+        ("la personne qui a ajouté le document", AUTHOR, set(), OPS_EMP, True),
+        ("un responsable, pour son pôle", HEAD, {OPS}, OPS_EMP, True),
+        ("un responsable, hors de son pôle", HEAD, {OPS}, SALES_EMP, False),
+        ("un employé, jamais", OPS_EMP, set(), SALES_EMP, False),
+        ("à qui ne voit pas le document : refusé", PRES, set(), OUTSIDER, False),
+        ("à soi-même : refusé", PRES, set(), PRES, False),
+        ("sans voir le document soi-même : refusé", OUTSIDER, set(), OPS_EMP, False),
+    ],
+)
+def test_who_may_ask_whom_to_read(
+    case: str,
+    requester: policy.Viewer,
+    headed: set[uuid.UUID],
+    target: policy.Viewer,
+    allowed: bool,
+) -> None:
+    decision = policy.may_request_reading(requester, frozenset(headed), PROCEDURE, target)
+    assert decision.allowed is allowed, case
+
+
+@pytest.mark.parametrize(
+    ("today", "read", "expected"),
+    [
+        (date(2026, 12, 20), False, None),
+        (date(2026, 12, 22), False, "remind"),
+        (date(2026, 12, 24), False, "remind"),
+        (date(2026, 12, 25), False, "overdue"),
+        (date(2026, 12, 25), True, None),
+    ],
+)
+def test_reading_follow_up(today: date, read: bool, expected: str | None) -> None:
+    assert policy.reading_follow_up(date(2026, 12, 24), today, read) == expected

@@ -1571,6 +1571,25 @@ export type VaultDocument = {
   note: string | null
   added_at: string
   previous: { id: string; added_at: string }[]
+  // Tâches de lecture (#169) : mes demandes, celle qui m'attend, et le droit d'en demander.
+  readings: VaultReading[]
+  my_reading: VaultMyReading | null
+  can_request_reading: boolean
+}
+export type VaultReading = {
+  id: string
+  kind: string
+  due_on: string
+  message: string | null
+  requested_at: string
+  people: { name: string; read_at: string | null }[]
+}
+export type VaultMyReading = {
+  id: string
+  kind: string
+  due_on: string
+  message: string | null
+  requested_by: string
 }
 export type VaultOption = { id: string; name: string }
 export type VaultView = {
@@ -1599,6 +1618,23 @@ export async function vaultLink(id: string): Promise<string> {
   const body = await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/link`, {})
   if (!isObject(body) || typeof body.url !== 'string') throw new Error('Réponse inattendue')
   return body.url
+}
+
+export async function fetchVaultReaders(id: string): Promise<VaultOption[]> {
+  const body = await getJson(`/api/vault/${encodeURIComponent(id)}/readers`)
+  if (!isObject(body) || !Array.isArray(body.people)) throw new Error('Réponse inattendue')
+  return body.people as VaultOption[]
+}
+
+export async function requestVaultReading(
+  id: string,
+  body: { kind: string; person_ids: string[]; due_on: string; message: string | null },
+): Promise<void> {
+  await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/readings`, body)
+}
+
+export async function confirmVaultReading(requestId: string): Promise<void> {
+  await sendJson('POST', `/api/vault/readings/${encodeURIComponent(requestId)}/read`, {})
 }
 
 // Circuits de validation réglables (porteur, 18/11/2026).

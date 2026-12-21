@@ -28,6 +28,7 @@ from jini.retention import run_retention
 from jini.signatures.jobs import follow_up as signature_follow_up
 from jini.statutes.service import CIRCUIT as STATUTES
 from jini.statutes.service import objection_days
+from jini.vault.readings import follow_up_readings
 from jini.vault.service import alert_expiries
 from jini.worker import Job, daily, next_hour, next_minute, run_schedule
 
@@ -163,6 +164,12 @@ def main() -> None:
                 lambda _slot: alert_expiries(
                     app_engine, sender, datetime.now(UTC), tuned().vault_expiry_alert_days
                 ),
+                daily(7),
+            ),
+            # Lectures demandées (#169) : relance 2 jours avant l'échéance, puis le demandeur.
+            Job(
+                "vault_readings",
+                lambda _slot: follow_up_readings(app_engine, sender, datetime.now(UTC)),
                 daily(7),
             ),
             # Signature (§6.H) : relances, expiration, reprise du scellement, chaque heure.

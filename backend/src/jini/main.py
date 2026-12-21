@@ -54,6 +54,7 @@ from jini.signatures.convert import router as convert_router
 from jini.signatures.routes import router as signatures_router
 from jini.statutes.routes import router as statutes_router
 from jini.todo.routes import router as todo_router
+from jini.vault.readings import router as vault_readings_router
 from jini.vault.routes import router as vault_router
 
 API_PREFIX = "/api"
@@ -129,6 +130,7 @@ def create_app(
     app.include_router(objectives_router, prefix=API_PREFIX)
     app.include_router(guide_router, prefix=API_PREFIX)
     app.include_router(vault_router, prefix=API_PREFIX)
+    app.include_router(vault_readings_router, prefix=API_PREFIX)
     app.include_router(circuits_router, prefix=API_PREFIX)
     app.include_router(signatures_router, prefix=API_PREFIX)
     app.include_router(convert_router, prefix=API_PREFIX)

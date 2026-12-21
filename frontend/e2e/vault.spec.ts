@@ -21,6 +21,9 @@ const DOCUMENT = {
   note: null,
   added_at: '2026-11-18T10:00:00Z',
   previous: [],
+  readings: [],
+  my_reading: null,
+  can_request_reading: false,
 }
 
 async function mock(page: Page, canAdd: boolean) {
@@ -133,3 +136,90 @@ test('a reader sees the documents but not the form', async ({ page }) => {
   await expect(page.getByTestId('vault-open')).toBeVisible()
   await expect(page.getByTestId('vault-audience')).toHaveCount(0)
 })
+
+// Tâches de lecture (#169) : le Président demande de lire une procédure à une personne qui la
+// voit déjà ; la personne visée confirme « J'ai lu » ; le demandeur voit qui a lu.
+test('the president asks for a reading and sees who has read', async ({ page }) => {
+  const sent: unknown[] = []
+  await page.route('**/api/auth/session', (route) =>
+    json(route, 200, { csrf_token: 'csrf', expires_at: '2026-11-18T17:00:00Z' }),
+  )
+  await page.route('**/api/vault/v-1/readers', (route) =>
+    json(route, 200, { people: [{ id: 'u-1', name: 'Eli Fictif' }] }),
+  )
+  await page.route('**/api/vault/v-1/readings', (route) => {
+    sent.push(route.request().postDataJSON())
+    return json(route, 201, {})
+  })
+  let asked = false
+  await page.route('**/api/vault', (route) => {
+    asked = asked || sent.length > 0
+    const doc = {
+      ...DOCUMENT,
+      can_request_reading: true,
+      readings: asked
+        ? [
+            {
+              id: 'r-1',
+              kind: 'procedure',
+              due_on: '2026-11-25',
+              message: null,
+              requested_at: '2026-11-18T10:00:00Z',
+              people: [{ name: 'Eli Fictif', read_at: null }],
+            },
+          ]
+        : [],
+    }
+    return json(route, 200, { ...EMPTY_VIEW, documents: [doc] })
+  })
+  await page.goto('/coffre-fort')
+  await page.getByTestId('vault-document').getByRole('button').click()
+  await page.getByTestId('vault-ask').click()
+  await expect(page.getByTestId('vault-ask-send')).toBeDisabled()
+  await page.getByTestId('vault-ask-person').check()
+  await page.getByTestId('vault-ask-send').click()
+  await expect(page.getByTestId('vault-reader')).toContainText('pas encore lu')
+  expect(sent).toEqual([
+    expect.objectContaining({ kind: 'procedure', person_ids: ['u-1'], message: null }),
+  ])
+})
+
+test('the person asked confirms the reading', async ({ page }) => {
+  let read = false
+  await page.route('**/api/auth/session', (route) =>
+    json(route, 200, { csrf_token: 'csrf', expires_at: '2026-11-18T17:00:00Z' }),
+  )
+  await page.route('**/api/vault/readings/r-1/read', (route) => {
+    read = true
+    return json(route, 200, { read_at: '2026-11-19T08:00:00Z' })
+  })
+  await page.route('**/api/vault', (route) => {
+    const mine = read
+      ? null
+      : {
+          id: 'r-1',
+          kind: 'procedure',
+          due_on: '2026-11-25',
+          message: 'Avant lundi',
+          requested_by: 'Pia Fictive',
+        }
+    return json(route, 200, { ...EMPTY_VIEW, documents: [{ ...DOCUMENT, my_reading: mine }] })
+  })
+  await page.goto('/coffre-fort')
+  await page.getByTestId('vault-document').getByRole('button').click()
+  await expect(page.getByTestId('vault-my-reading')).toContainText('Pia Fictive')
+  await page.getByTestId('vault-read').click()
+  await expect(page.getByTestId('vault-my-reading')).toHaveCount(0)
+  expect(read).toBe(true)
+})
+
+const EMPTY_VIEW = {
+  can_add: false,
+  categories: [],
+  roles: [],
+  departments: [],
+  people: [],
+  suggested: {},
+  sensitive_by_default: [],
+  alert_days: 30,
+}

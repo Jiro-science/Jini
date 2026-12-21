@@ -55,6 +55,7 @@ from jini.reports.status import report_status
 from jini.signatures.models import SignatureRequest, SignatureSigner
 from jini.signatures.service import state_of as signature_state
 from jini.statutes.service import objection_days
+from jini.vault.readings import due_at, pending_for
 
 router = APIRouter(tags=["todo"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -177,6 +178,12 @@ def todo(
                     due_at=None,
                 )
             )
+
+    # Coffre-fort (#169) : documents à lire, échéance la plus proche d'abord.
+    tasks += [
+        Task(kind="vault_reading", path="/coffre-fort", resource_id=doc, due_at=due_at(due))
+        for _request, doc, due in pending_for(db, me)
+    ]
 
     # Le capital n'est montré qu'à qui peut le lire (SPEC §3.2) : jamais à un employé.
     rights = effective_permissions(roles, session.amr, session.passkey_count)

@@ -885,6 +885,34 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
     s.step("Coffre-fort : statuts et bail", vault)
 
+    def reading() -> None:
+        """#169 : une procédure ouverte aux salariés, dont le Président demande la lecture."""
+        file_id = finance.pdf(
+            "procedure-caisse.pdf",
+            ["Procédure de caisse (exemple fictif)", "Comptage chaque soir, deux personnes"],
+        )
+        document = finance.post(
+            "/vault",
+            {
+                "title": "Procédure de caisse (exemple)",
+                "category": "other",
+                "sensitive": False,
+                "roles": ["president", "finance", "employee"],
+                "file_id": file_id,
+            },
+        )
+        president.post(
+            f"/vault/{document['id']}/readings",
+            {
+                "kind": "procedure",
+                "person_ids": [_uid(s, "salarie"), _uid(s, "commercial")],
+                "due_on": (date.today() + timedelta(days=7)).isoformat(),
+                "message": "À lire avant la fin de la semaine",
+            },
+        )
+
+    s.step("Coffre-fort : lecture demandée", reading)
+
     def signature() -> None:
         file_id = finance.pdf(
             "contrat-chauffeur.pdf",

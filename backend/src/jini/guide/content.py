@@ -211,11 +211,15 @@ GUIDE: tuple[Section, ...] = (
         (
             "Ouvrez « Documents ».",
             "Cliquez sur un document pour le lire.",
+            "Si une lecture vous est demandée, ouvrez le document, puis cliquez sur « J'ai lu ».",
         ),
         theme="work",
         summary=("Statuts, contrats et assurances sont rangés au même endroit."),
         tips=(
             "Vous ne voyez que les documents qui vous concernent.",
+            "Le Président, la finance, les responsables de pôle et la personne qui a ajouté un "
+            "document peuvent en demander la lecture, avec une échéance, à qui le voit déjà ; "
+            "« Demander une lecture » montre ensuite qui a lu.",
             "Gardez toujours les originaux importants ailleurs.",
         ),
     ),
