@@ -2828,13 +2828,14 @@ i.swatch {
 .donut svg {
   flex: none;
   overflow: visible;
-  width: 12.5rem;
-  height: 12.5rem;
+  width: 16.5rem;
+  max-width: 100%;
+  height: auto;
 }
 
 .donut circle {
   fill: none;
-  stroke-width: 22;
+  stroke-width: 18;
 }
 
 .donut-all {
@@ -2852,18 +2853,20 @@ i.swatch {
 }
 
 .donut-label {
-  fill: #fff;
-  font-size: 8px;
+  fill: var(--texte);
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: -0.02em;
-  pointer-events: none;
 }
 
-/* Sur les teintes claires, le chiffre reste sombre pour bien se lire. */
-.donut-label.person-3,
-.donut-label.person-4,
-.donut-label.person-other {
-  fill: #16263b;
+.donut .donut-callout polyline {
+  fill: none;
+  stroke: var(--teinte);
+  stroke-width: 0.9;
+}
+
+.donut .donut-callout circle {
+  fill: var(--teinte);
+  stroke: none;
 }
 
 .donut-caption {
@@ -2872,7 +2875,7 @@ i.swatch {
 }
 
 .donut ul {
-  flex: 1 1 13rem;
+  flex: 1 1 11rem;
   display: grid;
   gap: 0.75rem;
   margin: 0;
@@ -3103,7 +3106,7 @@ i.swatch {
 
 @media (min-width: 60rem) {
   .overview {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     align-items: start;
   }
 }
