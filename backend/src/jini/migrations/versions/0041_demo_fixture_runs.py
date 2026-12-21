@@ -33,17 +33,17 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("fixture_version >= 1", name=op.f("ck_demo_fixture_runs_fixture_version_positive")),
+        sa.CheckConstraint("fixture_version >= 1", name=op.f("fixture_version_positive")),
         sa.CheckConstraint(
             "status IN ('pending', 'running', 'completed', 'failed')",
-            name=op.f("ck_demo_fixture_runs_status_known"),
+            name=op.f("status_known"),
         ),
         sa.CheckConstraint(
             "(status = 'pending' AND started_at IS NULL AND finished_at IS NULL AND error_code IS NULL) OR "
             "(status = 'running' AND started_at IS NOT NULL AND finished_at IS NULL AND error_code IS NULL) OR "
             "(status = 'completed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NULL) OR "
             "(status = 'failed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NOT NULL)",
-            name=op.f("ck_demo_fixture_runs_status_timestamps_consistent"),
+            name=op.f("status_timestamps_consistent"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_demo_fixture_runs")),
         sa.UniqueConstraint("fixture_key", "fixture_version", name=op.f("uq_demo_fixture_runs_fixture_key")),
@@ -66,14 +66,14 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "status IN ('pending', 'running', 'completed', 'failed')",
-            name=op.f("ck_demo_fixture_steps_status_known"),
+            name=op.f("status_known"),
         ),
         sa.CheckConstraint(
             "(status = 'pending' AND started_at IS NULL AND finished_at IS NULL AND error_code IS NULL) OR "
             "(status = 'running' AND started_at IS NOT NULL AND finished_at IS NULL AND error_code IS NULL) OR "
             "(status = 'completed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NULL) OR "
             "(status = 'failed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NOT NULL)",
-            name=op.f("ck_demo_fixture_steps_status_timestamps_consistent"),
+            name=op.f("status_timestamps_consistent"),
         ),
         sa.ForeignKeyConstraint(
             ["run_id"], ["jini.demo_fixture_runs.id"],
