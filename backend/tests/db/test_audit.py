@@ -181,3 +181,25 @@ def test_ip_and_device_are_kept_outside_the_chain(
         )
 
     assert _verify(app_engine, chain).ok
+
+
+def test_system_audit_event_can_have_no_human_actor(
+    app_engine: Engine, chain: str
+) -> None:
+    """Un import technique peut être tracé sans prétendre qu'un humain a agi."""
+    with Session(app_engine) as db, db.begin():
+        event = record_event(
+            db,
+            chain=chain,
+            category=Category.BUSINESS,
+            action="demo.fixture.imported",
+            actor_id=None,
+            resource_type="demo_fixture",
+            resource_id=uuid.uuid4(),
+            occurred_at=datetime.now(UTC),
+            rationale="Préchargement du jeu fictif de démonstration",
+        )
+        assert event.actor_id is None
+
+    result = _verify(app_engine, chain)
+    assert result.ok and result.count == 1
