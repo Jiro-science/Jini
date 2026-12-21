@@ -11,6 +11,7 @@ from jini.mail.sender import (
     MailSender,
     MailSendError,
     MemorySender,
+    ResendSender,
     SmtpSender,
     make_sender,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "MailSender",
     "MailTemplate",
     "MemorySender",
+    "ResendSender",
     "NotificationAction",
     "NotificationTitle",
     "OneTimeCode",
