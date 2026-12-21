@@ -1,5 +1,12 @@
-# API Jini (et plus tard le worker, même image).
-# Étape 1 : installe les dépendances figées par uv.lock dans un environnement virtuel.
+# Build frontend React/Vite depuis la même branche que le déploiement.
+FROM node:22-bookworm-slim AS frontend-build
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch test/render-demo https://github.com/Jiro-science/Jini.git /frontend
+WORKDIR /frontend/frontend
+RUN npm ci && npm run build
+
+# Étape 1 : installe les dépendances Python figées par uv.lock.
 FROM python:3.13.18-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
@@ -14,9 +21,6 @@ RUN uv sync --locked --no-dev --no-editable
 
 # Étape 2 : image d'exécution minimale, sans uv ni outils de build, utilisateur non root.
 FROM python:3.13.18-slim-trixie AS runtime
-# Correctifs de sécurité Debian publiés après l'image de base ; pip et ses copies embarquées
-# (urllib3, msgpack…) sont inutiles à l'exécution : retirés (Trivy).
-# Render expose les Secret Files au groupe 1000 : jini doit en être membre.
 RUN apt-get update \
  && apt-get -y --no-install-recommends upgrade \
  && rm -rf /var/lib/apt/lists/* \
@@ -29,17 +33,13 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build --chown=root:root /app/.venv /app/.venv
 COPY --from=build --chown=root:root /app/alembic.ini /app/alembic.ini
+COPY --from=frontend-build --chown=root:root /frontend/frontend/dist /app/frontend
 COPY start-render.sh /app/start-render.sh
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-# USER par nom pour que Docker applique aussi le groupe supplémentaire 1000.
 USER jini
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
   CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status == 200 else 1)"]
-# --proxy-headers : l'adresse du client vient de X-Forwarded-For, que Caddy réécrit avec une
-# seule adresse qu'il a déterminée (CF-Connecting-IP de confiance, sinon l'adresse de connexion).
-# L'API n'est joignable que par le proxy (réseau edge), d'où la confiance à toute adresse source.
-# --no-access-log : remplacé par le journal jini.acces (sans paramètres d'URL ni IP).
 CMD ["sh", "/app/start-render.sh"]
