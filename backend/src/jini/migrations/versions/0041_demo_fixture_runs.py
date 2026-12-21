@@ -41,10 +41,14 @@ def upgrade() -> None:
             name=op.f("ck_demo_fixture_runs_status_known"),
         ),
         sa.CheckConstraint(
-            "(status = 'pending' AND started_at IS NULL AND finished_at IS NULL AND error_code IS NULL) OR "
-            "(status = 'running' AND started_at IS NOT NULL AND finished_at IS NULL AND error_code IS NULL) OR "
-            "(status = 'completed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NULL) OR "
-            "(status = 'failed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NOT NULL)",
+            "(status = 'pending' AND started_at IS NULL "
+            "AND finished_at IS NULL AND error_code IS NULL) OR "
+            "(status = 'running' AND started_at IS NOT NULL "
+            "AND finished_at IS NULL AND error_code IS NULL) OR "
+            "(status = 'completed' AND started_at IS NOT NULL "
+            "AND finished_at IS NOT NULL AND error_code IS NULL) OR "
+            "(status = 'failed' AND started_at IS NOT NULL "
+            "AND finished_at IS NOT NULL AND error_code IS NOT NULL)",
             name=op.f("ck_demo_fixture_runs_status_timestamps_consistent"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_demo_fixture_runs")),
@@ -73,10 +77,14 @@ def upgrade() -> None:
             name=op.f("ck_demo_fixture_steps_status_known"),
         ),
         sa.CheckConstraint(
-            "(status = 'pending' AND started_at IS NULL AND finished_at IS NULL AND error_code IS NULL) OR "
-            "(status = 'running' AND started_at IS NOT NULL AND finished_at IS NULL AND error_code IS NULL) OR "
-            "(status = 'completed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NULL) OR "
-            "(status = 'failed' AND started_at IS NOT NULL AND finished_at IS NOT NULL AND error_code IS NOT NULL)",
+            "(status = 'pending' AND started_at IS NULL "
+            "AND finished_at IS NULL AND error_code IS NULL) OR "
+            "(status = 'running' AND started_at IS NOT NULL "
+            "AND finished_at IS NULL AND error_code IS NULL) OR "
+            "(status = 'completed' AND started_at IS NOT NULL "
+            "AND finished_at IS NOT NULL AND error_code IS NULL) OR "
+            "(status = 'failed' AND started_at IS NOT NULL "
+            "AND finished_at IS NOT NULL AND error_code IS NOT NULL)",
             name=op.f("ck_demo_fixture_steps_status_timestamps_consistent"),
         ),
         sa.ForeignKeyConstraint(
