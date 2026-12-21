@@ -97,6 +97,13 @@ Procédure, une seule fois, depuis le poste du porteur :
 3. Dans les variables du service `jini-demo-api` : `JINI_DB_HOST` (hôte interne de la base), `JINI_DB_NAME=jini_render_demo_probe`, `JINI_DB_SSLMODE=require`, `JINI_DB_MIGRATOR_PASSWORD`, `JINI_DB_APP_PASSWORD`. Les utilisateurs par défaut (`jini_migrator`, `jini_app`) conviennent.
 4. Redéployer, puis chercher dans les journaux `Migrations : terminées (0041 (head))` avant de considérer la base comme migrée.
 
+### Déploiement `d154326` (21 décembre 2026, 21 h 40) : migrations vérifiées
+
+- Le déploiement automatique est **désactivé** sur le service : il faut lancer chaque déploiement à la main (*Manual Deploy* puis *Deploy latest commit*). La commande Docker n'est pas surchargée : `start-render.sh` est bien la commande de démarrage.
+- Les variables de base sont toutes présentes (`JINI_DB_*`, dont `JINI_DB_SSLMODE`). Le journal du déploiement affiche `Migrations : début`, puis `Migrations : terminées (0041 (head))` : **la base est migrée**. Le script `deploy/render-postgres-init.sql` n'a donc pas été nécessaire sur cette base.
+- En ligne : `/` répond 200 avec la CSP, HSTS et `X-Frame-Options: DENY` ; `/api/auth/login` redirige vers Zitadel Cloud (`jini-demo-l4q0qv.eu1.zitadel.cloud`) avec PKCE et le bon callback.
+- La page de connexion Zitadel garde l'apparence par défaut tant que l'étape d'apparence n'a pas été appliquée à l'organisation.
+
 ### Politique de connexion Zitadel (fusion de `main`, correctif passkey #176)
 
 Depuis #176, `zitadel_config` règle dans la politique de connexion l'adresse de retour par défaut, pour que « Continuer » ramène dans Jini après l'ajout d'une passkey. Le PAT d'organisation de la démo n'a pas les droits d'instance : la démo pose donc `JINI_ZITADEL_CONFIGURE_POLICIES=false`, et l'administrateur règle à la main, dans la politique de connexion de la console Zitadel, la « Default Redirect URI » à l'adresse de retour des passkeys (`passkey_return_url` dans `jini/identity/oidc.py`, sur le domaine Render). En local, la valeur par défaut (`true`) garde le comportement de `main`.
