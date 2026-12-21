@@ -188,6 +188,33 @@ Ce travail n'est pas un simple changement de configuration : les routes métier 
 
 **Décision :** ne pas modifier aujourd'hui le garde-fou du seed ni exposer le mode local sur Render. Le chantier d'importateur doit être traité comme une évolution fonctionnelle et de sécurité, puis testé en local/CI avant d'être intégré au Blueprint.
 
+## Validation backend après correction de formatage (21/12/2026)
+
+Le run CI `50769783479` sur le commit `ac2fe78` est terminé. Résultats vérifiés dans les journaux du job backend et dans le résumé des jobs :
+
+- `ruff format --check` : réussi ;
+- `ruff check` : réussi ;
+- `mypy` : réussi ;
+- suite pytest avec PostgreSQL, Mailpit et stockage de test : **1 202 tests réussis** ;
+- Bandit et Semgrep : réussis ;
+- Gitleaks (historique complet) et détection des fichiers modifiés : réussis.
+
+Le frontend a été ignoré parce que les changements ne concernent pas le frontend. La pile complète (images, Trivy, Playwright, ZAP et audits) a été ignorée parce que la PR est encore en brouillon. Le job final « Passage complet » échoue volontairement tant que la PR est en brouillon : ce statut n'est pas un échec des tests backend.
+
+## Précision sur le modèle d'audit et le futur importateur
+
+L'inspection de `jini.audit.journal.record_event`, `AuditEvent`, `jini.decisions.models.Decision` et des routes du registre des décisions affine le problème :
+
+- `audit_events.actor_id` est nullable, et `record_event` accepte explicitement `actor_id=None`. Un événement système d'import peut donc être distingué d'une action utilisateur, sans inventer une session.
+- En revanche, `decisions.recorded_by` est obligatoire et référence `identity.users`. Les routes du registre construisent aussi l'auteur depuis la session courante et appliquent les politiques de rôle. Le seed actuel crée donc des décisions historiques au nom de personnes fictives via une session synthétique.
+- On ne doit pas convertir ces décisions en décisions « système » en mettant simplement `recorded_by` à NULL : le schéma l'interdit et cela effacerait la distinction entre inscription humaine et import technique.
+
+La prochaine conception doit séparer explicitement deux types de données :
+1. **Faits de démonstration préchargés** : importés comme fixtures identifiées comme telles, avec une traçabilité technique (acteur d'audit nul ou acteur technique explicite, selon le schéma et les conventions retenues), sans prétendre qu'un testeur a pris une décision.
+2. **Actions réellement effectuées pendant les tests** : créées uniquement par les routes et services normaux après authentification OIDC réelle, avec les permissions, MFA/passkey et confirmations habituelles.
+
+Les décisions fictives historiques nécessitent un traitement dédié : soit elles sont représentées comme documents/événements de démonstration préchargés distincts des décisions enregistrées par un utilisateur, soit le modèle reçoit une provenance de fixture explicite et visible. Toute évolution de schéma devra être motivée par un ADR, migration et tests. Ne pas modifier le modèle ni créer un acteur technique privilégié sans cette décision.
+
 ## Première modification de code : tests de garde du seed (21/12/2026)
 
 Le fichier `backend/tests/db/test_demo_seed.py` contient désormais deux tests unitaires ciblés sur `main()` :
