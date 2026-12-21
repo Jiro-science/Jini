@@ -17,5 +17,13 @@ else
   echo "Migrations : ignorées (JINI_DB_MIGRATOR_PASSWORD absent)"
 fi
 
+# Démo Render (ADR-0050) : dix comptes fictifs, si JINI_DEMO_ACCOUNTS=true. Idempotent ; un échec
+# est journalisé sans empêcher l'API de démarrer. Le mot de passe de démo ne reste pas dans
+# l'environnement de l'API.
+if [ "${JINI_DEMO_ACCOUNTS:-false}" = "true" ]; then
+  python -m jini.demo.remote || echo "Comptes de démonstration : échec (voir le journal)"
+fi
+unset JINI_DEMO_PASSWORD
+
 exec uvicorn jini.main:app --host 0.0.0.0 --port 8000 --no-server-header \
   --no-access-log --proxy-headers --forwarded-allow-ips "*"

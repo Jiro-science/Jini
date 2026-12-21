@@ -19,7 +19,6 @@ import logging
 import sys
 import time
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -35,6 +34,7 @@ from jini.audit.journal import Category, record_event
 from jini.capital.models import CapitalMovement, CapitalMovementFile
 from jini.capital.service import record
 from jini.config import Settings
+from jini.demo.people import DEPARTMENTS, PEOPLE, Person
 from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpensePayment
 from jini.expenses.service import CHAIN as EXPENSE_CHAIN
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
@@ -52,55 +52,8 @@ logger = logging.getLogger("jini.demo_seed")
 DOMAIN = "jini.localhost"
 
 
-@dataclass(frozen=True)
-class Person:
-    username: str
-    given_name: str
-    family_name: str
-    role: str  # libellé pour la liste des comptes
-    function: str | None = None
-    department: str | None = None
-    capacity: str | None = None
-
-
-PEOPLE = (
-    Person(
-        "president",
-        "Arnaud",
-        "Mintsa Ella",
-        "Président, fondateur",
-        "president",
-        "Direction",
-        "founder",
-    ),
-    Person(
-        "fondatrice",
-        "Clarisse",
-        "Ondo Mezui",
-        "Directrice générale, fondatrice",
-        "general_manager",
-        "Direction",
-        "founder",
-    ),
-    Person("fondateur", "Serge", "Nzoghe Bibang", "Fondateur (sans fonction)", capacity="founder"),
-    Person("finance", "Rachelle", "Moussavou", "Responsable finance", "finance", "Finance"),
-    Person("admin", "Kévin", "Boussougou", "Administrateur technique", "tech_admin", "Technique"),
-    Person(
-        "chef-pole",
-        "Prisca",
-        "Abogo Nzé",
-        "Cheffe du pôle Opérations",
-        "department_head",
-        "Opérations",
-    ),
-    Person("rh", "Ghislain", "Mbadinga", "Ressources humaines", "hr", "Direction"),
-    Person("salarie", "Yannick", "Koumba", "Salarié, pôle Opérations", "employee", "Opérations"),
-    Person("commercial", "Nadège", "Mouele", "Salariée, pôle Commercial", "employee", "Commercial"),
-    Person("associe", "Hortense", "Mabika", "Associée extérieure", capacity="external_shareholder"),
-)
 # Recettes des derniers mois terminés, du plus ancien au plus récent.
 DEMO_REVENUES = (3_200_000, 4_650_000, 4_080_000, 5_960_000, 5_340_000, 7_820_000, 9_350_000)
-DEPARTMENTS = ("Direction", "Finance", "Opérations", "Technique", "Commercial")
 
 
 def month(back: int) -> date:
