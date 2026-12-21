@@ -394,3 +394,42 @@ La prochaine implémentation ne doit donc pas être un portage partiel de `seed.
 - fournir un parcours de prise en main qui demande aux testeurs d'effectuer eux-mêmes les premières actions dans l'application.
 
 Le chargement d'un historique financier fictif complet est reporté jusqu'à ce qu'un mode de démonstration métier soit spécifié : chaque donnée doit être explicitement marquée comme fixture, ne pas être confondue avec un acte humain réel, ne pas ouvrir de droits et ne pas entrer dans les chaînes de preuve ou d'audit comme si elle avait été signée. Aucun schéma de ce type n'est encore implémenté.
+
+## Faisabilité Render : cartographie des services et prérequis (21/12/2026)
+
+### Ce que confirme le dépôt
+
+La pile Compose n'est pas transposable telle quelle : elle repose sur quatre réseaux Docker isolés (`edge`, `data`, `auth`, `convert`), plusieurs volumes nommés partagés entre services et un PostgreSQL auto-initialisé avec plusieurs rôles et deux bases. La surcharge de déploiement actuelle remplace les images Compose, mais conserve les réseaux et volumes de la pile. Render ne lance pas ce fichier Compose comme une pile managée : il faut déclarer chaque service dans un Blueprint et remplacer les mécanismes de partage de volumes.
+
+### Cartographie Render à valider
+
+| Composant actuel | Cible Render envisagée | Point à traiter |
+|---|---|---|
+| Caddy `proxy` | Un Web Service Docker public | Écouter sur le port `PORT` fourni par Render ; terminer TLS côté Render ou conserver Caddy derrière le load balancer ; router les domaines app et auth. |
+| FastAPI `api` | Private Service Docker | Port interne, accessible uniquement depuis le proxy et services internes. Le health check actuel `/api/health` doit être déclaré. |
+| Worker | Background Worker Docker | Connexion DB + stockage R2 ; aucune dépendance au volume local. |
+| Zitadel | Private Service Docker | Persistance indispensable de sa configuration et de ses données ; vérifier le mode de stockage, la disponibilité, les mises à jour et les paramètres de proxy externe. |
+| Page Zitadel Login | Private Service Docker | Routage sous le domaine auth, cohérence des cookies et des en-têtes transmis. |
+| PostgreSQL | Render Postgres managé | Préparer explicitement les deux bases (`jini`, `zitadel`) et les rôles SQL. Le mécanisme actuel d'init du conteneur `db` ne s'exécute pas sur une base managée. |
+| Gotenberg | Private Service Docker | API seule autorisée à le joindre ; vérifier les limites mémoire et le temps de conversion sur le plan retenu. |
+| Stockage fichiers et ancrages | Cloudflare R2, buckets distincts | Garder les buckets privés, juridiction UE, droits minimaux et verrouillage des ancrages déjà requis par les ADR. |
+| `migrate` | Pre-deploy command ou tâche dédiée | Ne lancer Alembic qu'une fois, avec le rôle migrateur et après disponibilité de PostgreSQL. Vérifier les limites de durée et l'ordre des services. |
+| `zitadel-config` | Tâche d'initialisation dédiée | Le service actuel écrit des identifiants et un jeton de service dans des volumes partagés. Render ne partage pas un disque persistant entre services : il faut remplacer ce transfert de fichiers par un mécanisme sûr de secrets/configuration, sans mettre les jetons dans les logs ni dans Git. |
+| `demo-account` / `demo-seed` | Aucun service permanent | Ne pas déployer ces profils Compose ; ils sont réservés au local/CI et le seed fabrique des sessions et actes métier. |
+
+### Bloqueurs avant de produire un Blueprint exécutable
+
+1. **Transfert des secrets Zitadel :** l'API lit `client_id`, `client_secret` et le jeton du compte de service dans des fichiers générés par `zitadel-config`. Les disques Render sont attachés à un seul service et ne sont pas partageables. Il faut définir une stratégie de provisioning et de rotation des secrets compatible avec ce modèle.
+2. **Initialisation SQL :** l'image PostgreSQL du dépôt crée les rôles, bases et permissions. Avec Render Postgres, il faut une procédure de bootstrap idempotente et testée qui crée les bases `jini` et `zitadel`, les rôles et les permissions minimales sans utiliser le superutilisateur dans l'API.
+3. **Zitadel stateful :** vérifier si l'image Zitadel et ses dépendances peuvent tourner de façon fiable sur un Private Service Render avec disque persistant attaché. Le stockage de ses données doit être durable et sauvegardé ; le service ne doit pas être considéré comme stateless.
+4. **Routage OIDC :** confirmer les domaines publics définitifs (application et issuer Zitadel), les URL de callback/logout et les en-têtes proxy. Le paramètre `JINI_OIDC_ISSUER` doit être identique à l'émetteur publié par Zitadel, en HTTPS.
+5. **Coût et quotas :** chiffrer les services privés, le Web Service, le worker, PostgreSQL, les disques et le trafic R2. Ne pas supposer que le plan gratuit convient : les disques persistants nécessitent un service payant et l'architecture comprend plusieurs processus continus.
+6. **Protection de la démo :** base, buckets, comptes Zitadel et domaines entièrement distincts de toute instance réelle ; aucune donnée de production, aucun secret de production, aucune connexion inter-environnement.
+
+### Pourquoi aucun `render.yaml` n'est encore ajouté
+
+Un Blueprint incomplet donnerait l'impression que le déploiement est prêt alors que les points 1 à 4 empêchent actuellement l'API et Zitadel de démarrer correctement. Il faut d'abord remplacer le partage de fichiers de secrets et le bootstrap PostgreSQL, puis écrire le Blueprint et valider sa structure. La documentation Render confirme les services privés, workers, Postgres, Blueprints et disques persistants, mais précise aussi qu'un disque est attaché à un seul service et ne peut pas être monté par un autre service ; un Cron Job ne peut pas non plus disposer d'un disque. Ces contraintes sont déterminantes pour le modèle actuel de Jini.
+
+### CI de la branche
+
+Le workflow #332 associé au commit précédent `e66cec1` est terminé : Gitleaks, Backend (Ruff format/lint, Mypy, Pytest) et Bandit/Semgrep sont réussis. Frontend et pile complète sont ignorés par les filtres de chemins. Le seul job en échec est le contrôle final qui refuse explicitement les PR en brouillon (`DRAFT=true`) ; le log montre `RESULTS=success success success success skipped skipped`. Cela ne correspond pas à un échec du code backend. Le présent document n'est pas encore validé par sa propre CI.
