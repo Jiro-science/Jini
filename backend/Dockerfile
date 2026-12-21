@@ -2,7 +2,8 @@
 # Le service Render conserve backend comme répertoire racine : on récupère donc
 # le frontend depuis le dépôt public au même commit de branche.
 FROM node:22-bookworm-slim AS frontend-build
-RUN apt-get update && apt-get install -y --no-install-recommends git \
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+ && update-ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch test/render-demo https://github.com/Jiro-science/Jini.git /frontend
 WORKDIR /frontend/frontend
