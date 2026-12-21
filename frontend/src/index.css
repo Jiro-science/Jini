@@ -3304,3 +3304,36 @@ i.swatch {
 .person-charts figure {
   margin: 0 0 1.3rem;
 }
+
+
+/* Page de connexion : même identité visuelle que l'application et la marque TaxiPay. */
+.sign-in-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.25rem 0 1.5rem;
+  text-align: center;
+}
+
+.sign-in-brand img {
+  display: block;
+  width: min(10.25rem, 70%);
+  height: auto;
+  object-fit: contain;
+}
+
+.sign-in-brand span,
+.sign-in-caption {
+  color: var(--discret);
+  font-size: 0.9rem;
+}
+
+.gate-card .sign-in-action {
+  margin-top: 0.35rem;
+}
+
+.sign-in-caption {
+  margin: 0.9rem 0 0;
+  text-align: center;
+}
