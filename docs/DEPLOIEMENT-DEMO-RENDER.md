@@ -217,3 +217,136 @@ Ne déclarer la démo prête que lorsque tous ces points sont vrais :
 - Avant toute opération destructive sur PostgreSQL, vérifier explicitement l'identifiant de la base cible et faire confirmer la réinitialisation.
 - Après chaque changement de configuration ou de code, attendre la fin du déploiement puis contrôler les logs, le health check et la base.
 - Distinguer systématiquement « build réussi », « service démarré », « migrations appliquées », « seed exécuté » et « profils testés » : ce sont cinq états différents.
+
+
+## 11. Journal chronologique des opérations et vérifications
+
+Cette section est volontairement factuelle. Elle reprend les opérations dont le résultat est identifiable dans l'historique de travail. Une action évoquée mais dont le résultat final n'a pas été vérifié est signalée comme telle.
+
+### 11.1 Préparation de la branche et du service Render
+
+- Une branche dédiée `test/render-demo` a été utilisée pour isoler les adaptations de démonstration.
+- Le service Render `jini-demo-api` a été créé/configuré pour déployer le backend depuis le dépôt GitHub.
+- Le répertoire racine du service est `backend`.
+- Le runtime utilisé est Docker, avec le Dockerfile `backend/Dockerfile`.
+- La région configurée est Frankfurt et le plan observé est Free.
+- Le health check Render est configuré sur `/api/health`.
+- Le service utilise le dépôt `Jiro-science/Jini` et la branche `test/render-demo`.
+- Le service possède une URL publique Render. L'URL utilisée pour les tests est https://jini-demo-api.onrender.com.
+
+### 11.2 Déploiements et essais
+
+- Plusieurs tentatives de déploiement ont été faites pendant la configuration.
+- Deux déploiements précédents étaient bloqués/en attente ; l'utilisateur les a annulés afin de repartir sur un déploiement propre.
+- Un déploiement ultérieur a construit et publié l'image Docker.
+- Le déploiement associé au commit `00968e5b0888ec7c5fb4e0253d2cb4a2d0f71894` a été suivi.
+- Le build a terminé et le service a répondu au contrôle de santé avec HTTP 200.
+- Ce test valide uniquement la disponibilité du processus HTTP et du endpoint de santé. Il ne valide ni les migrations, ni la connexion OIDC, ni le seed, ni les permissions métier.
+- Les journaux consultés à ce moment-là montraient surtout les étapes de build ; la sortie de démarrage d'Alembic n'a pas été retrouvée dans les extraits consultés. Cela reste une limite de l'inspection, pas une preuve absolue que la commande n'a jamais été appelée.
+
+### 11.3 Création et contrôle PostgreSQL
+
+- Une instance PostgreSQL Render dédiée à la démo a été identifiée sous le nom `jini-render-demo-probe`.
+- La base logique est `jini_render_demo_probe`.
+- Le rôle DB associé est `jini_render_demo_probe_user`.
+- Les identifiants complets et la chaîne de connexion ont été volontairement omis de cette documentation.
+- Une requête de lecture sur `pg_catalog.pg_tables`, excluant les schémas système, a été exécutée.
+- Résultat observé : aucune table applicative listée.
+- Une vérification ciblée du schéma `jini` a également renvoyé une liste vide.
+- Conclusion au moment du contrôle : la base dédiée existait et était joignable par l'outil d'inspection, mais le schéma/tables Jini attendus n'étaient pas visibles.
+- Aucune écriture SQL directe n'a été effectuée par l'assistant : l'outil PostgreSQL disponible dans cette session est en lecture seule.
+
+### 11.4 Variables et identifiants de service
+
+- Les variables d'environnement du service Render ont été consultées pendant le paramétrage.
+- Des variables distinctes existent pour la connexion applicative et la connexion de migration ; les valeurs sensibles ne sont pas reproduites ici.
+- Le rôle de migration est destiné à appliquer le DDL/Alembic ; le rôle applicatif doit rester limité aux opérations nécessaires au runtime.
+- Les identifiants de migration ne doivent pas être disponibles au processus Uvicorn après l'initialisation.
+- La liste exacte des variables et leur état final doivent être revérifiés dans Render au moment de la reprise, car elles ont été modifiées pendant les étapes de configuration.
+
+### 11.5 Zitadel — configuration et décisions prises
+
+- Un tenant/instance Zitadel hébergé a été utilisé pour la démo, avec une console accessible sur le sous-domaine Render/Zitadel dédié.
+- Le projet nommé `Jini` et l'application web `Jini web` ont été utilisés dans les échanges de configuration.
+- La configuration s'appuie sur un client OIDC et un compte de service/API.
+- Les fichiers de secrets OIDC et de jeton de service sont montés via des répertoires/fichiers dédiés plutôt que de placer leurs contenus dans le code.
+- Le compte machine API `jini-api` et le rôle `ORG_USER_MANAGER` ont été identifiés dans la configuration du dépôt.
+- Un PAT de bootstrap/administration a été créé dans la console Zitadel pour les opérations d'administration nécessaires. Le PAT d'administration ne doit pas être monté dans le service web public.
+- Le choix de sécurité retenu est de séparer les identifiants de bootstrap, les identifiants du service API et les identifiants OIDC.
+- Les échanges ont couvert la création d'un service account, la génération d'un PAT, la sélection des rôles et le placement de fichiers/valeurs dans les secrets Render.
+- Les fichiers de secrets ont été configurés en tant que fichiers montés dans Render pour les valeurs qui doivent être consommées comme fichiers (identifiants client, secret client, token de service).
+- L'utilisateur a confirmé plusieurs étapes de création/configuration des fichiers et variables.
+- La configuration exacte des redirect URI, logout URI, politiques MFA, domaine utilisateur et le succès d'un vrai parcours OIDC doivent encore être revérifiés. Aucun login de bout en bout pour les dix profils n'a été validé à ce stade.
+
+### 11.6 Resend et Cloudflare — décisions et état de configuration
+
+- L'adresse envisagée pour les alertes de démonstration est `alertes@taxipay-gabon.ga` (une variante `alerte@` a aussi été mentionnée dans les échanges ; vérifier l'adresse finale retenue).
+- Resend a été connecté pour préparer l'envoi d'emails.
+- Le paramétrage du domaine a rencontré un blocage Cloudflare : le message affiché indiquait que Cloudflare ne pouvait pas appliquer les nouveaux enregistrements DNS Resend parce que l'URL n'était pas vérifiée.
+- Les serveurs DNS autoritaires du domaine `taxipay-gabon.ga` ont été contrôlés avec `Resolve-DnsName`. Le résultat affiché était :
+  - `cartman.ns.cloudflare.com`
+  - `mia.ns.cloudflare.com`
+- Cela confirme que Cloudflare est le fournisseur DNS autoritaire du domaine à ce moment-là.
+- Le statut final de vérification du domaine Resend et de chaque enregistrement DNS n'a pas été confirmé par un test final documenté ici. Ne pas considérer l'envoi email comme validé tant qu'un email réel de test n'a pas été reçu.
+
+### 11.7 Interface de connexion et identité visuelle
+
+- L'objectif demandé était d'avoir le logo visible dans l'en-tête/la page de connexion, notamment lorsque l'utilisateur arrive sur la page.
+- Le frontend de la branche a été modifié pour utiliser l'identité visuelle TaxiPay/Jini sur la page de connexion.
+- Le favicon a été versionné avec le paramètre `v=2` pour contourner un éventuel cache navigateur.
+- Les fichiers touchés sont listés dans la section 4.
+- L'affichage réel sur plusieurs navigateurs/appareils et le parcours de connexion complet restent à revalider.
+
+## 12. Choix techniques et raisons
+
+| Choix | Motif / contrainte | Conséquence |
+|---|---|---|
+| Branche dédiée `test/render-demo` | Isoler les changements de démonstration | Ne pas confondre avec la production ; ne pas fusionner trop tôt |
+| Render pour héberger l'API | Obtenir une URL publique de test et un déploiement lié au dépôt | Vérifier le cycle build, start, logs et health check |
+| PostgreSQL Render séparé | Isoler les données de démonstration | Les migrations et le seed doivent cibler exclusivement cette base |
+| Zitadel pour l'identité | Réutiliser l'authentification OIDC et les rôles existants | Les utilisateurs de démo doivent être de vrais comptes Zitadel liés aux comptes Jini |
+| Secrets montés en fichiers | Éviter les secrets intégrés au dépôt et faciliter la lecture par l'application | Contrôler chemins, permissions et disponibilité au runtime |
+| Séparer compte de service et PAT de bootstrap | Réduire les privilèges du service exposé | Le PAT d'administration ne doit jamais être donné à l'API publique |
+| Refuser le seed local hors environnement local | Empêcher l'utilisation d'un mécanisme de test sur un serveur exposé | Construire un seed spécifique à la démo plutôt que supprimer la protection |
+| Vérifier PostgreSQL directement | Un HTTP 200 ne garantit pas les tables ni les données | La readiness de la démo doit inclure migrations et données |
+| Garder dix profils distincts | Montrer les rôles et permissions réels de Jini | Tester les accès autorisés et interdits pour chaque rôle |
+
+## 13. Tests effectués : matrice de preuve
+
+| Test / vérification | Résultat observé | Ce que cela prouve | Ce que cela ne prouve pas |
+|---|---|---|---|
+| Build Docker Render | Build terminé / image publiée | Le code et l'image ont pu être construits | Que le service fonctionne complètement |
+| Endpoint `/api/health` | HTTP 200 | L'API répond au health check | Que la DB est migrée ou peuplée |
+| Liste des tables PostgreSQL | Aucune table applicative retournée | Base accessible à l'inspection, schéma applicatif absent au moment du test | La cause précise de l'absence |
+| Liste des tables du schéma `jini` | Liste vide | Aucune table visible dans ce schéma | Que la configuration de l'API pointe forcément vers cette même base |
+| Inspection logs | Build visible ; sortie Alembic non retrouvée dans les extraits | L'extrait consulté ne montre pas la migration | Que le script n'a jamais été lancé |
+| Vérification DNS NS | Deux nameservers Cloudflare retournés | Cloudflare est autoritaire pour le domaine à ce moment-là | Que les enregistrements Resend sont tous validés |
+| Parcours OIDC complet | Pas de résultat concluant consigné | Aucun succès de login de bout en bout n'est établi | Le bon fonctionnement de l'authentification |
+| Seed des dix comptes | Non exécuté sur Render | Aucun profil n'est confirmé comme créé dans la démo | Que le seed local fonctionne mal en local |
+| Tests d'autorisations | Non exécutés sur Render | Aucun résultat de permission hébergée n'est établi | La conformité des rôles en environnement distant |
+| Email réel via Resend | Non confirmé | Le paramétrage a été commencé | La délivrabilité effective |
+
+## 14. Points à reprendre en priorité
+
+Ordre recommandé pour la personne qui reprend le chantier :
+
+1. **Faire l'inventaire exact de Render** : service, branche, commit live, commande de démarrage, variables présentes (noms uniquement dans les notes), fichiers secrets montés, base réellement attachée.
+2. **Résoudre la migration** : lire le Dockerfile et la commande de démarrage effective Render ; vérifier le chemin `start-render.sh`, les migrations Alembic présentes, les variables DB et les droits du rôle migrateur.
+3. **Appliquer et prouver les migrations** : obtenir une version Alembic courante et les tables attendues dans la base dédiée.
+4. **Réduire les privilèges runtime** : faire en sorte que Uvicorn ne possède pas le secret du rôle migrateur ni le PAT Zitadel de bootstrap.
+5. **Valider OIDC avec un compte pilote** avant de créer les dix comptes.
+6. **Concevoir un seed hébergé sûr** puis créer les dix identités et leurs données métier.
+7. **Tester les permissions** avec chaque profil et consigner les cas autorisés/refusés.
+8. **Valider Resend** par un email réel si les notifications sont incluses dans le périmètre de la démo.
+
+## 15. Limites de cette passation
+
+Ce document rassemble les informations disponibles dans l'historique de travail et les contrôles consignés, mais ne constitue pas un export complet de chaque écran Render/Zitadel ni de chaque commande PowerShell exécutée par l'utilisateur.
+
+Pour éviter de transformer des suppositions en faits :
+- les opérations confirmées sont formulées comme telles ;
+- les contrôles sans résultat concluant sont indiqués comme non validés ;
+- les détails secrets sont volontairement exclus ;
+- les éléments qui peuvent avoir changé depuis les contrôles doivent être revérifiés dans les consoles concernées.
+
+La prochaine personne qui reprend le travail doit donc commencer par comparer l'état réel des consoles avec cette documentation, puis actualiser ce journal après chaque nouveau test.
