@@ -7,6 +7,14 @@ set -eu
 # Render : appliquer les migrations avec le rôle dédié avant d'exposer l'API ; un échec arrête
 # le démarrage (le déploiement reste alors sur la version précédente). En local, le service
 # `migrate` s'en charge et l'API ne reçoit pas le secret du migrateur : rien à faire ici.
+# Démo Render : remise à zéro une fois par jeton JINI_DEMO_RESET (jini.demo.reset, ADR-0051).
+if [ -n "${JINI_DEMO_RESET:-}" ] && [ -n "${JINI_DB_MIGRATOR_PASSWORD:-}" ] \
+  && python -m jini.demo.reset check; then
+  alembic downgrade base
+  alembic upgrade head
+  python -m jini.demo.reset mark
+fi
+
 if [ -n "${JINI_DB_MIGRATOR_PASSWORD:-}" ]; then
   echo "Migrations : début"
   alembic upgrade head
