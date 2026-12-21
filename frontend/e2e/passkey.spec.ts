@@ -77,7 +77,7 @@ test('user signs in with a passkey', async ({ page }) => {
   // Passkey déjà enregistrée : Zitadel la demande aussitôt, sans mot de passe, et
   // l'authentificateur virtuel répond seul. Sinon (première fois), on l'enregistre.
   const passwordField = page.locator('input[name=password]')
-  await expect(page.getByTestId('signed-in').or(passwordField)).toBeVisible()
+  await expect(page.getByTestId('home').or(passwordField)).toBeVisible()
   if (await passwordField.isVisible()) {
     await fillAndSubmit(page, 'password', PASSWORD)
     await page.waitForURL(/\/mfa\/set/)
@@ -86,6 +86,8 @@ test('user signs in with a passkey', async ({ page }) => {
     await page.locator('button[type=submit]').click()
   }
 
+  await expect(page.getByTestId('home')).toBeVisible()
+  await page.goto('/account')
   await expect(page.getByTestId('signed-in')).toBeVisible()
   const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
   expect(credentials).toHaveLength(1)

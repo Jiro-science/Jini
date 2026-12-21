@@ -66,7 +66,7 @@ export default function Sheet() {
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'missing' && (
         <p data-testid="sheet-missing">
-          Vous n'avez pas d'actions. La part de chacun est dans « Répartition et registre ».
+          Vous n'avez pas d'actions. La part de chacun est dans le tableau de bord du capital.
         </p>
       )}
       {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { smooth, type Point } from '../curve'
 import Icon, { type IconName } from './Icon'
 
 type Tone = 'ok' | 'info' | 'attente' | 'ko'
@@ -72,7 +73,7 @@ function Trend({ values }: { values: number[] }) {
   const last = points.at(-1)
   return (
     <svg className="trend" viewBox="0 0 200 26" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={points.map((p) => `${p.x},${p.y}`).join(' ')} />
+      <path d={smooth(points.map((p): Point => [p.x, p.y]))} />
       {/* Trait de longueur nulle à bout rond : un point qui reste rond quand la courbe s'étire. */}
       {last && <line x1={last.x} y1={last.y} x2={last.x} y2={last.y} />}
     </svg>

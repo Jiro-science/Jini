@@ -39,10 +39,17 @@ export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: str
 export const MENU: readonly MenuEntry[] = [
   {
     path: '/capital',
-    label: 'Répartition et registre',
+    label: 'Tableau de bord',
     group: 'capital',
     permission: 'capital.read_own',
     testId: 'menu-capital',
+  },
+  {
+    path: '/capital/registre',
+    label: 'Registre des mouvements',
+    group: 'capital',
+    permission: 'capital.read_own',
+    testId: 'menu-capital-register',
   },
   {
     path: '/fiche',

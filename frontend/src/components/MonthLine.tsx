@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 
+import { area as surface, smooth, split } from '../curve'
 import { formatMonth, formatXaf } from '../format'
 import { useWidth } from './useWidth'
 
@@ -41,43 +42,6 @@ function tick(max: number): number {
   const power = 10 ** Math.floor(Math.log10(Math.max(raw, 1)))
   const factor = [1, 2, 5, 10].find((f) => f * power >= raw) ?? 10
   return factor * power
-}
-
-/**
- * Tracé arrondi qui passe par chaque point sans jamais dépasser entre deux mois (interpolation
- * monotone de Fritsch et Carlson) : la courbe ne montre ni creux ni pic qui n'existe pas.
- */
-function smooth(points: [number, number][]): string {
-  const n = points.length
-  if (n === 0) return ''
-  const [first] = points
-  if (n < 3 || !first) return `M${points.map(([px, py]) => `${px},${py}`).join(' L')}`
-  const slopes = points.slice(1).map(([px, py], i) => {
-    const [qx = 0, qy = 0] = points[i] ?? []
-    return (py - qy) / (px - qx)
-  })
-  const tangents = points.map((_, i) => {
-    const before = slopes[i - 1]
-    const after = slopes[i]
-    if (before === undefined) return after ?? 0
-    if (after === undefined) return before
-    return before * after <= 0 ? 0 : (2 * before * after) / (before + after)
-  })
-  let path = `M${first[0]},${first[1]}`
-  for (let i = 1; i < n; i++) {
-    const [ax = 0, ay = 0] = points[i - 1] ?? []
-    const [bx = 0, by = 0] = points[i] ?? []
-    const third = (bx - ax) / 3
-    path += ` C${ax + third},${ay + third * (tangents[i - 1] ?? 0)} ${bx - third},${by - third * (tangents[i] ?? 0)} ${bx},${by}`
-  }
-  return path
-}
-
-/** Coupe le tracé avant son dernier tronçon : le mois en cours se dessine à part. */
-function split(path: string, start: [number, number] | undefined): [string, string] {
-  const cut = Math.max(path.lastIndexOf(' C'), path.lastIndexOf(' L'))
-  if (!start || cut <= 0) return [path, '']
-  return [path.slice(0, cut), `M${start[0]},${start[1]}${path.slice(cut)}`]
 }
 
 export default function MonthLine({
@@ -145,9 +109,8 @@ export default function MonthLine({
   const y = (value: number) => TOP + (HEIGHT - TOP - BOTTOM) * (1 - value / top)
   const base = y(0)
   const coords = points.map((p, i): [number, number] => [x(i), y(p.total)])
-  const curve = smooth(coords)
-  const [firm, rest] = ongoing ? split(curve, coords.at(-2)) : [curve, '']
-  const area = `${curve} L${x(points.length - 1)},${base} L${x(0)},${base} Z`
+  const [firm, rest] = ongoing ? split(coords) : [smooth(coords), '']
+  const area = surface(coords, base)
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step)
   const every = Math.ceil(points.length / Math.max(Math.floor(plot / 52), 1))
   const open = active === null ? undefined : points[active]

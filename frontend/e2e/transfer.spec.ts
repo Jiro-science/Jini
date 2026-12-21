@@ -98,7 +98,7 @@ test('finance proposes a transfer, Jini fills the deed and sends it for signatur
       uploaded_at: '2026-11-18T10:00:00Z',
     })
   })
-  await page.goto('/capital')
+  await page.goto('/capital/registre')
   await page.getByTestId('transfer-new').click()
   const form = page.getByTestId('transfer-form')
   await form.locator('select[name=seller]').selectOption('s-1')

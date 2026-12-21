@@ -1,8 +1,9 @@
 """Routes de connexion (BFF) et page « Mon compte ».
 
 Parcours : /api/auth/login (départ vers Zitadel) → page de connexion de Zitadel →
-/api/auth/callback (retour, ouverture de la session) → /account. Tout échec renvoie vers
-/sign-in?error=1, sans détail : la raison exacte ne va que dans les journaux.
+/api/auth/callback (retour, ouverture de la session) → / (l'accueil, porteur 21/12/2026).
+Tout échec renvoie vers /sign-in?error=1, sans détail : la raison exacte ne va que dans les
+journaux.
 """
 
 import hmac
@@ -60,7 +61,8 @@ DB = Annotated[Session, Depends(db_session, scope="function")]
 
 LOGIN_COOKIE = "__Host-jini_login"
 LOGIN_REQUEST_LIFETIME = timedelta(minutes=10)
-ACCOUNT_PAGE = "/account"
+# Après la connexion, on arrive sur l'accueil (porteur, 21/12/2026).
+HOME_PAGE = "/"
 FAILURE_PAGE = "/sign-in?error=1"
 # Routes de connexion : 20 passages par minute et par adresse suffisent largement à un humain.
 MAX_LOGINS, LOGIN_WINDOW_SECONDS = 20, 60
@@ -216,7 +218,7 @@ def callback(
         user_agent=request.headers.get("user-agent"),
         passkey_count=read_passkey_count(request, identity.sub),
     )
-    response = RedirectResponse(ACCOUNT_PAGE, status_code=302)
+    response = RedirectResponse(HOME_PAGE, status_code=302)
     _delete_cookie(response, LOGIN_COOKIE)
     _set_cookie(
         response,

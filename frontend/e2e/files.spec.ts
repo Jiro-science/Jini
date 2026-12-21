@@ -18,6 +18,8 @@ test('a receipt is uploaded, listed, then opened through a temporary link', asyn
   await page.goto('/account')
   await page.getByTestId('sign-in-link').click()
   await signInAtZitadel(page)
+  await expect(page.getByTestId('home')).toBeVisible()
+  await page.goto('/account')
   await expect(page.getByTestId('signed-in')).toBeVisible()
 
   await page.getByTestId('account-files').getByRole('link').click()

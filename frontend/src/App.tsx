@@ -125,6 +125,8 @@ function Page({
       return <Departments />
     case '/capital':
       return <Capital />
+    case '/capital/registre':
+      return <Capital part="register" />
     case '/expenses':
       return <Expenses />
     case '/fiche':
