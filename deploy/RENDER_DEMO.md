@@ -151,3 +151,42 @@ Références :
 ### État exact après cette vérification
 
 Le manifeste Render n'est toujours pas ajouté : les références de services et les variables peuvent être décrites, mais le processus de provisionnement des rôles PostgreSQL et le parcours de seed sans session synthétique ne sont pas encore validés. Ajouter maintenant un Blueprint qui prétend créer une démo complète serait prématuré. Aucun service ni aucune base Render n'ont été créés.
+
+
+## Analyse du seed existant et blocage de sécurité
+
+Lecture du code de `backend/src/jini/demo/seed.py` : le risque est plus précis que « sessions synthétiques ».
+
+- `Seeder.as_()` appelle directement `open_session()` en base avec un `VerifiedIdentity` construit localement, un ID token factice, `amr=["user", "mfa"]` et `passkey_count=2`. Ce n'est pas une authentification OIDC : le seed fabrique lui-même les preuves de connexion et de MFA/passkeys.
+- Le client `Api` réutilise ensuite le cookie de cette session pour appeler les routes métier. Le seed ferme les sessions à la fin, mais les événements et les données créés restent en base.
+- Le script refuse actuellement tout environnement différent de `local` dans `main()`. Ce garde-fou doit rester en place tant qu'un parcours alternatif n'a pas été conçu et testé.
+- Le seed n'est pas uniquement une suite d'appels API : l'historique de capital, des dépenses et des recettes est également inséré directement en base pour respecter les dates passées et les chaînes d'audit. Il faudra conserver explicitement ces règles si le seed est refactorisé.
+- `already_seeded()` vérifie seulement l'existence du pôle « Opérations ». Ce n'est pas un mécanisme de reprise transactionnelle complet : une exécution interrompue au milieu peut laisser un jeu partiel que la relance ne réparera pas automatiquement.
+
+### Conséquence technique
+
+Il serait dangereux de simplement autoriser `JINI_ENVIRONMENT=staging` dans le seed, de remplacer `passkey_count=2` par une autre valeur, ou d'ajouter un mode « démo » qui ouvre des sessions en base. Cela créerait un contournement de l'authentification sur une instance accessible publiquement.
+
+La voie de refactorisation retenue pour étude est un **importateur de données de démonstration sans session utilisateur** :
+
+1. créer les identités fictives dans l'instance Zitadel de démonstration et récupérer leurs vrais `sub` OIDC ;
+2. créer les comptes, profils, fonctions et qualités Jini à partir de ces sujets, sans ouvrir de session ;
+3. importer les données métier via une couche d'import interne dédiée, avec des acteurs explicites et contrôlés, en réutilisant les services métier et fonctions d'audit existants autant que possible ;
+4. pour chaque écriture directe nécessaire à l'historique, reproduire les invariants, contraintes et événements chaînés et couvrir le résultat par des tests ;
+5. vérifier les droits et l'isolation du job d'import : accès ponctuel à la base démo, aucune route publique, aucun jeton de session, aucun accès à la production ;
+6. rendre l'import relançable après interruption par identifiants stables et transactions/étapes vérifiables, plutôt que par le seul test du département « Opérations ».
+
+Ce travail n'est pas un simple changement de configuration : les routes métier imposent actuellement un acteur connecté et des contrôles d'autorisation. Un importateur doit définir une identité d'exécution technique distincte, traçable dans l'audit et incapable de se faire passer pour un utilisateur final. Avant de coder ce mécanisme, il faut définir comment les événements qui exigent un acteur humain (approbations, signatures, décisions) seront représentés sans prétendre qu'une personne s'est authentifiée.
+
+### Contrôles d'acceptation à ajouter
+
+- le seed échoue hors de `local` tant que le nouveau mode n'est pas explicitement activé et autorisé ;
+- aucun appel à `open_session` depuis le nouveau chemin d'import ;
+- aucune session, cookie, ID token ou preuve MFA/passkey n'est créée par le seed ;
+- chaque compte importé correspond à un sujet réellement créé dans le Zitadel de démonstration ;
+- les données et événements restent fictifs et identifiés comme tels ;
+- un second lancement ne duplique pas les données ; une interruption puis reprise ne laisse pas un état déclaré « complet » alors qu'il est partiel ;
+- les rôles et permissions sont testés après une connexion OIDC réelle avec passkey/MFA ;
+- aucun secret ni jeton ne figure dans les logs, les artefacts ou le dépôt.
+
+**Décision :** ne pas modifier aujourd'hui le garde-fou du seed ni exposer le mode local sur Render. Le chantier d'importateur doit être traité comme une évolution fonctionnelle et de sécurité, puis testé en local/CI avant d'être intégré au Blueprint.
