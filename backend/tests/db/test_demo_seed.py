@@ -105,7 +105,6 @@ def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch:
     assert seed.seed(subjects, settings, "").done == []
 
 
-
 def test_demo_seed_refuses_server_environment_before_zitadel(
     monkeypatch: Any,
 ) -> None:
