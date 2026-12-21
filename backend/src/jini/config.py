@@ -36,13 +36,15 @@ class Settings(BaseSettings):
     # Adresse publique de l'outil : seule information mise dans les mails (lien vers Jini).
     app_url: str = "http://127.0.0.1:8080"
 
-    # Envoi des mails (interface remplaçable, D26) : SMTP de Netim au départ, Mailpit en local.
+    # Envoi des mails : SMTP (local/production) ou API HTTPS Resend (Render Free).
     mail_from: str = "noreply@taxipay-gabon.ga"
+    mail_provider: Literal["smtp", "resend"] = "smtp"
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
     smtp_user: str | None = None
     smtp_password: SecretStr | None = None
+    resend_api_key: SecretStr | None = None
 
     # Connexion OIDC via Zitadel (SPEC §10.2) : Jini est un client confidentiel (BFF).
     # L'identifiant et le secret client sont générés par Zitadel lors de la configuration
@@ -168,10 +170,13 @@ class Settings(BaseSettings):
                 raise ValueError("JINI_LOCAL_TEST_ACCOUNTS est interdit sur un serveur")
             if not self.oidc_issuer.startswith("https://"):
                 raise ValueError("JINI_OIDC_ISSUER doit être en https sur un serveur")
-            if self.smtp_host is None:
-                raise ValueError("JINI_SMTP_HOST est obligatoire sur un serveur")
-            if self.smtp_security == "none":
-                raise ValueError("SMTP sans chiffrement interdit sur un serveur")
+            if self.mail_provider == "smtp":
+                if self.smtp_host is None:
+                    raise ValueError("JINI_SMTP_HOST est obligatoire avec le fournisseur SMTP")
+                if self.smtp_security == "none":
+                    raise ValueError("SMTP sans chiffrement interdit sur un serveur")
+            elif self.resend_api_key is None:
+                raise ValueError("JINI_RESEND_API_KEY est obligatoire avec Resend")
             if not self.app_url.startswith("https://"):
                 raise ValueError("JINI_APP_URL doit être en https sur un serveur")
             if self.signature_tsa_url and not self.signature_tsa_url.startswith("https://"):
