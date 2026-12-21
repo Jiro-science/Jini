@@ -188,6 +188,17 @@ Ce travail n'est pas un simple changement de configuration : les routes métier 
 
 **Décision :** ne pas modifier aujourd'hui le garde-fou du seed ni exposer le mode local sur Render. Le chantier d'importateur doit être traité comme une évolution fonctionnelle et de sécurité, puis testé en local/CI avant d'être intégré au Blueprint.
 
+## Première modification de code : tests de garde du seed (21/12/2026)
+
+Le fichier `backend/tests/db/test_demo_seed.py` contient désormais deux tests unitaires ciblés sur `main()` :
+
+- environnement `staging` : le seed doit retourner 1 avant de construire le client Zitadel ;
+- environnement `local` sans `JINI_DEMO_PASSWORD` : le seed doit retourner 1 avant tout appel externe.
+
+Ces tests verrouillent les deux garde-fous existants contre une régression accidentelle. Ils ne rendent pas le seed compatible Render et ne constituent pas encore l'importateur sans session synthétique. Le test d'intégration existant du jeu de données continue, lui, à vérifier le parcours local complet avec sessions synthétiques.
+
+La prochaine étape de conception reste l'import technique traçable et sans identité utilisateur simulée. Il faut définir les acteurs d'audit et la représentation des décisions historiques avant de déplacer les écritures métier actuelles.
+
 ## Disponibilité des workflows GitHub Actions (21/12/2026)
 
 Les logs fournis pour le run GitHub Actions `50767221991` montrent que les jobs `Parties modifiées`, `Secrets (gitleaks, tout l'historique)` et `Passage complet` **n'ont pas démarré**. GitHub affiche explicitement : « The job was not started because recent account payments have failed or your spending limit needs to be increased. »
