@@ -279,3 +279,13 @@ Autre faiblesse à traiter avant tout import distant : `already_seeded()` consid
 7. Conserver le seed actuel strictement local jusqu'à ce que le nouvel import soit validé. Ne pas activer un mode serveur simplement pour Render.
 
 **Décision à ce stade :** le prochain changement de code ne doit pas être un refactoring mécanique de `Seeder.as_()`. Il faut d'abord créer un ADR et un modèle de provenance/état du jeu de fixtures, puis implémenter par domaine et tester les invariants. Le seed local existant reste inchangé.
+
+
+## ADR-0050 — fixtures distantes sans actions humaines (21/12/2026)
+
+Un ADR dédié a été ajouté : `docs/adr/0050-fixtures-demo-sans-actions-humaines.md`.
+
+Décision pour la première démo distante : importer uniquement les identités/profils/référentiels et les états métier qui ne prétendent pas représenter une décision humaine. Ne pas précharger les décisions, validations, oppositions, signatures, approbations ou paiements attribués à un utilisateur. Les testeurs accompliront ces actions après une vraie connexion OIDC. Le journal d'audit peut tracer les opérations de fixture avec `actor_id=None`, sans créer de session.
+
+L'ADR définit aussi les états d'import (`pending`, `running`, `completed`, `failed`), les clés stables, la reprise après interruption, les critères d'acceptation et les alternatives rejetées. Il ne modifie aucun modèle et ne prétend pas qu'un importateur existe déjà.
+
