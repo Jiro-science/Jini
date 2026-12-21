@@ -110,3 +110,23 @@ test('nothing is shown once the passkeys are there', async ({ page }) => {
   await expect(page.getByTestId('backup-passkey-recommended')).toHaveCount(0)
   await expect(page.getByTestId('second-passkey-required')).toHaveCount(0)
 })
+
+test('back from Zitadel after adding a passkey, Jini counts it by itself', async ({ page }) => {
+  await mockAccount(
+    page,
+    account({ functions: [], passkey_count: 0, second_passkey_required: false }),
+  )
+  let refreshed = 0
+  await page.route('**/api/me/passkeys/refresh', (route) => {
+    refreshed += 1
+    return json(
+      route,
+      200,
+      account({ functions: [], passkey_count: 1, second_passkey_required: false }),
+    )
+  })
+  await page.goto('/account?passkey=added')
+  await expect.poll(() => refreshed).toBeGreaterThan(0)
+  await expect(page).toHaveURL('/account')
+  await expect(page.getByTestId('backup-passkey-recommended')).toBeVisible()
+})

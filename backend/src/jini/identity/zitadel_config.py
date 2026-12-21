@@ -20,7 +20,7 @@ import httpx2 as httpx
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from jini.identity.oidc import callback_url, post_logout_url
+from jini.identity.oidc import callback_url, passkey_return_url, post_logout_url
 from jini.log_config import configure_logging
 
 logger = logging.getLogger("jini.zitadel_config")
@@ -135,9 +135,15 @@ class Zitadel:
         self._http.close()
 
 
-def configure_policies(zitadel: Zitadel) -> None:
+def login_policy(app_settings: ConfigSettings) -> dict[str, Any]:
+    """Politique de connexion, avec l'adresse de retour par défaut : après l'ajout d'une passkey
+    depuis « Mon compte », « Continuer » ramène dans Jini au lieu d'une page sans suite."""
+    return {**LOGIN_POLICY, "defaultRedirectUri": passkey_return_url(app_settings.app_url)}
+
+
+def configure_policies(zitadel: Zitadel, app_settings: ConfigSettings) -> None:
     current = zitadel.call("GET", "/admin/v1/policies/login")["policy"]
-    zitadel.update("PUT", "/admin/v1/policies/login", LOGIN_POLICY)
+    zitadel.update("PUT", "/admin/v1/policies/login", login_policy(app_settings))
     for factor in SECOND_FACTORS - set(current.get("secondFactors", [])):
         zitadel.call("POST", "/admin/v1/policies/login/second_factors", {"type": factor})
     for factor in set(current.get("secondFactors", [])) - SECOND_FACTORS:
@@ -286,7 +292,7 @@ def main() -> int:
     app_settings = ConfigSettings()
     zitadel = Zitadel(app_settings)
     try:
-        configure_policies(zitadel)
+        configure_policies(zitadel, app_settings)
         project = configure_project(zitadel)
         configure_application(zitadel, app_settings, project)
         configure_service_account(zitadel, app_settings)
