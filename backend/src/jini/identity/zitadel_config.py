@@ -1,9 +1,10 @@
 """Configuration du projet et des comptes techniques Zitadel (ADR-0011, ADR-0020).
 
 Lancé avec le PAT d'un compte de service autorisé au niveau de l'organisation. Idempotent :
-configure le projet, l'application OIDC et le compte de service de l'API. Les politiques
-globales de connexion de l'instance sont volontairement hors de ce script : elles nécessitent
-des droits d'administration d'instance et doivent être configurées séparément.
+configure la politique de connexion de l'instance, le projet, l'application OIDC et le compte
+de service de l'API. La politique de connexion exige des droits d'administration d'instance :
+pour la démo Render, dont le PAT n'est valable que pour l'organisation, elle est désactivée
+(`JINI_ZITADEL_CONFIGURE_POLICIES=false`) et réglée à la main dans la console.
 
 L'identifiant et le secret du client OIDC, et le jeton du compte de service `jini-api`,
 sont écrits dans des volumes privés lus par l'API ; rien n'est journalisé d'un secret ni d'un
@@ -22,7 +23,7 @@ import httpx2 as httpx
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from jini.identity.oidc import callback_url, post_logout_url
+from jini.identity.oidc import callback_url, passkey_return_url, post_logout_url
 from jini.log_config import configure_logging
 
 logger = logging.getLogger("jini.zitadel_config")
@@ -79,6 +80,9 @@ class ConfigSettings(BaseSettings):
     oidc_client_dir: Path = Path("/var/lib/jini/oidc")
     service_token_dir: Path = Path("/var/lib/jini/zitadel")
     timeout_seconds: float = Field(default=15, gt=0)
+    # Politiques globales de connexion : exigent des droits d'administration de l'instance.
+    # Désactivées pour la démo Render, dont le PAT n'est valable que pour l'organisation.
+    zitadel_configure_policies: bool = True
 
     @property
     def dev_mode(self) -> bool:
@@ -137,9 +141,15 @@ class Zitadel:
         self._http.close()
 
 
-def configure_policies(zitadel: Zitadel) -> None:
+def login_policy(app_settings: ConfigSettings) -> dict[str, Any]:
+    """Politique de connexion, avec l'adresse de retour par défaut : après l'ajout d'une passkey
+    depuis « Mon compte », « Continuer » ramène dans Jini au lieu d'une page sans suite."""
+    return {**LOGIN_POLICY, "defaultRedirectUri": passkey_return_url(app_settings.app_url)}
+
+
+def configure_policies(zitadel: Zitadel, app_settings: ConfigSettings) -> None:
     current = zitadel.call("GET", "/admin/v1/policies/login")["policy"]
-    zitadel.update("PUT", "/admin/v1/policies/login", LOGIN_POLICY)
+    zitadel.update("PUT", "/admin/v1/policies/login", login_policy(app_settings))
     for factor in SECOND_FACTORS - set(current.get("secondFactors", [])):
         zitadel.call("POST", "/admin/v1/policies/login/second_factors", {"type": factor})
     for factor in set(current.get("secondFactors", [])) - SECOND_FACTORS:
@@ -289,7 +299,12 @@ def main() -> int:
     app_settings = ConfigSettings()
     zitadel = Zitadel(app_settings)
     try:
-        # Les politiques globales sont gérées séparément par l'administrateur humain.
+        if app_settings.zitadel_configure_policies:
+            configure_policies(zitadel, app_settings)
+        else:
+            # Démo Render : le PAT de l'organisation n'a pas les droits d'instance ; la politique
+            # de connexion (dont l'adresse de retour des passkeys) est réglée à la main.
+            logger.info("zitadel_config.policies_skipped")
         project = configure_project(zitadel)
         configure_application(zitadel, app_settings, project)
         configure_service_account(zitadel, app_settings)

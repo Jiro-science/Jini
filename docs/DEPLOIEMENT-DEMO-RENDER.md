@@ -97,6 +97,10 @@ Procédure, une seule fois, depuis le poste du porteur :
 3. Dans les variables du service `jini-demo-api` : `JINI_DB_HOST` (hôte interne de la base), `JINI_DB_NAME=jini_render_demo_probe`, `JINI_DB_SSLMODE=require`, `JINI_DB_MIGRATOR_PASSWORD`, `JINI_DB_APP_PASSWORD`. Les utilisateurs par défaut (`jini_migrator`, `jini_app`) conviennent.
 4. Redéployer, puis chercher dans les journaux `Migrations : terminées (0041 (head))` avant de considérer la base comme migrée.
 
+### Politique de connexion Zitadel (fusion de `main`, correctif passkey #176)
+
+Depuis #176, `zitadel_config` règle dans la politique de connexion l'adresse de retour par défaut, pour que « Continuer » ramène dans Jini après l'ajout d'une passkey. Le PAT d'organisation de la démo n'a pas les droits d'instance : la démo pose donc `JINI_ZITADEL_CONFIGURE_POLICIES=false`, et l'administrateur règle à la main, dans la politique de connexion de la console Zitadel, la « Default Redirect URI » à l'adresse de retour des passkeys (`passkey_return_url` dans `jini/identity/oidc.py`, sur le domaine Render). En local, la valeur par défaut (`true`) garde le comportement de `main`.
+
 ## 4. Modifications déjà faites sur la branche
 
 Les changements suivants ont été apportés à `test/render-demo` :
