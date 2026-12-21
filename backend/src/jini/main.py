@@ -31,6 +31,7 @@ from jini.files.routes import router as files_router
 from jini.files.storage import FileStore
 from jini.guide.routes import router as guide_router
 from jini.health.routes import router as health_router
+from jini.http.frontend import Frontend
 from jini.http.origin import OriginCheck
 from jini.http.request import RequestHandling, validation_error_handler
 from jini.http.route_check import check_routes
@@ -139,6 +140,8 @@ def create_app(
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et
     # erreurs inattendues → contrôle d'origine → routes.
+    # Frontend compilé dans l'image Render ; en local, sans dossier dist, l'API reste seule.
+    app.add_middleware(Frontend, directory="/app/frontend")
     app.add_middleware(OriginCheck, allowed_origin=settings.app_url)
     app.add_middleware(RequestHandling)
     app.add_middleware(SecurityHeaders)
