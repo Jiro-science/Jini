@@ -44,6 +44,21 @@ ALTER DEFAULT PRIVILEGES FOR ROLE jini_migrator IN SCHEMA jini
   GRANT USAGE, SELECT ON SEQUENCES TO jini_app;
 SQL
 
+# Job d'import des fixtures : opt-in, séparé de l'API et du migrateur.
+# La migration 0041 lui accordera uniquement l'accès aux tables de suivi.
+# Ce bloc est optionnel pour ne pas imposer ce secret aux déploiements existants.
+if [ -n "${JINI_DB_DEMO_IMPORT_PASSWORD:-}" ]; then
+  psql -v ON_ERROR_STOP=1 \\
+    --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \\
+    -v dbname="$POSTGRES_DB" \\
+    -v demo_import_pw="$JINI_DB_DEMO_IMPORT_PASSWORD" <<'SQL'
+CREATE ROLE jini_demo_import LOGIN PASSWORD :'demo_import_pw';
+GRANT CONNECT ON DATABASE :"dbname" TO jini_demo_import;
+GRANT USAGE ON SCHEMA jini TO jini_demo_import;
+ALTER ROLE jini_demo_import SET search_path = jini;
+SQL
+fi
+
 # Base de Zitadel : possédée par son propre rôle (ni superutilisateur, ni accès à la base jini).
 psql -v ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
