@@ -426,6 +426,14 @@ La pile Compose n'est pas transposable telle quelle : elle repose sur quatre ré
 5. **Coût et quotas :** chiffrer les services privés, le Web Service, le worker, PostgreSQL, les disques et le trafic R2. Ne pas supposer que le plan gratuit convient : les disques persistants nécessitent un service payant et l'architecture comprend plusieurs processus continus.
 6. **Protection de la démo :** base, buckets, comptes Zitadel et domaines entièrement distincts de toute instance réelle ; aucune donnée de production, aucun secret de production, aucune connexion inter-environnement.
 
+### Configuration R2 : fichiers et ancrages
+
+Le backend expose déjà deux ensembles de paramètres S3 indépendants : `JINI_FILES_S3_*` pour les justificatifs et `JINI_ANCHOR_S3_*` pour les ancrages. La configuration doit donc utiliser deux buckets R2 dédiés à la démo, avec des identifiants distincts et limités au bucket correspondant. Définir `*_S3_ENDPOINT` sur l'endpoint S3 du compte R2, `*_S3_REGION=auto`, `*_S3_BUCKET` sur le nom exact du bucket, et les clés d'accès dédiées. Ne pas réutiliser les identifiants locaux RustFS.
+
+**Limite de sécurité à lever avant tout déploiement :** l'ADR-0025 et le code d'initialisation du stockage exigent un verrouillage/rétention WORM pour les ancrages. La simple compatibilité S3 de R2 ne prouve pas l'équivalence de cette garantie. Il faut vérifier que la fonctionnalité R2 Object Lock / bucket lock répond précisément aux opérations et à la durée de rétention attendues par Jini, puis tester une tentative de suppression prématurée avec les clés de l'application. Si cette garantie n'est pas démontrée, ne pas utiliser R2 pour les ancrages ; garder ce service hors du périmètre de la démo ou choisir un stockage dont l'immutabilité est prouvée.
+
+Pour les justificatifs, le bucket reste privé et les liens signés sont de courte durée (`JINI_FILE_LINK_SECONDS`, valeur par défaut 60 s). Le compte d'accès de l'application ne doit pas recevoir de droits de gestion de bucket ni de politique de rétention. Les clés d'administration utilisées pour créer les buckets et configurer leur verrouillage restent hors des services Jini.
+
 ### Pourquoi aucun `render.yaml` n'est encore ajouté
 
 Un Blueprint incomplet donnerait l'impression que le déploiement est prêt alors que les points 1 à 4 empêchent actuellement l'API et Zitadel de démarrer correctement. Il faut d'abord remplacer le partage de fichiers de secrets et le bootstrap PostgreSQL, puis écrire le Blueprint et valider sa structure. La documentation Render confirme les services privés, workers, Postgres, Blueprints et disques persistants, mais précise aussi qu'un disque est attaché à un seul service et ne peut pas être monté par un autre service ; un Cron Job ne peut pas non plus disposer d'un disque. Ces contraintes sont déterminantes pour le modèle actuel de Jini.
