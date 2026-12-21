@@ -112,7 +112,7 @@ def test_demo_import_role_has_only_tracking_table_privileges(
                 "has_table_privilege('jini_demo_import', 'jini.demo_fixture_runs', 'DELETE'), "
                 "has_table_privilege('jini_demo_import', 'jini.demo_fixture_steps', 'SELECT'), "
                 "has_table_privilege('jini_demo_import', 'jini.demo_fixture_steps', 'INSERT'), "
-                "has_table_privilege('jini_demo_import', 'jini_demo_fixture_steps', 'UPDATE'), "
+                "has_table_privilege('jini_demo_import', 'jini.demo_fixture_steps', 'UPDATE'), "
                 "has_table_privilege('jini_demo_import', 'jini.demo_fixture_steps', 'DELETE'), "
                 "has_table_privilege('jini_demo_import', 'jini.users', 'SELECT'), "
                 "has_table_privilege('jini_demo_import', 'jini.users', 'INSERT')"
