@@ -37,6 +37,7 @@ services:
       # Comptes de test (local seulement, refusé sur un serveur) : passkey non exigée.
       JINI_LOCAL_TEST_ACCOUNTS: ${JINI_LOCAL_TEST_ACCOUNTS:-false}
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
+      JINI_DB_SSLMODE: ${JINI_DB_SSLMODE:-disable}
       JINI_APP_URL: ${JINI_APP_URL:-http://127.0.0.1:8080}
       # Mails : Mailpit en local ; sur un serveur, le SMTP de Netim (variables du .env).
       JINI_SMTP_HOST: ${JINI_SMTP_HOST:-mailpit}
