@@ -71,6 +71,13 @@ from jini.objectives.models import (
     ObjectiveItem,
 )
 from jini.organisation.models import Department, PersonPhoto, PersonProfile
+from jini.partners.models import (
+    Partner,
+    PartnerComment,
+    PartnerDepartment,
+    PartnerSignature,
+    PartnerStatusChange,
+)
 from jini.payroll.models import (
     EmploymentContract,
     PayrollItem,
@@ -92,7 +99,15 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
-from jini.vault.models import VaultAudience, VaultDocument, VaultExpiryNotice
+from jini.vault.models import (
+    VaultAudience,
+    VaultDocument,
+    VaultExpiryNotice,
+    VaultReadingConfirmation,
+    VaultReadingNotice,
+    VaultReadingRequest,
+    VaultReadingTarget,
+)
 
 __all__ = [
     "AnchorRequest",
@@ -158,6 +173,11 @@ __all__ = [
     "ObjectiveDepartment",
     "ObjectiveEvent",
     "ObjectiveItem",
+    "Partner",
+    "PartnerComment",
+    "PartnerDepartment",
+    "PartnerSignature",
+    "PartnerStatusChange",
     "PayoutMethod",
     "PayrollItem",
     "PayrollItemCancellation",
@@ -194,4 +214,8 @@ __all__ = [
     "VaultAudience",
     "VaultDocument",
     "VaultExpiryNotice",
+    "VaultReadingConfirmation",
+    "VaultReadingNotice",
+    "VaultReadingRequest",
+    "VaultReadingTarget",
 ]

@@ -39,6 +39,7 @@ import Signup from './pages/Signup'
 import Statutes from './pages/Statutes'
 import Templates from './pages/Templates'
 import Vault from './pages/Vault'
+import Partners from './pages/Partners'
 import Signatures from './pages/Signatures'
 import ExternalSign from './pages/ExternalSign'
 import Verify from './pages/Verify'
@@ -172,6 +173,8 @@ function Page({
       return <Verify />
     case '/coffre-fort':
       return <Vault />
+    case '/partenaires':
+      return <Partners />
     case '/guide':
       return <Guide />
     case '/initialisation':

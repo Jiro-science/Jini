@@ -1637,6 +1637,60 @@ export async function confirmVaultReading(requestId: string): Promise<void> {
   await sendJson('POST', `/api/vault/readings/${encodeURIComponent(requestId)}/read`, {})
 }
 
+// Partenaires (SPEC §6.I).
+export type PartnerLine = {
+  id: string
+  name: string
+  status: string
+  departments: string[]
+  referent: string
+  updated_at: string
+}
+export type PartnerList = {
+  partners: PartnerLine[]
+  can_create: boolean
+  departments: VaultOption[]
+  people: VaultOption[]
+}
+export type PartnerDetail = {
+  id: string
+  name: string
+  contact: string | null
+  reason: string
+  status: string
+  departments: string[]
+  referent: string
+  history: { status: string; reason: string; by: string | null; at: string }[]
+  comments: { author: string; body: string; at: string }[]
+  next_statuses: string[]
+  can_send_for_signature: boolean
+  signature_requests: number
+}
+
+export async function fetchPartners(signal?: AbortSignal): Promise<PartnerList> {
+  const body = await getJson('/api/partners', signal)
+  if (!isObject(body) || !Array.isArray(body.partners)) throw new Error('Réponse inattendue')
+  return body as unknown as PartnerList
+}
+
+export async function fetchPartner(id: string): Promise<PartnerDetail> {
+  const body = await getJson(`/api/partners/${encodeURIComponent(id)}`)
+  if (!isObject(body) || typeof body.name !== 'string') throw new Error('Réponse inattendue')
+  return body as unknown as PartnerDetail
+}
+
+export async function createPartner(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/partners', body)
+}
+
+export async function movePartner(id: string, status: string, reason: string): Promise<void> {
+  await sendJson('POST', `/api/partners/${encodeURIComponent(id)}/status`, { status, reason })
+}
+
+export async function commentPartner(id: string, text: string): Promise<void> {
+  await sendJson('POST', `/api/partners/${encodeURIComponent(id)}/comments`, { body: text })
+}
+
 // Circuits de validation réglables (porteur, 18/11/2026).
 export type CircuitStep = { pools: string[]; count: number; above_threshold: boolean }
 export type CircuitItem = {

@@ -344,6 +344,26 @@ GUIDE: tuple[Section, ...] = (
         ),
     ),
     Section(
+        "partenaires",
+        P.PARTNERS_USE,
+        "Suivre les partenaires",
+        "/partenaires",
+        (
+            "Ouvrez « Partenaires » : une ligne par partenaire, avec son statut.",
+            "Cliquez sur un partenaire pour voir pourquoi, l'historique et les commentaires.",
+            "Le référent change le statut en disant pourquoi ; les autres commentent.",
+            "Quand c'est prêt, le référent clique sur « Envoyer à la signature ».",
+        ),
+        theme="work",
+        summary=("De la première prise de contact à la signature, chacun suit où on en est."),
+        tips=(
+            "La direction crée les fiches et choisit un référent.",
+            "Vous voyez les partenaires de votre pôle ;"
+            " la direction et les fondateurs voient tout.",
+            "« Signé » arrive seul quand tout le monde a signé ; le contrat va dans les documents.",
+        ),
+    ),
+    Section(
         "masse-salariale",
         P.PAYROLL_MASS_READ,
         "Voir la masse salariale",

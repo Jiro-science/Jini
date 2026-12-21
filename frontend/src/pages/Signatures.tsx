@@ -40,6 +40,9 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
       return 'Signer est une action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+    if (error.code === 'partner_signature_refused')
+      return 'Seul le référent envoie un partenariat en discussion à la signature.'
+    if (error.code === 'partner_not_found') return 'Ce partenaire est introuvable.'
     if (error.code === 'signature_document_changed')
       return 'Le document a changé depuis votre lecture : rechargez la page.'
     if (error.code === 'signature_setup_invalid')
@@ -68,7 +71,9 @@ export default function Signatures() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [signing, setSigning] = useState(false)
   const [ready] = useState(takeReadyDocument)
-  const [sending, setSending] = useState(ready !== null)
+  // Partenariat à signer (§6.I) : la fiche passe à « signé » à la fin du scellement.
+  const [partner] = useState(() => new URLSearchParams(window.location.search).get('partenaire'))
+  const [sending, setSending] = useState(ready !== null || partner !== null)
 
   async function load(signal?: AbortSignal): Promise<State> {
     const [list, people] = await Promise.all([
@@ -202,13 +207,21 @@ export default function Signatures() {
               onClose={() => setSigning(false)}
             />
           )}
+          {sending && partner && (
+            <p className="notice info" data-testid="signature-partner">
+              Cette demande est liée au partenaire : sa fiche passera à « Signé » une fois le
+              document signé par tous, et le contrat sera rangé dans les documents.
+            </p>
+          )}
           {sending && (
             <SendRoom
               ready={ready}
               people={state.people}
               failure={failure}
               onSend={async (body) => {
-                const ok = await run(() => sendSignatureRequest(body))
+                const ok = await run(() =>
+                  sendSignatureRequest(partner ? { ...body, partner_id: partner } : body),
+                )
                 if (ok) setSending(false)
                 return ok
               }}

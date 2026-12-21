@@ -193,6 +193,13 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-templates',
   },
   {
+    path: '/partenaires',
+    label: 'Partenaires',
+    group: 'company',
+    permission: 'partners.use',
+    testId: 'menu-partners',
+  },
+  {
     path: '/patrimoine',
     label: 'Patrimoine',
     group: 'company',

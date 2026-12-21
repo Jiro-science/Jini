@@ -29,6 +29,7 @@ const WORDS: Record<string, string> = {
   '/paie': 'salaire bulletin prime congé absence comptable contrat',
   '/fiches-de-paie': 'salaire bulletin',
   '/patrimoine': 'bien matériel ordinateur véhicule',
+  '/partenaires': 'partenariat fournisseur client contrat convention',
   '/directory': 'organigramme personne collègue équipe inviter inscrire employé départ',
   '/departments': 'équipe service',
   '/reglages': 'paramètres configuration seuil délai',

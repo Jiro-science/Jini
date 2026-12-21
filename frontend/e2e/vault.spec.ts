@@ -165,7 +165,10 @@ test('the president asks for a reading and sees who has read', async ({ page }) 
               due_on: '2026-11-25',
               message: null,
               requested_at: '2026-11-18T10:00:00Z',
-              people: [{ name: 'Eli Fictif', read_at: null }],
+              people: [
+                { name: 'Eli Fictif', read_at: null },
+                { name: 'Ana Fictive', read_at: '2026-11-19T08:00:00Z' },
+              ],
             },
           ]
         : [],
@@ -178,7 +181,8 @@ test('the president asks for a reading and sees who has read', async ({ page }) 
   await expect(page.getByTestId('vault-ask-send')).toBeDisabled()
   await page.getByTestId('vault-ask-person').check()
   await page.getByTestId('vault-ask-send').click()
-  await expect(page.getByTestId('vault-reader')).toContainText('pas encore lu')
+  await expect(page.getByTestId('vault-reader').first()).toContainText('pas encore lu')
+  await expect(page.getByTestId('vault-reader').last()).toContainText('lu le 19')
   expect(sent).toEqual([
     expect.objectContaining({ kind: 'procedure', person_ids: ['u-1'], message: null }),
   ])

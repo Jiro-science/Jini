@@ -280,7 +280,9 @@ function DocumentSheet({
                 {reading.people.map((person) => (
                   <li key={person.name} data-testid="vault-reader">
                     {person.name} :{' '}
-                    {person.read_at ? `lu le ${formatDay(person.read_at)}` : 'pas encore lu'}
+                    {person.read_at
+                      ? `lu le ${formatDay(person.read_at.slice(0, 10))}`
+                      : 'pas encore lu'}
                   </li>
                 ))}
               </ul>

@@ -388,6 +388,10 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
     )
     db.add(SignatureEvent(request_id=row.id, kind="sealed", occurred_at=at))
     db.flush()
+    # Partenariat lié (§6.I) : passe à « signé », le contrat signé va au coffre-fort.
+    from jini.partners.service import on_sealed  # le module partenaires dépend des signatures
+
+    on_sealed(db, row, doc_file, at)
     record_event(
         db,
         category=Category.BUSINESS,

@@ -3,7 +3,7 @@ pièce d'identité réservée aux fondateurs, versions, lien temporaire audité,
 seul. Noms inventés."""
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import file_samples as samples
@@ -250,7 +250,7 @@ def test_expiries_are_announced_once(
             ),
             {"s": team.finance},
         )
-    soon = date.today() + timedelta(days=10)
+    soon = datetime.now(UTC).date() + timedelta(days=10)
     added = _add(
         team,
         team.finance,
@@ -356,7 +356,7 @@ def test_a_reading_is_asked_to_people_who_see_the_document(
         file_id=_file(team, team.finance),
     ).json()
     readings = f"/api/vault/{procedure['id']}/readings"
-    due = (date.today() + timedelta(days=5)).isoformat()
+    due = (datetime.now(UTC).date() + timedelta(days=5)).isoformat()
     body = {"kind": "procedure", "person_ids": [employee], "due_on": due, "message": "Avant lundi"}
 
     president, president_csrf = team.as_(team.president)
@@ -375,7 +375,7 @@ def test_a_reading_is_asked_to_people_who_see_the_document(
         headers=employee_csrf,
     )
     assert _code(asked_by_employee) == "reading_refused"
-    past = {**body, "due_on": (date.today() - timedelta(days=1)).isoformat()}
+    past = {**body, "due_on": (datetime.now(UTC).date() - timedelta(days=1)).isoformat()}
     assert _code(president.post(readings, json=past, headers=president_csrf)) == (
         "reading_due_invalid"
     )

@@ -125,8 +125,12 @@ def upgrade() -> None:
         ),
         schema="jini",
     )
-    for table in TABLES:
-        op.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.{table} FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.vault_reading_requests FROM jini_app")
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.vault_reading_targets FROM jini_app")
+    op.execute(
+        "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.vault_reading_confirmations FROM jini_app"
+    )
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.vault_reading_notices FROM jini_app")
 
 
 def downgrade() -> None:
