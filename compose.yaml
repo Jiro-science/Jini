@@ -275,6 +275,7 @@ services:
     command: ["python", "-m", "jini.worker"]
     environment:
       JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
+      JINI_DB_SSLMODE: ${JINI_DB_SSLMODE:-disable}
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
       JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
       # Ancrage hors du serveur (ADR-0025) : mails aux fondateurs par Mailpit en local.
@@ -318,6 +319,7 @@ services:
       context: backend
     command: ["alembic", "upgrade", "head"]
     environment:
+      JINI_DB_SSLMODE: ${JINI_DB_SSLMODE:-disable}
       JINI_DB_MIGRATOR_PASSWORD: ${JINI_DB_MIGRATOR_PASSWORD:?Définir JINI_DB_MIGRATOR_PASSWORD dans .env}
     depends_on:
       db:
