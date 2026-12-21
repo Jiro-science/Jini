@@ -201,6 +201,12 @@ Le run CI `50769783479` sur le commit `ac2fe78` est terminé. Résultats vérifi
 
 Le frontend a été ignoré parce que les changements ne concernent pas le frontend. La pile complète (images, Trivy, Playwright, ZAP et audits) a été ignorée parce que la PR est encore en brouillon. Le job final « Passage complet » échoue volontairement tant que la PR est en brouillon : ce statut n'est pas un échec des tests backend.
 
+## Test du journal pour les imports techniques sans acteur humain
+
+Le module d'audit permet déjà un événement sans acteur humain : `record_event(..., actor_id=None)`. Un test DB dédié a été ajouté dans `backend/tests/db/test_audit.py` pour garantir qu'un événement technique de fixture peut être inscrit dans la chaîne, puis vérifié par `verify_chain`, sans créer de session ni attribuer l'action à une personne.
+
+Ce test valide uniquement la capacité du journal à tracer un import système. Il ne valide pas encore l'importateur métier ni la façon de représenter les décisions historiques, dont `recorded_by` reste obligatoire.
+
 ## Précision sur le modèle d'audit et le futur importateur
 
 L'inspection de `jini.audit.journal.record_event`, `AuditEvent`, `jini.decisions.models.Decision` et des routes du registre des décisions affine le problème :
