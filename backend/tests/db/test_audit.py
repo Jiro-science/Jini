@@ -183,9 +183,7 @@ def test_ip_and_device_are_kept_outside_the_chain(
     assert _verify(app_engine, chain).ok
 
 
-def test_system_audit_event_can_have_no_human_actor(
-    app_engine: Engine, chain: str
-) -> None:
+def test_system_audit_event_can_have_no_human_actor(app_engine: Engine, chain: str) -> None:
     """Un import technique peut être tracé sans prétendre qu'un humain a agi."""
     with Session(app_engine) as db, db.begin():
         event = record_event(
