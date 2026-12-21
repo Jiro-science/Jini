@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
+import httpx2 as httpx
 import pytest
 from pydantic import ValidationError
 
@@ -22,11 +23,13 @@ from jini.mail import (
     LogSender,
     MailMessage,
     MemorySender,
+    MailSendError,
     NotificationAction,
     NotificationTitle,
     OneTimeCode,
     SequenceNumber,
     SignedDocumentCopy,
+    ResendSender,
     SmtpSender,
     UtcTimestamp,
     VerificationCode,
@@ -269,6 +272,49 @@ def test_invalid_recipient_refused_on_send() -> None:
 
 
 # --- Choix de l'implémentation et configuration ------------------------------------------------
+
+
+
+
+def test_resend_sender_uses_https_api_without_exposing_secret() -> None:
+    captured: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers.get("Authorization")
+        captured["payload"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json={"id": "test-email-id"})
+
+    settings = Settings(
+        mail_provider="resend",
+        mail_from="alertes@taxipay-gabon.ga",
+        resend_api_key="re_test_secret",
+        app_url="https://app.example.com",
+    )
+    sender = ResendSender(settings, transport=httpx.MockTransport(handler))
+    sender.send(RECIPIENT, NotificationAction(NotificationTitle.TEST, JiniPath("/a-faire")))
+
+    assert captured["url"] == "https://api.resend.com/emails"
+    assert captured["authorization"] == "Bearer re_test_secret"
+    assert captured["payload"]["from"] == "alertes@taxipay-gabon.ga"
+    assert captured["payload"]["to"] == list(RECIPIENT)
+    assert captured["payload"]["subject"] == "Jini : Message d'essai de Jini"
+
+
+def test_resend_sender_converts_http_failure_to_mail_send_error() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"message": "rate limited"})
+
+    settings = Settings(mail_provider="resend", resend_api_key="re_test_secret")
+    sender = ResendSender(settings, transport=httpx.MockTransport(handler))
+
+    with pytest.raises(MailSendError):
+        sender.send(RECIPIENT, NotificationAction(NotificationTitle.TEST, JiniPath("/")))
+
+
+def test_make_sender_selects_resend_explicitly() -> None:
+    settings = Settings(mail_provider="resend", resend_api_key="re_test_secret")
+    assert isinstance(make_sender(settings), ResendSender)
 
 
 def test_without_smtp_locally_mails_are_only_logged() -> None:
