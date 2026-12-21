@@ -67,3 +67,54 @@ def _without_false_schema_diffs(differences: list[Any]) -> list[Any]:
         for d in differences
         if not (d[0] in ("remove_fk", "add_fk") and _fk_key(d[1]) in identical)
     ]
+
+
+def test_demo_fixture_tracking_tables_are_private_to_import_job(
+    app_engine: Engine, migrated_db: None
+) -> None:
+    """L'API ne doit disposer d'aucun privilège sur l'état technique des fixtures."""
+    from sqlalchemy import text
+
+    with app_engine.connect() as connection:
+        privileges = connection.execute(
+            text(
+                "SELECT "
+                "has_table_privilege(current_user, 'jini.demo_fixture_runs', 'SELECT'), "
+                "has_table_privilege(current_user, 'jini.demo_fixture_runs', 'INSERT'), "
+                "has_table_privilege(current_user, 'jini.demo_fixture_runs', 'UPDATE'), "
+                "has_table_privilege(current_user, 'jini.demo_fixture_steps', 'SELECT'), "
+                "has_table_privilege(current_user, 'jini.demo_fixture_steps', 'INSERT'), "
+                "has_table_privilege(current_user, 'jini.demo_fixture_steps', 'UPDATE')"
+            )
+        ).one()
+
+    assert privileges == (False, False, False, False, False, False)
+
+
+def test_demo_fixture_tracking_constraints_are_installed(
+    migrator_engine: Engine, migrated_db: None
+) -> None:
+    """Les états et leurs contraintes sont bien présents après migration."""
+    inspector = inspect(migrator_engine)
+    tables = set(inspector.get_table_names(schema="jini"))
+    assert {"demo_fixture_runs", "demo_fixture_steps"} <= tables
+
+    run_checks = {
+        item["name"] for item in inspector.get_check_constraints(
+            "demo_fixture_runs", schema="jini"
+        )
+    }
+    step_checks = {
+        item["name"] for item in inspector.get_check_constraints(
+            "demo_fixture_steps", schema="jini"
+        )
+    }
+    assert {
+        "ck_demo_fixture_runs_fixture_version_positive",
+        "ck_demo_fixture_runs_status_known",
+        "ck_demo_fixture_runs_status_timestamps_consistent",
+    } <= run_checks
+    assert {
+        "ck_demo_fixture_steps_status_known",
+        "ck_demo_fixture_steps_status_timestamps_consistent",
+    } <= step_checks
