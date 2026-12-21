@@ -161,6 +161,10 @@ class Settings(BaseSettings):
     # sensibles, pour essayer chaque rôle avec mot de passe et code TOTP. Sans effet hors du
     # local ; refusé au démarrage sur un serveur.
     local_test_accounts: bool = False
+    # Démo Render (branche test/render-demo seulement, jamais fusionnée) : les dix comptes
+    # fictifs, passkey non exigée comme en local ; le second facteur TOTP reste obligatoire
+    # (Zitadel, forceMfa). Sans effet en production ni hors d'une base « demo ».
+    demo_accounts: bool = False
 
     @model_validator(mode="after")
     def _server_requirements(self) -> "Settings":
@@ -184,8 +188,14 @@ class Settings(BaseSettings):
         return self
 
     def passkeys_waived(self) -> bool:
-        """Passkey non exigée : comptes de test, et seulement en local."""
-        return self.local_test_accounts and self.environment == "local"
+        """Passkey non exigée : comptes de test en local, ou démo Render (base « demo »)."""
+        if self.local_test_accounts and self.environment == "local":
+            return True
+        return (
+            self.demo_accounts
+            and self.environment != "production"
+            and "demo" in self.db_name.lower()
+        )
 
     def require_file_storage(self) -> None:
         """Sur un serveur, le bucket privé des fichiers (#21) est obligatoire, en https : l'API

@@ -392,7 +392,7 @@ def waive_passkeys(settings: Settings) -> None:
     global _waived
     _waived = settings.passkeys_waived()
     if _waived:
-        logger.warning("Comptes de test locaux : passkey non exigée (local uniquement)")
+        logger.warning("Comptes de test ou de démonstration : passkey non exigée")
 
 
 def passkey_missing(roles: Roles, amr: tuple[str, ...]) -> bool:
