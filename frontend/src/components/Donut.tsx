@@ -40,6 +40,22 @@ export default function Donut({
             </circle>
           )
         })}
+        {slices.map((s, i) => {
+          // Le pourcentage sur l'anneau, au milieu de la part ; trop petite, la part n'en a pas.
+          if (s.part < 0.06) return null
+          const angle = ((starts[i] ?? 0) + s.part / 2) * 2 * Math.PI - Math.PI / 2
+          return (
+            <text
+              key={`${s.key}-part`}
+              x={62 + RADIUS * Math.cos(angle)}
+              y={62 + RADIUS * Math.sin(angle) + 3}
+              className={`donut-label ${s.color}`}
+              textAnchor="middle"
+            >
+              {`${Math.round(s.part * 100)}\u202f%`}
+            </text>
+          )
+        })}
         <text x="62" y="61" className="donut-total" textAnchor="middle">
           {center}
         </text>

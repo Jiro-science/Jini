@@ -2827,13 +2827,14 @@ i.swatch {
 
 .donut svg {
   flex: none;
-  width: 11rem;
-  height: 11rem;
+  overflow: visible;
+  width: 12.5rem;
+  height: 12.5rem;
 }
 
 .donut circle {
   fill: none;
-  stroke-width: 16;
+  stroke-width: 22;
 }
 
 .donut-all {
@@ -2848,6 +2849,21 @@ i.swatch {
   fill: var(--texte);
   font-size: 15px;
   font-weight: 700;
+}
+
+.donut-label {
+  fill: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  pointer-events: none;
+}
+
+/* Sur les teintes claires, le chiffre reste sombre pour bien se lire. */
+.donut-label.person-3,
+.donut-label.person-4,
+.donut-label.person-other {
+  fill: #16263b;
 }
 
 .donut-caption {
