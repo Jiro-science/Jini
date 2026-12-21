@@ -16,7 +16,7 @@ RUN uv sync --locked --no-dev --no-editable
 FROM python:3.13.18-slim-trixie AS runtime
 # Correctifs de sécurité Debian publiés après l'image de base ; pip et ses copies embarquées
 # (urllib3, msgpack…) sont inutiles à l'exécution : retirés (Trivy).
-# Render donne accès aux Secret Files via le groupe 1000 : le compte jini doit en être membre.
+# Render expose les Secret Files au groupe 1000 : jini doit en être membre.
 RUN apt-get update \
  && apt-get -y --no-install-recommends upgrade \
  && rm -rf /var/lib/apt/lists/* \
@@ -33,7 +33,8 @@ COPY start-render.sh /app/start-render.sh
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-USER 10001:10001
+# USER par nom pour que Docker applique aussi le groupe supplémentaire 1000.
+USER jini
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
   CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status == 200 else 1)"]
