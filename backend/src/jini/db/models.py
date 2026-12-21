@@ -39,6 +39,7 @@ from jini.decisions.models import (
     DecisionParticipant,
     DecisionRoleRight,
 )
+from jini.demo.fixture_models import DemoFixtureRun, DemoFixtureStep
 from jini.demo.models import DemoNote
 from jini.dividends.models import DividendDistribution, DividendEvent, DividendLine
 from jini.documents.models import GeneratedDocument, TemplateVersion
@@ -128,6 +129,8 @@ __all__ = [
     "DecisionLink",
     "DecisionParticipant",
     "DecisionRoleRight",
+    "DemoFixtureRun",
+    "DemoFixtureStep",
     "DemoNote",
     "Department",
     "DepartmentBudget",
