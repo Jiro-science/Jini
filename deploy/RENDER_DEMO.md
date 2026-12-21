@@ -241,3 +241,41 @@ Il ne s'agit donc pas d'un échec des scripts de CI ni d'une détection Gitleaks
 Action requise côté compte GitHub : vérifier **Settings → Billing & plans** (moyen de paiement récent et/ou limite de dépenses Actions), puis relancer le workflow. Aucun contrôle de sécurité ne doit être désactivé pour contourner ce blocage.
 
 En attendant le rétablissement de GitHub Actions, les modifications de cette branche doivent être vérifiées localement avec les commandes du dépôt et leurs résultats consignés ; les jobs distants devront ensuite être relancés.
+
+## Vérification du test d'audit et analyse approfondie du seed (21/12/2026)
+
+Le run CI `50771209652` sur le commit `0353818` est terminé :
+
+- Gitleaks : réussi ;
+- détection des fichiers modifiés : réussie ;
+- backend (format, lint, typage et tests DB) : réussi ;
+- Bandit et Semgrep : réussis ;
+- pytest : **1 203 tests réussis**, dont le nouveau test d'événement d'audit sans acteur humain ;
+- frontend : ignoré, aucun fichier frontend modifié ;
+- pile complète : ignorée car la PR est en brouillon ;
+- job final « Passage complet » : échec du garde de statut Draft, pas un échec des tests backend.
+
+### Risques supplémentaires révélés par la lecture complète de `jini.demo.seed`
+
+Le problème d'import n'est pas limité au registre des décisions :
+
+- `past_capital` insère directement des mouvements historiques avec `proposed_by` et appelle `record(..., actor=...)` pour des validations humaines fictives ;
+- `past_expense` et `settle_in_the_past` écrivent directement les dépenses, approbations et paiements en attribuant les événements à des utilisateurs fictifs ;
+- `add_revenues` écrit directement des recettes historiques avec `recorded_by` lié au compte Finance ;
+- d'autres étapes passent par les routes API et génèrent des décisions, signatures, contrats et validations au nom des comptes fictifs.
+
+Il ne suffit donc pas de remplacer les appels `open_session` par des écritures SQL. Il faut préserver les invariants métier, mais ne pas falsifier la provenance des décisions, approbations, paiements ou signatures.
+
+Autre faiblesse à traiter avant tout import distant : `already_seeded()` considère le jeu présent dès qu'un département nommé « Opérations » existe. Le seed exécute ses étapes séparément, capture certaines erreurs dans `Seeder.step` et peut donc laisser une installation partielle. Une relance peut alors conclure à tort que le jeu est déjà installé et ne pas réparer les étapes manquantes. Ce contrôle n'est pas une vraie idempotence transactionnelle.
+
+### Stratégie d'import à retenir avant implémentation
+
+1. Ajouter un manifeste de seed/version (par exemple une table ou un enregistrement de contrôle) qui distingue `pending`, `running`, `completed` et `failed`, avec identifiant de jeu et version de schéma.
+2. Définir les fixtures comme données préchargées, avec provenance explicite et horodatage d'import ; ne pas créer de fausses sessions et ne pas simuler de MFA/passkey.
+3. Conserver les identifiants des utilisateurs fictifs comme références de données uniquement lorsque le modèle métier exige un sujet/personne. Ne jamais présenter ces références comme preuve que la personne a personnellement exécuté l'action.
+4. Ne pas précharger les actes qui ont une valeur de preuve ou de consentement (décisions, approbations, signatures) comme s'ils étaient authentifiés. Les remplacer dans le scénario de démonstration par des actions que les testeurs accomplissent réellement, ou concevoir une représentation de simulation distincte, clairement marquée comme telle.
+5. Faire des opérations de fixture des étapes déterministes et relançables, chacune avec des clés stables et des contrôles de complétude ; une interruption ne doit jamais marquer le jeu `completed`.
+6. Ajouter des tests qui vérifient l'absence de session, cookie, ID token, preuve MFA/passkey et d'action humaine falsifiée, ainsi que la reprise après interruption.
+7. Conserver le seed actuel strictement local jusqu'à ce que le nouvel import soit validé. Ne pas activer un mode serveur simplement pour Render.
+
+**Décision à ce stade :** le prochain changement de code ne doit pas être un refactoring mécanique de `Seeder.as_()`. Il faut d'abord créer un ADR et un modèle de provenance/état du jeu de fixtures, puis implémenter par domaine et tester les invariants. Le seed local existant reste inchangé.
