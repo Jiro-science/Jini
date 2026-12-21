@@ -523,3 +523,7 @@ Le backend accepte maintenant `JINI_DB_SSLMODE`, limité volontairement à `disa
 La variable est transmise par Compose à l'API, au worker et au service de migration. Le test `backend/tests/test_database_ssl.py` vérifie les valeurs par défaut, le mode `require` sur les trois URLs et le rejet d'une valeur non autorisée. Le fichier `.env.example` garde la configuration locale par défaut implicite ; aucune modification des mots de passe ou secrets n'est requise.
 
 **Limite connue :** cette modification ne configure pas encore le DSN PostgreSQL de Zitadel, qui est actuellement assemblé dans Compose avec `sslmode=disable`. Ce point devra être réglé séparément avant le déploiement Render, en même temps que le provisionnement des deux bases et des rôles. La faisabilité des privilèges du compte initial Render n'a pas été démontrée ; aucun script de création des rôles managés n'est donc ajouté à ce stade.
+
+### Configuration TLS PostgreSQL de Zitadel
+
+Le DSN PostgreSQL du service Zitadel accepte maintenant `JINI_ZITADEL_DB_SSLMODE` dans `compose.yaml` : `disable` par défaut pour le développement local, `require` pour une connexion Render chiffrée. Cette variable est distincte de `JINI_DB_SSLMODE`, qui configure les connexions SQLAlchemy du backend (API, migrations et purge). La modification ne prouve pas encore que les privilèges du compte Render permettent de créer les rôles et les deux bases ; cette validation reste un prérequis avant le déploiement.
