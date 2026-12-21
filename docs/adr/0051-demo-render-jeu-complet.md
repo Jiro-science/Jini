@@ -23,7 +23,7 @@ Cette décision remplace l'ADR-0050 sur un point : les actions préchargées au 
 - Les tableaux de bord de la démo sont pleins dès l'ouverture, comme en local.
 - L'historique de la démo montre des validations et des signatures que personne n'a réellement authentifiées. C'est acceptable parce qu'il s'agit d'une démo fictive et isolée. Ce n'est **jamais** transposable à `main` ni à une instance réelle.
 - Le jeu n'est pas atomique. Une interruption (redémarrage de l'instance pendant le remplissage) laisse un jeu partiel que la relance ne complète pas : il faut alors réinitialiser la base de démo (procédure dans `docs/DEPLOIEMENT-DEMO-RENDER.md`).
-- Les notifications envoyées pendant le remplissage partent vers des adresses réservées et consomment le quota de Resend.
+- Aucun mail n'est envoyé vers un domaine réservé (`make_sender` les retire) : ni le remplissage ni les actions des testeurs sur les comptes fictifs ne consomment le quota de Resend.
 
 ## Statut
 

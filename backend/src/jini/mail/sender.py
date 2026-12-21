@@ -157,10 +157,45 @@ class MemorySender:
         self.sent.append(_compose(self._settings, recipients, template))
 
 
+# Domaines réservés (RFC 2606, RFC 6761) : ils n'appartiennent à personne. Les comptes fictifs
+# de la démo Render y ont leur adresse ; un mail vers eux n'arriverait nulle part et userait le
+# quota du fournisseur. `.localhost` reste envoyé : en local, Mailpit reçoit ces mails.
+RESERVED_DOMAINS = ("example.com", "example.net", "example.org")
+RESERVED_TLDS = ("example", "invalid", "test")
+
+
+def is_reserved(address: str) -> bool:
+    domain = address.rpartition("@")[2].lower().rstrip(".")
+    return domain.rpartition(".")[2] in RESERVED_TLDS or any(
+        domain == d or domain.endswith(f".{d}") for d in RESERVED_DOMAINS
+    )
+
+
+class SkipReservedDomains:
+    """Retire les adresses des domaines réservés ; sans destinataire restant, rien ne part."""
+
+    def __init__(self, sender: MailSender) -> None:
+        self.provider = sender
+
+    def send(self, recipients: tuple[str, ...], template: MailTemplate) -> None:
+        kept = tuple(r for r in recipients if not is_reserved(r))
+        if len(kept) < len(recipients):
+            logger.info(
+                "Mail %s : %d destinataire(s) d'un domaine réservé ignoré(s)",
+                type(template).__name__,
+                len(recipients) - len(kept),
+            )
+        if kept:
+            self.provider.send(kept, template)
+
+
 def make_sender(settings: Settings) -> MailSender:
     """Choisit le fournisseur explicitement configuré."""
+    sender: MailSender
     if settings.mail_provider == "resend":
-        return ResendSender(settings)
-    if settings.smtp_host is None:
-        return LogSender(settings)
-    return SmtpSender(settings)
+        sender = ResendSender(settings)
+    elif settings.smtp_host is None:
+        sender = LogSender(settings)
+    else:
+        sender = SmtpSender(settings)
+    return SkipReservedDomains(sender)

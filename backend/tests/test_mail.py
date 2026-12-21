@@ -35,6 +35,7 @@ from jini.mail import (
     VerificationCode,
     make_sender,
 )
+from jini.mail.sender import SkipReservedDomains
 from jini.mail.variables import MAX_ATTACHMENT_SIZE
 
 RECIPIENT = ("associe@example.com",)
@@ -312,15 +313,15 @@ def test_resend_sender_converts_http_failure_to_mail_send_error() -> None:
 
 def test_make_sender_selects_resend_explicitly() -> None:
     settings = Settings(mail_provider="resend", resend_api_key="re_test_secret")
-    assert isinstance(make_sender(settings), ResendSender)
+    assert isinstance(make_sender(settings).provider, ResendSender)
 
 
 def test_without_smtp_locally_mails_are_only_logged() -> None:
-    assert isinstance(make_sender(Settings()), LogSender)
+    assert isinstance(make_sender(Settings()).provider, LogSender)
 
 
 def test_with_smtp_sending_goes_through_smtp() -> None:
-    assert isinstance(make_sender(Settings(smtp_host="mailpit")), SmtpSender)
+    assert isinstance(make_sender(Settings(smtp_host="mailpit")).provider, SmtpSender)
 
 
 SAFE_SERVER = {
@@ -349,3 +350,20 @@ def test_unsafe_mail_config_refused_on_server(
 
 def test_safe_mail_config_accepted_on_server() -> None:
     Settings(environment="production", **SAFE_SERVER)  # type: ignore[arg-type]
+
+
+def test_reserved_domains_receive_nothing_and_cost_nothing() -> None:
+    """Démo Render : les comptes fictifs ont une adresse d'un domaine réservé (RFC 2606)."""
+    memory = MemorySender(SETTINGS)
+    sender = SkipReservedDomains(memory)
+    template = NotificationAction(NotificationTitle.TEST, JiniPath("/"))
+
+    sender.send(("finance@demo.example.com", "x@exemple.invalid"), template)
+    assert memory.sent == []
+
+    sender.send(("president@demo.example.com", "porteur@taxipay-gabon.ga"), template)
+    sender.send(("salarie@jini.localhost",), template)  # local : Mailpit reçoit toujours
+    assert [m.recipients for m in memory.sent] == [
+        ("porteur@taxipay-gabon.ga",),
+        ("salarie@jini.localhost",),
+    ]
