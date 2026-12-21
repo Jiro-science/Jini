@@ -19,6 +19,8 @@ services:
       JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
       ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?Définir ZITADEL_DB_PASSWORD dans .env}
       JINI_DB_BACKUP_PASSWORD: ${JINI_DB_BACKUP_PASSWORD:?Définir JINI_DB_BACKUP_PASSWORD dans .env}
+      # Mot de passe jetable, uniquement pour la base éphémère des tests.
+      JINI_DB_DEMO_IMPORT_PASSWORD: ${JINI_DB_DEMO_IMPORT_PASSWORD:-demo-import-test-only}
       JINI_TEST_DATABASE: "1"
     # Données en mémoire : la base repart de zéro à chaque démarrage (jetable).
     tmpfs:
