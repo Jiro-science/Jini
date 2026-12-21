@@ -33,7 +33,9 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("fixture_version >= 1", name=op.f("ck_demo_fixture_runs_fixture_version_positive")),
+        sa.CheckConstraint(
+            "fixture_version >= 1", name=op.f("ck_demo_fixture_runs_fixture_version_positive")
+        ),
         sa.CheckConstraint(
             "status IN ('pending', 'running', 'completed', 'failed')",
             name=op.f("ck_demo_fixture_runs_status_known"),
@@ -46,7 +48,9 @@ def upgrade() -> None:
             name=op.f("ck_demo_fixture_runs_status_timestamps_consistent"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_demo_fixture_runs")),
-        sa.UniqueConstraint("fixture_key", "fixture_version", name=op.f("uq_demo_fixture_runs_fixture_key")),
+        sa.UniqueConstraint(
+            "fixture_key", "fixture_version", name=op.f("uq_demo_fixture_runs_fixture_key")
+        ),
         schema="jini",
     )
     op.create_table(
@@ -76,7 +80,8 @@ def upgrade() -> None:
             name=op.f("ck_demo_fixture_steps_status_timestamps_consistent"),
         ),
         sa.ForeignKeyConstraint(
-            ["run_id"], ["jini.demo_fixture_runs.id"],
+            ["run_id"],
+            ["jini.demo_fixture_runs.id"],
             name=op.f("fk_demo_fixture_steps_run_id_demo_fixture_runs"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_demo_fixture_steps")),
@@ -110,6 +115,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(op.f("ix_jini_demo_fixture_steps_run_id"), table_name="demo_fixture_steps", schema="jini")
+    op.drop_index(
+        op.f("ix_jini_demo_fixture_steps_run_id"), table_name="demo_fixture_steps", schema="jini"
+    )
     op.drop_table("demo_fixture_steps", schema="jini")
     op.drop_table("demo_fixture_runs", schema="jini")
