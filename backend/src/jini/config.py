@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # - le rôle applicatif lit, insère et met à jour, sans droit DELETE.
     db_host: str = "db"
     db_port: int = 5432
+    # TLS PostgreSQL : `require` pour les connexions internes Render ; `disable` en local.
+    db_sslmode: Literal["disable", "require"] = "disable"
     db_name: str = "jini"
     db_app_user: str = "jini_app"
     db_app_password: SecretStr | None = None
@@ -228,6 +230,7 @@ class Settings(BaseSettings):
             host=self.db_host,
             port=self.db_port,
             database=self.db_name,
+            query={"sslmode": self.db_sslmode},
         )
 
 
