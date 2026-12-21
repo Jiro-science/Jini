@@ -510,3 +510,16 @@ La gestion des credentials Render permet d'ajouter/supprimer des utilisateurs Po
 Pour le premier environnement de test, les sauvegardes natives Render peuvent couvrir la récupération de l'instance Postgres payante. Les instances gratuites ne fournissent pas PITR ni export logique géré ; la base gratuite est limitée dans le temps (30 jours) et ne doit pas servir de stockage durable pour une démo partagée. <https://render.com/docs/postgresql-backups> <https://render.com/hosting/postgresql>
 
 Le code Jini compose aujourd'hui son URL depuis `JINI_DB_HOST`, `JINI_DB_PORT`, `JINI_DB_NAME`, les noms d'utilisateurs et les secrets distincts ; il ne consomme pas directement `DATABASE_URL`. Render recommande l'URL interne lorsque le service et la base sont dans la même région. Le TLS interne est facultatif et utilise un certificat auto-signé ; `sslmode=require` le force, mais `verify-ca` et `verify-full` ne sont pas pris en charge avec ce certificat. Pour une URL externe, TLS est obligatoire et `sslmode=disable` est rejeté. <https://render.com/docs/postgresql-creating-connecting>
+
+## Première modification technique : TLS PostgreSQL configurable (21/12/2026)
+
+Le backend accepte maintenant `JINI_DB_SSLMODE`, limité volontairement à `disable` ou `require` :
+
+- valeur par défaut `disable`, conservant le comportement local ;
+- valeur Render prévue : `require`, pour chiffrer les connexions internes à PostgreSQL ;
+- la valeur est appliquée par SQLAlchemy aux trois URLs du backend : rôle applicatif, migrateur Alembic et purge ;
+- aucune option `verify-ca` ou `verify-full` n'est proposée, car le certificat interne Render est auto-signé et ces modes ne sont pas pris en charge dans ce contexte.
+
+La variable est transmise par Compose à l'API, au worker et au service de migration. Le test `backend/tests/test_database_ssl.py` vérifie les valeurs par défaut, le mode `require` sur les trois URLs et le rejet d'une valeur non autorisée. Le fichier `.env.example` garde la configuration locale par défaut implicite ; aucune modification des mots de passe ou secrets n'est requise.
+
+**Limite connue :** cette modification ne configure pas encore le DSN PostgreSQL de Zitadel, qui est actuellement assemblé dans Compose avec `sslmode=disable`. Ce point devra être réglé séparément avant le déploiement Render, en même temps que le provisionnement des deux bases et des rôles. La faisabilité des privilèges du compte initial Render n'a pas été démontrée ; aucun script de création des rôles managés n'est donc ajouté à ce stade.
