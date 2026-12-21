@@ -4,6 +4,7 @@ L'interface ne reçoit qu'un modèle typé (jini.mail.templates) et des destinat
 du code ne permet d'envoyer un texte composé librement.
 """
 
+import base64
 import logging
 import smtplib
 import ssl
@@ -11,12 +12,15 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from typing import Protocol
 
+import httpx2 as httpx
+
 from jini.config import Settings
 from jini.mail.message import MailMessage
 from jini.mail.templates import MailTemplate
 
 logger = logging.getLogger(__name__)
 SMTP_TIMEOUT_SECONDS = 15
+RESEND_API_URL = "https://api.resend.com/emails"
 
 
 class MailSendError(Exception):
@@ -83,6 +87,52 @@ class SmtpSender:
         smtp.send_message(email_message)
 
 
+class ResendSender:
+    """Envoi via l'API HTTPS Resend (compatible avec les hébergeurs bloquant SMTP)."""
+
+    def __init__(
+        self, settings: Settings, transport: httpx.BaseTransport | None = None
+    ) -> None:
+        if settings.resend_api_key is None:
+            raise ValueError("JINI_RESEND_API_KEY manquant")
+        self._settings = settings
+        self._api_key = settings.resend_api_key.get_secret_value()
+        self._transport = transport
+
+    def send(self, recipients: tuple[str, ...], template: MailTemplate) -> None:
+        message = _compose(self._settings, recipients, template)
+        payload: dict[str, object] = {
+            "from": self._settings.mail_from,
+            "to": list(message.recipients),
+            "subject": message.subject,
+            "text": message.text,
+        }
+        if message.attachments:
+            payload["attachments"] = [
+                {
+                    "filename": item.name,
+                    "content": base64.b64encode(item.content).decode("ascii"),
+                }
+                for item in message.attachments
+            ]
+        try:
+            with httpx.Client(
+                timeout=SMTP_TIMEOUT_SECONDS,
+                follow_redirects=False,
+                transport=self._transport,
+            ) as client:
+                response = client.post(
+                    RESEND_API_URL,
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    json=payload,
+                )
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            # Ne jamais journaliser la réponse HTTP : elle peut contenir des données sensibles.
+            logger.error("Échec d'envoi Resend (%s)", exc.__class__.__name__)
+            raise MailSendError from exc
+
+
 class LogSender:
     """Sans serveur SMTP (développement) : rien n'est envoyé, l'événement est journalisé."""
 
@@ -110,7 +160,9 @@ class MemorySender:
 
 
 def make_sender(settings: Settings) -> MailSender:
-    """SMTP si un serveur est configuré ; sinon journal (refusé sur un serveur par Settings)."""
+    """Choisit le fournisseur explicitement configuré."""
+    if settings.mail_provider == "resend":
+        return ResendSender(settings)
     if settings.smtp_host is None:
         return LogSender(settings)
     return SmtpSender(settings)
