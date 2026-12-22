@@ -32,7 +32,10 @@ class RateLimit:
         self._calls: dict[str, deque[float]] = {}
 
     async def __call__(self, request: Request) -> None:
-        client = request.client.host if request.client else "inconnu"
+        self.hit(request.client.host if request.client else "inconnu")
+
+    def hit(self, client: str) -> None:
+        """Compte un appel ; 429 au-delà. Une route peut compter par personne."""
         now = self.clock()
         calls = self._calls.setdefault(client, deque())
         while calls and calls[0] <= now - self.window:

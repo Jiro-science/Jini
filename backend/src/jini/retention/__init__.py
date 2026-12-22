@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
 from jini.config import Settings
-from jini.policies.messaging import ERASED_AFTER
+from jini.policies.messaging import DEVICE_KEPT, ERASED_AFTER, REPORT_KEPT_MONTHS
 
 logger = logging.getLogger("jini.retention")
 
@@ -93,6 +93,26 @@ ERASE_SCHEDULED = text(
     "UPDATE jini.scheduled_messages SET body = NULL, state = 'cancelled' "
     "WHERE state IN ('late', 'refused') AND settled_at < :erased_before"
 )
+# Envoi prévu d'une personne partie : il ne partira jamais, son texte s'efface au passage suivant.
+CANCEL_SCHEDULED_OF_DEPARTED = text(
+    "UPDATE jini.scheduled_messages s SET body = NULL, state = 'cancelled', settled_at = :now "
+    "WHERE state IN ('waiting', 'late', 'refused') AND EXISTS ("
+    "SELECT 1 FROM jini.users u WHERE u.id = s.author_id AND u.status = 'disabled')"
+)
+# Notifications d'un compte bloqué ou désactivé : coupées, l'appareil s'efface 30 jours après.
+SILENCE_DEVICES_OF_DEPARTED = text(
+    "UPDATE jini.push_subscriptions p SET active = false, updated_at = :now "
+    "WHERE active AND EXISTS ("
+    "SELECT 1 FROM jini.users u WHERE u.id = p.user_id AND u.status <> 'active')"
+)
+PURGE_DEVICES = text(
+    "DELETE FROM jini.push_subscriptions WHERE NOT active AND updated_at < :devices_before"
+)
+# Signalement clos depuis un an : motif et suite effacés, la ligne et le journal d'audit restent.
+ERASE_REPORTS = text(
+    "UPDATE jini.message_reports SET reason = NULL, outcome = NULL, erased_at = :now "
+    "WHERE erased_at IS NULL AND closed_at < :now - make_interval(months => :report_months)"
+)
 UNSENT_ATTACHMENT_KEPT = timedelta(days=1)
 
 
@@ -103,6 +123,8 @@ def end_expired_sessions(app_engine: Engine, settings: Settings, now: datetime) 
             {"idle": settings.session_idle_minutes, "now": now},
         )
         connection.execute(FORGET_ABANDONED_REQUESTS, {"now": now})
+        connection.execute(CANCEL_SCHEDULED_OF_DEPARTED, {"now": now})
+        connection.execute(SILENCE_DEVICES_OF_DEPARTED, {"now": now})
     return result.rowcount
 
 
@@ -117,6 +139,8 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "now": now,
         "erased_before": now - ERASED_AFTER,
         "unsent_before": now - UNSENT_ATTACHMENT_KEPT,
+        "devices_before": now - DEVICE_KEPT,
+        "report_months": REPORT_KEPT_MONTHS,
     }
     with purge_engine.begin() as connection:
         sessions = connection.execute(PURGE_SESSIONS, parameters).rowcount
@@ -129,6 +153,8 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         connection.execute(ERASE_POLL_OPTIONS)
         scheduled = connection.execute(ERASE_SCHEDULED, erasure).rowcount
         statuses = connection.execute(ERASE_STATUSES, erasure).rowcount
+        reports = connection.execute(ERASE_REPORTS, erasure).rowcount
+        devices = connection.execute(PURGE_DEVICES, erasure).rowcount
     summary = {
         "sessions": sessions,
         "login_requests": login_requests,
@@ -139,6 +165,8 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "message_attachments": attachments,
         "message_statuses": statuses,
         "scheduled_messages": scheduled,
+        "message_reports": reports,
+        "push_subscriptions": devices,
     }
     logger.info(
         "Purge des données techniques : %d sessions, %d demandes de connexion, "
@@ -168,6 +196,8 @@ def run_retention(
         "message_attachments_erased": purged["message_attachments"],
         "message_statuses_erased": purged["message_statuses"],
         "scheduled_messages_erased": purged["scheduled_messages"],
+        "message_reports_erased": purged["message_reports"],
+        "push_subscriptions_deleted": purged["push_subscriptions"],
     }
     with Session(app_engine) as db, db.begin():
         record_event(

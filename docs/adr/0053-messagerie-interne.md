@@ -169,6 +169,51 @@ Contrepartie assumée : Jini construit et entretient sa propre messagerie, plus 
   serveur : il en avait déjà besoin pour les mails et les ancrages dans R2, l'oubli ne se voyait pas
   en local. Il ne publie toujours aucun port.
 
+## Décisions du porteur après l'audit (22 décembre 2026)
+
+Rapport : `docs/security/2026-12-22-audit-messagerie.md`.
+
+| Sujet | Décision |
+|---|---|
+| Message corrigé puis signalé | Le signalement montre aussi les textes **remplacés dans les 30 jours qui le précèdent**, pour le message signalé et ses voisins seulement. Le mode d'emploi dit qu'une correction garde l'ancien texte 30 jours. |
+| Groupe quitté | Pendant **30 jours**, la personne relit les seuls messages du temps où elle y était, et peut les signaler. Rien d'après son départ, aucune écriture. |
+| Notifications et session | La **déconnexion** coupe l'appareil ; l'**expiration** automatique d'une session, non. Un compte bloqué ou désactivé ne reçoit plus rien. |
+| Durées | Motif et suite d'un signalement : **un an après la clôture** (à faire vérifier par un juriste). Appareil retiré : **30 jours**. |
+| Numérotation des messages | Commune à toutes les conversations : un compte peut en déduire un volume global, ni qui, ni où, ni quoi. **Risque accepté.** En contrepartie, **aucun compteur global de messages** n'est affiché dans Jini. Le bilan de la purge, au journal d'audit, ne compte que des messages effacés. |
+| Mobile et ordinateur | Phase suivante, même API : **préparés, pas construits** (ci-dessous). |
+
+Comment c'est fait :
+- **Le départ se fige sous un verrou** : numéro du dernier message et nom du groupe à cet instant. Un
+  message corrigé ensuite est montré dans son texte d'alors ; supprimé ensuite, il reste supprimé.
+  Ni participants, ni réactions, ni votes. Vaut pour un départ choisi ou subi, dans un groupe ; un
+  canal suit le pôle ou l'équipe et n'est pas concerné.
+- **Un signalement effacé n'ouvre plus** les messages qu'il transmettait. Sa ligne et sa trace au
+  journal d'audit restent.
+
+## Applications mobile et ordinateur : ce qui est prêt
+
+- **Notifications** : chaque appareil a un type, « web » aujourd'hui, « expo » réservé au mobile. Tout
+  envoi passe par **une seule fonction** (`push.deliver`), qui écarte les comptes sans droit, puis
+  choisit le service selon le type. Un autre service s'y ajoute sans refaire la table. L'API
+  n'enregistre que des appareils « web » pour l'instant.
+- **CSRF** : cette protection vaut pour les connexions **par cookie**, que le navigateur joint tout
+  seul à une requête forgée par un autre site. La future connexion **par jeton** du mobile (PKCE
+  natif) n'a pas ce risque : l'application joint elle-même son jeton. Elle passera par la **même
+  dépendance `requires`**, avec les mêmes permissions, la même exigence de passkey et la même
+  authentification récente. Pour ne pas affaiblir le site : une requête qui porte le cookie de
+  session exige toujours le jeton CSRF, **même si elle présente aussi un jeton d'accès**.
+- **Aucune règle seulement dans l'interface** (vérifié route par route) : elle montre ou cache un
+  bouton d'après la réponse du serveur, qui refait le contrôle, limites de longueur et de nombre
+  comprises.
+- **Ordinateur** : d'abord le site installé (Chrome, Edge ; Windows et Mac), avec les notifications
+  actuelles. Plus tard, une application de bureau (Tauri ou Electron) autour du même site, sans autre
+  code ; ses notifications seront à vérifier, ces outils ne gèrent pas forcément le Web Push.
+- **Essai en fenêtre d'application** (Chromium, réponses fictives) : installable, fichiers et passkey
+  dans un onglet à part, téléchargement, notification affichée, retour après connexion. Un défaut
+  corrigé : un PDF de « Mes fichiers » prenait la place de Jini. **À essayer sur le staging** : vrai
+  Zitadel, vraie passkey, clic sur une vraie notification, Edge, Mac et iPhone (où une fenêtre
+  installée peut ne pas partager la connexion du navigateur).
+
 ## Conséquences
 
 - La première mise en service réelle attend la messagerie, sauf décision du porteur de la faire après

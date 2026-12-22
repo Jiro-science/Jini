@@ -24,6 +24,12 @@ HEAD = "department_head"
 
 # Contenu d'un message supprimé, et version remplacée par une correction : effacés après ce délai.
 ERASED_AFTER = timedelta(days=30)
+# Après son départ d'un groupe : relire et signaler ce qu'on y a vécu, rien d'autre (ADR-0053).
+FORMER_ACCESS = timedelta(days=30)
+# Motif et suite d'un signalement clos (durée à faire vérifier par un juriste, SPEC §15).
+REPORT_KEPT_MONTHS = 12
+# Appareil qui ne reçoit plus de notification.
+DEVICE_KEPT = timedelta(days=30)
 # Envoi prévu : une heure de retard (serveur arrêté), et c'est l'auteur qui décide.
 LATE_AFTER = timedelta(hours=1)
 # Envoi prévu ou rappel : au plus dans un an.

@@ -44,9 +44,13 @@ test('a receipt is uploaded, listed, then opened through a temporary link', asyn
   await expect(page.getByTestId('file')).toHaveCount(count)
 
   // Ouverture : lien à usage unique, servi avec le type vérifié et sans mise en cache.
-  const download = page.waitForResponse((r) => r.url().includes('/api/files/download/'))
+  // Dans un onglet à part : l'application installée garde Jini ouvert.
+  const download = page
+    .context()
+    .waitForEvent('response', (r) => r.url().includes('/api/files/download/'))
   await row.getByRole('button').click()
   const response = await download
+  await expect(page).toHaveURL(/\/files$/)
   expect(response.status()).toBe(200)
   expect(response.headers()['content-type']).toBe('image/png')
   expect(response.headers()['cache-control']).toBe('no-store')

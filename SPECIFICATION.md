@@ -510,7 +510,10 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 **Confidentialité**
 - Une conversation privée ou de groupe n'est lisible que de ses participants, ni du Président ni de l'administrateur technique (RG-39).
 - Texte **chiffré dans la base**, clé hors de la base et au coffre de secours. Limite assumée : cela ne protège pas d'une personne qui contrôle le serveur en marche.
-- **Signaler un message** : ce message et les quelques messages autour sont transmis au Président, ou à un fondateur si le Président est concerné ; signalement et lecture audités (RG-41).
+- **Signaler un message** : ce message et les quelques messages autour sont transmis au Président, ou à un fondateur si le Président est concerné ; signalement et lecture audités (RG-41). Les textes remplacés par une correction dans les 30 jours d'avant le signalement sont transmis avec ces messages.
+- **Groupe quitté** : pendant 30 jours, la personne relit les seuls messages du temps où elle y était et peut les signaler ; rien d'après son départ, aucune écriture.
+- **Appareils** : la déconnexion coupe les notifications de l'appareil, l'expiration automatique d'une session non ; un compte bloqué ou désactivé n'en reçoit plus aucune.
+- Aucun compteur global de messages dans Jini.
 
 **Étapes** (une PR chacune, testée et utilisable seule)
 
@@ -524,7 +527,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 
 Contrôle de sécurité à la fin de l'étape E. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
 
-**Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable sur le téléphone d'abord, application mobile ensuite, sur la même API.
+**Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable d'abord, sur le téléphone et l'ordinateur (Chrome, Edge) ; ensuite application mobile sur la même API, et application de bureau autour du même site. Préparées, pas construites (ADR-0053).
 
 ---
 
@@ -670,7 +673,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Historique des événements d'identité | Exigence de passkey pour les rôles sensibles (`amr`), ré-authentification des actions sensibles (`auth_time`, `amr`) |
 
 - **Web** : Authorization Code + PKCE ; le backend agit en **BFF** : il échange le code, garde les jetons côté serveur, pose un cookie de session `HttpOnly`, `Secure`, `SameSite=Lax`. Aucun jeton dans le navigateur. Même origine ; protection CSRF.
-- **Mobile** (phase 2) : Authorization Code + PKCE natif, jetons dans le stockage sécurisé du téléphone ; l'API valide signature, émetteur, audience, expiration ; même logique d'autorisation.
+- **Mobile** (phase 2) : Authorization Code + PKCE natif, jetons dans le stockage sécurisé du téléphone ; l'API valide signature, émetteur, audience, expiration ; même dépendance `requires` et mêmes permissions que le site, dont la protection CSRF reste exigée pour toute connexion par cookie (ADR-0053).
 - Lien : `sub` Zitadel → `users.idp_subject`.
 - **Passkeys imposées aux rôles sensibles** (au moins deux par personne) : l'application lit `amr` à chaque connexion et refuse sinon ; valeurs exactes de `amr` à vérifier au lot 1 ; un test le prouve.
 - **Passkey proposée en premier à tous** (ADR-0014). Récupération : une passkey sur un autre appareil, au choix de chacun et recommandée (ADR-0050 ; un compte sensible n'en doit qu'une pour ouvrir ses droits) (« Mon compte », mail d'invitation) ; TOTP pour un compte non sensible qui a un mot de passe (le TOTP est un second facteur et ne remplace pas une passkey perdue) ; codes de secours reportés (ADR-0023, #75). Perte de tous les facteurs : **toutes ses sessions fermées avant** (Jini et Zitadel), réinitialisation dans Zitadel, inscrite au journal d'audit (ancrée pour un rôle sensible), puis **mail à la personne et à tous les fondateurs** (modèle typé, ADR-0008) ; **le Président ou un fondateur** vérifie lui-même l'identité en face à face ou en visio, puis débloque la personne en une fois ; jamais la personne elle-même ; l'administrateur technique n'y a pas de rôle ; l'ancien mot de passe est rendu inutilisable, la personne en choisit un nouveau avec le lien du mail (porteur, 22/12/2026, ADR-0052, module `policies`). Un mot de passe faux ne verrouille jamais un compte (déni de service) : les tentatives sont freinées devant la page de connexion ; les codes de second facteur restent limités à 5 essais.
@@ -754,7 +757,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Pièces comptables et justificatifs | 10 ans |
 | Registre du capital et décisions | Toute la vie de la société |
 | Fiches de paie | 10 ans |
-| Messages de la messagerie | Sans limite par défaut, durée réglable plus tard (**durée légale à vérifier**, §15) ; contenu d'un message supprimé : effacé après 30 jours (ADR-0053) |
+| Messages de la messagerie | Sans limite par défaut, durée réglable plus tard (**durée légale à vérifier**, §15) ; contenu d'un message supprimé ou texte remplacé : effacé après 30 jours ; motif et suite d'un signalement : un an après sa clôture (**à vérifier**, §15) ; appareil retiré : 30 jours (ADR-0053) |
 | Ancrages d'intégrité | 10 ans (verrouillage des objets) |
 | Comptes désactivés | Anonymisés à l'issue de la conservation nécessaire (sauf actionnaires et fondateurs) |
 | Journaux techniques, adresses IP de l'audit, sessions de connexion terminées | **12 mois**, puis suppression par un rôle de purge dédié (ADR-0010) ; les adresses IP de l'audit sont conservées hors de la chaîne |
@@ -850,7 +853,7 @@ Une fonctionnalité est terminée quand :
 
 ## 15. Points ouverts
 
-- **Messagerie** (§6.L), avant la mise en service : durée de conservation des messages au regard de la loi 001/2011 ; information des employés et accès de l'employeur en cas de litige.
+- **Messagerie** (§6.L), avant la mise en service : durée de conservation des messages, et des signalements clos (un an), au regard de la loi 001/2011 ; information des employés et accès de l'employeur en cas de litige.
 - **Droits de vote** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `general_manager`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.

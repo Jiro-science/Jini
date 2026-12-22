@@ -136,6 +136,9 @@ class Participant(Base):
     # Messages jusqu'à ce numéro : cachés à cette personne (historique non partagé). 0 : tout.
     hidden_until: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # À son départ : dernier message et nom du groupe. Rien d'après ne lui est montré.
+    left_seq: Mapped[int | None] = mapped_column(BigInteger)
+    left_name: Mapped[str | None] = mapped_column(String(80))
 
 
 class Message(Base):
@@ -377,17 +380,29 @@ class MessagingPreference(Base):
 
 
 class PushSubscription(Base):
-    """Appareil qui reçoit les notifications (Web Push). Une adresse n'appartient qu'à la
-    dernière personne qui l'a enregistrée."""
+    """Appareil qui reçoit les notifications. Une adresse n'appartient qu'à la dernière personne
+    qui l'a enregistrée. `kind` dit quel service la joint : « web » (Web Push) aujourd'hui,
+    « expo » réservé à l'application mobile, sans les clés propres au Web Push."""
 
     __tablename__ = "push_subscriptions"
+    __table_args__ = (
+        CheckConstraint("kind IN ('web', 'expo')", name="kind_known"),
+        CheckConstraint(
+            "kind <> 'web' OR (public_key IS NOT NULL AND auth_secret IS NOT NULL)",
+            name="web_has_keys",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _id()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
     endpoint: Mapped[str] = mapped_column(Text, unique=True)
-    public_key: Mapped[bytes] = mapped_column(LargeBinary)
-    auth_secret: Mapped[bytes] = mapped_column(LargeBinary)
+    kind: Mapped[str] = mapped_column(String(10), server_default=text("'web'"))
+    public_key: Mapped[bytes | None] = mapped_column(LargeBinary)
+    auth_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Session qui l'a enregistré : il se tait quand elle se ferme. Sans clé étrangère, car les
+    # sessions anciennes sont purgées.
+    session_id: Mapped[uuid.UUID | None] = mapped_column()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -397,18 +412,25 @@ class MessageReport(Base):
     __tablename__ = "message_reports"
     __table_args__ = (
         CheckConstraint("(closed_at IS NULL) = (closed_by IS NULL)", name="closed_by_someone"),
-        CheckConstraint("(closed_at IS NULL) = (outcome IS NULL)", name="closed_with_outcome"),
+        # Un an après la clôture, le motif et la suite sont effacés ; la ligne reste.
+        CheckConstraint(
+            "CASE WHEN erased_at IS NULL "
+            "THEN reason IS NOT NULL AND (closed_at IS NULL) = (outcome IS NULL) "
+            "ELSE closed_at IS NOT NULL AND reason IS NULL AND outcome IS NULL END",
+            name="closed_with_outcome",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), index=True)
     reporter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
-    reason: Mapped[bytes] = mapped_column(LargeBinary)
+    reason: Mapped[bytes | None] = mapped_column(LargeBinary)
     reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     # Suite donnée, chiffrée.
     outcome: Mapped[bytes | None] = mapped_column(LargeBinary)
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ReportedMessage(Base):

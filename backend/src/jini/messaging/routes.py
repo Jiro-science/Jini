@@ -10,16 +10,17 @@ garder l'accès après un retrait ou la perte d'une fonction (droits recalculés
 """
 
 import asyncio
+import time
 import unicodedata
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -34,7 +35,7 @@ from jini.http.rate_limit import RateLimit
 from jini.identity.models import User, UserSession
 from jini.identity.permissions import Permission, effective_permissions, roles_of
 from jini.identity.sessions import CurrentSession, now
-from jini.messaging import cards, delivery, later, polls, push, service, tabs, threads
+from jini.messaging import cards, delivery, former, later, polls, push, service, tabs, threads
 from jini.messaging.access import (
     DB,
     FORMER,
@@ -60,6 +61,7 @@ from jini.messaging.models import (
     Message,
     MessageVersion,
     MessagingPreference,
+    Participant,
     Poll,
     PushSubscription,
     Reaction,
@@ -67,7 +69,7 @@ from jini.messaging.models import (
     Team,
     TeamMember,
 )
-from jini.messaging.reports import handles, waiting_reports
+from jini.messaging.reports import concerned, handles, waiting_reports
 from jini.organisation.models import PersonProfile
 from jini.organisation.photos import current_photos
 from jini.policies import messaging as policy
@@ -86,11 +88,34 @@ IMAGES = {FileKind.JPEG, FileKind.PNG}
 HEARTBEAT_SECONDS = 20
 # Compteurs par adresse : larges, tout un bureau peut partager la même.
 send_limit = RateLimit(maximum=300, window_seconds=60)
+# Par personne : un bureau partage la même adresse, et chacun garde sa part.
+person_send_limit = RateLimit(maximum=120, window_seconds=60)
+overview_limit = RateLimit(maximum=180, window_seconds=60)
 search_limit = RateLimit(maximum=60, window_seconds=60)
 typing_limit = RateLimit(maximum=600, window_seconds=60)
 
 Priority = Literal["normal", "important", "urgent"]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+def _clean(body: str) -> str:
+    """Texte brut, sans caractère de contrôle ni d'inversion du sens de lecture."""
+    text = unicodedata.normalize("NFC", body.replace("\r\n", "\n"))
+    return "".join(
+        c for c in text if c == "\n" or c == "\u200d" or unicodedata.category(c) not in ("Cc", "Cf")
+    ).strip()
+
+
+def _one_line(name: str) -> str:
+    """Un nom sert de titre de notification : visible, sur une ligne, sans inversion."""
+    name = " ".join(_clean(name).split())
+    if not name:
+        raise ValueError("nom vide")
+    return name
+
+
+Name = Annotated[str, StringConstraints(max_length=80), AfterValidator(_one_line)]
+# Numéro d'un message, dans les bornes de la base.
+Seq = Annotated[int, Field(ge=0, le=2**63 - 1)]
 
 
 # --- Modèles ---
@@ -157,6 +182,8 @@ class Overview(BaseModel):
     people: list[PersonOut]
     teams: list[TeamOut]
     conversations: list[ConversationLine]
+    # Groupes quittés depuis 30 jours au plus, encore lisibles jusqu'au départ.
+    former: list[former.FormerGroup]
     reports_to_handle: int
     # Rappels arrivés et envois prévus qui attendent une décision.
     later: int
@@ -314,7 +341,7 @@ class PinIn(BaseModel):
 
 
 class ReadIn(BaseModel):
-    seq: int = Field(ge=0)
+    seq: Seq
     thread_id: uuid.UUID | None = None
 
 
@@ -344,14 +371,6 @@ class DeviceRef(BaseModel):
 
 
 # --- Aides ---
-
-
-def _clean(body: str) -> str:
-    """Texte brut, sans caractère de contrôle ni d'inversion du sens de lecture."""
-    text = unicodedata.normalize("NFC", body.replace("\r\n", "\n"))
-    return "".join(
-        c for c in text if c == "\n" or c == "\u200d" or unicodedata.category(c) not in ("Cc", "Cf")
-    ).strip()
 
 
 def _fold(text: str) -> str:
@@ -518,8 +537,30 @@ def _unread(
 # --- Liste et présence ---
 
 
+def _known_before(
+    db: Session,
+    me: policy.Person,
+    conversations: Sequence[uuid.UUID],
+    people: Mapping[uuid.UUID, policy.Person],
+    at: datetime,
+) -> set[uuid.UUID]:
+    """Anciens comptes dont le nom reste utile : ils ont pris part à ces conversations, ou à un
+    signalement que la personne traite."""
+    found = set(
+        db.scalars(
+            select(Message.author_id).where(Message.conversation_id.in_(conversations)).distinct()
+        )
+    ) | set(
+        db.scalars(
+            select(Participant.user_id).where(Participant.conversation_id.in_(conversations))
+        )
+    )
+    return found | former.authors(db, me, at) | concerned(db, me.id, people.values())
+
+
 @router.get("", response_model=Overview)
 def overview(request: Request, session: Reader, db: DB) -> Overview:
+    overview_limit.hit(str(session.user_id))
     at = now(request)
     box = cipher(request)
     service.ensure_teams(db, at)
@@ -603,11 +644,14 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
     ]
     settings: Settings = request.app.state.settings
     profiles = db.scalars(
-        select(PersonProfile).order_by(PersonProfile.given_name, PersonProfile.family_name)
+        select(PersonProfile)
+        .where(PersonProfile.user_id.in_({me.id, *people, *_known_before(db, me, ids, people, at)}))
+        .order_by(PersonProfile.given_name, PersonProfile.family_name)
     ).all()
-    photos = current_photos(db, [p.user_id for p in profiles])
+    photos = current_photos(db, [p.user_id for p in profiles if p.user_id in people])
     statuses = _statuses(db, box, at)
-    # L'annuaire est ouvert à tous (SPEC §6.A) : les noms ne révèlent rien de plus.
+    # L'annuaire est ouvert à tous (SPEC §6.A). D'un ancien compte, seulement le nom, et
+    # seulement s'il a écrit là où la personne lit.
     return Overview(
         me=me.id,
         can_create_group=policy.may_create_group(me).allowed,
@@ -632,6 +676,7 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         ],
         teams=team_lines,
         conversations=lines,
+        former=former.groups(db, me, at),
         reports_to_handle=len(waiting_reports(db, me.id, people.values())),
         later=later.to_look_at(db, me),
     )
@@ -965,8 +1010,8 @@ def messages(
     conversation_id: uuid.UUID,
     session: Reader,
     db: DB,
-    before: int | None = None,
-    after: int | None = None,
+    before: Seq | None = None,
+    after: Seq | None = None,
     around: uuid.UUID | None = None,
     thread: uuid.UUID | None = None,
 ) -> MessagePage:
@@ -1099,6 +1144,7 @@ def deliver(
     at: datetime,
 ) -> None:
     """Un message vient d'être écrit : lu par son auteur, annoncé, notifié."""
+    person_send_limit.hit(str(row.author_id))
     notice = delivery.announce(db, seen, row, body)
     background.add_task(
         push.send_message,
@@ -1190,6 +1236,7 @@ def pin(request: Request, message_id: uuid.UUID, data: PinIn, session: Writer, d
     me = service.person(db, session.user_id, at)
     row, seen = message(db, me, message_id, lock=True)
     check(policy.may_pin(me, seen.rule))
+    writable(db, me, seen, at)
     if row.deleted_at is not None:
         raise refused(409, "message_deleted", "Ce message est supprimé.")
     row.pinned_at = at if data.pinned else None
@@ -1259,7 +1306,10 @@ def read_attachment(
             raise not_found
     else:
         me = service.person(db, session.user_id, at)
-        found = service.message_for(db, me, row.message_id)
+        # Aussi un groupe quitté depuis peu, si le fichier date de son passage.
+        found = service.message_for(db, me, row.message_id) or service.former_message(
+            db, me, row.message_id, at
+        )
         if (found is None or found[0].deleted_at is not None) and not handles(
             db, me.id, row.message_id, at
         ):
@@ -1385,6 +1435,8 @@ def add_device(request: Request, data: DeviceIn, session: Writer, db: DB) -> Don
         "public_key": device_key,
         "auth_secret": secret,
         "active": True,
+        "kind": "web",
+        "session_id": session.id,
         "updated_at": now(request),
     }
     db.execute(
@@ -1392,6 +1444,14 @@ def add_device(request: Request, data: DeviceIn, session: Writer, db: DB) -> Don
         .values(endpoint=data.endpoint, **values)
         .on_conflict_do_update(index_elements=[PushSubscription.endpoint], set_=values)
     )
+    push.keep_latest(db, session.user_id, now(request))
+    return Done()
+
+
+@router.post("/devices/silence", response_model=Done)
+def silence_devices(request: Request, session: Writer, db: DB) -> Done:
+    """Tous ses appareils d'un coup, dont celui qu'on n'a plus en main."""
+    push.silence(db, session.user_id, now(request))
     return Done()
 
 
@@ -1441,14 +1501,18 @@ async def stream(request: Request, session: Reader) -> EventStreamResponse:
     async def events() -> AsyncIterator[str]:
         try:
             yield "retry: 3000\n\n"
+            checked = time.monotonic()
             while True:
                 try:
                     event = await asyncio.wait_for(opened.events.get(), HEARTBEAT_SECONDS)
-                    yield f"data: {event}\n\n"
                 except TimeoutError:
+                    event = None
+                # Selon l'heure, pas selon le silence : un flux actif ne survit pas à la session.
+                if event is None or time.monotonic() - checked >= HEARTBEAT_SECONDS:
                     if not await run_in_threadpool(_still_allowed, request, session.id):
                         return
-                    yield ": en vie\n\n"
+                    checked = time.monotonic()
+                yield ": en vie\n\n" if event is None else f"data: {event}\n\n"
         finally:
             center.close(opened)
 

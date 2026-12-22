@@ -98,3 +98,4 @@ def message(
 
 def writable(db: Session, me: policy.Person, seen: service.Seen, at: datetime) -> None:
     check(service.may_write(db, me, seen, at))
+    service.hold(db, seen.row.id)

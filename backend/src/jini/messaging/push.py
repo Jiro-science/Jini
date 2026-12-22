@@ -16,9 +16,10 @@ import os
 import re
 import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from functools import lru_cache
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 import http_ece
@@ -56,6 +57,10 @@ PREVIEW = 120
 TTL_SECONDS = 24 * 3600
 TIMEOUT_SECONDS = 5
 GONE = {404, 410}
+# Par personne : au-delà, le plus ancien est coupé.
+MAX_DEVICES = 10
+# Pour un message : des services lents n'occupent ni l'API ni le worker plus longtemps.
+SENDING_SECONDS = 30
 
 
 def allowed_endpoint(endpoint: str) -> bool:
@@ -65,7 +70,9 @@ def allowed_endpoint(endpoint: str) -> bool:
     except ValueError:
         return False
     return (
-        parts.scheme == "https"
+        # Ni espace ni caractère de contrôle : l'adresse serait refusée à l'envoi.
+        re.fullmatch(r"[!-~]+", endpoint) is not None
+        and parts.scheme == "https"
         and port in (None, 443)
         and parts.username is None
         and parts.password is None
@@ -151,6 +158,35 @@ def plain(body: str, names: dict[uuid.UUID, str]) -> str:
     return text if len(text) <= PREVIEW else text[: PREVIEW - 1].rstrip() + "…"
 
 
+def silence(
+    db: Session, user_id: uuid.UUID, at: datetime, session_id: uuid.UUID | None = None
+) -> None:
+    """Coupe les appareils d'une personne : tous, ou ceux d'une session qui se ferme. Un téléphone
+    perdu ne montre plus le début des messages."""
+    chosen = [PushSubscription.user_id == user_id, PushSubscription.active]
+    if session_id is not None:
+        chosen.append(PushSubscription.session_id == session_id)
+    db.execute(update(PushSubscription).where(*chosen).values(active=False, updated_at=at))
+
+
+def keep_latest(db: Session, user_id: uuid.UUID, at: datetime) -> None:
+    kept = (
+        select(PushSubscription.id)
+        .where(PushSubscription.user_id == user_id, PushSubscription.active)
+        .order_by(PushSubscription.updated_at.desc(), PushSubscription.id)
+        .limit(MAX_DEVICES)
+    )
+    db.execute(
+        update(PushSubscription)
+        .where(
+            PushSubscription.user_id == user_id,
+            PushSubscription.active,
+            PushSubscription.id.not_in(kept),
+        )
+        .values(active=False, updated_at=at)
+    )
+
+
 def recipients(db: Session, message: Message, at: datetime) -> set[uuid.UUID]:
     """Les participants, sauf l'auteur et les conversations en sourdine. Dans un canal, comme sur
     Teams : seulement les personnes mentionnées, ou à qui l'on répond."""
@@ -197,7 +233,7 @@ def send_message(
         opens = f"{conversation}:{message.thread_id}" if message.thread_id else str(conversation)
         people = recipients(db, message, at)
     content = {"title": title, "body": preview, "path": f"/messagerie#{opens}", "tag": opens}
-    return _send(engine, settings, people, content, transport)
+    return deliver(engine, settings, people, content, at, transport)
 
 
 def send_personal(
@@ -208,6 +244,7 @@ def send_personal(
     title: str,
     preview: str,
     opens: str | None,
+    at: datetime,
     transport: httpx.BaseTransport | None = None,
 ) -> int:
     """Rappel ou envoi non parti : aux appareils de cette personne seulement."""
@@ -215,22 +252,64 @@ def send_personal(
         return 0
     path = f"/messagerie#{opens}" if opens else "/messagerie"
     content = {"title": title, "body": preview, "path": path, "tag": f"later:{opens or ''}"}
-    return _send(engine, settings, {user_id}, content, transport)
+    return deliver(engine, settings, {user_id}, content, at, transport)
 
 
-def _send(
+class Device(NamedTuple):
+    id: uuid.UUID
+    kind: str
+    endpoint: str
+    public_key: bytes | None
+    auth_secret: bytes | None
+
+
+def _send_web(
+    client: httpx.Client, settings: Settings, device: Device, payload: bytes
+) -> int | None:
+    """Web Push : le statut rendu, ou None si l'appareil ne peut pas être joint."""
+    if (
+        device.public_key is None
+        or device.auth_secret is None
+        or not allowed_endpoint(device.endpoint)
+    ):
+        return None
+    response = client.post(
+        device.endpoint,
+        content=encrypt(payload, device.public_key, device.auth_secret),
+        headers={
+            "Authorization": authorization(settings, device.endpoint),
+            "Content-Encoding": "aes128gcm",
+            "TTL": str(TTL_SECONDS),
+            "Urgency": "high",
+        },
+    )
+    return response.status_code
+
+
+# Un service d'envoi par type d'appareil. L'application mobile ajoutera « expo » ici : ni la table,
+# ni les règles de `deliver` ne changent.
+SENDERS: dict[str, Callable[[httpx.Client, Settings, Device, bytes], int | None]] = {
+    "web": _send_web
+}
+
+
+def deliver(
     engine: Engine,
     settings: Settings,
     people: set[uuid.UUID],
     content: dict[str, Any],
+    at: datetime,
     transport: httpx.BaseTransport | None,
 ) -> int:
+    """Seul passage vers un appareil, quel que soit le service. Un compte bloqué ou désactivé, ou
+    sans droit à la messagerie, ne reçoit rien, même si l'appelant l'a oublié."""
     with Session(engine) as db:
+        allowed = [uid for uid, p in service.people(db, people, at).items() if p.member]
         devices = [
-            (d.id, d.endpoint, d.public_key, d.auth_secret)
+            Device(d.id, d.kind, d.endpoint, d.public_key, d.auth_secret)
             for d in db.scalars(
                 select(PushSubscription).where(
-                    PushSubscription.active, PushSubscription.user_id.in_(people)
+                    PushSubscription.active, PushSubscription.user_id.in_(allowed)
                 )
             )
         ]
@@ -238,35 +317,33 @@ def _send(
         return 0
     payload = json.dumps(content, ensure_ascii=False).encode()
     sent, gone = 0, []
+    deadline = time.monotonic() + SENDING_SECONDS
     with httpx.Client(
         timeout=TIMEOUT_SECONDS, follow_redirects=False, transport=transport
     ) as client:
-        for device, endpoint, device_key, auth_secret in devices:
-            if not allowed_endpoint(endpoint):
+        for device in devices:
+            if time.monotonic() > deadline:
+                logger.warning("Notifications interrompues : services trop lents")
+                break
+            send = SENDERS.get(device.kind)
+            if send is None:
                 continue
             try:
-                response = client.post(
-                    endpoint,
-                    content=encrypt(payload, device_key, auth_secret),
-                    headers={
-                        "Authorization": authorization(settings, endpoint),
-                        "Content-Encoding": "aes128gcm",
-                        "TTL": str(TTL_SECONDS),
-                        "Urgency": "high",
-                    },
-                )
-            except httpx.HTTPError as exc:
+                status = send(client, settings, device, payload)
+            except Exception as exc:  # Un appareil fautif ne prive pas les suivants.
                 logger.warning("Notification non envoyée : %s", type(exc).__name__)
                 continue
-            if response.status_code in GONE:
-                gone.append(device)
-            elif response.is_success:
+            if status in GONE:
+                gone.append(device.id)
+            elif status is not None and 200 <= status < 300:
                 sent += 1
-            else:
-                logger.warning("Notification refusée : statut %d", response.status_code)
+            elif status is not None:
+                logger.warning("Notification refusée : statut %d", status)
     if gone:
         with Session(engine) as db, db.begin():
             db.execute(
-                update(PushSubscription).where(PushSubscription.id.in_(gone)).values(active=False)
+                update(PushSubscription)
+                .where(PushSubscription.id.in_(gone))
+                .values(active=False, updated_at=at)
             )
     return sent

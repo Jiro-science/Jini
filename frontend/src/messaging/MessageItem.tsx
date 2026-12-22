@@ -193,9 +193,10 @@ export default function MessageItem({
           </button>
         )}
       </div>
-      {!message.deleted && (
+      {/* Un message supprimé se signale encore : le supprimer ne l'efface pas aussitôt. */}
+      {(!message.deleted || message.author_id !== me) && (
         <div className="message-tools">
-          {canAct && (
+          {canAct && !message.deleted && (
             <button type="button" className="icon-button" aria-label="Répondre" onClick={onReply}>
               <Icon name="reply" />
             </button>

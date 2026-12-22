@@ -1,4 +1,4 @@
-import { addDevice, removeDevice } from './api'
+import { addDevice, removeDevice, silenceDevices } from './api'
 
 // Notifications sur cet appareil (Web Push). Le contenu voyage chiffré jusqu'à l'appareil.
 
@@ -46,6 +46,12 @@ export async function disableDevice(): Promise<void> {
   if (!subscription) return
   await removeDevice(subscription.endpoint)
   await subscription.unsubscribe()
+}
+
+/** Partout, y compris sur un téléphone perdu. */
+export async function silenceEverywhere(): Promise<void> {
+  await silenceDevices()
+  await (await current())?.unsubscribe()
 }
 
 const OWNER = 'jini.device-owner'

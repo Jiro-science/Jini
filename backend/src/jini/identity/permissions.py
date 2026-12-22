@@ -22,7 +22,7 @@ l'ID token gardés dans la session :
 
 import logging
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -368,36 +368,60 @@ def role_rights(db: Session) -> tuple[tuple[str, frozenset[str], frozenset[str]]
 
 
 def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
-    """Fonctions en cours et qualités actives à l'instant `at` (dates de début et de fin).
+    """Fonctions en cours et qualités actives à l'instant `at` (dates de début et de fin)."""
+    return roles_of_many(db, [user_id], at)[user_id]
+
+
+def roles_of_many(
+    db: Session, user_ids: Collection[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, Roles]:
+    """Les rôles de plusieurs personnes, sans une série de requêtes par personne.
 
     Une fonction ou qualité créée par l'initialisation ne compte qu'une fois l'initialisation
     confirmée par le Président et un fondateur (ADR-0022)."""
     functions = db.execute(
-        select(FunctionAssignment.function, FunctionAssignment.bootstrap_run_id).where(
-            FunctionAssignment.user_id == user_id,
+        select(
+            FunctionAssignment.user_id,
+            FunctionAssignment.function,
+            FunctionAssignment.bootstrap_run_id,
+        ).where(
+            FunctionAssignment.user_id.in_(user_ids),
             FunctionAssignment.started_at <= at,
             or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
         )
     ).all()
     capacities = db.execute(
-        select(CapacityAssignment.capacity, CapacityAssignment.bootstrap_run_id).where(
-            CapacityAssignment.user_id == user_id,
+        select(
+            CapacityAssignment.user_id,
+            CapacityAssignment.capacity,
+            CapacityAssignment.bootstrap_run_id,
+        ).where(
+            CapacityAssignment.user_id.in_(user_ids),
             CapacityAssignment.started_at <= at,
             or_(CapacityAssignment.ended_at.is_(None), CapacityAssignment.ended_at > at),
         )
     ).all()
-    runs = {run for _, run in [*functions, *capacities] if run is not None}
+    runs = {run for _, _, run in [*functions, *capacities] if run is not None}
     confirmed = confirmed_runs(db, runs) if runs else frozenset()
-    held = {Capacity(v) for v, run in capacities if run is None or run in confirmed}
+    rights = role_rights(db)
+    held: dict[uuid.UUID, tuple[set[Function], set[Capacity]]] = {
+        uid: (set(), set()) for uid in user_ids
+    }
+    for uid, function, run in functions:
+        if run is None or run in confirmed:
+            held[uid][0].add(Function(function))
+    for uid, capacity, run in capacities:
+        if run is None or run in confirmed:
+            held[uid][1].add(Capacity(capacity))
     # RG-02 (ADR-0030) : un associé extérieur n'ouvre de droits qu'avec au moins une action
     # effective. Un fondateur a ses droits dès le départ (décision du porteur, 17/11/2026).
-    if Capacity.EXTERNAL_SHAREHOLDER in held and effective_shares(db, user_id) <= 0:
-        held.discard(Capacity.EXTERNAL_SHAREHOLDER)
-    return Roles(
-        functions=frozenset(Function(v) for v, run in functions if run is None or run in confirmed),
-        capacities=frozenset(held),
-        rights=role_rights(db),
-    )
+    for uid, (_, owned) in held.items():
+        if Capacity.EXTERNAL_SHAREHOLDER in owned and effective_shares(db, uid) <= 0:
+            owned.discard(Capacity.EXTERNAL_SHAREHOLDER)
+    return {
+        uid: Roles(functions=frozenset(f), capacities=frozenset(c), rights=rights)
+        for uid, (f, c) in held.items()
+    }
 
 
 def permissions_for(roles: Roles) -> frozenset[Permission]:
