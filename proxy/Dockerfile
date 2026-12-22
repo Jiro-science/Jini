@@ -1,6 +1,6 @@
 # Proxy Jini : construit le frontend puis le sert avec Caddy.
 # Contexte de build : la racine du dépôt.
-FROM node:22.23.4-alpine3.24 AS build
+FROM node:22.24.0-alpine3.24 AS build
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN npm ci --ignore-scripts

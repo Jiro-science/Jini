@@ -224,6 +224,10 @@ const ADVICE_TEST_IDS: Record<Advice, string> = {
   backup: 'backup-passkey-recommended',
 }
 
+function passkeyJustAdded(): boolean {
+  return new URLSearchParams(window.location.search).get('passkey') === 'added'
+}
+
 function PasskeySetup({
   account,
   onRefreshed,
@@ -231,13 +235,18 @@ function PasskeySetup({
   account: AccountData
   onRefreshed: (account: AccountData) => void
 }) {
-  const [checking, setChecking] = useState(false)
-  const [failed, setFailed] = useState(false)
   const advice = adviceFor(account)
+  // Retour de Zitadel après l'ajout : la vérification part d'emblée, sans état changé dans l'effet.
+  const [checking, setChecking] = useState(() => advice !== null && passkeyJustAdded())
+  const [failed, setFailed] = useState(false)
 
-  async function check() {
+  function check() {
     setChecking(true)
     setFailed(false)
+    void refresh()
+  }
+
+  async function refresh() {
     try {
       const refreshed = await refreshPasskeys()
       // Des accès viennent de s'ouvrir : le menu se relit avec eux.
@@ -256,10 +265,9 @@ function PasskeySetup({
   const waiting = advice !== null
   useEffect(() => {
     if (!waiting) return
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('passkey') === 'added') {
+    if (passkeyJustAdded()) {
       window.history.replaceState(null, '', window.location.pathname)
-      void check()
+      void refresh()
     }
     const back = () => {
       if (document.visibilityState === 'visible') void check()
