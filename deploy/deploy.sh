@@ -27,6 +27,21 @@ TARGET_DIR="${JINI_ROOT:-/opt/jini}/$TARGET_ENV"
 cd "$TARGET_DIR"
 umask 077
 
+# Audit M2 (22/12/2026) : l'environnement vient de la cible, jamais d'une ligne oubliée du .env
+# (sans elle, Compose et l'API se croiraient en local et couperaient les garde-fous de serveur).
+# La variable du shell l'emporte sur le .env dans Compose.
+env_value() { sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '"'"'"'[:space:]'; }
+declared=$(env_value JINI_ENVIRONMENT)
+if [ -n "$declared" ] && [ "$declared" != "$TARGET_ENV" ]; then
+  echo "Refusé : JINI_ENVIRONMENT=$declared dans .env, cible $TARGET_ENV." >&2
+  exit 1
+fi
+case "$(env_value JINI_LOCAL_TEST_ACCOUNTS)" in
+  "" | false | False | 0) ;;
+  *) echo "Refusé : JINI_LOCAL_TEST_ACCOUNTS est interdit sur un serveur." >&2; exit 1 ;;
+esac
+export JINI_ENVIRONMENT="$TARGET_ENV"
+
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
 compose() {

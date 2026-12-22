@@ -22,7 +22,7 @@ from jini.audit.journal import Category, Context, record_event
 from jini.capital.models import Shareholder
 from jini.db.session import db_session
 from jini.identity.models import FunctionAssignment, User
-from jini.identity.permissions import Permission, requires, roles_of
+from jini.identity.permissions import Permission, requires, session_roles
 from jini.identity.roles import Capacity, Function
 from jini.identity.sessions import CurrentSession, now
 from jini.objectives.models import Objective, ObjectiveDepartment, ObjectiveEvent, ObjectiveItem
@@ -55,8 +55,9 @@ def _text(value: str) -> str:
     return value
 
 
-def _viewer(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Viewer:
-    roles = roles_of(db, user_id, at)
+def _viewer(db: Session, session: CurrentSession, at: datetime) -> policy.Viewer:
+    user_id = session.user_id
+    roles = session_roles(db, session, at)
     departments = frozenset(
         d
         for d in db.scalars(
@@ -79,6 +80,7 @@ def _viewer(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Viewer:
         founder=Capacity.FOUNDER in roles.capacities,
         shareholder=shareholder and bool(roles.capacities),
         departments=departments if roles.functions else frozenset(),
+        tech_admin=Function.TECH_ADMIN in roles.functions,
     )
 
 
@@ -236,7 +238,7 @@ def objectives(
     session: Annotated[CurrentSession, requires(Permission.OBJECTIVES_USE)],
     db: DB,
 ) -> ObjectiveView:
-    viewer = _viewer(db, session.user_id, now(request))
+    viewer = _viewer(db, session, now(request))
     can_create = policy.may_create(viewer).allowed
     active = set(db.scalars(select(User.id).where(User.status == "active")))
     return ObjectiveView(
@@ -321,7 +323,7 @@ def create(
     db: DB,
 ) -> ObjectiveOut:
     instant = now(request)
-    viewer = _viewer(db, session.user_id, instant)
+    viewer = _viewer(db, session, instant)
     allowed = policy.may_create(viewer)
     if not allowed.allowed:
         raise _refused(403, "objective_create_refused", allowed.reason or "Refusé.")
@@ -364,7 +366,7 @@ def _editable(
         {"key": f"jini.objective.{objective_id}"},
     )
     instant = now(request)
-    viewer = _viewer(db, session.user_id, instant)
+    viewer = _viewer(db, session, instant)
     row = db.get(Objective, objective_id)
     if row is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)

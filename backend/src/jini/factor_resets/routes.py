@@ -5,8 +5,8 @@ fois**, après avoir vérifié son identité en face à face ou en visio ; jamai
 
 - `GET /api/factor-resets` : les déblocages faits, et les personnes que l'on peut débloquer.
 - `POST /api/factor-resets` : débloquer, dans cet ordre : sessions de Jini fermées, sessions de
-  Zitadel fermées, facteurs retirés et vérifiés, puis mail de récupération à la personne et mail
-  à tous les fondateurs.
+  Zitadel fermées, facteurs retirés et vérifiés, ancien mot de passe rendu inutilisable, puis
+  mail de récupération à la personne et mail à tous les fondateurs.
 
 Qui débloque est décidé par `policies.factor_resets`. Tracé au journal de sécurité, ancré pour
 un rôle sensible ; authentification récente et CSRF exigés.
@@ -14,7 +14,7 @@ un rôle sensible ; authentification récente et CSRF exigés.
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 import httpx2 as httpx
@@ -43,6 +43,8 @@ logger = logging.getLogger("jini.security")
 router = APIRouter(tags=["factor-resets"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
 PAGE = JiniPath("/reinitialisations")
+# Un déblocage à l'instant pour la même personne : le second s'arrête (audit F2).
+RECENT = timedelta(minutes=5)
 
 
 def _refused(status: int, code: str, message: str) -> HTTPException:
@@ -220,16 +222,28 @@ def reset_factors(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
         {"key": f"jini.factor_reset.person:{person.id}"},
     )
-    # 1. Toutes les sessions de Jini d'abord, gardées fermées même si Zitadel échoue ensuite.
+    # Le verrou reste tenu jusqu'à la fin (une seule transaction) : un second déblocage lancé en
+    # même temps attend, puis voit celui-ci et s'arrête (audit F2).
+    recent = db.scalar(
+        select(FactorResetExecution.reset_id)
+        .join(FactorReset, FactorReset.id == FactorResetExecution.reset_id)
+        .where(FactorReset.person_id == person.id, FactorResetExecution.executed_at >= at - RECENT)
+    )
+    if recent is not None:
+        raise _refused(409, "factor_reset_recent", "Cette personne vient d'être débloquée.")
+    # 1. Toutes les sessions de Jini d'abord.
     jini_sessions = _end_jini_sessions(db, person.id, at, me.id)
-    db.commit()
     accounts = resetter(request)
-    # 2. Sessions de Zitadel, puis facteurs retirés et vérifiés.
+    # 2. Sessions de Zitadel, facteurs retirés et vérifiés, ancien mot de passe inutilisable.
     try:
         zitadel_sessions = accounts.end_sessions(person_user.idp_subject)
         removed = accounts.remove_factors(person_user.idp_subject)
+        # L'ancien mot de passe ne sert plus (audit E3) : seul le lien du mail en donne un.
+        accounts.lock_password(person_user.idp_subject)
     except (ZitadelConfigError, httpx.HTTPError, OSError) as exc:
         logger.warning("Déblocage non fait dans Zitadel : %s", type(exc).__name__)
+        # Les sessions de Jini restent fermées, même si Zitadel a échoué.
+        db.commit()
         raise _refused(502, "accounts_unavailable", "Déblocage impossible.") from exc
     # 3. Mail à la personne : de quoi choisir un nouveau mot de passe.
     recovery_sent = False

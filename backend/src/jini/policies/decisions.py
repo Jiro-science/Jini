@@ -31,7 +31,7 @@ import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from jini.identity.roles import Capacity, Function
+from jini.identity.roles import SENSITIVE_ROLES, Capacity, Function
 from jini.policies.common import PolicyDecision, allow, block
 
 # Fonctions qu'une décision peut nommer ou terminer.
@@ -145,6 +145,18 @@ def confirmation_required(
     if record.concerns_presidency or record.changes_rights:
         return True
     return recorder_id not in organisation.presidents()
+
+
+def alerts_founders(recorder_id: uuid.UUID, record: DecisionRecord) -> bool:
+    """Tous les fondateurs sont prévenus (porteur, 22/12/2026, audit E4) quand l'auteur se
+    nomme lui-même, ou qu'un rôle sensible est donné ou retiré : l'effet reste immédiat, mais
+    personne ne se donne un rôle sans que les fondateurs le voient."""
+    if recorder_id in record.beneficiaries:
+        return True
+    return any(
+        effect.function in SENSITIVE_ROLES or effect.capacity in SENSITIVE_ROLES
+        for effect in record.effects
+    )
 
 
 def eligible_confirmers(

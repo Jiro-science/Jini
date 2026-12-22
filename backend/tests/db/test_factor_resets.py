@@ -34,6 +34,9 @@ class FakeResetter:
         self.calls.append(("remove_factors", subject))
         return 2
 
+    def lock_password(self, subject: str) -> None:
+        self.calls.append(("lock_password", subject))
+
     def recovery_code(self, subject: str) -> RecoveryCode:
         self.calls.append(("recovery_code", subject))
         return RecoveryCode("K7Q2ZP")
@@ -146,6 +149,7 @@ def test_the_president_unlocks_an_employee_in_one_go(
     assert resetter.calls == [
         ("end_sessions", subject),
         ("remove_factors", subject),
+        ("lock_password", subject),
         ("recovery_code", subject),
     ]
     assert employee.get("/api/auth/session").status_code == 401
@@ -180,6 +184,11 @@ def test_a_founder_unlocks_the_president_and_failures_are_never_done(
     resetter.fail = False
     done = _unlock(team, team.founder, team.president, app_engine)
     assert done.status_code == 201, done.text
+    # Un second déblocage dans la foulée (double clic, deux fondateurs à la fois) s'arrête :
+    # un seul code de récupération (audit F2).
+    calls = len(resetter.calls)
+    assert _code(_unlock(team, team.founder, team.president, app_engine)) == "factor_reset_recent"
+    assert len(resetter.calls) == calls
 
 
 def test_reset_tables_are_append_only(

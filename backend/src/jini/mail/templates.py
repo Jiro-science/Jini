@@ -68,6 +68,10 @@ class NotificationTitle(StrEnum):
     # Registre des décisions (§5.4, #18) : à confirmer, ou bloquée faute de personne éligible.
     DECISION_TO_CONFIRM = "Une décision inscrite au registre attend votre confirmation"
     DECISION_BLOCKED = "Une décision est bloquée : personne ne peut la confirmer"
+    # Audit F3 : un employé inscrit par l'administrateur technique.
+    EMPLOYEE_REGISTERED = "Un employé a été inscrit dans Jini"
+    # Audit E4 : l'auteur se nomme lui-même, ou un rôle sensible change (porteur, 22/12/2026).
+    DECISION_SENSITIVE = "Une décision du registre change un rôle sensible : à vérifier"
     # Coffre-fort (§6.F) : un document arrive à échéance, ou est échu.
     VAULT_EXPIRING = "Un document du coffre-fort arrive à échéance"
     VAULT_EXPIRED = "Un document du coffre-fort est arrivé à échéance"

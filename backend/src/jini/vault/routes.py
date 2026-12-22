@@ -32,7 +32,7 @@ from jini.files.routes import _store
 from jini.files.types import MEDIA_TYPES, PREVIEWABLE, FileKind
 from jini.http.file_response import VerifiedFileResponse
 from jini.identity.models import FunctionAssignment, User
-from jini.identity.permissions import Permission, requires, roles_of
+from jini.identity.permissions import Permission, Roles, requires, roles_of, session_roles
 from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import vault as policy
@@ -55,8 +55,18 @@ def _context(request: Request) -> Context:
     )
 
 
-def _viewer(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Viewer:
-    roles = roles_of(db, user_id, at)
+def _viewer(db: Session, session: CurrentSession, at: datetime) -> policy.Viewer:
+    """Qui je suis pour le coffre-fort : sans passkey, un rôle sensible n'y a que le périmètre
+    d'un employé (audit E1)."""
+    return _viewer_for(db, session.user_id, at, session_roles(db, session, at))
+
+
+def _viewer_for(
+    db: Session, user_id: uuid.UUID, at: datetime, roles: Roles | None = None
+) -> policy.Viewer:
+    """Une autre personne (destinataire d'une lecture demandée, membre d'un pôle) : ses rôles."""
+    if roles is None:
+        roles = roles_of(db, user_id, at)
     departments = frozenset(
         d
         for d in db.scalars(
@@ -290,7 +300,7 @@ def vault(
 ) -> VaultView:
     instant = now(request)
     alert_days = int(current(request, db).vault_expiry_alert_days)
-    return _view(db, _viewer(db, session.user_id, instant), instant.date(), alert_days)
+    return _view(db, _viewer(db, session, instant), instant.date(), alert_days)
 
 
 @router.post("/vault", response_model=DocumentOut, status_code=201)
@@ -301,7 +311,7 @@ def add_document(
     db: DB,
 ) -> DocumentOut:
     instant = now(request)
-    viewer = _viewer(db, session.user_id, instant)
+    viewer = _viewer(db, session, instant)
     sensitive = (
         body.sensitive
         if body.sensitive is not None
@@ -394,7 +404,7 @@ def create_link(
 ) -> LinkOut:
     instant = now(request)
     row = db.get(VaultDocument, document_id)
-    if row is None or not _can_see(db, _viewer(db, session.user_id, instant), row):
+    if row is None or not _can_see(db, _viewer(db, session, instant), row):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     settings: Settings = request.app.state.settings
     token = secrets.token_urlsafe(32)
@@ -446,7 +456,7 @@ def download(
         or link.user_id != session.user_id
         or link.used_at is not None
         or instant >= link.expires_at
-        or not _can_see(db, _viewer(db, session.user_id, instant), document)
+        or not _can_see(db, _viewer(db, session, instant), document)
     ):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored = db.get(StoredFile, document.file_id)

@@ -59,6 +59,15 @@ retirer ou renommer que dans une livraison ultérieure, une fois la précédente
   `JINI_ANCHOR_S3_ACCESS_KEY_ID`, `JINI_ANCHOR_S3_SECRET_ACCESS_KEY`. Sans eux, le worker refuse de
   démarrer.
 
+- **Freinage de la page de connexion (audit M3, porteur 22/12/2026)** : Zitadel ne verrouille
+  plus un compte après des mots de passe faux (sinon n'importe qui bloquerait le Président en
+  tapant son adresse). Poser chez Cloudflare une règle de limitation de débit sur
+  `auth.<domaine>`, chemins `/ui/v2/login*` et `/oauth/v2/*` en POST : au plus 10 requêtes par
+  minute et par adresse IP, puis blocage 10 minutes. La vérifier sur le staging.
+- **Environnement** : `deploy.sh` impose `JINI_ENVIRONMENT` = la cible et refuse un `.env` qui
+  dit autre chose ou qui active `JINI_LOCAL_TEST_ACCOUNTS` (audit M2). L'essai local du script
+  demande donc un `.env` de serveur (https, SMTP, buckets).
+
 ## Activation (ticket #26)
 
 Secrets du dépôt : `DEPLOY_SSH_KEY`, `DEPLOY_SSH_KNOWN_HOSTS`, `CF_ACCESS_CLIENT_ID`,

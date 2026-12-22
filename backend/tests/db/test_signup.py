@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from jini.identity.roles import Function
+from jini.mail import MemorySender, NotificationTitle
 
 from .capital_support import Team, _code
 from .test_expenses import Office
@@ -87,8 +88,23 @@ def test_the_tech_admin_registers_an_employee(
     assert _post(team, team.president, "/api/people/employees", body).status_code == 403
     admin = create_user()
     assign(admin, function=Function.TECH_ADMIN)
+    sender = MemorySender(team.application.state.settings)
+    team.application.state.mail_sender = sender
+    with app_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "VALUES (:u, 'Pres', 'Fictif', 'pres@example.test')"
+            ),
+            {"u": team.user_id(app_engine, team.president)},
+        )
     done = _post(team, admin, "/api/people/employees", body)
     assert done.status_code == 201, done.text
+    # Le Président est prévenu, sans le nom (audit F3).
+    alert = NotificationTitle.EMPLOYEE_REGISTERED.value
+    notices = [m for m in sender.sent if alert in m.text]
+    assert [m.recipients for m in notices] == [("pres@example.test",)]
+    assert "invente" not in notices[0].text
     user = done.json()["user_id"]
     assert _status(app_engine, user) == "active"
     with app_engine.connect() as c:

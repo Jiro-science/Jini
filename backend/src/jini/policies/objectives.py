@@ -37,6 +37,8 @@ class Viewer:
     founder: bool = False
     shareholder: bool = False
     departments: frozenset[uuid.UUID] = field(default_factory=frozenset)
+    # Aucun accès métier automatique (SPEC §3.2, audit F4) : ses propres objectifs seulement.
+    tech_admin: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,8 @@ class Objective:
 def may_see(viewer: Viewer, objective: Objective) -> bool:
     if viewer.id == objective.owner:
         return True
+    if viewer.tech_admin:
+        return False
     if objective.confidentiality == "all":
         return True
     if objective.confidentiality == "founders":

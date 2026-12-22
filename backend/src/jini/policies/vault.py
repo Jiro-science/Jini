@@ -145,6 +145,10 @@ def _in_audience(viewer: Viewer, audience: Audience, closed: bool) -> bool:
 
 
 def may_see(viewer: Viewer, document: Document) -> bool:
+    if "tech_admin" in viewer.roles:
+        # Aucun accès métier automatique (SPEC §3.2, audit F4) : ce qu'il a ajouté, ou ce qui le
+        # concerne, jamais un document ouvert « à tous ».
+        return viewer.id in (document.added_by, document.concerns)
     if document.audience is None:
         # Rangé avant les réglages par public (ADR-0042) : son niveau, ou qui l'a ajouté.
         return viewer.id == document.added_by or _level_allows(viewer, document.level)
