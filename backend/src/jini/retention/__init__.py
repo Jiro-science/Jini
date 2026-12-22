@@ -88,6 +88,11 @@ ERASE_STATUSES = text(
     "UPDATE jini.messaging_preferences SET status = NULL, status_until = NULL "
     "WHERE status_until <= :now"
 )
+# Envoi prévu resté sans décision (trop en retard, ou droit perdu) : effacé après 30 jours.
+ERASE_SCHEDULED = text(
+    "UPDATE jini.scheduled_messages SET body = NULL, state = 'cancelled' "
+    "WHERE state IN ('late', 'refused') AND settled_at < :erased_before"
+)
 UNSENT_ATTACHMENT_KEPT = timedelta(days=1)
 
 
@@ -122,6 +127,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         versions = connection.execute(ERASE_VERSIONS, erasure).rowcount
         attachments = connection.execute(ERASE_ATTACHMENTS, erasure).rowcount
         connection.execute(ERASE_POLL_OPTIONS)
+        scheduled = connection.execute(ERASE_SCHEDULED, erasure).rowcount
         statuses = connection.execute(ERASE_STATUSES, erasure).rowcount
     summary = {
         "sessions": sessions,
@@ -132,6 +138,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "message_versions": versions,
         "message_attachments": attachments,
         "message_statuses": statuses,
+        "scheduled_messages": scheduled,
     }
     logger.info(
         "Purge des données techniques : %d sessions, %d demandes de connexion, "
@@ -160,6 +167,7 @@ def run_retention(
         "message_versions_erased": purged["message_versions"],
         "message_attachments_erased": purged["message_attachments"],
         "message_statuses_erased": purged["message_statuses"],
+        "scheduled_messages_erased": purged["scheduled_messages"],
     }
     with Session(app_engine) as db, db.begin():
         record_event(

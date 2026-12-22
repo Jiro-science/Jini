@@ -65,6 +65,8 @@ export type Overview = {
   teams: Team[]
   conversations: Line[]
   reports_to_handle: number
+  /** Rappels arrivés, et envois prévus qui attendent une décision. */
+  later: number
 }
 export type Attachment = {
   id: string
@@ -267,6 +269,36 @@ export const forwardMessage = (id: string, conversation: string) =>
   send<Message>(`/messages/${id}/forward`, { conversation_id: conversation })
 export const saveMessage = (id: string, saved: boolean) => send(`/messages/${id}/save`, { saved })
 export const fetchSaved = () => get<{ messages: Hit[] }>('/saved')
+
+export type Scheduled = {
+  id: string
+  conversation_id: string
+  thread_id: string | null
+  body: string
+  priority: Priority
+  send_at: string
+  state: 'waiting' | 'late' | 'refused'
+}
+export type Later = {
+  scheduled: Scheduled[]
+  reminders: { remind_at: string; due: boolean; message: Hit }[]
+}
+export const fetchLater = () => get<Later>('/later')
+export const scheduleMessage = (
+  conversation: string,
+  planned: { body: string; priority: Priority; thread_id: string | null },
+  at: Date,
+) =>
+  send<Scheduled>(`/conversations/${conversation}/scheduled`, {
+    ...planned,
+    send_at: at.toISOString(),
+  })
+export const reschedule = (id: string, body: string, at: Date) =>
+  send<Scheduled>(`/scheduled/${id}/edit`, { body, send_at: at.toISOString() })
+export const cancelScheduled = (id: string) => send(`/scheduled/${id}/cancel`)
+/** `null` : plus de rappel. */
+export const remindMessage = (id: string, at: Date | null) =>
+  send(`/messages/${id}/remind`, { remind_at: at?.toISOString() ?? null })
 export const setStatus = (text: string, until: string) => send('/status', { text, until })
 export const clearStatus = () => send('/status/clear')
 export const editMessage = (id: string, body: string) =>

@@ -8,7 +8,7 @@ import { NotSignedInError } from '../api'
 // l'onglet est caché : « En ligne » veut dire « Jini est sous ses yeux ».
 
 export type LiveEvent = {
-  kind: 'message' | 'changed' | 'read' | 'typing' | 'conversation' | 'presence' | 'resync'
+  kind: 'message' | 'changed' | 'read' | 'typing' | 'conversation' | 'presence' | 'resync' | 'later'
   conversation?: string
   by?: string
   message?: string

@@ -34,7 +34,7 @@ from jini.http.rate_limit import RateLimit
 from jini.identity.models import User, UserSession
 from jini.identity.permissions import Permission, effective_permissions, roles_of
 from jini.identity.sessions import CurrentSession, now
-from jini.messaging import cards, polls, push, service, tabs, threads
+from jini.messaging import cards, delivery, later, polls, push, service, tabs, threads
 from jini.messaging.access import (
     DB,
     FORMER,
@@ -90,7 +90,6 @@ search_limit = RateLimit(maximum=60, window_seconds=60)
 typing_limit = RateLimit(maximum=600, window_seconds=60)
 
 Priority = Literal["normal", "important", "urgent"]
-PRIORITY_LABELS = {"important": "Important", "urgent": "Urgent"}
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
@@ -159,6 +158,8 @@ class Overview(BaseModel):
     teams: list[TeamOut]
     conversations: list[ConversationLine]
     reports_to_handle: int
+    # Rappels arrivés et envois prévus qui attendent une décision.
+    later: int
 
 
 class UnreadOut(BaseModel):
@@ -632,6 +633,7 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         teams=team_lines,
         conversations=lines,
         reports_to_handle=len(waiting_reports(db, me.id, people.values())),
+        later=later.to_look_at(db, me),
     )
 
 
@@ -1016,16 +1018,6 @@ def _root(db: Session, me: policy.Person, seen: service.Seen, message_id: uuid.U
     return row
 
 
-def _mention(db: Session, seen: service.Seen, row: Message, body: str, at: datetime) -> None:
-    """Seuls les participants sont mentionnés : une mention ne révèle rien à un tiers."""
-    called = service.mentioned(body)
-    if called:
-        for uid in called & service.readers(db, seen.row.id, at):
-            db.execute(
-                insert(Mention).values(message_id=row.id, user_id=uid).on_conflict_do_nothing()
-            )
-
-
 @router.post(
     "/conversations/{conversation_id}/messages",
     response_model=MessageOut,
@@ -1092,7 +1084,7 @@ def send(
     db.flush()
     for f in files:
         f.message_id = row.id
-    _mention(db, seen, row, body, at)
+    delivery.mention(db, seen, row, body, at)
     deliver(request, db, seen, row, body, background, at)
     return messages_out(request, db, session, [row], seen.hidden_until)[0]
 
@@ -1107,28 +1099,14 @@ def deliver(
     at: datetime,
 ) -> None:
     """Un message vient d'être écrit : lu par son auteur, annoncé, notifié."""
-    where = {}
-    if row.thread_id is None:
-        service.set_state(db, seen.row.id, row.author_id, read_until=row.seq, unread=False)
-    else:
-        threads.mark_read(db, row.author_id, row.thread_id, row.seq)
-        where = {"thread": str(row.thread_id)}
-    service.announce(db, "message", seen.row.id, by=row.author_id, **where)
-    db.flush()
-    known = names(db)
-    author = known.get(row.author_id, FORMER)
-    title = author if seen.row.kind == "direct" else f"{author} · {seen.row.name}"
-    if row.priority in PRIORITY_LABELS:
-        title = f"{PRIORITY_LABELS[row.priority]} · {title}"
-    # Une carte ne montre rien de la fiche : la notification part à des droits différents.
-    empty = "Élément de Jini partagé" if row.card_kind else "Fichier joint"
+    notice = delivery.announce(db, seen, row, body)
     background.add_task(
         push.send_message,
         engine_for(request.app.state.settings, request.app.state),
         request.app.state.settings,
-        row.id,
-        title=title,
-        preview=push.plain(body, known) or empty,
+        notice.message_id,
+        title=notice.title,
+        preview=notice.preview,
         at=at,
     )
 
@@ -1166,7 +1144,7 @@ def edit(
         db.add(MessageVersion(message_id=row.id, body=row.body, replaced_at=at))
         row.body = box.encrypt(body.encode(), row.id)
         row.edited_at = at
-        _mention(db, seen, row, body, at)
+        delivery.mention(db, seen, row, body, at)
         service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
         db.flush()
     return messages_out(request, db, session, [row], seen.hidden_until)[0]

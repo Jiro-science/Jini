@@ -76,6 +76,9 @@ GUIDE: tuple[Section, ...] = (
             "responsable, le budget du mois et les dépenses à valider.",
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
+            "L'horloge, à côté d'« Envoyer », prévoit l'envoi d'un texte. Il se change ou s'annule "
+            "dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : vous décidez.",
+            "« Me le rappeler », dans les actions d'un message, vous prévient à l'heure choisie.",
             "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "
             "conversation.",
             "Le triangle marque un message important, puis urgent. Une conversation en sourdine "
@@ -726,7 +729,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-22-3"
+NOTICE_VERSION = "2026-12-22-4"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -741,7 +744,8 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "saisissez ou validez et leurs justificatifs, votre moyen de remboursement si vous "
         "avancez des frais, et, pour la sécurité, l'adresse IP et l'appareil de vos connexions. "
         "Dans la messagerie : vos messages et fichiers, vos réponses aux sondages, ce que vous "
-        "avez lu ou gardé, et le statut que vous affichez, sans historique.",
+        "avez lu ou gardé, vos envois prévus et vos rappels, et le statut que vous affichez, "
+        "sans historique.",
     ),
     (
         "Qui les voit",

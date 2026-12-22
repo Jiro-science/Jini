@@ -221,6 +221,7 @@
 /* Mon statut et mes messages enregistrés. */
 .conversations-own {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0 1rem 0.75rem;
 }
@@ -1032,6 +1033,66 @@ a.message-card:hover {
   margin-top: 0.4rem;
 }
 
+.when-choice:not(.button, .nav-link) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.1rem 1rem;
+  width: 100%;
+  text-align: left;
+}
+
+.when-choice small,
+.later-list small {
+  color: var(--discret);
+}
+
+.composer-planned {
+  margin: 0;
+  padding: 0.5rem 1rem 0;
+  color: var(--discret);
+}
+
+.composer-tools .later {
+  margin-left: auto;
+}
+
+.composer-tools .later + .button {
+  margin-left: 0.35rem;
+}
+
+.later-list {
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.later-list li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--ligne);
+}
+
+.later-list p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin: 0;
+}
+
+.later-list .later-text {
+  display: block;
+  margin: 0.35rem 0 0.5rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.later-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .saved-list {
   margin: 1rem 0 0;
   padding: 0;
@@ -1113,6 +1174,18 @@ a.message-card:hover {
 }
 
 /* Conversation ouverte au téléphone : par-dessus la barre du bas, donc hors d'un calque à part. */
+/* Téléphone : l'icône seule, le mot reste lu par un lecteur d'écran. */
+@media (max-width: 30rem) {
+  .send-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 59.99rem) {
   .composer-tools .icon-button:not(.button, .nav-link) {
     min-width: 2.5rem;

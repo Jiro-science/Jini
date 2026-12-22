@@ -372,6 +372,14 @@ def mentioned(body: str) -> set[uuid.UUID]:
 # --- Temps réel ---
 
 
+def announce_person(db: Session, user_id: uuid.UUID) -> None:
+    """Une nouveauté pour cette personne seule : sa page relit sa liste."""
+    payload = json.dumps({"kind": "later", "to": str(user_id)})
+    db.execute(
+        text("SELECT pg_notify(:channel, :payload)"), {"channel": CHANNEL, "payload": payload}
+    )
+
+
 def announce(
     db: Session, kind: str, conversation_id: uuid.UUID, *, by: uuid.UUID, **ids: str
 ) -> None:

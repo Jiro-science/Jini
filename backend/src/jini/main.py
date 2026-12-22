@@ -44,6 +44,7 @@ from jini.loans.routes import router as loans_router
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
 from jini.messaging.comfort import router as messaging_comfort_router
+from jini.messaging.later_routes import router as messaging_later_router
 from jini.messaging.poll_routes import router as message_polls_router
 from jini.messaging.reports import router as message_reports_router
 from jini.messaging.routes import router as messaging_router
@@ -152,6 +153,7 @@ def create_app(
     app.include_router(messaging_router, prefix=API_PREFIX)
     app.include_router(messaging_comfort_router, prefix=API_PREFIX)
     app.include_router(message_polls_router, prefix=API_PREFIX)
+    app.include_router(messaging_later_router, prefix=API_PREFIX)
     app.include_router(message_reports_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :

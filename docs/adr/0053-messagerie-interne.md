@@ -150,6 +150,25 @@ Contrepartie assumée : Jini construit et entretient sa propre messagerie, plus 
   pôle un document est partagé.
 - **Valider depuis l'onglet ouvre la fiche existante** : même route, même circuit.
 
+## Choix faits à l'étape E (#195)
+
+- **L'envoi prévu garde l'identifiant du futur message**, et les deux s'écrivent dans la même
+  transaction : un arrêt du worker ne perd ni ne double rien, la clé primaire refuse le second.
+  La notification part après : un arrêt à cet instant précis peut la perdre, jamais le message.
+- **Droits relus à l'heure de l'envoi.** Perdus : rien ne part ; l'auteur encore actif est prévenu,
+  une personne partie ne l'est pas.
+- **Plus d'une heure de retard** : rien ne part, l'auteur envoie, change ou annule (porteur).
+- **Un texte seulement**, avec sa priorité, dans une conversation ou un fil : ni fichier, ni carte,
+  ni réponse citée, dont les droits peuvent changer d'ici l'envoi.
+- **50 envois prévus au plus par personne**, dans l'année. Personne d'autre ne les voit.
+- **Texte effacé** dès qu'il est parti (il est dans le message) ou annulé ; sans décision de son
+  auteur, après 30 jours, comme un message supprimé.
+- **Rappel** : un seul par personne et par message. Message supprimé ou conversation quittée : le
+  rappel s'éteint sans rien dire.
+- **Le worker reçoit les clés de la messagerie et des notifications**, et un réseau de sortie sur un
+  serveur : il en avait déjà besoin pour les mails et les ancrages dans R2, l'oubli ne se voyait pas
+  en local. Il ne publie toujours aucun port.
+
 ## Conséquences
 
 - La première mise en service réelle attend la messagerie, sauf décision du porteur de la faire après
