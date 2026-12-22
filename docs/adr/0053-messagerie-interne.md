@@ -16,9 +16,10 @@ n'est pas professionnel, et un seul outil pour tout facilite la vie de l'entrepr
 |---|---|
 | But | Remplacer WhatsApp pour le travail, en suivant les usages de Teams. |
 | Construire ou intégrer | **Construire dans Jini**, comme un module de l'API existante. |
-| Qui | Toute personne qui a un compte et des droits dans Jini. Un **associé extérieur** n'écrit qu'à la direction et aux fondateurs, et dans les groupes où on l'ajoute ; il ne voit ni les équipes ni leurs canaux. |
-| Conversations | Messages privés, groupes, **équipes avec canaux**. Chaque pôle est une équipe avec un canal « Général », ses membres y entrent automatiquement ; un canal général réunit toute l'entreprise, sauf les associés extérieurs. |
-| Création | Un groupe : tout le monde, sauf les associés extérieurs (usage de Teams). Un canal : le responsable du pôle. Une équipe commune à plusieurs pôles : la direction. |
+| Qui | Toute personne qui a un compte et des droits dans Jini. Une personne **seulement associée extérieure** n'écrit qu'à la direction et aux fondateurs, et dans les groupes où on l'ajoute ; elle ne voit ni les équipes ni leurs canaux. |
+| Cumul | **Associé extérieur et employé : les deux comptent.** Les droits s'additionnent (RG-01). S'il perd sa fonction, il redevient seulement associé extérieur : il sort des équipes et ne crée plus de groupe. Un tableau de cas le vérifiera. |
+| Conversations | Messages privés, groupes, **équipes avec canaux**. Chaque pôle est une équipe avec un canal « Général », ses membres y entrent automatiquement ; un canal général réunit toute l'entreprise, sauf les personnes seulement associées extérieures. |
+| Création | Un groupe : tout le monde, sauf les personnes seulement associées extérieures (usage de Teams). Un canal : le responsable du pôle. Une équipe commune à plusieurs pôles : la direction. |
 | Historique | Un nouveau membre voit tout l'historique d'un canal ; dans un groupe, la personne qui l'ajoute choisit. |
 | Contenu | Texte, images avec aperçu et fichiers (règles de SPEC §4.7), mentions, recherche, messages non lus, cartes d'objets Jini. Vocaux et réactions plus tard. |
 | Carte d'un objet | Une dépense, un document ou un objectif se partage par une carte. Elle **ne donne aucun droit** : le détail n'apparaît qu'à qui le voit déjà. |

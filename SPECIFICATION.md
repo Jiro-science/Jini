@@ -485,15 +485,17 @@ Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsAp
 
 **Conversations**
 - **Message privé** entre deux personnes, **groupe**, **équipe avec canaux**.
-- Chaque pôle est une équipe avec un canal « Général » ; ses membres y entrent et en sortent avec leur rattachement au pôle. Un canal général réunit toute l'entreprise, sauf les associés extérieurs.
+- Chaque pôle est une équipe avec un canal « Général » ; ses membres y entrent et en sortent avec leur rattachement au pôle. Un canal général réunit toute l'entreprise, sauf les personnes **seulement** associées extérieures.
 - Un nouveau membre voit tout l'historique d'un canal ; dans un groupe, la personne qui l'ajoute choisit.
 
 | Qui | Peut |
 |---|---|
-| Toute personne qui a des droits dans Jini, sauf l'associé extérieur | Écrire à ses collègues, créer un groupe |
+| Toute personne qui a une fonction en cours ou la qualité de fondateur, **même si elle est aussi associée extérieure** | Écrire à ses collègues, créer un groupe |
 | Responsable de pôle | Ajouter des canaux à l'équipe de son pôle |
 | Direction | Créer une équipe commune à plusieurs pôles |
-| **Associé extérieur** | Écrire à la direction et aux fondateurs, et dans les groupes où on l'ajoute ; il ne voit ni les équipes ni leurs canaux |
+| Personne **seulement** associée extérieure (aucune fonction en cours) | Écrire à la direction et aux fondateurs, et dans les groupes où on l'ajoute ; elle ne voit ni les équipes ni leurs canaux |
+
+Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève rien à un employé (RG-42).
 
 **Messages**
 - Texte, images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux et réactions : plus tard.
@@ -632,6 +634,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-39 | Une conversation privée ou de groupe n'est lisible que de ses participants ; aucun rôle n'y donne accès. | ADR-0053 |
 | RG-40 | Partager un objet de Jini dans un message ne donne aucun droit sur cet objet. | ADR-0053 |
 | RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
+| RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
 
 ---
 
