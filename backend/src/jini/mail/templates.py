@@ -61,6 +61,8 @@ class NotificationTitle(StrEnum):
     BUDGET_OVER = "Un pôle a dépassé son budget du mois"
     # Signalement sans réponse (ADR-0032) : rappel à 7 jours, remontée à 14 jours.
     REPORT_REMINDER = "Un signalement attend une réponse"
+    # Message signalé (§6.L, RG-41) : jamais le texte ni les personnes.
+    MESSAGE_REPORTED = "Un message signalé attend votre lecture dans Jini"
     REPORT_ESCALATED = "Un signalement sans réponse est porté au registre des décisions"
     # Fiche de paie déposée (§6.J) : un lien vers Jini, jamais le montant ni la fiche.
     PAYSLIP_AVAILABLE = "Une fiche de paie est disponible dans Jini"

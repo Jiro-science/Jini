@@ -4,9 +4,9 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 
 > **23 décembre 2026 : état pour un agent frais.** Fusionnés depuis : #182 (#26 staging préparé, à faire par le porteur avec `deploy/STAGING.md`), #184 (passe red team corrigée, rapport `docs/security/2026-12-23-attaque-red-team.md`), #186 (mises à jour Dependabot regroupées). Tri d'entretien fait : #132 et #123 fermés, 14 PR Dependabot fermées.
 > **Reste, dans l'ordre** (porteur, 22/12/2026) :
-> 1. Zitadel 4.23.1 : fait (PR #196, ADR-0013). #180 : PR `security/gotenberg-isole`.
-> 2. #180 (F5 : isoler Gotenberg de l'API).
-> 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service, en cinq étapes, une PR chacune : A #191, B #192, C #193, D #194, E #195 ; appels et calendrier dans une autre version. Puis son contrôle de sécurité, puis le staging (#26).
+> 1. Zitadel 4.23.1 : fait (PR #196, ADR-0013).
+> 2. #180 (F5, conversion en PDF) : fait (PR #197).
+> 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service, en cinq étapes, une PR chacune : A #191 (PR `feat/messaging-core` : module `backend/src/jini/messaging`, page `frontend/src/pages/Messaging.tsx`, parcours réel à deux personnes `npm run test:e2e:live` après `demo-seed`), B #192, C #193, D #194, E #195 ; appels et calendrier dans une autre version. Puis son contrôle de sécurité, puis le staging (#26).
 > 4. Python 3.15 (PR #109, avec #42) : peut attendre.
 >
 > **Décisions du porteur à respecter** :

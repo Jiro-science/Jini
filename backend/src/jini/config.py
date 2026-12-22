@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -149,6 +149,19 @@ class Settings(BaseSettings):
     # Coffre-fort (§6.F) : alerte avant l'échéance d'un document (choix prudent, journal #83).
     vault_expiry_alert_days: int = Field(default=30, ge=1, le=180)
 
+    # Messagerie (§6.L, ADR-0053) : clés de chiffrement du contenu, « 1:secret,2:secret » (la plus
+    # haute version chiffre, toutes déchiffrent). Les perdre rend tous les messages illisibles.
+    message_keys: SecretStr | None = None
+    # Notifications sur l'appareil (Web Push) : clé privée VAPID (P-256, base64url) ; vide :
+    # aucune notification.
+    push_vapid_private_key: SecretStr | None = None
+
+    @field_validator("push_vapid_private_key", mode="before")
+    @classmethod
+    def _empty_means_absent(cls, value: object) -> object:
+        """Compose transmet une chaîne vide quand la variable n'est pas définie."""
+        return value or None
+
     # Heures (UTC) de l'ancrage et de la vérification quotidiens (RG-32, SPEC §10.4).
     anchoring_hour_utc: int = Field(default=1, ge=0, le=23)
     verification_hour_utc: int = Field(default=3, ge=0, le=23)
@@ -187,6 +200,12 @@ class Settings(BaseSettings):
             self.files_s3_endpoint is None or not self.files_s3_endpoint.startswith("https://")
         ):
             raise RuntimeError("JINI_FILES_S3_ENDPOINT (https) est obligatoire sur un serveur")
+
+    def require_message_keys(self) -> None:
+        """Sur un serveur, l'API refuse de démarrer sans vraies clés de messagerie."""
+        raw = self.message_keys.get_secret_value() if self.message_keys else ""
+        if self.environment in ("staging", "production") and (not raw or "changer-moi" in raw):
+            raise RuntimeError("JINI_MESSAGE_KEYS est obligatoire sur un serveur")
 
     def require_anchor_storage(self) -> None:
         """Sur un serveur, l'ancrage hors du serveur est obligatoire (D13, ADR-0025) : le worker

@@ -10,6 +10,8 @@ Procédure écrite pour qu'une autre personne que le porteur puisse reconstruire
 |---|---|---|
 | Clé privée des sauvegardes | fichier `AGE-SECRET-KEY-1…` | Déchiffrer les sauvegardes. Le serveur n'a que la clé publique (`JINI_BACKUP_AGE_RECIPIENT`). **Sans elle, aucune sauvegarde n'est lisible.** |
 | Clé maîtresse de Zitadel | `ZITADEL_MASTERKEY` | Déchiffre les données sensibles de la base de Zitadel (ADR-0012). **Sans elle, la base de Zitadel restaurée est inutilisable.** |
+| Clés de la messagerie | `JINI_MESSAGE_KEYS` | Déchiffre les messages et leurs fichiers (ADR-0053). **Sans elle, tous les messages restaurés sont illisibles.** À ranger hors des sauvegardes. |
+| Clé des notifications | `JINI_PUSH_VAPID_PRIVATE_KEY` | Notifications sur l'appareil. Perdue : chacun les active à nouveau. |
 | Mots de passe des rôles PostgreSQL | `POSTGRES_PASSWORD`, `JINI_DB_*_PASSWORD`, `ZITADEL_DB_PASSWORD` | Accès des services à la base |
 | Jetons R2 et Scaleway | `JINI_*_S3_*` | Buckets des fichiers, des ancrages et des sauvegardes |
 | Accès aux comptes fournisseurs, clé SSH | — | Serveur, Cloudflare, Netim |

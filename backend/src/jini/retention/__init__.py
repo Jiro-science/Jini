@@ -14,13 +14,14 @@ main avec `python -m jini.retention`.
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
 from jini.config import Settings
+from jini.policies.messaging import ERASED_AFTER
 
 logger = logging.getLogger("jini.retention")
 
@@ -54,6 +55,32 @@ PURGE_AUDIT_CONTEXTS = text(
     "DELETE FROM jini.audit_event_contexts "
     "WHERE created_at < :now - make_interval(months => :ip_months)"
 )
+# Messagerie (ADR-0053) : seule exception à « rien ne s'efface ». La ligne reste, vidée de son
+# contenu : message supprimé depuis 30 jours, texte remplacé par une correction depuis 30 jours,
+# fichier d'un message effacé ou jamais envoyé. Un message transmis avec un signalement ouvert
+# attend la fin du traitement.
+ERASE_MESSAGES = text(
+    "UPDATE jini.messages SET body = NULL, erased_at = :now "
+    "WHERE erased_at IS NULL AND deleted_at < :erased_before AND NOT EXISTS ("
+    "SELECT 1 FROM jini.message_report_items i JOIN jini.message_reports r ON r.id = i.report_id "
+    "WHERE i.message_id = messages.id AND r.closed_at IS NULL)"
+)
+ERASE_VERSIONS = text(
+    "UPDATE jini.message_versions v SET body = NULL, erased_at = :now "
+    "WHERE erased_at IS NULL AND (replaced_at < :erased_before OR EXISTS ("
+    "SELECT 1 FROM jini.messages m WHERE m.id = v.message_id AND m.erased_at IS NOT NULL)) "
+    "AND NOT EXISTS ("
+    "SELECT 1 FROM jini.message_report_items i JOIN jini.message_reports r ON r.id = i.report_id "
+    "WHERE i.message_id = v.message_id AND r.closed_at IS NULL)"
+)
+# Oublier la clé d'un fichier le rend illisible, dans le bucket comme dans ses copies.
+ERASE_ATTACHMENTS = text(
+    "UPDATE jini.message_attachments SET file_key = NULL, name = NULL, erased_at = :now "
+    "WHERE erased_at IS NULL AND ((message_id IS NULL AND uploaded_at < :unsent_before) "
+    "OR EXISTS (SELECT 1 FROM jini.messages m WHERE m.id = message_id "
+    "AND m.erased_at IS NOT NULL))"
+)
+UNSENT_ATTACHMENT_KEPT = timedelta(days=1)
 
 
 def end_expired_sessions(app_engine: Engine, settings: Settings, now: datetime) -> int:
@@ -73,16 +100,27 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "months": settings.session_retention_months,
         "ip_months": settings.ip_retention_months,
     }
+    erasure = {
+        "now": now,
+        "erased_before": now - ERASED_AFTER,
+        "unsent_before": now - UNSENT_ATTACHMENT_KEPT,
+    }
     with purge_engine.begin() as connection:
         sessions = connection.execute(PURGE_SESSIONS, parameters).rowcount
         login_requests = connection.execute(PURGE_LOGIN_REQUESTS, parameters).rowcount
         audit_contexts = connection.execute(PURGE_AUDIT_CONTEXTS, parameters).rowcount
         file_links = connection.execute(PURGE_FILE_LINKS, parameters).rowcount
+        messages = connection.execute(ERASE_MESSAGES, erasure).rowcount
+        versions = connection.execute(ERASE_VERSIONS, erasure).rowcount
+        attachments = connection.execute(ERASE_ATTACHMENTS, erasure).rowcount
     summary = {
         "sessions": sessions,
         "login_requests": login_requests,
         "audit_contexts": audit_contexts,
         "file_links": file_links,
+        "messages": messages,
+        "message_versions": versions,
+        "message_attachments": attachments,
     }
     logger.info(
         "Purge des données techniques : %d sessions, %d demandes de connexion, "
@@ -107,6 +145,9 @@ def run_retention(
         "login_requests_deleted": purged["login_requests"],
         "audit_contexts_deleted": purged["audit_contexts"],
         "file_links_deleted": purged["file_links"],
+        "messages_erased": purged["messages"],
+        "message_versions_erased": purged["message_versions"],
+        "message_attachments_erased": purged["message_attachments"],
     }
     with Session(app_engine) as db, db.begin():
         record_event(

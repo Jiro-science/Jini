@@ -7,9 +7,11 @@ dependencies = [
     "alembic>=1.20.1",
     "authlib>=1.10.0",
     "boto3>=1.44.3",
+    "cryptography>=46.0.1",
     "defusedxml>=0.7.1",
     "docxtpl>=0.20.2",
     "fastapi>=0.168.4",
+    "http-ece>=1.2.3",
     "httpx2>=2.16.0",
     "joserfc>=1.8.0",
     "msoffcrypto-tool>=6.1.0",
@@ -47,6 +49,11 @@ mypy_path = "src"
 # msoffcrypto-tool ne publie pas de types (export chiffré du registre).
 [[tool.mypy.overrides]]
 module = ["msoffcrypto", "msoffcrypto.*"]
+ignore_missing_imports = true
+
+# http-ece (chiffrement des notifications, RFC 8291) ne publie pas de types.
+[[tool.mypy.overrides]]
+module = ["http_ece", "http_ece.*"]
 ignore_missing_imports = true
 
 # asn1crypto (dépendance de pyHanko, scellement des documents signés) ne publie pas de types.

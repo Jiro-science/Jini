@@ -31,6 +31,10 @@ logger = logging.getLogger("jini.security")
 
 COOKIE_SESSION = "__Host-jini_session"
 CSRF_HEADER = "x-csrf-token"
+# Requête faite par la page toute seule (nouveau message reçu) : elle ne prolonge pas la session,
+# sinon une conversation active empêcherait la déconnexion après inactivité.
+PASSIVE_HEADER = "x-jini-passive"
+PASSIVE_PATHS = ("/api/messaging/stream", "/api/messaging/attachments/")
 AUTHENTICATION_REQUIRED = "Authentification requise."
 
 
@@ -174,7 +178,8 @@ def current_session(
         db.commit()
         logger.warning("Session refusée : compte désactivé")
         raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
-    session.last_seen_at = instant
+    if not (request.headers.get(PASSIVE_HEADER) or request.url.path.startswith(PASSIVE_PATHS)):
+        session.last_seen_at = instant
     return CurrentSession(
         id=session.id,
         user_id=session.user_id,

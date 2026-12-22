@@ -32,27 +32,28 @@ export function totpCode(secret: string, instant = Date.now()): string {
 // Le secret du compte « e2e » survit entre deux lancements des tests (pile locale
 // conservée) ; jamais versionné (.gitignore). Un code n'est jamais réutilisé : Zitadel refuse le
 // rejeu, on attend donc la période suivante si besoin.
-const STATE_FILE = join(dirname(fileURLToPath(import.meta.url)), '.state', 'totp-e2e.json')
+const STATE = join(dirname(fileURLToPath(import.meta.url)), '.state')
+const fileOf = (user: string) => join(STATE, `totp-${user}.json`)
 
 type State = { secret: string; lastPeriod?: number }
 
-export function readSecret(): string | undefined {
+export function readSecret(user = 'e2e'): string | undefined {
   try {
-    return (JSON.parse(readFileSync(STATE_FILE, 'utf-8')) as State).secret
+    return (JSON.parse(readFileSync(fileOf(user), 'utf-8')) as State).secret
   } catch {
     return undefined
   }
 }
 
-export function saveSecret(secret: string): void {
-  mkdirSync(dirname(STATE_FILE), { recursive: true })
-  writeFileSync(STATE_FILE, JSON.stringify({ secret } satisfies State))
+export function saveSecret(secret: string, user = 'e2e'): void {
+  mkdirSync(STATE, { recursive: true })
+  writeFileSync(fileOf(user), JSON.stringify({ secret } satisfies State))
 }
 
-export async function freshCode(secret: string): Promise<string> {
+export async function freshCode(secret: string, user = 'e2e'): Promise<string> {
   let state: State = { secret }
   try {
-    state = JSON.parse(readFileSync(STATE_FILE, 'utf-8')) as State
+    state = JSON.parse(readFileSync(fileOf(user), 'utf-8')) as State
   } catch {
     // Pas encore d'état : premier code.
   }
@@ -62,7 +63,7 @@ export async function freshCode(secret: string): Promise<string> {
     await new Promise((done) => setTimeout(done, waitMs))
     period = Math.floor(Date.now() / PERIOD_MS)
   }
-  mkdirSync(dirname(STATE_FILE), { recursive: true })
-  writeFileSync(STATE_FILE, JSON.stringify({ secret, lastPeriod: period } satisfies State))
+  mkdirSync(STATE, { recursive: true })
+  writeFileSync(fileOf(user), JSON.stringify({ secret, lastPeriod: period } satisfies State))
   return totpCode(secret, period * PERIOD_MS)
 }

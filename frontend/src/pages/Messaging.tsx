@@ -1,0 +1,453 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import { NotSignedInError, type Account } from '../api'
+import Help from '../components/Help'
+import Icon from '../components/Icon'
+import { Light } from '../components/PageHeader'
+import SearchBox from '../components/SearchBox'
+import {
+  fetchOverview,
+  fetchPresence,
+  searchMessages,
+  type Contact,
+  type Hit,
+  type Line,
+  type Overview,
+} from '../messaging/api'
+import { formatWhen } from '../messaging/dates'
+import { useLive } from '../messaging/live'
+import NewConversation from '../messaging/NewConversation'
+import { FORMER, fullName } from '../messaging/names'
+import { Face } from '../messaging/people'
+import Preferences from '../messaging/Preferences'
+import Reports from '../messaging/Reports'
+import { decodeMentions } from '../messaging/mentions'
+import Thread from '../messaging/Thread'
+import { matches } from '../search'
+
+// Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
+// l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur.
+
+const chosenInAddress = () => window.location.hash.slice(1) || null
+
+type Window = 'new' | 'preferences' | 'reports' | null
+
+export default function Messaging({ account }: { account: Account | null | undefined }) {
+  const [overview, setOverview] = useState<Overview | null>(null)
+  const [problem, setProblem] = useState<'signed-out' | 'error' | null>(null)
+  const [chosen, setChosen] = useState(chosenInAddress)
+  const [target, setTarget] = useState<string | null>(null)
+  const [online, setOnline] = useState<ReadonlySet<string>>(new Set())
+  const [open, setOpen] = useState<Window>(null)
+  const timer = useRef<number | undefined>(undefined)
+
+  const load = useCallback(
+    (passive: boolean) =>
+      fetchOverview(passive).then(
+        (found) => {
+          setOverview(found)
+          setProblem(null)
+        },
+        (error: unknown) => setProblem(error instanceof NotSignedInError ? 'signed-out' : 'error'),
+      ),
+    [],
+  )
+  const refresh = useCallback(() => {
+    // Plusieurs nouveautés d'un coup : une seule relecture.
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => void load(true), 250)
+  }, [load])
+  const loadPresence = useCallback(() => {
+    fetchPresence()
+      .then(({ online: ids }) => setOnline(new Set(ids)))
+      .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    void load(false)
+    loadPresence()
+    const move = () => {
+      setTarget(null)
+      setChosen(chosenInAddress())
+    }
+    // Notification touchée alors que la page est déjà ouverte.
+    const opened = (event: MessageEvent<{ open?: string }>) => {
+      if (event.data.open) window.location.hash = event.data.open
+    }
+    window.addEventListener('hashchange', move)
+    navigator.serviceWorker?.addEventListener('message', opened)
+    return () => {
+      window.removeEventListener('hashchange', move)
+      navigator.serviceWorker?.removeEventListener('message', opened)
+    }
+  }, [load, loadPresence])
+
+  useLive(overview !== null, (event) => {
+    if (event.kind === 'presence') loadPresence()
+    else if (event.kind === 'resync') {
+      loadPresence()
+      refresh()
+    } else if (event.kind !== 'typing' && event.kind !== 'read') refresh()
+  })
+
+  const people = useMemo(
+    () => new Map(overview?.people.map((p): [string, Contact] => [p.id, p])),
+    [overview],
+  )
+  const nameOf = useCallback(
+    (id: string) => {
+      const person = people.get(id)
+      return person ? fullName(person) : FORMER
+    },
+    [people],
+  )
+
+  function choose(id: string | null, message: string | null = null) {
+    // Une entrée d'historique par conversation : « Retour » du téléphone revient à la liste.
+    if (id !== chosen) window.history.pushState(null, '', id ? `/messagerie#${id}` : '/messagerie')
+    setTarget(message)
+    setChosen(id)
+  }
+
+  if (problem === 'signed-out')
+    return (
+      <main className="page">
+        <h1>Messagerie</h1>
+        <p className="notice" role="alert" data-testid="messaging-signed-out">
+          Votre session est terminée. <a href="/sign-in">Se reconnecter</a>
+        </p>
+      </main>
+    )
+  if (!overview)
+    return (
+      <main className="page">
+        <h1>Messagerie</h1>
+        {problem ? (
+          <p className="notice" role="alert">
+            La messagerie ne répond pas. Réessayez dans un instant.
+          </p>
+        ) : (
+          <p role="status">Chargement…</p>
+        )}
+      </main>
+    )
+
+  const line = overview.conversations.find((c) => c.id === chosen)
+  const handlesReports =
+    overview.reports_to_handle > 0 ||
+    account?.functions.includes('president') ||
+    account?.capacities.includes('founder')
+
+  return (
+    <main className="messaging" data-open={line !== undefined} data-testid="messaging">
+      <Light />
+      <section className="conversations" aria-label="Conversations">
+        <header className="conversations-head">
+          <h1>
+            Messagerie <Help section="messagerie" />
+          </h1>
+          {handlesReports && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Messages signalés"
+              onClick={() => setOpen('reports')}
+              data-testid="open-reports"
+            >
+              <Icon name="alert" />
+              {overview.reports_to_handle > 0 && (
+                <span className="count">{overview.reports_to_handle}</span>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Réglages de la messagerie"
+            onClick={() => setOpen('preferences')}
+            data-testid="open-preferences"
+          >
+            <Icon name="settings" />
+          </button>
+          <button
+            type="button"
+            className="icon-button strong"
+            aria-label="Nouvelle conversation"
+            onClick={() => setOpen('new')}
+            data-testid="open-new"
+          >
+            <Icon name="plus" />
+          </button>
+        </header>
+        <Conversations
+          overview={overview}
+          chosen={chosen}
+          people={people}
+          nameOf={nameOf}
+          online={online}
+          onChoose={choose}
+        />
+      </section>
+      {line ? (
+        <Thread
+          key={line.id}
+          line={line}
+          overview={overview}
+          people={people}
+          nameOf={nameOf}
+          online={online}
+          target={target}
+          onBack={() => choose(null)}
+          onChanged={refresh}
+        />
+      ) : (
+        <p className="thread-none">
+          {chosen
+            ? "Cette conversation n'est pas ou plus accessible."
+            : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
+        </p>
+      )}
+      {open === 'new' && (
+        <NewConversation
+          overview={overview}
+          onClose={() => setOpen(null)}
+          onOpened={(id) => {
+            setOpen(null)
+            void load(false).then(() => choose(id))
+          }}
+        />
+      )}
+      {open === 'preferences' && (
+        <Preferences overview={overview} onClose={() => setOpen(null)} onChanged={refresh} />
+      )}
+      {open === 'reports' && (
+        <Reports
+          nameOf={nameOf}
+          me={overview.me}
+          onClose={() => setOpen(null)}
+          onChanged={refresh}
+        />
+      )}
+    </main>
+  )
+}
+
+type Found = { hits: Hit[]; complete: boolean } | 'failed'
+
+const recent = (a: Line, b: Line) => (b.last?.at ?? '').localeCompare(a.last?.at ?? '')
+
+function Conversations({
+  overview,
+  chosen,
+  people,
+  nameOf,
+  online,
+  onChoose,
+}: {
+  overview: Overview
+  chosen: string | null
+  people: ReadonlyMap<string, Contact>
+  nameOf: (id: string) => string
+  online: ReadonlySet<string>
+  onChoose: (id: string, message?: string | null) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [answer, setAnswer] = useState<{ query: string; found: Found } | null>(null)
+  const wanted = query.trim()
+  // Seulement la réponse à ce qui est écrit maintenant.
+  const found = answer?.query === wanted ? answer.found : null
+
+  useEffect(() => {
+    if (wanted.length < 2) return
+    let current = true
+    const wait = window.setTimeout(() => {
+      searchMessages(wanted)
+        .then((result) => current && setAnswer({ query: wanted, found: result }))
+        .catch(() => current && setAnswer({ query: wanted, found: 'failed' }))
+    }, 400)
+    return () => {
+      current = false
+      window.clearTimeout(wait)
+    }
+  }, [wanted])
+
+  const lines = overview.conversations.filter((c) => !wanted || matches(wanted, c.name))
+  const pinned = lines.filter((c) => c.pinned).sort(recent)
+  const direct = lines.filter((c) => !c.pinned && c.kind !== 'channel').sort(recent)
+  const byId = new Map(overview.conversations.map((c) => [c.id, c]))
+
+  const list = (items: Line[]) => (
+    <ul>
+      {items.map((item) => (
+        <li key={item.id}>
+          <Entry
+            line={item}
+            current={item.id === chosen}
+            person={people.get(item.person_id ?? '')}
+            online={online.has(item.person_id ?? '')}
+            me={overview.me}
+            nameOf={nameOf}
+            onClick={() => onChoose(item.id)}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+
+  return (
+    <>
+      <div className="conversations-search">
+        <SearchBox
+          label="Chercher dans mes messages"
+          value={query}
+          onChange={setQuery}
+          testId="message-search"
+        />
+      </div>
+      <div className="conversations-list" data-testid="conversations">
+        {pinned.length > 0 && (
+          <section>
+            <h2>En haut</h2>
+            {list(pinned)}
+          </section>
+        )}
+        {(direct.length > 0 || !wanted) && (
+          <section>
+            <h2>Messages</h2>
+            {direct.length === 0 ? (
+              <p className="discreet">
+                Aucune conversation pour l'instant. Le bouton « + » en ouvre une.
+              </p>
+            ) : (
+              list(direct)
+            )}
+          </section>
+        )}
+        {overview.teams.map((team) => {
+          const channels = lines.filter((c) => c.team_id === team.id && !c.pinned)
+          return (
+            channels.length > 0 && (
+              <section key={team.id}>
+                <h2>{team.name}</h2>
+                {list(channels.sort((a, b) => Number(b.general) - Number(a.general)))}
+              </section>
+            )
+          )
+        })}
+        {wanted.length >= 2 && (
+          <section aria-live="polite">
+            <h2>Dans les messages</h2>
+            {found === null && <p className="discreet">Recherche…</p>}
+            {found === 'failed' && <p className="discreet">La recherche n'a pas abouti.</p>}
+            {found && found !== 'failed' && (
+              <>
+                {found.hits.length === 0 && <p className="discreet">Aucun message trouvé.</p>}
+                <ul>
+                  {found.hits.map((hit) => (
+                    <li key={hit.message_id}>
+                      <button
+                        type="button"
+                        className="conversation"
+                        onClick={() => onChoose(hit.conversation_id, hit.message_id)}
+                        data-testid="search-hit"
+                      >
+                        <span className="conversation-main">
+                          <strong>{byId.get(hit.conversation_id)?.name}</strong>
+                          <span>
+                            {nameOf(hit.author_id)} : {hit.excerpt}
+                          </span>
+                        </span>
+                        <small>{formatWhen(hit.at)}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {!found.complete && (
+                  <p className="discreet">
+                    Seuls les messages les plus récents sont montrés. Précisez votre recherche.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+      </div>
+    </>
+  )
+}
+
+function Entry({
+  line,
+  current,
+  person,
+  online,
+  me,
+  nameOf,
+  onClick,
+}: {
+  line: Line
+  current: boolean
+  person: Contact | undefined
+  online: boolean
+  me: string
+  nameOf: (id: string) => string
+  onClick: () => void
+}) {
+  const last = line.last
+  const waiting = line.unread > 0 || line.marked_unread
+  const text = last
+    ? last.excerpt
+      ? decodeMentions(last.excerpt, nameOf).text
+      : last.has_files
+        ? 'Fichier joint'
+        : 'Message supprimé'
+    : 'Aucun message'
+  const author =
+    last &&
+    (last.author_id === me
+      ? 'Vous : '
+      : line.kind === 'direct'
+        ? ''
+        : `${nameOf(last.author_id)} : `)
+  return (
+    <button
+      type="button"
+      className={waiting ? 'conversation waiting' : 'conversation'}
+      aria-current={current ? 'true' : undefined}
+      onClick={onClick}
+      data-testid="conversation"
+    >
+      {line.kind === 'direct' ? (
+        <Face person={person} online={online} />
+      ) : (
+        <span className="portrait neutral" aria-hidden>
+          {line.kind === 'group' ? line.name.slice(0, 1).toUpperCase() : '#'}
+        </span>
+      )}
+      <span className="conversation-main">
+        <strong>{line.name}</strong>
+        <span>
+          {author}
+          {text}
+        </span>
+      </span>
+      <span className="conversation-side">
+        {last && <small>{formatWhen(last.at)}</small>}
+        {line.muted && <Icon name="muted" />}
+        {line.unread > 0 ? (
+          <span className={line.muted && line.mentions === 0 ? 'count quiet' : 'count'}>
+            {line.mentions > 0 && '@'}
+            {line.unread}
+            <span className="sr-only"> non lus</span>
+          </span>
+        ) : (
+          line.marked_unread && (
+            <span className="count" data-testid="marked-unread">
+              <span className="sr-only">Non lue</span>
+            </span>
+          )
+        )}
+      </span>
+    </button>
+  )
+}

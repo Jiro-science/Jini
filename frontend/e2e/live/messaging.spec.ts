@@ -1,0 +1,181 @@
+// Messagerie (SPEC §6.L, #191), sans rien simuler : deux personnes du jeu de démonstration, deux
+// navigateurs, le vrai temps réel à travers Caddy. Les droits et le périmètre sont vérifiés par
+// test_messaging.py ; ici, ce que les deux personnes voient.
+import { expect, test, type Browser, type Page } from '@playwright/test'
+
+import { signInAtZitadel } from '../zitadel.ts'
+
+test.describe.configure({ mode: 'serial' })
+
+const STATE = new URL('../.state/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1')
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+async function person(browser: Browser, user: string): Promise<Page> {
+  const file = `${STATE}live-${user}.json`
+  // La session du projet précédent (ordinateur) sert encore au suivant (téléphone).
+  const context = await browser.newContext({ storageState: file }).catch(() => browser.newContext())
+  const page = await context.newPage()
+  await page.goto('/messagerie')
+  await expect(
+    page.getByTestId('messaging').or(page.getByTestId('messaging-signed-out')),
+  ).toBeVisible()
+  if (await page.getByTestId('messaging-signed-out').isVisible()) {
+    await page.goto('/api/auth/login')
+    await signInAtZitadel(page, user)
+    await context.storageState({ path: file })
+    await page.goto('/messagerie')
+  }
+  await expect(page.getByTestId('messaging')).toBeVisible()
+  return page
+}
+
+const inConversation = (page: Page) => page.getByTestId('thread')
+const last = (page: Page) => page.getByTestId('message').last()
+
+async function write(page: Page, text: string) {
+  await page.getByTestId('message-field').fill(text)
+  await page.getByTestId('message-send').click()
+}
+
+test('two people talk, live', async ({ browser }, info) => {
+  test.setTimeout(180_000)
+  const name = `Essai ${info.project.name} ${Date.now()}`
+  const one = await person(browser, 'salarie')
+  const other = await person(browser, 'commercial')
+
+  // Un groupe apparaît chez l'autre sans recharger.
+  await one.getByTestId('open-new').click()
+  const form = one.getByTestId('new-conversation')
+  await form.getByTestId('people-search').fill('mouele')
+  await form.getByLabel('Nadège Mouele').check()
+  await form.getByTestId('as-group').check()
+  await form.locator('input[name=conversation-name]').fill(name)
+  await form.getByTestId('new-conversation-send').click()
+  await expect(inConversation(one)).toBeVisible()
+  const entry = other.getByTestId('conversation').filter({ hasText: name })
+  await expect(entry).toBeVisible()
+
+  // Message mis en forme, avec du HTML qui reste du texte.
+  await write(one, '**Rendez-vous** à 9 h <img src=x onerror=alert(1)> https://jini.test/a.')
+  await expect(entry).toContainText('Rendez-vous')
+  await entry.click()
+  await expect(last(other).locator('strong', { hasText: 'Rendez-vous' })).toBeVisible()
+  await expect(last(other).locator('img')).toHaveCount(0)
+  await expect(last(other).locator('a')).toHaveAttribute('href', 'https://jini.test/a')
+  await expect(last(other).locator('a')).toHaveAttribute('rel', /noopener/)
+  // Lu par l'autre : « Vu » chez l'auteur.
+  await expect(one.getByTestId('seen')).toBeVisible()
+
+  // « Est en train d'écrire », puis une mention.
+  await other.getByTestId('message-field').pressSequentially('Oui @Yann')
+  await expect(one.getByTestId('typing')).toContainText('Nadège')
+  await other.getByTestId('mention-option').click()
+  await other.getByTestId('message-send').click()
+  await expect(last(one).locator('.mention.me')).toHaveText('@Yannick Koumba')
+
+  // Réaction, puis correction, visibles en face.
+  await last(one).hover()
+  await last(one).getByTestId('message-more').click()
+  await one.getByTestId('react-thanks').click()
+  await expect(last(other).getByTestId('reaction-thanks')).toBeVisible()
+  await last(other).hover()
+  await last(other).getByTestId('message-more').click()
+  await other.getByTestId('message-edit').click()
+  await write(other, 'Oui, à 10 h')
+  await expect(last(one)).toContainText('Oui, à 10 h')
+  await expect(last(one)).toContainText('modifié')
+
+  // Une image, vue par l'autre.
+  await one.getByTestId('message-files').setInputFiles({
+    name: 'station.png',
+    mimeType: 'image/png',
+    buffer: PNG,
+  })
+  await expect(one.getByTestId('pending-file')).toBeVisible()
+  await one.getByTestId('message-send').click()
+  const image = last(other).getByTestId('message-file').locator('img')
+  await expect(image).toBeVisible()
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1)
+
+  // Recherche dans ses messages, puis retour au message trouvé.
+  if (info.project.name === 'telephone') await other.getByTestId('thread-back').click()
+  await other.getByTestId('message-search').fill('10 H')
+  await other.getByTestId('search-hit').first().click()
+  await expect(other.locator('.message.highlighted')).toContainText('à 10 h')
+
+  // Supprimé : caché tout de suite chez l'autre.
+  await last(one).hover()
+  await last(one).getByTestId('message-more').click()
+  await one.getByTestId('message-delete').click()
+  await one.getByTestId('message-delete-confirm').click()
+  await expect(last(other)).toContainText('Message supprimé')
+
+  // Retirée du groupe, page ouverte : la conversation se ferme, et le message suivant n'arrive pas.
+  await one.getByTestId('thread-title').click()
+  await one.getByTestId('remove-person').click()
+  await expect(one.getByTestId('participant')).toHaveCount(1)
+  await one.getByTestId('dialog-close').click()
+  await expect(inConversation(other)).toHaveCount(0)
+  await write(one, 'Entre nous')
+  await expect(last(one)).toContainText('Entre nous')
+  await other.getByTestId('message-search').fill('')
+  await expect(entry).toHaveCount(0)
+})
+
+test('the unread counter follows on every page', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const one = await person(browser, 'salarie')
+  const other = await person(browser, 'commercial')
+  await one.getByTestId('open-new').click()
+  await one.getByTestId('new-conversation').getByLabel('Nadège Mouele').check()
+  await one.getByTestId('new-conversation-send').click()
+  await expect(inConversation(one)).toBeVisible()
+
+  await other.goto('/account')
+  const count = other.locator('a[href="/messagerie"] .count').locator('visible=true')
+  const before = Number((await count.count()) ? await count.first().textContent() : 0)
+  await write(one, `Bonjour ${Date.now()}`)
+  await expect(count.first()).toBeVisible()
+  expect(Number(await count.first().textContent())).toBeGreaterThanOrEqual(Math.max(1, before))
+})
+
+test('a reported message reaches the president, without the conversation', async ({
+  browser,
+}, info) => {
+  test.skip(info.project.name === 'telephone', 'Même écran ; une connexion de plus suffit.')
+  test.setTimeout(180_000)
+  const one = await person(browser, 'salarie')
+  const other = await person(browser, 'commercial')
+  const president = await person(browser, 'president')
+  await one.getByTestId('open-new').click()
+  await one.getByTestId('new-conversation').getByLabel('Nadège Mouele').check()
+  await one.getByTestId('new-conversation-send').click()
+  const text = `Propos déplacés ${Date.now()}`
+  await write(one, text)
+  await expect(last(one)).toContainText(text)
+
+  await other.getByTestId('conversation').filter({ hasText: 'Yannick Koumba' }).first().click()
+  await expect(last(other)).toContainText(text)
+  await last(other).hover()
+  await last(other).getByTestId('message-more').click()
+  await other.getByTestId('message-report').click()
+  await other.locator('input[name=report-reason]').fill('Insulte')
+  await other.getByTestId('message-report-send').click()
+  await expect(other.getByRole('status').filter({ hasText: 'signalé' })).toBeVisible()
+
+  await president.reload()
+  await expect(president.getByTestId('open-reports').locator('.count')).toHaveText('1')
+  await expect(
+    president.getByTestId('conversation').filter({ hasText: 'Propos déplacés' }),
+  ).toHaveCount(0)
+  await president.getByTestId('open-reports').click()
+  await president.getByTestId('report-line').first().click()
+  await expect(president.locator('.reported')).toContainText(text)
+  await president.screenshot({ path: 'test-results/signalement.png' })
+  await president.locator('input[name=outcome]').fill('Rappel des règles')
+  await president.getByTestId('report-close').click()
+  await expect(president.getByTestId('report-line').first()).toContainText('Traité')
+})

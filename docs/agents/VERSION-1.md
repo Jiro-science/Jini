@@ -7,7 +7,7 @@
 - `main` contient le Jini complet, dans l'interface de la refonte : PR #161 (Jini réuni, spec #137), #164 (graphiques), #165 (transparence des apports phase par phase, dépenses filtrables). Journal : issue #83.
 - **Première version** (porteur, 20/12/2026) : ce qui est dans `main`, plus les trois tickets ci-dessous. Rien d'autre.
 - Spec : issue **#166**. Tickets : **#167** partenaires, **#169** tâches sur un document, **#170** paie. **Une seule PR** pour les trois (2000 minutes de CI par mois), branche `feat/version-1`, ouverte en brouillon.
-- **Reporté par le porteur, à ne pas coder** : #168 trésorerie à 3 mois (« laisse d'abord la trésorerie ») ; la messagerie (version suivante) ; tout ce qui est hors du périmètre de #166.
+- **Reporté par le porteur, à ne pas coder** : #168 trésorerie à 3 mois (« laisse d'abord la trésorerie ») ; tout ce qui est hors du périmètre de #166.
 
 ## 2. Décisions du porteur (20/12/2026), inscrites dans l'ADR-0051
 
@@ -44,7 +44,7 @@ Appliqués en attendant, **sans les écrire dans la SPEC**, dits dans la PR et n
 | Mode d'emploi | `backend/src/jini/guide/content.py` (chaque libellé cité doit exister à l'écran) |
 | Données personnelles | `docs/REGISTRE_TRAITEMENTS.md`, dans la même PR |
 
-Prochaine migration : `0044`. Prochain ADR : `0054` (0050 : une passkey suffit ; 0051 : la première version ; 0052 : réinitialisation des facteurs, #70 ; 0053 : la messagerie interne, #185).
+Prochaine migration : `0045`. Prochain ADR : `0054` (0050 : une passkey suffit ; 0051 : la première version ; 0052 : réinitialisation des facteurs, #70 ; 0053 : la messagerie interne, #185).
 
 ## 5. Interface validée (ne pas y revenir)
 

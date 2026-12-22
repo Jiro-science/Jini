@@ -147,6 +147,10 @@ class Permission(StrEnum):
     PARTNERS_USE = "partners.use"
     # Débloquer une personne qui a perdu ses facteurs (ADR-0052) : Président et fondateurs.
     FACTOR_RESETS_USE = "factor_resets.use"
+    # Messagerie (§6.L) : toute personne qui a un rôle en cours ; `policies.messaging` décide à
+    # qui elle écrit et ce qu'elle lit. Pas une permission de base : un rôle sensible sans
+    # passkey n'ouvre pas ses conversations.
+    MESSAGING_USE = "messaging.use"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -175,6 +179,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Le Président crée, renomme et désactive les pôles (#20).
     Function.PRESIDENT: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.PARTNERS_USE,
             Permission.FACTOR_RESETS_USE,
             Permission.TEMPLATES_USE,
@@ -214,6 +219,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.FINANCE: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.PARTNERS_USE,
             Permission.TEMPLATES_USE,
             Permission.PAYROLL_MANAGE,
@@ -252,6 +258,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
     Function.DEPARTMENT_HEAD: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
@@ -263,6 +270,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.EMPLOYEE: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
@@ -272,6 +280,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.GENERAL_MANAGER: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.PARTNERS_USE,
             Permission.PAYROLL_MASS_READ,
             Permission.EXPENSES_READ,
@@ -285,6 +294,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.HR: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
@@ -292,11 +302,12 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.COMMITMENTS_LIST,
         }
     ),
-    # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
-    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
+    # Aucun accès métier (SPEC §3.2) : inscrire les employés, et ses propres conversations.
+    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER, Permission.MESSAGING_USE}),
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
     Capacity.FOUNDER: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.PARTNERS_USE,
             Permission.FACTOR_RESETS_USE,
             Permission.DECISIONS_READ,
@@ -328,6 +339,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # et ses propres investissements seulement (SPEC §3.2).
     Capacity.EXTERNAL_SHAREHOLDER: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.CAPITAL_READ_OWN,
             Permission.EXPENSES_SUMMARY,
             Permission.MONTHLY_REPORT_READ,

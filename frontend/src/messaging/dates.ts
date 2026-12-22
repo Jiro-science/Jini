@@ -1,0 +1,34 @@
+const clock = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
+const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+const dayWithYear = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' })
+const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
+
+export const formatClock = (at: string) => clock.format(new Date(at))
+
+export const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
+
+function daysAgo(at: Date): number {
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  return Math.round((start(new Date()) - start(at)) / 86_400_000)
+}
+
+export function formatDayTitle(at: string): string {
+  const date = new Date(at)
+  const ago = daysAgo(date)
+  if (ago === 0) return "Aujourd'hui"
+  if (ago === 1) return 'Hier'
+  const text =
+    date.getFullYear() === new Date().getFullYear() ? day.format(date) : dayWithYear.format(date)
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+export function formatWhen(at: string): string {
+  const date = new Date(at)
+  const ago = daysAgo(date)
+  if (ago === 0) return clock.format(date)
+  return ago === 1 ? 'Hier' : short.format(date)
+}
+
+const full = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
+
+export const formatDate = (at: string) => full.format(new Date(at))

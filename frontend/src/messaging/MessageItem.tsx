@@ -1,0 +1,160 @@
+import { formatClock } from './dates'
+import {
+  attachmentUrl,
+  type Attachment,
+  type Contact,
+  type Message,
+  type ReactionCode,
+} from './api'
+import { fullName } from './names'
+import { Face } from './people'
+import { REACTIONS } from './reactions'
+import { decodeMentions } from './mentions'
+import { MessageText } from './text'
+import Icon from '../components/Icon'
+
+function size(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`
+}
+
+function Files({ files }: { files: Attachment[] }) {
+  return (
+    <ul className="message-files">
+      {files.map((file) => (
+        <li key={file.id}>
+          <a
+            href={attachmentUrl(file.id)}
+            className={file.image ? 'message-image' : 'message-file'}
+            target={file.image ? '_blank' : undefined}
+            download={file.image ? undefined : file.name}
+            rel="noreferrer"
+            data-testid="message-file"
+          >
+            {file.image ? (
+              <img src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
+            ) : (
+              <>
+                <Icon name="files" />
+                <span>
+                  {file.name}
+                  <small>
+                    {file.kind.toUpperCase()}, {size(file.size_bytes)}
+                  </small>
+                </span>
+              </>
+            )}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export default function MessageItem({
+  message,
+  author,
+  me,
+  first,
+  nameOf,
+  canAct,
+  highlighted,
+  onReact,
+  onReply,
+  onMore,
+  onJump,
+}: {
+  message: Message
+  author: Contact | undefined
+  me: string
+  /** Premier d'une suite du même auteur : avec son nom et son portrait. */
+  first: boolean
+  nameOf: (id: string) => string
+  canAct: boolean
+  highlighted: boolean
+  onReact: (reaction: ReactionCode, active: boolean) => void
+  onReply: () => void
+  onMore: () => void
+  onJump: (id: string) => void
+}) {
+  const reply = message.reply_to
+  return (
+    <li
+      id={`message-${message.id}`}
+      className={`message${first ? ' first' : ''}${highlighted ? ' highlighted' : ''}`}
+      data-testid="message"
+    >
+      {first ? <Face person={author} /> : <span className="message-gap" aria-hidden />}
+      <div className="message-main">
+        <p className="message-head">
+          <strong className={first ? undefined : 'sr-only'}>
+            {author ? fullName(author) : nameOf(message.author_id)}
+          </strong>{' '}
+          <time dateTime={message.at}>{formatClock(message.at)}</time>
+          {message.pinned && <span className="message-mark">Épinglé</span>}
+        </p>
+        {message.deleted ? (
+          <p className="message-deleted">Message supprimé</p>
+        ) : (
+          <>
+            {reply && (
+              <button type="button" className="message-reply" onClick={() => onJump(reply.id)}>
+                <strong>{nameOf(reply.author_id)}</strong>
+                <span>
+                  {reply.excerpt
+                    ? decodeMentions(reply.excerpt, nameOf).text
+                    : 'Message non disponible'}
+                </span>
+              </button>
+            )}
+            {message.body && <MessageText body={message.body} nameOf={nameOf} me={me} />}
+            {message.edited && <small className="message-edited">modifié</small>}
+            {message.attachments.length > 0 && <Files files={message.attachments} />}
+            {message.reactions.length > 0 && (
+              <ul className="reactions">
+                {message.reactions.map(({ reaction, people }) => {
+                  const known = REACTIONS.find((r) => r.code === reaction)
+                  const mine = people.includes(me)
+                  return (
+                    <li key={reaction}>
+                      <button
+                        type="button"
+                        className="reaction"
+                        aria-pressed={mine}
+                        aria-label={`${known?.label} : ${people.map(nameOf).join(', ')}`}
+                        title={people.map(nameOf).join(', ')}
+                        disabled={!canAct}
+                        onClick={() => onReact(reaction, !mine)}
+                        data-testid={`reaction-${reaction}`}
+                      >
+                        <span aria-hidden>{known?.sign}</span> {people.length}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+      {!message.deleted && (
+        <div className="message-tools">
+          {canAct && (
+            <button type="button" className="icon-button" aria-label="Répondre" onClick={onReply}>
+              <Icon name="reply" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Réagir et autres actions"
+            onClick={onMore}
+            data-testid="message-more"
+          >
+            <Icon name="more" />
+          </button>
+        </div>
+      )}
+    </li>
+  )
+}

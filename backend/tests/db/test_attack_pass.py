@@ -68,7 +68,10 @@ def test_the_tech_admin_gets_no_business_permission(
     admin = create_user()
     assign(admin, function=Function.TECH_ADMIN)
     client, csrf = team.as_(admin)
-    allowed = {str(p) for p in BASE_PERMISSIONS} | {str(Permission.EMPLOYEES_REGISTER)}
+    # Ses propres conversations ne sont pas un accès métier ; test_messaging.py vérifie qu'il ne lit
+    # celles de personne d'autre.
+    own = {Permission.EMPLOYEES_REGISTER, Permission.MESSAGING_USE}
+    allowed = {str(p) for p in BASE_PERMISSIONS | own}
     escalations = [
         (method, path, status)
         for method, path, declared in _routes(application)

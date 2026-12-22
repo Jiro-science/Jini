@@ -45,6 +45,36 @@ THEMES: tuple[tuple[str, str], ...] = (
 
 GUIDE: tuple[Section, ...] = (
     Section(
+        "messagerie",
+        P.MESSAGING_USE,
+        "Écrire à mes collègues",
+        "/messagerie",
+        (
+            "Ouvrez « Messagerie », puis le bouton « + ».",
+            "Choisissez une personne pour lui écrire en privé, ou plusieurs pour créer un groupe.",
+            "Écrivez votre message, puis « Envoyer ». Le trombone joint une photo ou un document.",
+            "Pour répondre, réagir, corriger ou supprimer, ouvrez les trois points du message.",
+            "Pour être prévenu sur votre téléphone : l'engrenage, puis « Me prévenir sur cet "
+            "appareil ».",
+        ),
+        tour=(
+            "« Messagerie » remplace WhatsApp pour le travail : messages privés, groupes, et un "
+            "canal par pôle."
+        ),
+        theme="work",
+        summary="Des messages privés, des groupes et un canal par pôle, dans Jini.",
+        tips=(
+            "Seuls les participants lisent une conversation. Ni le Président ni un fondateur "
+            "n'ouvre une conversation dont il n'est pas membre.",
+            "Écrivez @ puis un nom pour appeler quelqu'un.",
+            "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
+            "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
+            "Un message déplacé ? « Signaler ce message » le transmet au Président, ou à un "
+            "fondateur si le Président est concerné.",
+            "Une dépense ou un document officiel se traite dans sa page, pas dans un message.",
+        ),
+    ),
+    Section(
         "a-faire",
         P.OWN_ACCOUNT_READ,
         "Savoir ce que je dois faire",
@@ -651,6 +681,7 @@ TOUR_ORDER: tuple[str, ...] = (
     "depenses",
     "patrimoine",
     "objectifs",
+    "messagerie",
     "compte",
 )
 TOUR_LENGTH = 4
@@ -678,7 +709,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-20"
+NOTICE_VERSION = "2026-12-22"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -691,28 +722,36 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Quelles données",
         "Votre identité et votre adresse mail, vos rôles et votre pôle, les opérations que vous "
         "saisissez ou validez et leurs justificatifs, votre moyen de remboursement si vous "
-        "avancez des frais, et, pour la sécurité, l'adresse IP et l'appareil de vos connexions.",
+        "avancez des frais, et, pour la sécurité, l'adresse IP et l'appareil de vos connexions. "
+        "Dans la messagerie : vos messages et fichiers, et ce que vous avez lu.",
     ),
     (
         "Qui les voit",
         "Chacun ne voit que ce que son rôle permet. Votre moyen de remboursement n'est visible "
-        "que par la finance, et chaque consultation est journalisée.",
+        "que par la finance, et chaque consultation est journalisée. Une conversation n'est lue "
+        "que par ses participants. Un message signalé est montré, avec quelques messages voisins, "
+        "à la personne qui traite le signalement. « En ligne » n'est jamais enregistré. "
+        "Les messages sont chiffrés dans la base ; une personne qui contrôle le serveur en marche "
+        "pourrait techniquement les lire.",
     ),
     (
         "Où elles sont hébergées",
         "En France, chez OVHcloud. Cloudflare protège l'accès au site et peut traiter le trafic "
-        "aux États-Unis. Netim envoie les mails, Scaleway garde les fichiers.",
+        "aux États-Unis. Netim envoie les mails, Scaleway garde les fichiers. Si vous activez les "
+        "notifications, Google, Apple, Mozilla ou Microsoft les transmet à votre appareil sans "
+        "pouvoir les lire.",
     ),
     (
         "Combien de temps",
         "Les pièces comptables 10 ans ; le registre du capital et les décisions toute la vie de "
-        "la société ; les adresses IP et appareils 12 mois. Un compte désactivé est ensuite "
+        "la société ; les adresses IP et appareils 12 mois ; les messages sans limite, sauf ceux "
+        "que vous supprimez, effacés après 30 jours. Un compte désactivé est ensuite "
         "anonymisé, sauf pour les associés et les fondateurs.",
     ),
     (
         "Vos droits",
         "Vous pouvez demander l'accès à vos données et leur rectification en écrivant à "
-        "{contact}. Rien ne s'efface dans Jini : une correction est une écriture liée, avec son "
-        "pourquoi.",
+        "{contact}. Hors messagerie, rien ne s'efface dans Jini : une correction est une "
+        "écriture liée, avec son pourquoi.",
     ),
 )

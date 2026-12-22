@@ -271,6 +271,9 @@ def test_retention_pass_leaves_a_verifiable_audit_entry(
         "login_requests_deleted",
         "audit_contexts_deleted",
         "file_links_deleted",
+        "messages_erased",
+        "message_versions_erased",
+        "message_attachments_erased",
     }
     assert all(isinstance(value, int) for value in entry.after.values())
     assert entry.after["sessions_deleted"] == summary["sessions_deleted"] >= 1

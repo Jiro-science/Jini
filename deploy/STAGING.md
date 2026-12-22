@@ -103,6 +103,7 @@ Partir de `.env.example` du dépôt et changer chaque valeur. Les secrets se gé
 | `JINI_OIDC_ISSUER` | `https://auth-staging.<domaine>` |
 | `JINI_HTTP_PORT` | `8080` (la production prendra un autre port) |
 | `POSTGRES_PASSWORD`, `JINI_DB_*_PASSWORD`, `ZITADEL_DB_PASSWORD`, `ZITADEL_MASTERKEY`, `ZITADEL_ADMIN_PASSWORD`, `ZITADEL_LOGIN_COOKIE_SECRET` | secrets générés, tous différents |
+| `JINI_MESSAGE_KEYS`, `JINI_PUSH_VAPID_PRIVATE_KEY` | clés de la messagerie et des notifications (commandes dans `deploy/README.md`) ; la première va au coffre |
 | `JINI_SMTP_HOST`, `JINI_SMTP_PORT`, `JINI_SMTP_SECURITY`, `JINI_SMTP_USER`, `JINI_SMTP_PASSWORD` | le SMTP choisi, chiffré (`starttls` ou `tls`) |
 | `JINI_FILES_S3_*`, `JINI_ANCHOR_S3_*`, `JINI_BACKUP_S3_*` | endpoint R2 européen (`https://<compte>.eu.r2.cloudflarestorage.com`), bucket et jeton de l'étape 5 |
 | `COMPOSE_PROFILES`, `JINI_BACKUP_AGE_RECIPIENT` | `backup` ; la clé **publique** « age » (la privée reste au coffre, D44) |

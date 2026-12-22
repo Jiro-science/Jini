@@ -18,12 +18,14 @@ export default function Shell({
   account,
   taskCount,
   expenseCount,
+  unreadCount,
   children,
 }: {
   path: string
   account: Account | null | undefined
   taskCount: number
   expenseCount: number
+  unreadCount: number
   children: ReactNode
 }) {
   // Une seule structure dans les deux cas : la page garde sa place, donc ce qui y est déjà saisi,
@@ -39,7 +41,11 @@ export default function Shell({
           <Brand />
         </header>
       ) : (
-        <Sidebar path={path} account={account} expenseCount={expenseCount} />
+        <Sidebar
+          path={path}
+          account={account}
+          counts={{ '/expenses': expenseCount, '/messagerie': unreadCount }}
+        />
       )}
       <div id="contenu" className="shell-content">
         {account && <TopBar path={path} account={account} taskCount={taskCount} />}
@@ -80,7 +86,7 @@ function TopBar({
       </p>
       <a className="bell" href="/" data-testid="task-bell">
         <Icon name="bell" />
-        {taskCount > 0 && <Count value={taskCount} />}
+        <Count value={taskCount} />
         <span className="sr-only">{taskCount > 0 ? 'choses à faire' : 'Rien à faire'}</span>
       </a>
       <a className="me" href="/account">
@@ -99,11 +105,11 @@ function TopBar({
 function Sidebar({
   path,
   account,
-  expenseCount,
+  counts,
 }: {
   path: string
   account: Account | undefined
-  expenseCount: number
+  counts: Record<string, number>
 }) {
   const entries = onePerPath(visibleEntries(account ?? NOBODY).filter((entry) => !entry.aside))
   const current = entries.find((entry) => entry.path === path)
@@ -125,7 +131,10 @@ function Sidebar({
   const found = find(query, account ?? NOBODY)
 
   const personal = entries.filter((entry) => entry.group === 'personal')
-  const shortcuts = SHORTCUTS.filter((s) => entries.some((entry) => entry.path === s.path))
+  const shortcuts = SHORTCUTS.filter((s) => entries.some((entry) => entry.path === s.path)).slice(
+    0,
+    3,
+  )
 
   return (
     <header className="sidebar" data-open={menuOpen}>
@@ -176,7 +185,7 @@ function Sidebar({
                 <NavItem key={group.id} entry={only} path={path}>
                   <Icon name={group.id} />
                   {only.label}
-                  {group.id === 'expenses' && expenseCount > 0 && <Count value={expenseCount} />}
+                  <Count value={counts[only.path] ?? 0} />
                 </NavItem>
               )
             const open = openGroup === group.id
@@ -226,6 +235,7 @@ function Sidebar({
             aria-current={shortcut.path === path ? 'page' : undefined}
           >
             <Icon name={shortcut.icon} />
+            <Count value={counts[shortcut.path] ?? 0} />
             {shortcut.label}
           </a>
         ))}
@@ -250,7 +260,9 @@ const PERSONAL_ICONS: Record<string, IconName> = {
   '/guide': 'guide',
 }
 
+// Les trois premières permises : le reste est dans « Menu ».
 const SHORTCUTS = [
+  { path: '/messagerie', label: 'Messages', icon: 'messages' },
   { path: '/capital', label: 'Capital', icon: 'capital' },
   { path: '/expenses', label: 'Dépenses', icon: 'expenses' },
   { path: '/signatures', label: 'Signatures', icon: 'signatures' },
@@ -278,7 +290,7 @@ function NavItem({
 }
 
 function Count({ value }: { value: number }) {
-  return <span className="count">{value}</span>
+  return value > 0 ? <span className="count">{value}</span> : null
 }
 
 function onePerPath(entries: MenuEntry[]): MenuEntry[] {

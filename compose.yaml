@@ -52,6 +52,9 @@ services:
       JINI_FILES_S3_BUCKET: ${JINI_FILES_S3_BUCKET:-jini-files}
       JINI_FILES_S3_ACCESS_KEY_ID: ${JINI_FILES_S3_ACCESS_KEY_ID:-${JINI_ANCHOR_S3_ACCESS_KEY_ID:?Définir JINI_FILES_S3_ACCESS_KEY_ID dans .env}}
       JINI_FILES_S3_SECRET_ACCESS_KEY: ${JINI_FILES_S3_SECRET_ACCESS_KEY:-${JINI_ANCHOR_S3_SECRET_ACCESS_KEY:?Définir JINI_FILES_S3_SECRET_ACCESS_KEY dans .env}}
+      # Messagerie (ADR-0053) : clés du contenu, et clé des notifications sur l'appareil.
+      JINI_MESSAGE_KEYS: ${JINI_MESSAGE_KEYS:?Définir JINI_MESSAGE_KEYS dans .env}
+      JINI_PUSH_VAPID_PRIVATE_KEY: ${JINI_PUSH_VAPID_PRIVATE_KEY:-}
       # Documents à signer mis en PDF (ADR-0047) : service interne, sans internet.
       JINI_GOTENBERG_URL: ${JINI_GOTENBERG_URL:-http://gotenberg:3000}
       JINI_OIDC_CLIENT_ID_FILE: /var/lib/jini/oidc/client_id

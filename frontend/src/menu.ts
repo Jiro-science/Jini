@@ -5,6 +5,7 @@
 // Rubriques du menu. Une rubrique d'une seule entrée devient un lien direct. « personal » (mode
 // d'emploi, mon compte) se place en bas du menu.
 type MenuGroupId =
+  | 'messages'
   | 'capital'
   | 'finances'
   | 'expenses'
@@ -26,6 +27,7 @@ export type MenuEntry = {
 }
 
 export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: string }[] = [
+  { id: 'messages', label: 'Messagerie' },
   { id: 'capital', label: 'Capital' },
   { id: 'finances', label: 'Finances' },
   { id: 'expenses', label: 'Dépenses' },
@@ -37,6 +39,13 @@ export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: str
 ]
 
 export const MENU: readonly MenuEntry[] = [
+  {
+    path: '/messagerie',
+    label: 'Messagerie',
+    group: 'messages',
+    permission: 'messaging.use',
+    testId: 'menu-messaging',
+  },
   {
     path: '/capital',
     label: 'Tableau de bord',

@@ -43,6 +43,8 @@ from jini.identity.zitadel_accounts import PasskeyRegistry
 from jini.loans.routes import router as loans_router
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
+from jini.messaging.reports import router as message_reports_router
+from jini.messaging.routes import router as messaging_router
 from jini.monthly.routes import router as monthly_router
 from jini.objectives.routes import router as objectives_router
 from jini.organisation.photos import router as photos_router
@@ -69,6 +71,9 @@ async def startup(app: FastAPI) -> AsyncIterator[None]:
     # Refus par défaut : une route sans permission ni schéma déclarés n'est jamais servie.
     check_routes(app)
     yield
+    hub = getattr(app.state, "messaging_hub", None)
+    if hub is not None:
+        hub.stop()
 
 
 def _clock() -> datetime:
@@ -84,6 +89,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     settings.require_file_storage()
+    settings.require_message_keys()
     waive_passkeys(settings)
     docs = settings.api_docs_enabled
     app = FastAPI(
@@ -141,6 +147,8 @@ def create_app(
     app.include_router(templates_router, prefix=API_PREFIX)
     app.include_router(payroll_router, prefix=API_PREFIX)
     app.include_router(signup_router, prefix=API_PREFIX)
+    app.include_router(messaging_router, prefix=API_PREFIX)
+    app.include_router(message_reports_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

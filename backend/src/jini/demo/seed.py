@@ -1066,6 +1066,63 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
     s.step("Modèles : procès-verbal de l'assemblée", minutes)
 
+    def messages() -> None:
+        def say(who: str, conversation: str, body: str, **more: Any) -> str:
+            sent = s.as_(who).post(
+                f"/messaging/conversations/{conversation}/messages", {"body": body, **more}
+            )
+            return str(sent["id"])
+
+        overview = president.get("/messaging")
+        company = next(t["id"] for t in overview["teams"] if t["kind"] == "company")
+        general = next(
+            c["id"] for c in overview["conversations"] if c["team_id"] == company and c["general"]
+        )
+        news = say(
+            "president",
+            general,
+            "**Bonjour à tous.** La messagerie est ouverte : ici, les nouvelles de l'entreprise ; "
+            "les questions d'argent restent dans les pages Dépenses et Capital.",
+        )
+        president.post(f"/messaging/messages/{news}/pin", {"pinned": True})
+        for who in ("salarie", "finance", "chef-pole"):
+            s.as_(who).post(
+                f"/messaging/messages/{news}/reaction", {"reaction": "like", "active": True}
+            )
+
+        operations = next(
+            c["id"]
+            for c in s.as_("chef-pole").get("/messaging")["conversations"]
+            if c["kind"] == "channel" and c["team_id"] != company
+        )
+        say(
+            "chef-pole",
+            operations,
+            "Planning de demain :\n- 6 h : contrôle des batteries\n- 7 h : sortie des taxis\n"
+            "- 18 h : recharge à Akanda",
+        )
+        say(
+            "salarie",
+            operations,
+            f"Bien reçu @{{{_uid(s, 'chef-pole')}}}, je prends les batteries.",
+        )
+
+        direct = s.as_("salarie").post("/messaging/direct", {"person_id": _uid(s, "finance")})["id"]
+        asked = say("salarie", direct, "Bonjour, avez-vous reçu mon reçu de carburant ?")
+        say("finance", direct, "Oui, il est validé. Paiement vendredi.", reply_to=asked)
+
+        group = s.as_("commercial").post(
+            "/messaging/groups",
+            {
+                "name": "Station d'Owendo",
+                "people": [_uid(s, who) for who in ("chef-pole", "president", "associe")],
+            },
+        )["id"]
+        say("commercial", group, "Le garage d'Owendo propose une visite jeudi à 10 h.")
+        say("associe", group, "Je peux venir jeudi.")
+
+    s.step("Messagerie : canaux, conversation privée et groupe", messages)
+
 
 def receipt(api: Api, what: str, amount: int, day: str) -> str:
     """Justificatif fictif : sans lui, chacun verrait des rappels partout."""
