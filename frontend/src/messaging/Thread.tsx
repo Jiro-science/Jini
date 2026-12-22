@@ -15,7 +15,9 @@ import {
   pinMessage,
   react,
   reportMessage,
+  remindMessage,
   saveMessage,
+  scheduleMessage,
   sayTyping,
   sendMessage,
   votePoll,
@@ -29,9 +31,10 @@ import {
   type Tab,
 } from './api'
 import Composer from './Composer'
-import { formatDayTitle, sameDay } from './dates'
+import { formatDate, formatDayTitle, sameDay } from './dates'
 import DetailsPanel from './DetailsPanel'
 import DepartmentTab from './Tabs'
+import When from './When'
 import { useLive } from './live'
 import MessageItem from './MessageItem'
 import { statusOf } from './names'
@@ -115,6 +118,7 @@ export default function Thread({
   const [forwarding, setForwarding] = useState<Message | null>(null)
   const [panel, setPanel] = useState(false)
   const [polling, setPolling] = useState(false)
+  const [reminding, setReminding] = useState<Message | null>(null)
   // Onglet de Jini ouvert ; null : la discussion.
   const [tab, setTab] = useState<Tab | null>(null)
   const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
@@ -567,6 +571,9 @@ export default function Thread({
                   setEditing(null)
                 }}
                 onSend={send}
+                onSchedule={(body, priority, at) =>
+                  scheduleMessage(line.id, { body, priority, thread_id: root }, at)
+                }
                 onTyping={() => {
                   if (!root) void sayTyping(line.id).catch(() => undefined)
                 }}
@@ -666,6 +673,15 @@ export default function Thread({
                   void run(() => saveMessage(acting.id, !acting.saved)).then(
                     (ok) => ok && replace({ ...acting, saved: !acting.saved }),
                   )
+                }}
+              />
+              <MenuButton
+                icon="clock"
+                label="Me le rappeler"
+                testId="message-remind"
+                onClick={() => {
+                  setReminding(acting)
+                  setActing(null)
                 }}
               />
               {detail?.can_pin && (
@@ -799,6 +815,21 @@ export default function Thread({
             Une copie part avec le nom de son auteur. Elle reste, même si l'original est supprimé.
           </p>
         </SendTo>
+      )}
+
+      {reminding && (
+        <When
+          title="Me le rappeler"
+          help="Vous seul recevez ce rappel, à l'heure de votre appareil."
+          submit="Me le rappeler"
+          testId="remind"
+          onClose={() => setReminding(null)}
+          onChoose={async (at) => {
+            await remindMessage(reminding.id, at)
+            setReminding(null)
+            setNotice(`Rappel prévu : ${formatDate(at.toISOString())}. Il est dans « À venir ».`)
+          }}
+        />
       )}
 
       {polling && (

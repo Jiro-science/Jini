@@ -120,6 +120,9 @@ class Hub:
         online = self.online()
         if not online:
             return
+        if to := event.pop("to", None):
+            self._send({uuid.UUID(to)}, json.dumps(event))
+            return
         with Session(self._engine) as db:
             allowed = service.readers(db, uuid.UUID(event["conversation"]), self._clock(), online)
         # Personne retirée : prévenue elle-même, sans rien d'autre que « relisez votre liste ».

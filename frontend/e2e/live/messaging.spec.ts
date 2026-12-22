@@ -409,3 +409,50 @@ test('the tabs of a department show each person what they may see', async ({ bro
   await head.getByTestId('tab-talk').click()
   await expect(head.getByTestId('message-field')).toBeVisible()
 })
+
+test('a message planned for later, then a reminder', async ({ browser }, info) => {
+  test.setTimeout(240_000)
+  const one = await person(browser, 'salarie')
+  const other = await person(browser, 'commercial')
+  const text = `Plus tard ${info.project.name} ${Date.now()}`
+  const channel = async (page: Page) => {
+    await page
+      .getByTestId('conversations')
+      .locator('section', { has: page.getByRole('heading', { name: "Toute l'entreprise" }) })
+      .getByTestId('conversation')
+      .first()
+      .click()
+    await expect(page.getByTestId('thread-title')).toContainText("Toute l'entreprise")
+  }
+  await channel(other)
+  await channel(one)
+
+  // Prévu pour demain : rien ne part.
+  await one.getByTestId('message-field').fill(text)
+  await one.getByTestId('message-later').click()
+  await one.screenshot({ path: `test-results/plus-tard-${info.project.name}.png` })
+  await one.getByTestId('when-tomorrow').click()
+  await expect(one.getByTestId('planned')).toBeVisible()
+  await expect(one.getByTestId('message-field')).toHaveValue('')
+
+  // Finalement tout de suite : le worker l'envoie dans la minute.
+  await one.goto('/messagerie')
+  await one.getByTestId('open-later').click()
+  const planned = one.getByTestId('scheduled').filter({ hasText: text })
+  await expect(planned).toHaveAttribute('data-state', 'waiting')
+  await one.screenshot({ path: `test-results/a-venir-${info.project.name}.png` })
+  await planned.getByTestId('scheduled-now').click()
+  await expect(last(other)).toContainText(text, { timeout: 100_000 })
+
+  // « Me le rappeler », puis plus de rappel.
+  await last(other).hover()
+  await last(other).getByTestId('message-more').click()
+  await other.getByTestId('message-remind').click()
+  await other.getByTestId('when-tomorrow').click()
+  await other.goto('/messagerie')
+  await other.getByTestId('open-later').click()
+  const reminder = other.getByTestId('reminder').filter({ hasText: text })
+  await expect(reminder).toBeVisible()
+  await reminder.getByTestId('reminder-done').click()
+  await expect(reminder).toHaveCount(0)
+})

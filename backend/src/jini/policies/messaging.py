@@ -12,7 +12,7 @@ Interface pure ; tests/test_policies_messaging.py en est la spécification.
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from jini.policies.common import PolicyDecision, allow, block
 from jini.policies.partners import DIRECTION
@@ -24,6 +24,10 @@ HEAD = "department_head"
 
 # Contenu d'un message supprimé, et version remplacée par une correction : effacés après ce délai.
 ERASED_AFTER = timedelta(days=30)
+# Envoi prévu : une heure de retard (serveur arrêté), et c'est l'auteur qui décide.
+LATE_AFTER = timedelta(hours=1)
+# Envoi prévu ou rappel : au plus dans un an.
+LONGEST_WAIT = timedelta(days=366)
 # Messages transmis avec un message signalé, de chaque côté.
 REPORT_NEIGHBOURS = 5
 # Réactions possibles (codes stockés ; l'interface affiche le dessin).
@@ -111,6 +115,11 @@ def may_write(
     if conversation.team is not None and not conversation.team.active:
         return block("Ce pôle est fermé : le canal se lit seulement")
     return allow()
+
+
+def too_late(send_at: datetime, at: datetime) -> bool:
+    """Un message prévu ne part pas avec plus d'une heure de retard."""
+    return at - send_at > LATE_AFTER
 
 
 def may_forward(source: Conversation, *, same: bool) -> PolicyDecision:

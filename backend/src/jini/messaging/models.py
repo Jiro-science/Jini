@@ -314,6 +314,55 @@ class SavedMessage(Base):
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ScheduledMessage(Base):
+    """Envoi prévu (#195). Son identifiant sera celui du message : il ne part jamais deux fois."""
+
+    __tablename__ = "scheduled_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('waiting', 'sent', 'late', 'refused', 'cancelled')", name="state_known"
+        ),
+        CheckConstraint(
+            "(body IS NULL) = (state IN ('sent', 'cancelled'))", name="body_until_settled"
+        ),
+        CheckConstraint("(settled_at IS NULL) = (state = 'waiting')", name="settled_once"),
+        CheckConstraint("priority IN ('normal', 'important', 'urgent')", name="priority_known"),
+        Index(
+            "ix_scheduled_messages_waiting", "send_at", postgresql_where=text("state = 'waiting'")
+        ),
+        Index("ix_scheduled_messages_author", "author_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Conversation.id))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    thread_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Message.id))
+    # Chiffré comme un message ; vidé dès qu'il est parti ou annulé.
+    body: Mapped[bytes | None] = mapped_column(LargeBinary)
+    priority: Mapped[str] = mapped_column(String(16), server_default=text("'normal'"))
+    send_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[str] = mapped_column(String(16), server_default=text("'waiting'"))
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Reminder(Base):
+    """« Me le rappeler » : un seul rappel par personne et par message, pour elle seule."""
+
+    __tablename__ = "message_reminders"
+    __table_args__ = (
+        CheckConstraint("state IN ('waiting', 'due', 'done')", name="state_known"),
+        Index(
+            "ix_message_reminders_waiting", "remind_at", postgresql_where=text("state = 'waiting'")
+        ),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), primary_key=True)
+    remind_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    state: Mapped[str] = mapped_column(String(16), server_default=text("'waiting'"))
+
+
 class MessagingPreference(Base):
     __tablename__ = "messaging_preferences"
     __table_args__ = (

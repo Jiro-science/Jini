@@ -22,6 +22,7 @@ from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
 from jini.log_config import configure_logging
 from jini.mail import make_sender
+from jini.messaging import later
 from jini.monthly.service import announce
 from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
@@ -90,6 +91,15 @@ def main() -> None:
             next_hour,
         ),
     ]
+    # Messagerie (#195) : envois prévus et rappels, à la minute.
+    settings.require_message_keys()
+    jobs.append(
+        Job(
+            "messaging_later",
+            lambda _slot: later.run(app_engine, settings, datetime.now(UTC)),
+            next_minute,
+        )
+    )
     settings.require_anchor_storage()
     try:
         store: AnchorStore = S3AnchorStore(settings)

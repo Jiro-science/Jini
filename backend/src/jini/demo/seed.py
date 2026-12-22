@@ -1178,6 +1178,14 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             {"option_id": poll["poll"]["options"][1]["id"]},
         )
 
+        # Un envoi prévu et un rappel, dans « À venir » (#195).
+        tomorrow = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+        s.as_("chef-pole").post(
+            f"/messaging/conversations/{operations}/scheduled",
+            {"body": "Pensez aux justificatifs avant vendredi.", "send_at": tomorrow},
+        )
+        s.as_("salarie").post(f"/messaging/messages/{poll['id']}/remind", {"remind_at": tomorrow})
+
     s.step("Messagerie : canaux, conversation privée et groupe", messages)
 
 

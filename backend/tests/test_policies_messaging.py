@@ -2,6 +2,7 @@
 RG-39 à RG-42). Tableaux de cas."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -23,6 +24,7 @@ from jini.policies.messaging import (
     may_read,
     may_write,
     report_handlers,
+    too_late,
 )
 
 TECH, FINANCE_DEPT = uuid.uuid4(), uuid.uuid4()
@@ -268,3 +270,11 @@ def test_threads_belong_to_channels(kind: str, allowed: bool) -> None:
 def test_a_poll_is_closed_by_its_author_alone() -> None:
     assert may_close_poll(EMPLOYEE, author=EMPLOYEE.id).allowed
     assert not may_close_poll(PRESIDENT, author=EMPLOYEE.id).allowed
+
+
+@pytest.mark.parametrize(
+    ("minutes", "late"), [(-5, False), (0, False), (59, False), (60, False), (61, True)]
+)
+def test_a_planned_message_waits_for_its_author_after_an_hour(minutes: int, late: bool) -> None:
+    planned = datetime(2026, 12, 22, 8, 0, tzinfo=UTC)
+    assert too_late(planned, planned + timedelta(minutes=minutes)) is late

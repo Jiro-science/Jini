@@ -10,6 +10,8 @@ services:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
   worker:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+    # Mails, ancrages dans R2, notifications : le réseau « data » seul n'a pas d'accès à internet.
+    networks: [data, egress]
   db:
     image: ghcr.io/jiro-science/jini-db:${JINI_VERSION:?Définir JINI_VERSION}
   zitadel:
@@ -18,10 +20,17 @@ services:
     image: ghcr.io/jiro-science/jini-zitadel-login:${JINI_VERSION:?Définir JINI_VERSION}
   gotenberg:
     image: ghcr.io/jiro-science/jini-gotenberg:${JINI_VERSION:?Définir JINI_VERSION}
+  # Copies chiffrées vers R2 (ADR-0027, profil « backup »).
+  backup:
+    image: ghcr.io/jiro-science/jini-backup:${JINI_VERSION:?Définir JINI_VERSION}
+    networks: [data, egress]
   zitadel-config:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
   # Compte de démonstration : refusé par le code hors local et CI, jamais démarré sur un serveur.
   demo-account:
+    image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
+    profiles: [jamais-sur-serveur]
+  demo-seed:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
     profiles: [jamais-sur-serveur]
   # Mailpit ne sert qu'en local : jamais démarré sur un serveur (le SMTP de Netim est configuré
@@ -36,3 +45,7 @@ services:
   storage-config:
     image: ghcr.io/jiro-science/jini-api:${JINI_VERSION:?Définir JINI_VERSION}
     profiles: [jamais-sur-serveur]
+
+networks:
+  # Sortie vers internet des services sans page web ; aucun port ouvert.
+  egress: {}

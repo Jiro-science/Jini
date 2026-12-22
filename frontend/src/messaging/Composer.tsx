@@ -4,10 +4,12 @@ import { ApiError, FILE_ACCEPT } from '../api'
 import Icon from '../components/Icon'
 import { matches } from '../search'
 import { uploadAttachment, type Attachment, type Contact, type Message, type Priority } from './api'
+import { formatDate } from './dates'
 import { PRIORITY_LABELS } from './priority'
 import { fullName } from './names'
 import { Face } from './people'
 import { decodeMentions, encodeMentions } from './mentions'
+import When from './When'
 
 const MAX_FILES = 10
 const TYPING_EVERY = 4000
@@ -39,6 +41,7 @@ export default function Composer({
   onSend,
   onTyping,
   onPoll,
+  onSchedule,
   placeholder = 'Écrire un message',
 }: {
   conversation: string
@@ -52,6 +55,7 @@ export default function Composer({
   onTyping: () => void
   /** Ouvre un nouveau sondage ; absent dans un fil. */
   onPoll?: () => void
+  onSchedule: (body: string, priority: Priority, at: Date) => Promise<unknown>
   placeholder?: string
 }) {
   const initial = editing
@@ -64,6 +68,8 @@ export default function Composer({
   const [failure, setFailure] = useState<string | null>(null)
   const [priority, setPriority] = useState<Priority>('normal')
   const [sending, setSending] = useState(false)
+  const [timing, setTiming] = useState(false)
+  const [planned, setPlanned] = useState<string | null>(null)
   const [caret, setCaret] = useState(0)
   const [choice, setChoice] = useState(0)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -160,6 +166,10 @@ export default function Composer({
     )
     setSending(false)
     if (!ok) return
+    empty()
+  }
+
+  function empty() {
     setText('')
     setFiles([])
     setPriority('normal')
@@ -200,174 +210,218 @@ export default function Composer({
   }
 
   return (
-    <form
-      className="composer"
-      data-testid="composer"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void submit()
-      }}
-    >
-      {failure && (
-        <p className="composer-failure" role="alert">
-          {failure}
-        </p>
-      )}
-      {(replyTo ?? editing) && (
-        <div className="composer-context">
-          <p>
-            <strong>
-              {editing ? 'Modifier le message' : `Répondre à ${nameOf(replyTo?.author_id ?? '')}`}
-            </strong>
-            {replyTo && <span>{decodeMentions(replyTo.body ?? '', nameOf).text || 'Fichier'}</span>}
+    <>
+      <form
+        className="composer"
+        data-testid="composer"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        {failure && (
+          <p className="composer-failure" role="alert">
+            {failure}
           </p>
-          <button type="button" className="icon-button" aria-label="Annuler" onClick={onCancel}>
-            <Icon name="close" />
-          </button>
-        </div>
-      )}
-      {priority !== 'normal' && (
-        <p className="composer-priority" role="status">
-          <span className={priority === 'urgent' ? 'pill ko' : 'pill attente'}>
-            {PRIORITY_LABELS[priority]}
-          </span>
-          Une conversation en sourdine reste silencieuse.
-        </p>
-      )}
-      {suggestions.length > 0 && (
-        <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mentionner">
-          {suggestions.map((person, n) => (
-            <li
-              key={person.id}
-              id={`mention-${person.id}`}
-              role="option"
-              aria-selected={n === choice}
-              data-testid="mention-option"
-              onPointerDown={(event) => {
-                event.preventDefault()
-                mention(person)
-              }}
-            >
-              <Face person={person} />
-              {fullName(person)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {(files.length > 0 || uploading > 0) && (
-        <ul className="composer-files">
-          {files.map((file) => (
-            <li key={file.id} data-testid="pending-file">
-              <span>{file.name}</span>
+        )}
+        {planned && !text && (
+          <p className="composer-planned" role="status" data-testid="planned">
+            Message prévu : {planned}. Il est dans « À venir ».
+          </p>
+        )}
+        {(replyTo ?? editing) && (
+          <div className="composer-context">
+            <p>
+              <strong>
+                {editing ? 'Modifier le message' : `Répondre à ${nameOf(replyTo?.author_id ?? '')}`}
+              </strong>
+              {replyTo && (
+                <span>{decodeMentions(replyTo.body ?? '', nameOf).text || 'Fichier'}</span>
+              )}
+            </p>
+            <button type="button" className="icon-button" aria-label="Annuler" onClick={onCancel}>
+              <Icon name="close" />
+            </button>
+          </div>
+        )}
+        {priority !== 'normal' && (
+          <p className="composer-priority" role="status">
+            <span className={priority === 'urgent' ? 'pill ko' : 'pill attente'}>
+              {PRIORITY_LABELS[priority]}
+            </span>
+            Une conversation en sourdine reste silencieuse.
+          </p>
+        )}
+        {suggestions.length > 0 && (
+          <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mentionner">
+            {suggestions.map((person, n) => (
+              <li
+                key={person.id}
+                id={`mention-${person.id}`}
+                role="option"
+                aria-selected={n === choice}
+                data-testid="mention-option"
+                onPointerDown={(event) => {
+                  event.preventDefault()
+                  mention(person)
+                }}
+              >
+                <Face person={person} />
+                {fullName(person)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {(files.length > 0 || uploading > 0) && (
+          <ul className="composer-files">
+            {files.map((file) => (
+              <li key={file.id} data-testid="pending-file">
+                <span>{file.name}</span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Retirer ${file.name}`}
+                  onClick={() => setFiles(files.filter((f) => f.id !== file.id))}
+                >
+                  <Icon name="close" />
+                </button>
+              </li>
+            ))}
+            {uploading > 0 && <li role="status">Envoi du fichier…</li>}
+          </ul>
+        )}
+        <textarea
+          ref={field}
+          rows={1}
+          maxLength={4000}
+          value={text}
+          aria-label="Votre message"
+          placeholder={placeholder}
+          aria-controls={suggestions.length > 0 ? 'mention-list' : undefined}
+          onChange={(event) => {
+            setText(event.target.value)
+            setCaret(event.target.selectionStart)
+            setChoice(0)
+            if (!editing && Date.now() - typedAt.current > TYPING_EVERY) {
+              typedAt.current = Date.now()
+              onTyping()
+            }
+          }}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          data-testid="message-field"
+        />
+        <div className="composer-tools">
+          {!editing && (
+            <>
               <button
                 type="button"
                 className="icon-button"
-                aria-label={`Retirer ${file.name}`}
-                onClick={() => setFiles(files.filter((f) => f.id !== file.id))}
+                aria-label="Joindre un fichier"
+                onClick={() => picker.current?.click()}
               >
-                <Icon name="close" />
+                <Icon name="clip" />
               </button>
-            </li>
-          ))}
-          {uploading > 0 && <li role="status">Envoi du fichier…</li>}
-        </ul>
-      )}
-      <textarea
-        ref={field}
-        rows={1}
-        maxLength={4000}
-        value={text}
-        aria-label="Votre message"
-        placeholder={placeholder}
-        aria-controls={suggestions.length > 0 ? 'mention-list' : undefined}
-        onChange={(event) => {
-          setText(event.target.value)
-          setCaret(event.target.selectionStart)
-          setChoice(0)
-          if (!editing && Date.now() - typedAt.current > TYPING_EVERY) {
-            typedAt.current = Date.now()
-            onTyping()
-          }
-        }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-        onKeyDown={onKeyDown}
-        onPaste={onPaste}
-        data-testid="message-field"
-      />
-      <div className="composer-tools">
-        {!editing && (
-          <>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                accept={FILE_ACCEPT}
+                onChange={(event) => {
+                  void attach([...(event.target.files ?? [])])
+                  event.target.value = ''
+                }}
+                data-testid="message-files"
+              />
+            </>
+          )}
+          {!editing && (
             <button
               type="button"
               className="icon-button"
-              aria-label="Joindre un fichier"
-              onClick={() => picker.current?.click()}
+              aria-label={`Priorité : ${priority === 'normal' ? 'normale' : PRIORITY_LABELS[priority].toLowerCase()}`}
+              title="Message important, puis urgent"
+              aria-pressed={priority !== 'normal'}
+              onClick={() => setPriority(NEXT[priority])}
+              data-testid="message-priority-toggle"
             >
-              <Icon name="clip" />
+              <Icon name="alert" />
             </button>
-            <input
-              ref={picker}
-              type="file"
-              multiple
-              hidden
-              accept={FILE_ACCEPT}
-              onChange={(event) => {
-                void attach([...(event.target.files ?? [])])
-                event.target.value = ''
-              }}
-              data-testid="message-files"
-            />
-          </>
-        )}
-        {!editing && (
+          )}
+          {!editing && onPoll && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Nouveau sondage"
+              title="Nouveau sondage"
+              onClick={onPoll}
+              data-testid="open-poll"
+            >
+              <Icon name="poll" />
+            </button>
+          )}
           <button
             type="button"
             className="icon-button"
-            aria-label={`Priorité : ${priority === 'normal' ? 'normale' : PRIORITY_LABELS[priority].toLowerCase()}`}
-            title="Message important, puis urgent"
-            aria-pressed={priority !== 'normal'}
-            onClick={() => setPriority(NEXT[priority])}
-            data-testid="message-priority-toggle"
+            aria-label="Gras"
+            onClick={() => wrap('**')}
           >
-            <Icon name="alert" />
+            <strong aria-hidden>G</strong>
           </button>
-        )}
-        {!editing && onPoll && (
           <button
             type="button"
             className="icon-button"
-            aria-label="Nouveau sondage"
-            title="Nouveau sondage"
-            onClick={onPoll}
-            data-testid="open-poll"
+            aria-label="Italique"
+            onClick={() => wrap('*')}
           >
-            <Icon name="poll" />
+            <em aria-hidden>I</em>
           </button>
-        )}
-        <button type="button" className="icon-button" aria-label="Gras" onClick={() => wrap('**')}>
-          <strong aria-hidden>G</strong>
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Italique"
-          onClick={() => wrap('*')}
-        >
-          <em aria-hidden>I</em>
-        </button>
-        <button type="button" className="icon-button" aria-label="Liste" onClick={list}>
-          <Icon name="list" />
-        </button>
-        <button
-          type="submit"
-          className="button"
-          disabled={sending || uploading > 0 || (!text.trim() && files.length === 0)}
-          data-testid="message-send"
-        >
-          <Icon name="send" />
-          {editing ? 'Enregistrer' : 'Envoyer'}
-        </button>
-      </div>
-    </form>
+          <button type="button" className="icon-button" aria-label="Liste" onClick={list}>
+            <Icon name="list" />
+          </button>
+          {/* Un texte seul : ni fichier, ni réponse citée. */}
+          {!editing && !replyTo && files.length === 0 && uploading === 0 && text.trim() && (
+            <button
+              type="button"
+              className="icon-button later"
+              aria-label="Envoyer plus tard"
+              title="Envoyer plus tard"
+              onClick={() => setTiming(true)}
+              data-testid="message-later"
+            >
+              <Icon name="clock" />
+            </button>
+          )}
+          <button
+            type="submit"
+            className="button"
+            disabled={sending || uploading > 0 || (!text.trim() && files.length === 0)}
+            data-testid="message-send"
+          >
+            <Icon name="send" />
+            <span className={editing ? undefined : 'send-label'}>
+              {editing ? 'Enregistrer' : 'Envoyer'}
+            </span>
+          </button>
+        </div>
+      </form>
+      {timing && (
+        <When
+          title="Envoyer plus tard"
+          help="À l'heure de votre appareil. Vous pourrez encore le changer ou l'annuler."
+          submit="Prévoir l'envoi"
+          testId="schedule"
+          onClose={() => setTiming(false)}
+          onChoose={async (at) => {
+            await onSchedule(encodeMentions(text, called.current), priority, at)
+            setTiming(false)
+            setPlanned(formatDate(at.toISOString()))
+            empty()
+          }}
+        />
+      )}
+    </>
   )
 }

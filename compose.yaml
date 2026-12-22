@@ -292,6 +292,9 @@ services:
       JINI_SMTP_SECURITY: ${JINI_SMTP_SECURITY:-none}
       JINI_SMTP_USER: ${JINI_SMTP_USER:-}
       JINI_SMTP_PASSWORD: ${JINI_SMTP_PASSWORD:-}
+      # Envois prévus et rappels de la messagerie (ADR-0053) : mêmes clés que l'API.
+      JINI_MESSAGE_KEYS: ${JINI_MESSAGE_KEYS:?Définir JINI_MESSAGE_KEYS dans .env}
+      JINI_PUSH_VAPID_PRIVATE_KEY: ${JINI_PUSH_VAPID_PRIVATE_KEY:-}
       JINI_APP_URL: ${JINI_APP_URL:-http://127.0.0.1:8080}
       JINI_OIDC_ISSUER: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}
       JINI_ANCHOR_S3_ENDPOINT: ${JINI_ANCHOR_S3_ENDPOINT:-http://storage:9000}

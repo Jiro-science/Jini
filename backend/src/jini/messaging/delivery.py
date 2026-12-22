@@ -1,0 +1,53 @@
+"""Un message vient d'être écrit : par une route, ou par le worker à l'heure choisie (#195)."""
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from jini.messaging import push, service, threads
+from jini.messaging.access import FORMER, names
+from jini.messaging.models import Mention, Message
+
+PRIORITY_LABELS = {"important": "Important", "urgent": "Urgent"}
+
+
+@dataclass(frozen=True)
+class Notice:
+    """Ce que montre la notification d'un message."""
+
+    message_id: uuid.UUID
+    title: str
+    preview: str
+
+
+def mention(db: Session, seen: service.Seen, row: Message, body: str, at: datetime) -> None:
+    """Seuls les participants sont mentionnés : une mention ne révèle rien à un tiers."""
+    called = service.mentioned(body)
+    if called:
+        for uid in called & service.readers(db, seen.row.id, at):
+            db.execute(
+                insert(Mention).values(message_id=row.id, user_id=uid).on_conflict_do_nothing()
+            )
+
+
+def announce(db: Session, seen: service.Seen, row: Message, body: str) -> Notice:
+    """Lu par son auteur, annoncé aux pages ouvertes ; la notification part après la validation."""
+    where = {}
+    if row.thread_id is None:
+        service.set_state(db, seen.row.id, row.author_id, read_until=row.seq, unread=False)
+    else:
+        threads.mark_read(db, row.author_id, row.thread_id, row.seq)
+        where = {"thread": str(row.thread_id)}
+    service.announce(db, "message", seen.row.id, by=row.author_id, **where)
+    db.flush()
+    known = names(db)
+    author = known.get(row.author_id, FORMER)
+    title = author if seen.row.kind == "direct" else f"{author} · {seen.row.name}"
+    if row.priority in PRIORITY_LABELS:
+        title = f"{PRIORITY_LABELS[row.priority]} · {title}"
+    # Une carte ne montre rien de la fiche : la notification part à des droits différents.
+    empty = "Élément de Jini partagé" if row.card_kind else "Fichier joint"
+    return Notice(row.id, title, push.plain(body, known) or empty)

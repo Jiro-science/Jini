@@ -15,6 +15,7 @@ import {
   type Overview,
 } from '../messaging/api'
 import { formatWhen } from '../messaging/dates'
+import Later from '../messaging/Later'
 import { useLive } from '../messaging/live'
 import NewConversation from '../messaging/NewConversation'
 import { FORMER, fullName, statusOf } from '../messaging/names'
@@ -36,7 +37,7 @@ const inAddress = () => {
   return { conversation: conversation || null, thread: thread || null }
 }
 
-type Window = 'new' | 'preferences' | 'reports' | 'saved' | 'status' | null
+type Window = 'new' | 'preferences' | 'reports' | 'saved' | 'later' | 'status' | null
 
 export default function Messaging({ account }: { account: Account | null | undefined }) {
   const [overview, setOverview] = useState<Overview | null>(null)
@@ -208,6 +209,16 @@ export default function Messaging({ account }: { account: Account | null | undef
             <Icon name="bookmark" />
             <span>Enregistrés</span>
           </button>
+          <button
+            type="button"
+            className="chip"
+            onClick={() => setOpen('later')}
+            data-testid="open-later"
+          >
+            <Icon name="clock" />
+            <span>À venir</span>
+            {overview.later > 0 && <span className="count">{overview.later}</span>}
+          </button>
         </div>
         <Conversations
           overview={overview}
@@ -268,6 +279,18 @@ export default function Messaging({ account }: { account: Account | null | undef
             choose(hit.conversation_id, hit.message_id, hit.thread_id)
           }}
           onClose={() => setOpen(null)}
+        />
+      )}
+      {open === 'later' && (
+        <Later
+          nameOf={nameOf}
+          titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
+          onOpen={(hit) => {
+            setOpen(null)
+            choose(hit.conversation_id, hit.message_id, hit.thread_id)
+          }}
+          onClose={() => setOpen(null)}
+          onChanged={refresh}
         />
       )}
       {open === 'reports' && (

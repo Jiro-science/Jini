@@ -195,23 +195,47 @@ def send_message(
             return 0
         conversation = message.conversation_id
         opens = f"{conversation}:{message.thread_id}" if message.thread_id else str(conversation)
+        people = recipients(db, message, at)
+    content = {"title": title, "body": preview, "path": f"/messagerie#{opens}", "tag": opens}
+    return _send(engine, settings, people, content, transport)
+
+
+def send_personal(
+    engine: Engine,
+    settings: Settings,
+    user_id: uuid.UUID,
+    *,
+    title: str,
+    preview: str,
+    opens: str | None,
+    transport: httpx.BaseTransport | None = None,
+) -> int:
+    """Rappel ou envoi non parti : aux appareils de cette personne seulement."""
+    if settings.push_vapid_private_key is None:
+        return 0
+    path = f"/messagerie#{opens}" if opens else "/messagerie"
+    content = {"title": title, "body": preview, "path": path, "tag": f"later:{opens or ''}"}
+    return _send(engine, settings, {user_id}, content, transport)
+
+
+def _send(
+    engine: Engine,
+    settings: Settings,
+    people: set[uuid.UUID],
+    content: dict[str, Any],
+    transport: httpx.BaseTransport | None,
+) -> int:
+    with Session(engine) as db:
         devices = [
             (d.id, d.endpoint, d.public_key, d.auth_secret)
             for d in db.scalars(
                 select(PushSubscription).where(
-                    PushSubscription.active,
-                    PushSubscription.user_id.in_(recipients(db, message, at)),
+                    PushSubscription.active, PushSubscription.user_id.in_(people)
                 )
             )
         ]
     if not devices:
         return 0
-    content: dict[str, Any] = {
-        "title": title,
-        "body": preview,
-        "path": f"/messagerie#{opens}",
-        "tag": opens,
-    }
     payload = json.dumps(content, ensure_ascii=False).encode()
     sent, gone = 0, []
     with httpx.Client(
