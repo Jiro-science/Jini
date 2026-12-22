@@ -404,7 +404,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 **Registre des décisions** (D38)
 - Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.
-- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président (effet immédiat) ou par la finance (effet à la confirmation du Président) ; la présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les nominations et qualités prévues en découlent (§5.4, ADR-0017). Le calcul des droits de vote est **reporté** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
+- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président (effet immédiat) ou par la finance (effet à la confirmation du Président) ; la présidence est inscrite par un fondateur et confirmée par un autre fondateur ; un fondateur qui n'est ni Président ni finance n'inscrit que la présidence et les droits des rôles, jamais une autre nomination dans la même décision (passe red team, 23/12/2026) ; les nominations et qualités prévues en découlent (§5.4, ADR-0017). Le calcul des droits de vote est **reporté** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - Version légère au lot 2 (prix de référence, dividendes, nominations, suspensions), complète au lot 5 (ADR-0021).
 
 ### H. Documents, signature et cession [VALIDÉ]

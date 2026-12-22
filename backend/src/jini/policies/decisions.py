@@ -130,6 +130,15 @@ def may_record(author: Person, record: DecisionRecord) -> PolicyDecision:
             return block("seul un fondateur inscrit la nomination ou la fin de la présidence")
     elif not author.records_decisions and not (record.changes_rights and author.is_founder):
         return block("seuls le Président et la finance inscrivent une décision")
+    if not author.records_decisions and any(
+        effect.function is not Function.PRESIDENT for effect in record.effects
+    ):
+        # Red team H1 : un fondateur inscrit la présidence ou les droits des rôles, jamais une
+        # autre nomination glissée dans la même décision (elle passe par le Président).
+        return block(
+            "un fondateur n'inscrit que la présidence et les droits des rôles ; les autres "
+            "nominations passent par le Président ou la finance"
+        )
     malformed = _malformed(record)
     if malformed:
         return block(malformed)

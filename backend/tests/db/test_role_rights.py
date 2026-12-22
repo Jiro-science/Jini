@@ -12,6 +12,15 @@ from .capital_support import Team, _code
 from .test_lot_cloture_pouvoirs import _decision, _permissions, _post
 
 
+def _granted(app_engine: Engine) -> int:
+    with app_engine.connect() as c:
+        return int(
+            c.execute(
+                text("SELECT count(*) FROM jini.audit_events WHERE action = 'role.right_granted'")
+            ).scalar_one()
+        )
+
+
 def test_a_role_receives_a_right_only_after_a_founder_confirms(
     team: Team, app_engine: Engine, create_user: Any, assign: Any
 ) -> None:
@@ -19,6 +28,7 @@ def test_a_role_receives_a_right_only_after_a_founder_confirms(
     assign(manager, function=Function.GENERAL_MANAGER)
     assert "capital.read" not in _permissions(team, manager)
     grant = {"role": "general_manager", "permission": "capital.read", "granted": True}
+    before = _granted(app_engine)
     recorded = _decision(team, team.finance, rights=[grant])
     assert recorded.status_code == 201, recorded.text
     assert recorded.json()["effective"] is False
@@ -31,11 +41,8 @@ def test_a_role_receives_a_right_only_after_a_founder_confirms(
     assert confirmed.status_code == 200 and confirmed.json()["effective"] is True
     team.clock.advance(seconds=1)
     assert "capital.read" in _permissions(team, manager)
-    with app_engine.connect() as c:
-        audited = c.execute(
-            text("SELECT count(*) FROM jini.audit_events WHERE action = 'role.right_granted'")
-        ).scalar_one()
-    assert audited == 1
+    # Le journal d'audit n'est jamais vidé (ajout seul) : on compte ce que la décision ajoute.
+    assert _granted(app_engine) == before + 1
 
 
 def test_guardrails_are_never_settable(team: Team) -> None:
@@ -64,3 +71,17 @@ def test_rights_changes_are_append_only(team: Team, app_engine: Engine) -> None:
                 c.rollback()
             else:
                 raise AssertionError(statement)
+
+
+def test_a_founder_cannot_slip_an_appointment_into_a_rights_change(
+    team: Team, app_engine: Engine
+) -> None:
+    """Red team H1 : un fondateur inscrit les droits des rôles, mais une nomination à la finance
+    glissée dans la même décision est refusée ; elle passe par le Président ou la finance."""
+    employee = team.user_id(app_engine, team.employee)
+    grant = {"role": "employee", "permission": "expenses.validate", "granted": True}
+    appointment = {"kind": "appoint", "person_id": employee, "function": "finance"}
+    smuggled = _decision(team, team.founder, rights=[grant], appointments=[appointment])
+    assert smuggled.status_code == 403, smuggled.text
+    assert _code(smuggled) == "decision_record_refused"
+    assert _decision(team, team.founder, rights=[grant]).status_code == 201

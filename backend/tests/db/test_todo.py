@@ -10,6 +10,7 @@ from jini.capital.service import make_effective, objection_period
 from jini.mail import MemorySender
 
 from .capital_support import Team, _act, _propose, _register, _subscription
+from .login_support import _sign_in
 
 
 def _kinds(team: Team, sub: str) -> list[str]:
@@ -68,3 +69,17 @@ def test_tasks_follow_the_capital_circuit(
             c.execute(
                 text("DELETE FROM jini.person_profiles WHERE email = 'presidente@example.org'")
             )
+
+
+def test_without_a_passkey_a_sensitive_role_sees_only_personal_tasks(
+    team: Team, app_engine: Engine, client: TestClient
+) -> None:
+    """Red team M1 : le Président connecté sans passkey (mot de passe et TOTP) ne voit pas, sur
+    son tableau de bord, le mouvement de capital qui attend sa validation (D25)."""
+    holder = _register(team, app_engine, team.associate, "external_shareholder")
+    assert _propose(team, _subscription(holder)).status_code == 201
+    assert "capital_validate" in _kinds(team, team.president)
+
+    _sign_in(client, team.idp, team.president, claims={"amr": ["pwd", "otp", "mfa"]})
+    tasks = client.get("/api/todo").json()["tasks"]
+    assert tasks == [], tasks

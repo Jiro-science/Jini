@@ -131,6 +131,39 @@ RECORDING = [
         False,
     ),
     (
+        "un fondateur inscrit un changement de droits seul",
+        FOUNDER,
+        DecisionRecord((), changes_rights=True),
+        True,
+    ),
+    (
+        "red team H1 : pas de nomination glissée dans un changement de droits",
+        FOUNDER,
+        DecisionRecord(appoint(EMPLOYEE, Function.FINANCE).effects, changes_rights=True),
+        False,
+    ),
+    (
+        "red team H1 : pas de qualité de fondateur glissée dans un changement de droits",
+        FOUNDER,
+        DecisionRecord(grant(EMPLOYEE, Capacity.FOUNDER).effects, changes_rights=True),
+        False,
+    ),
+    (
+        "red team H1 : pas de nomination glissée avec la présidence",
+        FOUNDER,
+        DecisionRecord(
+            appoint(FOUNDER_2, Function.PRESIDENT).effects
+            + appoint(EMPLOYEE, Function.FINANCE).effects
+        ),
+        False,
+    ),
+    (
+        "le Président inscrit une nomination avec un changement de droits",
+        PRESIDENT,
+        DecisionRecord(appoint(EMPLOYEE, Function.FINANCE).effects, changes_rights=True),
+        True,
+    ),
+    (
         "une décision ne nomme pas un administrateur technique",
         PRESIDENT,
         appoint(EMPLOYEE, Function.TECH_ADMIN),
