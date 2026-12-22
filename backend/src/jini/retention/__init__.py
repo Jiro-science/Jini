@@ -80,6 +80,10 @@ ERASE_ATTACHMENTS = text(
     "OR EXISTS (SELECT 1 FROM jini.messages m WHERE m.id = message_id "
     "AND m.erased_at IS NOT NULL))"
 )
+ERASE_POLL_OPTIONS = text(
+    "UPDATE jini.message_poll_options o SET label = NULL WHERE label IS NOT NULL AND EXISTS ("
+    "SELECT 1 FROM jini.messages m WHERE m.id = o.message_id AND m.erased_at IS NOT NULL)"
+)
 ERASE_STATUSES = text(
     "UPDATE jini.messaging_preferences SET status = NULL, status_until = NULL "
     "WHERE status_until <= :now"
@@ -117,6 +121,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         messages = connection.execute(ERASE_MESSAGES, erasure).rowcount
         versions = connection.execute(ERASE_VERSIONS, erasure).rowcount
         attachments = connection.execute(ERASE_ATTACHMENTS, erasure).rowcount
+        connection.execute(ERASE_POLL_OPTIONS)
         statuses = connection.execute(ERASE_STATUSES, erasure).rowcount
     summary = {
         "sessions": sessions,

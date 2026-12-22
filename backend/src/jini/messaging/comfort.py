@@ -34,7 +34,7 @@ from jini.messaging.access import (
     writable,
 )
 from jini.messaging.cipher import UnreadableContentError
-from jini.messaging.models import Attachment, Message, MessagingPreference, SavedMessage
+from jini.messaging.models import Attachment, Message, MessagingPreference, Poll, SavedMessage
 from jini.messaging.push import plain
 from jini.messaging.routes import (
     PAGE,
@@ -96,6 +96,8 @@ def forward(
     writable(db, me, target, at)
     if source.deleted_at is not None:
         raise refused(409, "message_deleted", "Ce message est supprimé.")
+    if db.get(Poll, source.id) is not None:
+        raise refused(409, "poll_not_forwarded", "Un sondage reste dans sa conversation.")
     body = body_of(box, source)
     if body is None:
         raise refused(409, "message_unreadable", "Ce message n'est pas lisible.")
@@ -186,6 +188,7 @@ def saved(request: Request, session: Reader, db: DB) -> SavedOut:
             Hit(
                 conversation_id=m.conversation_id,
                 message_id=m.id,
+                thread_id=m.thread_id,
                 author_id=m.author_id,
                 excerpt=_excerpt(plain(body_of(box, m) or "", known))
                 or ("Élément de Jini" if m.card_kind else "Fichier joint"),

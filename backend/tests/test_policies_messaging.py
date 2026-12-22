@@ -11,12 +11,14 @@ from jini.policies.messaging import (
     Team,
     in_team,
     may_change_participants,
+    may_close_poll,
     may_contact,
     may_create_channel,
     may_create_group,
     may_create_team,
     may_forward,
     may_join_group,
+    may_open_thread,
     may_pin,
     may_read,
     may_write,
@@ -254,3 +256,15 @@ def test_without_president_a_founder_handles_the_report() -> None:
 def test_what_may_be_forwarded(kind: str, same: bool, allowed: bool) -> None:
     source = Conversation(kind=kind, participants=frozenset({EMPLOYEE.id}))
     assert may_forward(source, same=same).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("kind", "allowed"), [("channel", True), ("group", False), ("direct", False)]
+)
+def test_threads_belong_to_channels(kind: str, allowed: bool) -> None:
+    assert may_open_thread(Conversation(kind=kind)).allowed is allowed
+
+
+def test_a_poll_is_closed_by_its_author_alone() -> None:
+    assert may_close_poll(EMPLOYEE, author=EMPLOYEE.id).allowed
+    assert not may_close_poll(PRESIDENT, author=EMPLOYEE.id).allowed

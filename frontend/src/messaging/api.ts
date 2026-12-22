@@ -41,6 +41,8 @@ export type Line = {
   } | null
   unread: number
   mentions: number
+  /** Fils suivis qui ont une nouveauté. */
+  threads_unread: number
   marked_unread: boolean
   muted: boolean
   pinned: boolean
@@ -73,6 +75,10 @@ export type Attachment = {
 }
 export type ReactionCode =
   'like' | 'heart' | 'laugh' | 'surprise' | 'sad' | 'thanks' | 'done' | 'seen'
+export type Poll = {
+  options: { id: string; label: string; people: string[] }[]
+  closed_at: string | null
+}
 export type Message = {
   id: string
   seq: number
@@ -90,6 +96,11 @@ export type Message = {
   /** Auteur d'origine d'un message transféré. */
   forwarded_author: string | null
   saved: boolean
+  poll: Poll | null
+  /** Fil dont ce message est une réponse. */
+  thread_id: string | null
+  /** Fil ouvert sous ce message. */
+  thread: { replies: number; unread: number; last_at: string } | null
 }
 export type MessagePage = { messages: Message[]; has_older: boolean; has_newer: boolean }
 export type Detail = {
@@ -100,11 +111,13 @@ export type Detail = {
   can_change: boolean
   can_pin: boolean
   pinned: Message[]
+  threads: Message[]
   read_until: { person_id: string; seq: number }[]
 }
 export type Hit = {
   conversation_id: string
   message_id: string
+  thread_id: string | null
   author_id: string
   excerpt: string
   at: string
@@ -121,6 +134,7 @@ export type Report = ReportLine & {
     reported: boolean
     attachments: { id: string; name: string }[]
     card: Card | null
+    options: string[]
   }[]
 }
 
@@ -197,7 +211,7 @@ export const fetchDetail = (id: string, passive = false) =>
   get<Detail>(`/conversations/${id}`, passive)
 export const fetchMessages = (
   id: string,
-  where: { before?: number; after?: number; around?: string } = {},
+  where: { before?: number; after?: number; around?: string; thread?: string } = {},
   passive = false,
 ) => {
   const query = new URLSearchParams(
@@ -226,8 +240,8 @@ export const changeState = (
   state: { muted?: boolean; pinned?: boolean; unread?: boolean },
 ) => send(`/conversations/${id}/state`, state)
 // Lu parce que la conversation est affichée : pas une action qui prolonge la session.
-export const markRead = (id: string, seq: number) =>
-  send(`/conversations/${id}/read`, { seq }, true)
+export const markRead = (id: string, seq: number, thread: string | null) =>
+  send(`/conversations/${id}/read`, { seq, thread_id: thread }, true)
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
 export const sendMessage = (
   id: string,
@@ -237,8 +251,14 @@ export const sendMessage = (
     attachments?: string[]
     priority?: Priority
     card?: { kind: CardKind; id: string }
+    thread_id?: string | null
   },
 ) => send<Message>(`/conversations/${id}/messages`, message)
+export const createPoll = (id: string, question: string, options: string[]) =>
+  send<Message>(`/conversations/${id}/polls`, { question, options })
+export const votePoll = (id: string, option: string) =>
+  send<Message>(`/messages/${id}/vote`, { option_id: option })
+export const closePoll = (id: string) => send<Message>(`/messages/${id}/close-poll`)
 export const forwardMessage = (id: string, conversation: string) =>
   send<Message>(`/messages/${id}/forward`, { conversation_id: conversation })
 export const saveMessage = (id: string, saved: boolean) => send(`/messages/${id}/save`, { saved })

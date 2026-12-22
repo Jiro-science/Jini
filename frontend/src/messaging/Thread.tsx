@@ -5,6 +5,7 @@ import Dialog from '../components/Dialog'
 import Icon, { type IconName } from '../components/Icon'
 import ReasonForm from '../components/ReasonForm'
 import {
+  closePoll,
   deleteMessage,
   editMessage,
   fetchDetail,
@@ -17,6 +18,7 @@ import {
   saveMessage,
   sayTyping,
   sendMessage,
+  votePoll,
   type Contact,
   type Detail,
   type Line,
@@ -34,7 +36,8 @@ import { statusOf } from './names'
 import SendTo from './SendTo'
 import { Face } from './people'
 import { REACTIONS } from './reactions'
-import { decodeMentions } from './mentions'
+import { decodeMentions, summary } from './mentions'
+import { NewPoll } from './Poll'
 
 const TYPING_SHOWN = 6000
 const SAME_BURST = 5 * 60_000
@@ -64,7 +67,7 @@ function firstUnread(messages: Message[], unread: number, me: string): string | 
   return null
 }
 
-/** Une conversation ouverte. Remontée à chaque changement de conversation (`key`). */
+/** Une conversation ouverte, ou un fil d'un canal. Remontée à chaque changement (`key`). */
 export default function Thread({
   line,
   overview,
@@ -72,6 +75,8 @@ export default function Thread({
   nameOf,
   online,
   target,
+  root,
+  onThread,
   onBack,
   onChanged,
 }: {
@@ -82,6 +87,9 @@ export default function Thread({
   online: ReadonlySet<string>
   /** Message à montrer (recherche) ; sinon les derniers. */
   target: string | null
+  /** Premier message du fil ouvert ; null : la conversation, sans ses fils. */
+  root: string | null
+  onThread: (root: string | null, message?: string | null) => void
   onBack: () => void
   onChanged: () => void
 }) {
@@ -99,6 +107,7 @@ export default function Thread({
   const [step, setStep] = useState<'menu' | 'delete' | 'report'>('menu')
   const [forwarding, setForwarding] = useState<Message | null>(null)
   const [panel, setPanel] = useState(false)
+  const [polling, setPolling] = useState(false)
   const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
   const scroller = useRef<HTMLDivElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
@@ -108,6 +117,12 @@ export default function Thread({
   const nearBottom = useRef(true)
   const unreadAtOpening = useRef(line.unread)
   const loading = useRef(false)
+
+  const load = useCallback(
+    (where: { before?: number; after?: number; around?: string }, passive = false) =>
+      fetchMessages(line.id, root ? { ...where, thread: root } : where, passive),
+    [line.id, root],
+  )
 
   const loadDetail = useCallback(
     (passive = false) =>
@@ -119,13 +134,18 @@ export default function Thread({
 
   const show = useCallback(
     (id: string | null) =>
-      fetchMessages(line.id, id ? { around: id } : {}).then(
+      load(id ? { around: id } : {}).then(
         (page) => {
           place.current = id ? { kind: 'message', id } : { kind: 'bottom' }
           setHighlight(id)
           setMessages(page.messages)
           setMore({ older: page.has_older, newer: page.has_newer })
-          if (!id) setDivider(firstUnread(page.messages, unreadAtOpening.current, me))
+          if (!id) {
+            const unread = root
+              ? (page.messages.find((m) => m.id === root)?.thread?.unread ?? 0)
+              : unreadAtOpening.current
+            setDivider(firstUnread(page.messages, unread, me))
+          }
           setFailure(null)
         },
         (error: unknown) =>
@@ -135,7 +155,7 @@ export default function Thread({
               : why(error),
           ),
       ),
-    [line.id, me],
+    [load, me, root],
   )
 
   useEffect(() => {
@@ -152,8 +172,8 @@ export default function Thread({
   const sayRead = useCallback(() => {
     if (!readUpTo || document.hidden || readUpTo <= read.current) return
     read.current = readUpTo
-    void markRead(line.id, readUpTo).then(onChanged, () => undefined)
-  }, [line.id, onChanged, readUpTo])
+    void markRead(line.id, readUpTo, root).then(onChanged, () => undefined)
+  }, [line.id, onChanged, readUpTo, root])
   useEffect(() => {
     sayRead()
     document.addEventListener('visibilitychange', sayRead)
@@ -177,7 +197,7 @@ export default function Thread({
     const known = messages.at(-1)?.seq ?? 0
     let found: Message[] = []
     for (let newer = true; newer;) {
-      const page = await fetchMessages(line.id, { after }, true)
+      const page = await load({ after }, true)
       found = merge(found, page.messages)
       after = page.messages.at(-1)?.seq ?? after
       newer = page.has_newer
@@ -185,10 +205,26 @@ export default function Thread({
     if (found.length === 0) return
     if (nearBottom.current && (found.at(-1)?.seq ?? 0) > known) place.current = { kind: 'bottom' }
     setMessages((before) => merge(before ?? [], found))
-  }, [line.id, messages, more.newer])
+  }, [load, messages, more.newer])
 
   function stopTyping(id: string) {
     setTyping((before) => (before.has(id) ? without(before, id) : before))
+  }
+
+  function refreshShown(id: string) {
+    if (!messages?.some((m) => m.id === id)) return
+    load({ around: id }, true)
+      .then((page) =>
+        // Seulement les messages déjà affichés : pas de trou dans la suite.
+        setMessages((before) => {
+          const shown = new Set(before?.map((m) => m.id))
+          return merge(
+            before ?? [],
+            page.messages.filter((m) => shown.has(m.id)),
+          )
+        }),
+      )
+      .catch(() => undefined)
   }
 
   useLive(true, (event) => {
@@ -198,27 +234,20 @@ export default function Thread({
       return
     }
     if (event.conversation !== line.id) return
-    if (event.kind === 'message') {
+    if (event.kind === 'message' && (event.thread ?? null) !== root) {
+      // Une réponse dans un fil : le canal n'en montre que le compte.
+      if (!root && event.thread) {
+        refreshShown(event.thread)
+        void loadDetail(true)
+      }
+    } else if (event.kind === 'message') {
       catchUp().catch(() => undefined)
       if (event.by) stopTyping(event.by)
     } else if (event.kind === 'changed' && event.message) {
-      const changed = event.message
-      if (messages?.some((m) => m.id === changed))
-        fetchMessages(line.id, { around: changed }, true)
-          .then((page) =>
-            // Seulement les messages déjà affichés : pas de trou dans la suite.
-            setMessages((before) => {
-              const shown = new Set(before?.map((m) => m.id))
-              return merge(
-                before ?? [],
-                page.messages.filter((m) => shown.has(m.id)),
-              )
-            }),
-          )
-          .catch(() => undefined)
+      refreshShown(event.message)
       void loadDetail(true)
     } else if (event.kind === 'read' || event.kind === 'conversation') void loadDetail(true)
-    else if (event.kind === 'typing' && event.by && event.by !== me) {
+    else if (event.kind === 'typing' && !root && event.by && event.by !== me) {
       const by = event.by
       setTyping((before) => new Map(before).set(by, Date.now()))
       window.setTimeout(() => {
@@ -234,7 +263,7 @@ export default function Thread({
     if (!edge || loading.current) return
     loading.current = true
     try {
-      const found = await fetchMessages(line.id, { [where]: edge.seq })
+      const found = await load({ [where]: edge.seq })
       if (where === 'before' && scroller.current)
         place.current = { kind: 'keep', height: scroller.current.scrollHeight }
       setMessages((before) => merge(before ?? [], found.messages))
@@ -278,6 +307,7 @@ export default function Thread({
         reply_to: reply?.id ?? null,
         attachments: files,
         priority,
+        thread_id: root,
       })
       setReply(null)
       setDivider(null)
@@ -293,7 +323,7 @@ export default function Thread({
   function toggle(message: Message, reaction: ReactionCode, active: boolean) {
     void run(async () => {
       await react(message.id, reaction, active)
-      const page = await fetchMessages(line.id, { around: message.id }, true)
+      const page = await load({ around: message.id }, true)
       const fresh = page.messages.find((m) => m.id === message.id)
       if (fresh) replace(fresh)
     })
@@ -317,15 +347,16 @@ export default function Thread({
   const participants = detail?.participants ?? []
   const typists = [...typing.keys()].map(nameOf)
   const canWrite = detail?.can_write ?? false
+  const waiting = root ? [] : (detail?.threads.filter((m) => m.thread?.unread) ?? [])
 
   return (
     <section className="thread" aria-label={line.name} data-testid="thread">
       <header className="thread-head">
         <button
           type="button"
-          className="icon-button thread-back"
-          aria-label="Revenir aux conversations"
-          onClick={onBack}
+          className={root ? 'icon-button thread-back always' : 'icon-button thread-back'}
+          aria-label={root ? 'Revenir au canal' : 'Revenir aux conversations'}
+          onClick={() => (root ? onThread(null) : onBack())}
           data-testid="thread-back"
         >
           <Icon name="chevron" />
@@ -339,14 +370,16 @@ export default function Thread({
           onClick={() => setPanel(true)}
           data-testid="thread-title"
         >
-          <strong>{line.name}</strong>
+          <strong>{root ? 'Fil de discussion' : line.name}</strong>
           <small>
-            {line.kind === 'direct'
-              ? (statusOf(other) ??
-                (online.has(line.person_id ?? '') ? 'En ligne' : 'Conversation privée'))
-              : [team?.name, participants.length > 0 && `${participants.length} personnes`]
-                  .filter(Boolean)
-                  .join(' · ')}
+            {root
+              ? [team?.name, line.name].filter(Boolean).join(' · ')
+              : line.kind === 'direct'
+                ? (statusOf(other) ??
+                  (online.has(line.person_id ?? '') ? 'En ligne' : 'Conversation privée'))
+                : [team?.name, participants.length > 0 && `${participants.length} personnes`]
+                    .filter(Boolean)
+                    .join(' · ')}
           </small>
         </button>
         <button
@@ -358,6 +391,19 @@ export default function Thread({
           <Icon name="settings" />
         </button>
       </header>
+
+      {waiting.length > 0 && (
+        <ul className="thread-waiting" aria-label="Nouveautés dans mes fils">
+          {waiting.slice(0, 3).map((m) => (
+            <li key={m.id}>
+              <button type="button" onClick={() => onThread(m.id)} data-testid="waiting-thread">
+                <Icon name="thread" />
+                <span>Nouveau dans le fil « {summary(m, nameOf)} »</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div
         className="thread-messages"
@@ -417,11 +463,16 @@ export default function Thread({
                 }}
                 onMore={() => act(message)}
                 onJump={jump}
+                onThread={root ? undefined : () => onThread(message.id)}
+                onVote={(option) =>
+                  void run(async () => replace(await votePoll(message.id, option)))
+                }
+                onClosePoll={() => void run(async () => replace(await closePoll(message.id)))}
               />,
             ]
           })}
         </ol>
-        {messages && !more.newer && (
+        {messages && !more.newer && !root && (
           <Receipt
             messages={messages}
             detail={detail}
@@ -462,7 +513,9 @@ export default function Thread({
         (canWrite ? (
           <Composer
             key={editing?.id ?? 'new'}
-            conversation={line.id}
+            conversation={root ? `${line.id}:${root}` : line.id}
+            placeholder={root ? 'Répondre dans le fil' : undefined}
+            onPoll={root ? undefined : () => setPolling(true)}
             mentionable={participants
               .filter((id) => id !== me)
               .flatMap((id) => people.get(id) ?? [])}
@@ -474,7 +527,9 @@ export default function Thread({
               setEditing(null)
             }}
             onSend={send}
-            onTyping={() => void sayTyping(line.id).catch(() => undefined)}
+            onTyping={() => {
+              if (!root) void sayTyping(line.id).catch(() => undefined)
+            }}
           />
         ) : (
           <p className="thread-closed" data-testid="thread-closed">
@@ -528,6 +583,14 @@ export default function Thread({
                   }}
                 />
               )}
+              {canWrite && line.kind === 'channel' && !root && (
+                <MenuButton
+                  icon="thread"
+                  label="Répondre dans un fil"
+                  testId="message-thread"
+                  onClick={() => onThread(acting.id)}
+                />
+              )}
               {acting.body && (
                 <MenuButton
                   icon="copy"
@@ -541,7 +604,7 @@ export default function Thread({
                   }}
                 />
               )}
-              {line.kind === 'channel' && (
+              {line.kind === 'channel' && !acting.poll && (
                 <MenuButton
                   icon="forward"
                   label="Transférer"
@@ -580,7 +643,7 @@ export default function Thread({
               )}
               {acting.author_id === me ? (
                 <>
-                  {canWrite && !acting.forwarded_author && (
+                  {canWrite && !acting.forwarded_author && !acting.poll && (
                     <MenuButton
                       icon="signatures"
                       label="Modifier"
@@ -639,6 +702,7 @@ export default function Thread({
                         card: null,
                         forwarded_author: null,
                         saved: false,
+                        poll: null,
                       })
                       if (reply?.id === acting.id) setReply(null)
                       onChanged()
@@ -695,6 +759,23 @@ export default function Thread({
         </SendTo>
       )}
 
+      {polling && (
+        <NewPoll
+          conversation={line.id}
+          onClose={() => setPolling(false)}
+          onCreated={(sent) => {
+            setPolling(false)
+            setDivider(null)
+            if (more.newer) void show(null)
+            else {
+              place.current = { kind: 'bottom' }
+              replace(sent)
+            }
+            onChanged()
+          }}
+        />
+      )}
+
       {panel && detail && (
         <DetailsPanel
           line={line}
@@ -704,7 +785,8 @@ export default function Thread({
           online={online}
           nameOf={nameOf}
           onClose={() => setPanel(false)}
-          onJump={jump}
+          onJump={(m) => (m.thread_id ? onThread(m.thread_id, m.id) : jump(m.id))}
+          onThread={onThread}
           onLeft={onBack}
           onChanged={() => {
             void loadDetail()

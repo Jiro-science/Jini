@@ -79,6 +79,10 @@ GUIDE: tuple[Section, ...] = (
             "Le triangle marque un message important, puis urgent. Une conversation en sourdine "
             "reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
+            "« Répondre dans un fil » range les réponses sous un message du canal. Vous êtes "
+            "prévenu dans les fils où vous avez écrit ou été mentionné.",
+            "Un sondage demande un avis rapide : une réponse par personne, visible de tous et "
+            "modifiable jusqu'à la clôture. Il ne vaut ni vote, ni décision.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
             "Un message déplacé ? « Signaler ce message » le transmet au Président, ou à un "
             "fondateur si le Président est concerné.",
@@ -720,7 +724,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-22-2"
+NOTICE_VERSION = "2026-12-22-3"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -734,8 +738,8 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Votre identité et votre adresse mail, vos rôles et votre pôle, les opérations que vous "
         "saisissez ou validez et leurs justificatifs, votre moyen de remboursement si vous "
         "avancez des frais, et, pour la sécurité, l'adresse IP et l'appareil de vos connexions. "
-        "Dans la messagerie : vos messages et fichiers, ce que vous avez lu ou gardé, et le "
-        "statut que vous affichez, sans historique.",
+        "Dans la messagerie : vos messages et fichiers, vos réponses aux sondages, ce que vous "
+        "avez lu ou gardé, et le statut que vous affichez, sans historique.",
     ),
     (
         "Qui les voit",

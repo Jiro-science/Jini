@@ -30,14 +30,18 @@ import { matches } from '../search'
 // Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
 // l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur.
 
-const chosenInAddress = () => window.location.hash.slice(1) || null
+// « conversation » ou « conversation:fil ».
+const inAddress = () => {
+  const [conversation, thread] = window.location.hash.slice(1).split(':')
+  return { conversation: conversation || null, thread: thread || null }
+}
 
 type Window = 'new' | 'preferences' | 'reports' | 'saved' | 'status' | null
 
 export default function Messaging({ account }: { account: Account | null | undefined }) {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [problem, setProblem] = useState<'signed-out' | 'error' | null>(null)
-  const [chosen, setChosen] = useState(chosenInAddress)
+  const [chosen, setChosen] = useState(inAddress)
   const [target, setTarget] = useState<string | null>(null)
   const [online, setOnline] = useState<ReadonlySet<string>>(new Set())
   const [open, setOpen] = useState<Window>(null)
@@ -70,7 +74,7 @@ export default function Messaging({ account }: { account: Account | null | undef
     loadPresence()
     const move = () => {
       setTarget(null)
-      setChosen(chosenInAddress())
+      setChosen(inAddress())
     }
     // Notification touchée alors que la page est déjà ouverte.
     const opened = (event: MessageEvent<{ open?: string }>) => {
@@ -104,11 +108,14 @@ export default function Messaging({ account }: { account: Account | null | undef
     [people],
   )
 
-  function choose(id: string | null, message: string | null = null) {
+  function choose(id: string | null, message: string | null = null, thread: string | null = null) {
     // Une entrée d'historique par conversation : « Retour » du téléphone revient à la liste.
-    if (id !== chosen) window.history.pushState(null, '', id ? `/messagerie#${id}` : '/messagerie')
+    if (id !== chosen.conversation || thread !== chosen.thread) {
+      const place = thread ? `${id}:${thread}` : id
+      window.history.pushState(null, '', place ? `/messagerie#${place}` : '/messagerie')
+    }
     setTarget(message)
-    setChosen(id)
+    setChosen({ conversation: id, thread })
   }
 
   if (problem === 'signed-out')
@@ -134,7 +141,7 @@ export default function Messaging({ account }: { account: Account | null | undef
       </main>
     )
 
-  const line = overview.conversations.find((c) => c.id === chosen)
+  const line = overview.conversations.find((c) => c.id === chosen.conversation)
   const mine = people.get(overview.me)
   const handlesReports =
     overview.reports_to_handle > 0 ||
@@ -204,7 +211,7 @@ export default function Messaging({ account }: { account: Account | null | undef
         </div>
         <Conversations
           overview={overview}
-          chosen={chosen}
+          chosen={chosen.conversation}
           people={people}
           nameOf={nameOf}
           online={online}
@@ -213,19 +220,21 @@ export default function Messaging({ account }: { account: Account | null | undef
       </section>
       {line ? (
         <Thread
-          key={line.id}
+          key={`${line.id}:${chosen.thread}`}
           line={line}
           overview={overview}
           people={people}
           nameOf={nameOf}
           online={online}
           target={target}
+          root={chosen.thread}
+          onThread={(root, message) => choose(line.id, message, root)}
           onBack={() => choose(null)}
           onChanged={refresh}
         />
       ) : (
         <p className="thread-none">
-          {chosen
+          {chosen.conversation
             ? "Cette conversation n'est pas ou plus accessible."
             : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
         </p>
@@ -256,7 +265,7 @@ export default function Messaging({ account }: { account: Account | null | undef
           titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
           onOpen={(hit) => {
             setOpen(null)
-            choose(hit.conversation_id, hit.message_id)
+            choose(hit.conversation_id, hit.message_id, hit.thread_id)
           }}
           onClose={() => setOpen(null)}
         />
@@ -290,7 +299,7 @@ function Conversations({
   people: ReadonlyMap<string, Contact>
   nameOf: (id: string) => string
   online: ReadonlySet<string>
-  onChoose: (id: string, message?: string | null) => void
+  onChoose: (id: string, message?: string | null, thread?: string | null) => void
 }) {
   const [query, setQuery] = useState('')
   const [answer, setAnswer] = useState<{ query: string; found: Found } | null>(null)
@@ -389,7 +398,7 @@ function Conversations({
                       <button
                         type="button"
                         className="conversation"
-                        onClick={() => onChoose(hit.conversation_id, hit.message_id)}
+                        onClick={() => onChoose(hit.conversation_id, hit.message_id, hit.thread_id)}
                         data-testid="search-hit"
                       >
                         <span className="conversation-main">
@@ -436,7 +445,8 @@ function Entry({
 }) {
   const last = line.last
   const status = statusOf(person)
-  const waiting = line.unread > 0 || line.marked_unread
+  const unread = line.unread + line.threads_unread
+  const waiting = unread > 0 || line.marked_unread
   const text = last
     ? last.excerpt
       ? decodeMentions(last.excerpt, nameOf).text
@@ -481,10 +491,10 @@ function Entry({
       <span className="conversation-side">
         {last && <small>{formatWhen(last.at)}</small>}
         {line.muted && <Icon name="muted" />}
-        {line.unread > 0 ? (
+        {unread > 0 ? (
           <span className={line.muted && line.mentions === 0 ? 'count quiet' : 'count'}>
             {line.mentions > 0 && '@'}
-            {line.unread}
+            {unread}
             <span className="sr-only"> non lus</span>
           </span>
         ) : (

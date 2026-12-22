@@ -121,6 +121,19 @@ def may_forward(source: Conversation, *, same: bool) -> PolicyDecision:
     return allow()
 
 
+def may_open_thread(conversation: Conversation) -> PolicyDecision:
+    """Un fil range les réponses d'un canal ; ailleurs, on répond dans la conversation."""
+    if conversation.kind != "channel":
+        return block("Les fils n'existent que dans les canaux")
+    return allow()
+
+
+def may_close_poll(person: Person, *, author: uuid.UUID) -> PolicyDecision:
+    if person.id != author:
+        return block("L'auteur du sondage le clôt")
+    return allow()
+
+
 def may_create_group(person: Person) -> PolicyDecision:
     if not person.internal:
         return block("Un associé extérieur ne crée pas de groupe")

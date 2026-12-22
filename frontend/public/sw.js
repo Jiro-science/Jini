@@ -34,7 +34,7 @@ self.addEventListener('notificationclick', (event) => {
   )
 })
 
-// Seulement une conversation de Jini, jamais une adresse venue d'ailleurs.
+// Seulement une conversation de Jini, ou un de ses fils, jamais une adresse venue d'ailleurs.
 function safePath(path) {
-  return /^\/messagerie#[0-9a-f-]{36}$/.test(path) ? path : '/messagerie'
+  return /^\/messagerie#[0-9a-f-]{36}(:[0-9a-f-]{36})?$/.test(path) ? path : '/messagerie'
 }

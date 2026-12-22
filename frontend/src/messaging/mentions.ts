@@ -19,3 +19,15 @@ export function decodeMentions(
   })
   return { text: shown, called }
 }
+
+/** Un message en une ligne. */
+export function summary(
+  message: { body: string | null; card: unknown; deleted: boolean },
+  nameOf: (id: string) => string,
+): string {
+  if (message.deleted) return 'Message supprimé'
+  return (
+    decodeMentions(message.body ?? '', nameOf).text ||
+    (message.card ? 'Élément de Jini' : 'Fichier')
+  )
+}
