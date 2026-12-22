@@ -34,7 +34,7 @@ from jini.http.rate_limit import RateLimit
 from jini.identity.models import User, UserSession
 from jini.identity.permissions import Permission, effective_permissions, roles_of
 from jini.identity.sessions import CurrentSession, now
-from jini.messaging import cards, polls, push, service, threads
+from jini.messaging import cards, polls, push, service, tabs, threads
 from jini.messaging.access import (
     DB,
     FORMER,
@@ -234,6 +234,9 @@ class ConversationOut(BaseModel):
     pinned: list[MessageOut]
     # Fils que la personne suit : les nouveautés d'abord.
     threads: list[MessageOut]
+    # Canal d'un pôle : le pôle, et les onglets de Jini ouverts à cette personne.
+    department_id: uuid.UUID | None
+    tabs: list[tabs.Tab]
     # « Vu » : vide si la personne l'a désactivé pour elle-même (réciproque), et dans un canal.
     read_until: list[ReadUntil]
 
@@ -783,6 +786,7 @@ def detail(
                 )
             )
         ]
+    department = seen.rule.team.department if seen.rule.team else None
     return ConversationOut(
         id=seen.row.id,
         participants=sorted(participants),
@@ -792,6 +796,8 @@ def detail(
         can_pin=policy.may_pin(me, seen.rule).allowed,
         pinned=messages_out(request, db, session, pinned, seen.hidden_until),
         threads=followed,
+        department_id=department,
+        tabs=tabs.tabs_of(db, session, department, at),
         read_until=read_until,
     )
 

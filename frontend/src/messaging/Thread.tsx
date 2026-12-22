@@ -26,10 +26,12 @@ import {
   type Overview,
   type Priority,
   type ReactionCode,
+  type Tab,
 } from './api'
 import Composer from './Composer'
 import { formatDayTitle, sameDay } from './dates'
 import DetailsPanel from './DetailsPanel'
+import DepartmentTab from './Tabs'
 import { useLive } from './live'
 import MessageItem from './MessageItem'
 import { statusOf } from './names'
@@ -41,6 +43,11 @@ import { NewPoll } from './Poll'
 
 const TYPING_SHOWN = 6000
 const SAME_BURST = 5 * 60_000
+const TABS: Record<Tab, string> = {
+  budget: 'Budget',
+  expenses: 'À valider',
+  documents: 'Documents',
+}
 
 function merge(before: Message[], more: Message[]): Message[] {
   const all = new Map(before.map((m) => [m.id, m]))
@@ -108,6 +115,8 @@ export default function Thread({
   const [forwarding, setForwarding] = useState<Message | null>(null)
   const [panel, setPanel] = useState(false)
   const [polling, setPolling] = useState(false)
+  // Onglet de Jini ouvert ; null : la discussion.
+  const [tab, setTab] = useState<Tab | null>(null)
   const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
   const scroller = useRef<HTMLDivElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
@@ -170,10 +179,10 @@ export default function Thread({
   const readUpTo = more.newer ? undefined : newest?.seq
   const read = useRef(0)
   const sayRead = useCallback(() => {
-    if (!readUpTo || document.hidden || readUpTo <= read.current) return
+    if (!readUpTo || tab || document.hidden || readUpTo <= read.current) return
     read.current = readUpTo
     void markRead(line.id, readUpTo, root).then(onChanged, () => undefined)
-  }, [line.id, onChanged, readUpTo, root])
+  }, [line.id, onChanged, readUpTo, root, tab])
   useEffect(() => {
     sayRead()
     document.addEventListener('visibilitychange', sayRead)
@@ -188,7 +197,7 @@ export default function Thread({
     if (wanted.kind === 'bottom') area.scrollTop = area.scrollHeight
     else if (wanted.kind === 'keep') area.scrollTop += area.scrollHeight - wanted.height
     else document.getElementById(`message-${wanted.id}`)?.scrollIntoView({ block: 'center' })
-  }, [messages])
+  }, [messages, tab])
 
   const catchUp = useCallback(async () => {
     if (!messages || more.newer) return
@@ -329,8 +338,18 @@ export default function Thread({
     })
   }
 
+  function openTab(next: Tab | null) {
+    if (!next && tab) place.current = { kind: 'bottom' }
+    setTab(next)
+  }
+
   function jump(id: string) {
     setPanel(false)
+    if (tab) {
+      setTab(null)
+      void show(id)
+      return
+    }
     if (messages?.some((m) => m.id === id)) {
       setHighlight(id)
       document.getElementById(`message-${id}`)?.scrollIntoView({ block: 'center' })
@@ -392,7 +411,26 @@ export default function Thread({
         </button>
       </header>
 
-      {waiting.length > 0 && (
+      {!root && detail?.department_id && detail.tabs.length > 0 && (
+        <nav className="thread-tabs" aria-label="Onglets du pôle">
+          {[null, ...detail.tabs].map((name) => (
+            <button
+              key={name ?? 'talk'}
+              type="button"
+              aria-current={name === tab ? 'page' : undefined}
+              onClick={() => openTab(name)}
+              data-testid={`tab-${name ?? 'talk'}`}
+            >
+              {name ? TABS[name] : 'Discussion'}
+            </button>
+          ))}
+        </nav>
+      )}
+      {tab && detail?.department_id && (
+        <DepartmentTab key={tab} tab={tab} department={detail.department_id} />
+      )}
+
+      {!tab && waiting.length > 0 && (
         <ul className="thread-waiting" aria-label="Nouveautés dans mes fils">
           {waiting.slice(0, 3).map((m) => (
             <li key={m.id}>
@@ -405,137 +443,141 @@ export default function Thread({
         </ul>
       )}
 
-      <div
-        className="thread-messages"
-        ref={scroller}
-        tabIndex={0}
-        role="log"
-        aria-label="Messages"
-        onScroll={(event) => {
-          const area = event.currentTarget
-          nearBottom.current = area.scrollHeight - area.scrollTop - area.clientHeight < 120
-          if (area.scrollTop < 80 && more.older) void page('before')
-        }}
-      >
-        {messages?.length === 0 && (
-          <p className="thread-empty">Écrivez le premier message de cette conversation.</p>
-        )}
-        {more.older && (
-          <button type="button" className="thread-more" onClick={() => void page('before')}>
-            Messages plus anciens
-          </button>
-        )}
-        <ol>
-          {messages?.map((message, i) => {
-            const before = messages[i - 1]
-            const at = new Date(message.at)
-            const newDay = !before || !sameDay(new Date(before.at), at)
-            const first =
-              newDay ||
-              message.id === divider ||
-              before.author_id !== message.author_id ||
-              before.deleted ||
-              at.getTime() - new Date(before.at).getTime() > SAME_BURST
-            return [
-              newDay && (
-                <li key={`day-${message.id}`} className="thread-day">
-                  {formatDayTitle(message.at)}
-                </li>
-              ),
-              message.id === divider && (
-                <li key="new" className="thread-new" data-testid="new-messages">
-                  Nouveaux messages
-                </li>
-              ),
-              <MessageItem
-                key={message.id}
-                message={message}
-                author={people.get(message.author_id)}
+      {!tab && (
+        <>
+          <div
+            className="thread-messages"
+            ref={scroller}
+            tabIndex={0}
+            role="log"
+            aria-label="Messages"
+            onScroll={(event) => {
+              const area = event.currentTarget
+              nearBottom.current = area.scrollHeight - area.scrollTop - area.clientHeight < 120
+              if (area.scrollTop < 80 && more.older) void page('before')
+            }}
+          >
+            {messages?.length === 0 && (
+              <p className="thread-empty">Écrivez le premier message de cette conversation.</p>
+            )}
+            {more.older && (
+              <button type="button" className="thread-more" onClick={() => void page('before')}>
+                Messages plus anciens
+              </button>
+            )}
+            <ol>
+              {messages?.map((message, i) => {
+                const before = messages[i - 1]
+                const at = new Date(message.at)
+                const newDay = !before || !sameDay(new Date(before.at), at)
+                const first =
+                  newDay ||
+                  message.id === divider ||
+                  before.author_id !== message.author_id ||
+                  before.deleted ||
+                  at.getTime() - new Date(before.at).getTime() > SAME_BURST
+                return [
+                  newDay && (
+                    <li key={`day-${message.id}`} className="thread-day">
+                      {formatDayTitle(message.at)}
+                    </li>
+                  ),
+                  message.id === divider && (
+                    <li key="new" className="thread-new" data-testid="new-messages">
+                      Nouveaux messages
+                    </li>
+                  ),
+                  <MessageItem
+                    key={message.id}
+                    message={message}
+                    author={people.get(message.author_id)}
+                    me={me}
+                    first={first}
+                    nameOf={nameOf}
+                    canAct={canWrite}
+                    highlighted={highlight === message.id}
+                    onReact={(reaction, active) => toggle(message, reaction, active)}
+                    onReply={() => {
+                      setEditing(null)
+                      setReply(message)
+                    }}
+                    onMore={() => act(message)}
+                    onJump={jump}
+                    onThread={root ? undefined : () => onThread(message.id)}
+                    onVote={(option) =>
+                      void run(async () => replace(await votePoll(message.id, option)))
+                    }
+                    onClosePoll={() => void run(async () => replace(await closePoll(message.id)))}
+                  />,
+                ]
+              })}
+            </ol>
+            {messages && !more.newer && !root && (
+              <Receipt
+                messages={messages}
+                detail={detail}
                 me={me}
-                first={first}
                 nameOf={nameOf}
-                canAct={canWrite}
-                highlighted={highlight === message.id}
-                onReact={(reaction, active) => toggle(message, reaction, active)}
-                onReply={() => {
-                  setEditing(null)
-                  setReply(message)
-                }}
-                onMore={() => act(message)}
-                onJump={jump}
-                onThread={root ? undefined : () => onThread(message.id)}
-                onVote={(option) =>
-                  void run(async () => replace(await votePoll(message.id, option)))
-                }
-                onClosePoll={() => void run(async () => replace(await closePoll(message.id)))}
-              />,
-            ]
-          })}
-        </ol>
-        {messages && !more.newer && !root && (
-          <Receipt
-            messages={messages}
-            detail={detail}
-            me={me}
-            nameOf={nameOf}
-            direct={line.kind === 'direct'}
-          />
-        )}
-        {more.newer && (
-          <div className="thread-newer">
-            <button type="button" onClick={() => void page('after')}>
-              Messages suivants
-            </button>
-            <button type="button" onClick={() => void show(null)}>
-              Aller aux derniers
-            </button>
+                direct={line.kind === 'direct'}
+              />
+            )}
+            {more.newer && (
+              <div className="thread-newer">
+                <button type="button" onClick={() => void page('after')}>
+                  Messages suivants
+                </button>
+                <button type="button" onClick={() => void show(null)}>
+                  Aller aux derniers
+                </button>
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <p className="thread-typing" aria-live="polite" data-testid="typing">
-        {typists.length > 0 &&
-          (typists.length === 1
-            ? `${typists[0]} est en train d'écrire`
-            : `${typists.length} personnes sont en train d'écrire`)}
-      </p>
-      {notice && (
-        <p className="notice info" role="status">
-          {notice}
-        </p>
-      )}
-      {failure && (
-        <p className="notice" role="alert" data-testid="thread-failure">
-          {failure}
-        </p>
-      )}
-      {detail &&
-        (canWrite ? (
-          <Composer
-            key={editing?.id ?? 'new'}
-            conversation={root ? `${line.id}:${root}` : line.id}
-            placeholder={root ? 'Répondre dans le fil' : undefined}
-            onPoll={root ? undefined : () => setPolling(true)}
-            mentionable={participants
-              .filter((id) => id !== me)
-              .flatMap((id) => people.get(id) ?? [])}
-            nameOf={nameOf}
-            replyTo={reply}
-            editing={editing}
-            onCancel={() => {
-              setReply(null)
-              setEditing(null)
-            }}
-            onSend={send}
-            onTyping={() => {
-              if (!root) void sayTyping(line.id).catch(() => undefined)
-            }}
-          />
-        ) : (
-          <p className="thread-closed" data-testid="thread-closed">
-            {detail.why_not}. Vous pouvez relire la conversation.
+          <p className="thread-typing" aria-live="polite" data-testid="typing">
+            {typists.length > 0 &&
+              (typists.length === 1
+                ? `${typists[0]} est en train d'écrire`
+                : `${typists.length} personnes sont en train d'écrire`)}
           </p>
-        ))}
+          {notice && (
+            <p className="notice info" role="status">
+              {notice}
+            </p>
+          )}
+          {failure && (
+            <p className="notice" role="alert" data-testid="thread-failure">
+              {failure}
+            </p>
+          )}
+          {detail &&
+            (canWrite ? (
+              <Composer
+                key={editing?.id ?? 'new'}
+                conversation={root ? `${line.id}:${root}` : line.id}
+                placeholder={root ? 'Répondre dans le fil' : undefined}
+                onPoll={root ? undefined : () => setPolling(true)}
+                mentionable={participants
+                  .filter((id) => id !== me)
+                  .flatMap((id) => people.get(id) ?? [])}
+                nameOf={nameOf}
+                replyTo={reply}
+                editing={editing}
+                onCancel={() => {
+                  setReply(null)
+                  setEditing(null)
+                }}
+                onSend={send}
+                onTyping={() => {
+                  if (!root) void sayTyping(line.id).catch(() => undefined)
+                }}
+              />
+            ) : (
+              <p className="thread-closed" data-testid="thread-closed">
+                {detail.why_not}. Vous pouvez relire la conversation.
+              </p>
+            ))}
+        </>
+      )}
 
       {acting && (
         <Dialog

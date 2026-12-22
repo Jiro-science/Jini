@@ -139,6 +139,17 @@ Contrepartie assumée : Jini construit et entretient sa propre messagerie, plus 
   suivante écrase la précédente, sans historique. Seul l'auteur clôt, sans retour.
 - **Aucun lien avec les décisions ni les consultations** ; l'écran le dit sous chaque sondage.
 
+## Choix faits à l'étape D (#194)
+
+- **Rien ne passe par la messagerie** : la conversation dit seulement quels onglets montrer. La page
+  appelle ensuite la route du module (budgets, dépenses, coffre-fort), qui décide avec ses règles.
+- **Budget et dépenses à valider** : montrés à qui voit déjà ceux du pôle (son responsable ; finance et
+  Président s'ils sont membres du pôle). **Documents** : montré à tout membre du pôle.
+- **Le filtre par pôle ne fait que réduire** ce que la personne voit. Pour le coffre-fort, il ne répond
+  que pour son propre pôle ou à qui voit déjà le public des documents : sinon, il dirait avec quel
+  pôle un document est partagé.
+- **Valider depuis l'onglet ouvre la fiche existante** : même route, même circuit.
+
 ## Conséquences
 
 - La première mise en service réelle attend la messagerie, sauf décision du porteur de la faire après

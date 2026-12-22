@@ -22,6 +22,7 @@ import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
+import { expenseFailure } from '../expenseState'
 import { idInAddress } from '../messaging/share'
 import { formatDay, formatLongDay, formatXaf, latestFirst } from '../format'
 
@@ -45,26 +46,6 @@ function matches(e: ExpenseItem, search: string): boolean {
 
 function today(): string {
   return new Date().toISOString().slice(0, 10)
-}
-
-function message(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.code === 'department_refused') return 'Vous ne saisissez que pour votre pôle.'
-    if (error.code === 'expense_in_future') return 'Une dépense ne peut pas être datée du futur.'
-    if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
-    if (error.code === 'category_exists') return 'Cette catégorie existe déjà.'
-    if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
-    if (error.code === 'expense_paid_on_future')
-      return 'La date de paiement ne peut pas être dans le futur.'
-    if (error.status === 409)
-      return 'Paiement déjà réglé : une erreur se corrige par une écriture liée.'
-    if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
-    if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
-    if (error.status === 403) return "Cette action n'est pas ouverte pour vous."
-    if (error.status === 422) return 'Vérifiez les champs : un texte est trop court ou vide.'
-  }
-  return 'Une erreur est survenue. Réessayez dans un instant.'
 }
 
 type State =
@@ -103,7 +84,7 @@ export default function Expenses() {
       setState({ type: 'ready', view: await fetchExpenses() })
       return true
     } catch (error) {
-      setFailure(message(error))
+      setFailure(expenseFailure(error))
       return false
     }
   }
