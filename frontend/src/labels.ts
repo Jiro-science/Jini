@@ -375,6 +375,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'people.offboard': 'Clore le compte d’un départ',
   'payroll.mass_read': 'Voir la masse salariale',
   'partners.use': 'Suivre les partenaires',
+  'factor_resets.use': 'Réinitialiser les facteurs d’une personne (identité confirmée)',
 }
 
 // Partenaires (§6.I) : statuts d'une fiche.

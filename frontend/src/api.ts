@@ -2142,3 +2142,48 @@ export async function submitSignup(token: string, body: Record<string, string>):
     body: JSON.stringify(body),
   })
 }
+
+// Réinitialisation des facteurs d'une personne qui les a tous perdus (ADR-0052, #70).
+export type FactorReset = {
+  id: string
+  person_id: string
+  person_name: string
+  reason: string
+  opened_by_name: string
+  opened_at: string
+  expires_at: string
+  status: 'waiting' | 'ready' | 'executed' | 'expired'
+  confirmed_by_role: 'president' | 'founders'
+  needed: number
+  confirmations: { name: string; method: 'in_person' | 'video'; confirmed_at: string }[]
+  blocked_reason: string | null
+  can_confirm: boolean
+  can_execute: boolean
+  executed_at: string | null
+  recovery_sent: boolean | null
+}
+export type FactorResetList = { resets: FactorReset[]; can_open: boolean }
+
+export async function fetchFactorResets(signal?: AbortSignal): Promise<FactorResetList> {
+  const body = await getJson('/api/factor-resets', signal)
+  if (!isObject(body) || !Array.isArray(body.resets)) throw new Error('Réponse inattendue')
+  return body as unknown as FactorResetList
+}
+
+export async function fetchFactorResetPeople(): Promise<{ id: string; name: string }[]> {
+  const body = await getJson('/api/factor-resets/people')
+  if (!isObject(body) || !Array.isArray(body.people)) throw new Error('Réponse inattendue')
+  return body.people as { id: string; name: string }[]
+}
+
+export async function openFactorReset(personId: string, reason: string): Promise<void> {
+  await sendJson('POST', '/api/factor-resets', { person_id: personId, reason })
+}
+
+export async function confirmFactorReset(id: string, method: string): Promise<void> {
+  await sendJson('POST', `/api/factor-resets/${encodeURIComponent(id)}/confirm`, { method })
+}
+
+export async function executeFactorReset(id: string): Promise<void> {
+  await sendJson('POST', `/api/factor-resets/${encodeURIComponent(id)}/execute`, {})
+}

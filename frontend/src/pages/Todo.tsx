@@ -40,6 +40,13 @@ const LABELS: Record<
     icon: 'capital',
     tone: 'info',
   },
+  factor_reset_confirm: {
+    one: 'Une personne attend que vous confirmiez son identité',
+    many: (n) => `${n} personnes attendent que vous confirmiez leur identité`,
+    action: 'Confirmer',
+    icon: 'alert',
+    tone: 'attente',
+  },
   signature: {
     one: 'Un document attend votre signature',
     many: (n) => `${n} documents attendent votre signature`,

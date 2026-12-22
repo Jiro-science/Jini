@@ -16,7 +16,18 @@ import httpx2 as httpx
 
 from jini.config import Settings
 from jini.identity.zitadel_config import ConfigSettings, Zitadel, ZitadelConfigError
-from jini.mail.variables import InvitationCode
+from jini.mail.variables import InvitationCode, RecoveryCode
+
+# Facteurs qu'une réinitialisation retire (ADR-0052) ; le mot de passe reste.
+FACTOR_METHODS = frozenset(
+    {
+        "AUTHENTICATION_METHOD_TYPE_PASSKEY",
+        "AUTHENTICATION_METHOD_TYPE_U2F",
+        "AUTHENTICATION_METHOD_TYPE_TOTP",
+        "AUTHENTICATION_METHOD_TYPE_OTP_SMS",
+        "AUTHENTICATION_METHOD_TYPE_OTP_EMAIL",
+    }
+)
 
 
 class IdentityAccounts(Protocol):
@@ -41,6 +52,16 @@ class PasskeyRegistry(Protocol):
     def passkey_count(self, subject: str) -> int: ...
 
     def login_name(self, subject: str) -> str: ...
+
+
+class FactorResetter(Protocol):
+    """Réinitialisation des facteurs (ADR-0052, #70), remplaçable par un faux dans les tests."""
+
+    def end_sessions(self, subject: str) -> int: ...
+
+    def remove_factors(self, subject: str) -> int: ...
+
+    def recovery_code(self, subject: str) -> RecoveryCode: ...
 
 
 class ZitadelAccounts:
@@ -107,6 +128,52 @@ class ZitadelAccounts:
         if not isinstance(name, str) or not name:
             raise ZitadelConfigError("GET /v2/users/{id}", 200, "NO_LOGIN_NAME")
         return name
+
+    def end_sessions(self, subject: str) -> int:
+        """Ferme toutes les sessions de la personne chez Zitadel ; renvoie leur nombre."""
+        found = self._zitadel.call(
+            "POST", "/v2/sessions/search", {"queries": [{"userIdQuery": {"id": subject}}]}
+        )
+        sessions = [str(s["id"]) for s in found.get("sessions", [])]
+        for session in sessions:
+            self._zitadel.call("DELETE", f"/v2/sessions/{session}", {})
+        return len(sessions)
+
+    def remove_factors(self, subject: str) -> int:
+        """Retire passkeys, clés U2F, TOTP et codes par SMS ou mail ; renvoie le nombre retiré.
+
+        Vérifie ensuite qu'il n'en reste aucun : une réinitialisation incomplète lève
+        `ZitadelConfigError`, jamais un succès annoncé à tort."""
+        removed = 0
+        user = f"/v2/users/{subject}"
+        for passkey in self._zitadel.call("POST", f"{user}/passkeys/_search", {}).get("result", []):
+            self._zitadel.call("DELETE", f"{user}/passkeys/{passkey['id']}")
+            removed += 1
+        factors = self._zitadel.call("POST", f"{user}/authentication_factors/_search", {})
+        for factor in factors.get("result", []):
+            if "u2f" in factor:
+                self._zitadel.call("DELETE", f"{user}/u2f/{factor['u2f']['id']}")
+            elif "otp" in factor:
+                self._zitadel.call("DELETE", f"{user}/totp")
+            elif "otpSms" in factor:
+                self._zitadel.call("DELETE", f"{user}/otp_sms")
+            elif "otpEmail" in factor:
+                self._zitadel.call("DELETE", f"{user}/otp_email")
+            else:
+                continue
+            removed += 1
+        left = self._zitadel.call("GET", f"{user}/authentication_methods")
+        if FACTOR_METHODS & set(left.get("authMethodTypes", [])):
+            raise ZitadelConfigError(f"GET {user}/authentication_methods", 200, "FACTORS_LEFT")
+        return removed
+
+    def recovery_code(self, subject: str) -> RecoveryCode:
+        """Code pour choisir un nouveau mot de passe, rendu à Jini qui l'envoie par un mail typé
+        (jamais par Zitadel, jamais journalisé)."""
+        created = self._zitadel.call(
+            "POST", f"/v2/users/{subject}/password_reset", {"returnCode": {}}
+        )
+        return RecoveryCode(str(created["verificationCode"]))
 
     def close(self) -> None:
         self._zitadel.close()

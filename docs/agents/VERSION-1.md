@@ -44,7 +44,7 @@ Appliqués en attendant, **sans les écrire dans la SPEC**, dits dans la PR et n
 | Mode d'emploi | `backend/src/jini/guide/content.py` (chaque libellé cité doit exister à l'écran) |
 | Données personnelles | `docs/REGISTRE_TRAITEMENTS.md`, dans la même PR |
 
-Prochaine migration : `0043`. Prochain ADR : `0052` (0050 : une passkey suffit ; 0051 : la première version).
+Prochaine migration : `0044`. Prochain ADR : `0053` (0050 : une passkey suffit ; 0051 : la première version ; 0052 : réinitialisation des facteurs, #70).
 
 ## 5. Interface validée (ne pas y revenir)
 

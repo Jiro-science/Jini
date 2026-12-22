@@ -23,6 +23,7 @@ from jini.mail.variables import (
     InvitationCode,
     JiniPath,
     OneTimeCode,
+    RecoveryCode,
     SequenceNumber,
     UtcTimestamp,
     VerificationCode,
@@ -82,6 +83,10 @@ class NotificationTitle(StrEnum):
     SIGNATURE_EXPIRED = "Une demande de signature est arrivée à échéance sans être terminée"
     # Inscription (#19) : un compte attend une décision pour recevoir une qualité.
     SIGNUP_PENDING = "Une personne s'est inscrite et attend une décision"
+    # Réinitialisation des facteurs (ADR-0052, #70) : l'identité attend une confirmation, puis
+    # tous les fondateurs sont prévenus de l'exécution (jamais le nom de la personne).
+    FACTOR_RESET_TO_CONFIRM = "Une réinitialisation des facteurs attend votre confirmation"
+    FACTOR_RESET_DONE = "Les facteurs de connexion d'une personne ont été réinitialisés"
 
 
 @dataclass(frozen=True)
@@ -151,6 +156,32 @@ class AccountInvitation(MailTemplate):
             f"{FOOTER}"
         )
         return MailMessage(recipients, "Jini : activez votre compte", text)
+
+
+@dataclass(frozen=True)
+class FactorRecovery(MailTemplate):
+    """Après la réinitialisation de ses facteurs (ADR-0052) : lien vers la page de Zitadel pour
+    choisir un nouveau mot de passe, construit depuis l'émetteur OIDC configuré. Aucun nom."""
+
+    user: IdentityUserId
+    code: RecoveryCode
+
+    def render(self, settings: Settings, recipients: tuple[str, ...]) -> MailMessage:
+        query = urlencode({"userId": self.user.value, "code": self.code.value})
+        link = f"{settings.oidc_issuer.rstrip('/')}/ui/v2/login/password/set?{query}"
+        text = (
+            "Bonjour,\n\n"
+            "Vos moyens de connexion à Jini ont été réinitialisés, après la vérification de\n"
+            "votre identité. Vos sessions ouvertes ont été fermées.\n\n"
+            f"Choisissez un nouveau mot de passe : {link}\n\n"
+            "Connectez-vous ensuite à Jini, puis enregistrez une nouvelle passkey dans\n"
+            "« Mon compte », de préférence sur votre téléphone. Pour un rôle sensible, vos accès\n"
+            "s'ouvrent dès que la passkey est enregistrée.\n\n"
+            "Ce lien vous est personnel : ne le transférez à personne. Si vous n'avez pas\n"
+            "demandé cette réinitialisation, prévenez aussitôt le Président.\n"
+            f"{FOOTER}"
+        )
+        return MailMessage(recipients, "Jini : vos moyens de connexion ont été réinitialisés", text)
 
 
 @dataclass(frozen=True)
