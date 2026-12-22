@@ -29,6 +29,8 @@ retirer ou renommer que dans une livraison ultérieure, une fois la précédente
 
 ## Serveur (à préparer au ticket #26)
 
+Pas à pas pour le porteur : [`STAGING.md`](STAGING.md). Durcissement du VPS : `server-setup.sh`.
+
 ```text
 /opt/jini/deploy.sh                 copie de deploy/deploy.sh (root:root, 755)
 /opt/jini/<staging|production>/

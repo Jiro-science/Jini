@@ -2,7 +2,7 @@
 
 Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (règles non négociables) sans le répéter : **lire `CLAUDE.md` d'abord**, puis ce fichier. État écrit le 17 novembre 2026 ; l'état vivant est dans l'**issue #83** (journal) et dans `gh pr list`.
 
-> **22 décembre 2026 : première version fusionnée (PR #177).** En cours : #70, réinitialisation des facteurs confirmée par deux personnes (ADR-0052, branche `feat/factor-reset`). Ensuite : audit de sécurité par un agent distinct (nouvelle session, sans ce contexte), puis #26 staging (préparé seulement), puis le tri d'entretien. Choix prudents en attente du porteur : ADR-0051 et ADR-0052.
+> **22 décembre 2026 (soir) : prêt pour le staging.** Fusionnés : #177 (première version), #178 et #179 (déblocage d'un compte en une fois, masse salariale détaillée, choix du porteur), #181 (corrections de l'audit de sécurité, rapport dans `docs/security/`). #26 est préparé : le porteur suit `deploy/STAGING.md`. Reste : #180 (F5, Gotenberg), puis le tri d'entretien (Dependabot, #132, #50, #34, #43, #42, #75, #123).
 >
 > **20 décembre 2026 : lire d'abord [`VERSION-1.md`](VERSION-1.md)** (première version, spec #166). La refonte est livrée (PR #161).
 >
