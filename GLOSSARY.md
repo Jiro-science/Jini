@@ -138,7 +138,7 @@ Court examen, avant de coder un module, de qui pourrait voir ou modifier ce qu'i
 ## Messagerie
 
 **Conversation** :
-Fil de messages entre des participants : **message privé** (deux personnes), **groupe** ou **canal**.
+Suite de messages entre des participants : **message privé** (deux personnes), **groupe** ou **canal**.
 _Avoid_ : chat, discussion (réservée au fil d'un signalement)
 
 **Équipe** :
@@ -150,6 +150,27 @@ Conversation d'une équipe, ouverte à tous ses membres.
 
 **Carte** :
 Aperçu cliquable d'un objet de Jini dans un message ; ne donne aucun droit sur l'objet.
+
+**Onglet** (d'un canal) :
+Vue d'un module de Jini (budget, dépenses, documents) dans le canal d'un pôle ; visible seulement par qui y a déjà droit.
+
+**Citation** :
+Réponse à un message précis, qui le rappelle dans la conversation.
+_Avoid_ : fil
+
+**Fil** :
+Suite de réponses rattachée à un message d'un canal, à part du canal.
+
+**Sourdine** :
+Réglage personnel qui coupe les notifications d'une conversation.
+
+**Sondage** :
+Question rapide dans une conversation ; ni vote de la société, ni décision.
+_Avoid_ : vote, consultation (module K)
+
+**Statut** (d'une personne) :
+Texte qu'une personne affiche sur elle-même, avec une date de fin.
+_Avoid_ : présence (« En ligne », calculée par Jini)
 
 ## Identifiants dans le code
 
@@ -220,6 +241,14 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Équipe | `team` |
 | Message, mention, carte | `message`, `mention`, `card` |
 | Message signalé | `message_report` |
+| Citation, réaction, fil | `reply`, `reaction`, `thread` |
+| Épinglé, sourdine, non lu | `pinned`, `muted`, `unread` |
+| Présence, « Vu », « est en train d'écrire » | `presence`, `read_receipt`, `typing` |
+| Statut personnalisé | `custom_status` |
+| Transférer, message enregistré | `forward`, `saved_message` |
+| Important, urgent | `important`, `urgent` |
+| Sondage, onglet | `poll`, `channel_tab` |
+| Envoi différé, rappel | `scheduled_message`, `message_reminder` |
 
 ### Valeurs (statuts et types de la SPEC)
 

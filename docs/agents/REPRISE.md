@@ -6,7 +6,7 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 > **Reste, dans l'ordre** (porteur, 22/12/2026) :
 > 1. Zitadel 4.23.1, à essayer en local avec la pile Docker. **Ne pas fusionner #155 telle quelle** : `zitadel/Dockerfile` recompile encore le code de la 4.20.5 ; changer ensemble l'image officielle, le commit recompilé et la page de connexion (#156), dans une seule PR.
 > 2. #180 (F5 : isoler Gotenberg de l'API).
-> 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service ; appels et calendrier dans une autre version. Puis son contrôle de sécurité, puis le staging (#26).
+> 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service, en cinq étapes, une PR chacune : A #191, B #192, C #193, D #194, E #195 ; appels et calendrier dans une autre version. Puis son contrôle de sécurité, puis le staging (#26).
 > 4. Python 3.15 (PR #109, avec #42) : peut attendre.
 >
 > **Décisions du porteur à respecter** :

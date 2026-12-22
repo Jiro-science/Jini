@@ -498,16 +498,31 @@ Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsAp
 Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève rien à un employé (RG-42).
 
 **Messages**
-- Texte, images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux et réactions : plus tard.
+- Texte mis en forme (gras, italique, listes, liens), images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux : plus tard.
+- Réactions, réponse à un message précis (citation), message épinglé dans la conversation.
+- **Pas d'aperçu automatique des liens** pour l'instant : le serveur n'ouvre jamais une adresse envoyée par un utilisateur.
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
-- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique**.
-- Notifications sur l'appareil ; chacun peut couper une conversation (§4.10).
+- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré.
+- Notifications sur l'appareil (§4.10) ; chacun peut mettre une conversation en sourdine, l'épingler en haut ou la marquer comme non lue.
+- Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
 
 **Confidentialité**
 - Une conversation privée ou de groupe n'est lisible que de ses participants, ni du Président ni de l'administrateur technique (RG-39).
 - Texte **chiffré dans la base**, clé hors de la base et au coffre de secours. Limite assumée : cela ne protège pas d'une personne qui contrôle le serveur en marche.
 - **Signaler un message** : ce message et les quelques messages autour sont transmis au Président, ou à un fondateur si le Président est concerné ; signalement et lecture audités (RG-41).
+
+**Étapes** (une PR chacune, testée et utilisable seule)
+
+| Étape | Contenu |
+|---|---|
+| A, le cœur (#191) | Tout ce qui précède, sauf les cartes |
+| B, le confort (#192) | Statut personnalisé (« Absent jusqu'au… »), transférer un message, l'enregistrer, message important ou urgent |
+| C, l'organisation (#193) | Fils de discussion dans les canaux, sondage rapide (ni vote, ni décision, ni consultation au sens du §6.K) |
+| D, l'avantage Jini (#194) | Onglets dans le canal d'un pôle (budget, dépenses à valider, documents) et cartes ; un onglet ou une carte ne donne aucun droit (RG-40) |
+| E, le temps (#195) | Envoyer plus tard et « me le rappeler », par le `worker` ; droits revérifiés à l'envoi |
+
+Contrôle de sécurité à la fin de l'étape E. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
 
 **Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable sur le téléphone d'abord, application mobile ensuite, sur la même API.
 
@@ -558,7 +573,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
 | Fin de session après inactivité | 30 minutes (validé le 9 novembre 2026) |
 | Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |
-| Conservation des messages (§6.L) | Pas d'effacement automatique au départ ; durée réglable (porteur, 22/12/2026, ADR-0053) |
+| Conservation des messages (§6.L) | Sans limite par défaut ; durée réglable plus tard (porteur, 22/12/2026, ADR-0053) |
 | Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
 | Durées de conservation | Section 11.3 |
 
@@ -632,7 +647,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
 | RG-38 | Un prêt va uniquement du prêteur (associé ou tiers) vers l'entreprise. | D31, ADR-0036 |
 | RG-39 | Une conversation privée ou de groupe n'est lisible que de ses participants ; aucun rôle n'y donne accès. | ADR-0053 |
-| RG-40 | Partager un objet de Jini dans un message ne donne aucun droit sur cet objet. | ADR-0053 |
+| RG-40 | Une carte ou un onglet de Jini dans la messagerie ne donne aucun droit sur ce qu'il montre. | ADR-0053 |
 | RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
 | RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
 
@@ -739,7 +754,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Pièces comptables et justificatifs | 10 ans |
 | Registre du capital et décisions | Toute la vie de la société |
 | Fiches de paie | 10 ans |
-| Messages de la messagerie | Sans effacement automatique au départ, durée réglable (**durée légale à vérifier**, §15) ; contenu d'un message supprimé : effacé après 30 jours (ADR-0053) |
+| Messages de la messagerie | Sans limite par défaut, durée réglable plus tard (**durée légale à vérifier**, §15) ; contenu d'un message supprimé : effacé après 30 jours (ADR-0053) |
 | Ancrages d'intégrité | 10 ans (verrouillage des objets) |
 | Comptes désactivés | Anonymisés à l'issue de la conservation nécessaire (sauf actionnaires et fondateurs) |
 | Journaux techniques, adresses IP de l'audit, sessions de connexion terminées | **12 mois**, puis suppression par un rôle de purge dédié (ADR-0010) ; les adresses IP de l'audit sont conservées hors de la chaîne |
@@ -799,7 +814,7 @@ Ordre : D14, recentré sur le cœur de Jini par ADR-0021 (capital, dépenses, pa
 | 7 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
 | 8 | **Paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
 | 9 | Partenaires | Fin de la phase web |
-| 10 | **Messagerie interne** (§6.L, ADR-0053), avant la première mise en service réelle ; appels et calendrier dans une autre version | Contrôle de sécurité du module passé, failles critiques et élevées corrigées |
+| 10 | **Messagerie interne** en cinq étapes, A à E (§6.L, ADR-0053), avant la première mise en service réelle, qui reste possible après n'importe quelle étape ; appels et calendrier dans une autre version | Contrôle de sécurité du module passé, failles critiques et élevées corrigées |
 | K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 5 |
 
 **Déploiement et première mise en service réelle** (ADR-0021) : **à la fin**, au moment choisi par le porteur. Commande du VPS OVHcloud (8 Go, France), staging, puis production. Conditions : données du capital importées et validées, chaque associé vérifie ses lignes ; audit de sécurité par agent passé (failles critiques et élevées corrigées) ; restauration testée ; obligations de la section 11.2 (DKIM, CNPDCP, notice). Jusque-là, tout se teste en local avec Docker Compose.
