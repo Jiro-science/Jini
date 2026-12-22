@@ -105,7 +105,7 @@ Procédure, une seule fois, depuis le poste du porteur :
 - **Zitadel Cloud, organisation de la démo (réglé le 21/12/2026 depuis la console, avec la session du porteur)** :
   - Apparence publiée : logo et icône TaxiPay, vert `#05824e`, fond blanc, texte `#16263b`, thème clair seul, sans filigrane. Vérifié sur la page de connexion de la démo.
   - Politique de connexion propre à l'organisation : copie à l'identique de celle de l'instance, avec en plus la « Default Redirect URI » `https://jini-demo-api.onrender.com/account?passkey=added` (correctif passkey #176).
-  - Point ouvert : cette politique a `forceMfa` à faux, comme celle de l'instance. Zitadel n'impose donc pas de second facteur à la connexion. Elle n'a pas été modifiée sans l'accord du porteur.
+  - Modifiée le 22/12/2026, avec l'accord du porteur : connexion par mot de passe seul (voir « Connexion des testeurs » ci-dessous).
 
 ### Dix profils et données de démonstration (ADR-0050, ADR-0051)
 
@@ -118,6 +118,17 @@ Procédure, une seule fois, depuis le poste du porteur :
 **Activer les deux interrupteurs en même temps.** Le jeu complet ne tourne que si ses pôles n'existent pas encore : si les comptes seuls ont été importés avant, il ne se lance plus.
 
 Connexion des testeurs (porteur, 22/12/2026 : « sur mot de passe seulement sur la démo », la passkey est trop compliquée sur téléphone) : identifiant (`president`, `finance`…) et mot de passe commun, **sans second facteur ni passkey**. Côté Jini, sur la démo seulement (`passkeys_waived`) : aucun rôle n'exige de passkey, et une connexion par mot de passe récente suffit pour les actions sensibles (signer, valider). Côté Zitadel, la politique de connexion de l'organisation de la démo n'impose plus de second facteur et n'autorise plus la connexion par passkey. Rien de cela ne vaut hors de la démo.
+
+**Pourquoi pas de passkey sur la démo.** Une passkey reste sur l'appareil qui l'a créée. Le porteur a créé la sienne sur son PC (Windows, Edge), puis a voulu se connecter depuis son téléphone. Le téléphone n'avait pas cette passkey : Zitadel affichait « No passkeys available », puis la demandait comme second facteur (« Vérification à deux facteurs », « La vérification de la clé d'accès a été annulée »), et la connexion restait bloquée. Les testeurs de la démo changent souvent d'appareil et partagent les mêmes comptes : la passkey n'y apporte que des blocages. En production, la règle reste une passkey par personne (ADR-0050), avec la possibilité d'en ajouter une sur chaque nouvel appareil.
+
+Réglages Zitadel de l'organisation de la démo (console, *Paramètres* > *Comportement de connexion et sécurité*, 22/12/2026) :
+
+- « Connexion par mot de passe » (rubrique *Clé d'accès*) : **Non autorisé** ; c'est la connexion par passkey sans mot de passe ;
+- « Imposer l'authentification multifacteur à tous les utilisateurs » : **décoché** ;
+- seconds facteurs autorisés : **aucun** (TOTP et clé U2F retirés) ;
+- « Vérification d'initialisation multifactorielle » : **0 heure**, ce qui supprime l'invitation à configurer un second facteur après le mot de passe.
+
+Ces réglages ne suffisent pas pour un compte qui a déjà enregistré une passkey ou une clé U2F : Zitadel continue de la demander. Le 22/12/2026, ces facteurs ont été retirés des comptes `president`, `associe`, `admin`, `finance` et `fondateur` (*Utilisateurs* > compte > *Mot de passe et sécurité*). Si un testeur reste bloqué après le mot de passe, vérifier cette page pour son compte et retirer ce qui y figure. La console ne permet pas de fermer les sessions ouvertes, mais ce n'est pas nécessaire : à chaque connexion, Zitadel relit les facteurs du compte. Sur l'appareil bloqué, il suffit de rouvrir la démo dans un nouvel onglet ou en navigation privée.
 
 Contrôle dans le journal Render : `demo.accounts : 10 créés…` puis `demo.data : N étapes faites, 0 non faites`.
 
