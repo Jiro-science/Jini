@@ -38,6 +38,10 @@ const PAYMENT: Record<NonNullable<ExpenseItem['payment_status']>, State> = {
   },
 }
 
+/** À partir du seul code, comme sur une carte de la messagerie. */
+export const expenseLabel = (code: string) =>
+  (({ ...PAYMENT, ...STATUS }) as Record<string, State>)[code]?.label ?? ''
+
 export function expenseState(e: ExpenseItem): State {
   return e.payment_status ? PAYMENT[e.payment_status] : STATUS[e.status]
 }

@@ -179,3 +179,94 @@ test('a reported message reaches the president, without the conversation', async
   await president.getByTestId('report-close').click()
   await expect(president.getByTestId('report-line').first()).toContainText('Traité')
 })
+
+test('a card, a forward, a saved message and a status', async ({ browser }, info) => {
+  test.setTimeout(180_000)
+  const phone = info.project.name === 'telephone'
+  const one = await person(browser, 'salarie')
+  const other = await person(browser, 'commercial')
+  const text = `Carte ${info.project.name} ${Date.now()}`
+
+  // Depuis la fiche de la dépense, vers le canal de toute l'entreprise.
+  await one.goto('/expenses')
+  await one.getByTestId('expenses').locator('button.record').first().click()
+  const sheet = one.getByTestId('expense-sheet')
+  const title = await sheet.locator('h2').first().innerText()
+  await sheet.getByTestId('share').click()
+  const share = one.getByTestId('send-to')
+  await share.getByTestId('send-to-search').fill('Général')
+  // Chaque équipe a son canal « Général » : celui de toute l'entreprise.
+  await share.getByRole('radio', { name: "Toute l'entreprise" }).check()
+  await share.locator('input[name=send-to-text]').fill(text)
+  await share.getByTestId('send-to-send').click()
+  await expect(share.getByTestId('send-to-done')).toBeVisible()
+  await share.getByRole('link').click()
+  await expect(last(one)).toContainText(text)
+  await expect(last(one).getByTestId('card')).toContainText(title)
+
+  // L'autre personne reçoit le message, sans rien de la dépense.
+  await other.getByTestId('conversation').filter({ hasText: text }).click()
+  await expect(last(other)).toContainText(text)
+  await expect(last(other).getByTestId('card-closed')).toBeVisible()
+  await expect(other.getByText(title)).toHaveCount(0)
+
+  // Elle le transfère en privé, et le garde pour plus tard.
+  const act = async (page: Page, action: string) => {
+    await last(page).hover()
+    await last(page).getByTestId('message-more').click()
+    await page.getByTestId(action).click()
+  }
+  await act(other, 'message-save')
+  await expect(last(other)).toContainText('Enregistré')
+  await act(other, 'message-forward')
+  await other.getByTestId('send-to-search').fill('Koumba')
+  await other.getByTestId('send-to').getByRole('radio').first().check()
+  await other.getByTestId('send-to-send').click()
+  await other.getByTestId('send-to').getByRole('link').click()
+  await expect(last(other).getByTestId('message-forwarded')).toContainText('Yannick Koumba')
+  // Un message privé ne se transfère pas.
+  await last(other).hover()
+  await last(other).getByTestId('message-more').click()
+  await expect(other.getByTestId('message-forward')).toHaveCount(0)
+  await other.getByTestId('dialog-close').click()
+
+  // Un message urgent, visible en face avec le statut de son auteur.
+  await other.getByTestId('message-priority-toggle').click()
+  await other.getByTestId('message-priority-toggle').click()
+  await write(other, `Urgent ${text}`)
+  await expect(last(other).getByTestId('message-priority')).toHaveText('Urgent')
+  if (phone) await other.getByTestId('thread-back').click()
+  await other.getByTestId('open-status').click()
+  await other.locator('input[name=status-text]').fill('En rendez-vous')
+  await other.getByTestId('status-save').click()
+  await expect(other.getByTestId('open-status')).toContainText('En rendez-vous')
+  await one.goto('/messagerie')
+  const entry = one.getByTestId('conversation').filter({ hasText: `Urgent ${text}` })
+  await expect(entry).toContainText('En rendez-vous')
+  await entry.click()
+  await expect(last(one).getByTestId('message-priority')).toHaveText('Urgent')
+  await one.screenshot({ path: `test-results/prive-${info.project.name}.png` })
+
+  // La liste des messages gardés ramène au message.
+  await other.getByTestId('open-saved').click()
+  await other.screenshot({ path: `test-results/gardes-${info.project.name}.png` })
+  await other
+    .getByTestId('saved-message')
+    .filter({ hasText: text })
+    .locator('button')
+    .first()
+    .click()
+  await expect(other.locator('.message.highlighted')).toContainText(text)
+  await other.screenshot({ path: `test-results/canal-${info.project.name}.png` })
+
+  // La carte ouvre la fiche, pour qui la voit.
+  if (phone) await one.getByTestId('thread-back').click()
+  await one.getByTestId('conversation').filter({ hasText: text }).last().click()
+  await one.getByTestId('card').last().click()
+  await expect(one.getByTestId('expense-sheet')).toContainText(title)
+  await one.screenshot({ path: `test-results/fiche-${info.project.name}.png` })
+  if (phone) await other.getByTestId('thread-back').click()
+  await other.getByTestId('open-status').click()
+  await other.getByTestId('status-clear').click()
+  await expect(other.getByTestId('open-status')).toHaveText('Mon statut')
+})

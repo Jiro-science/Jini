@@ -15,7 +15,7 @@ import {
   type Overview,
 } from './api'
 import { formatWhen } from './dates'
-import { fullName } from './names'
+import { fullName, statusOf } from './names'
 import { Face } from './people'
 import { decodeMentions } from './mentions'
 
@@ -121,7 +121,10 @@ export default function DetailsPanel({
                   <li key={m.id}>
                     <button type="button" onClick={() => onJump(m.id)} data-testid="pinned-message">
                       <strong>{nameOf(m.author_id)}</strong> <small>{formatWhen(m.at)}</small>
-                      <span>{decodeMentions(m.body ?? '', nameOf).text || 'Fichier'}</span>
+                      <span>
+                        {decodeMentions(m.body ?? '', nameOf).text ||
+                          (m.card ? 'Élément de Jini' : 'Fichier')}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -202,7 +205,10 @@ export default function DetailsPanel({
               {detail.participants.map((id) => (
                 <li key={id} data-testid="participant">
                   <Face person={people.get(id)} online={online.has(id)} />
-                  <span>{id === overview.me ? `${nameOf(id)} (moi)` : nameOf(id)}</span>
+                  <span>
+                    {id === overview.me ? `${nameOf(id)} (moi)` : nameOf(id)}
+                    <small className="person-status">{statusOf(people.get(id))}</small>
+                  </span>
                   {canChange && id !== overview.me && (
                     <button
                       type="button"

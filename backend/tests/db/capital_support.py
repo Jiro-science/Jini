@@ -19,6 +19,26 @@ from .login_support import Clock, _sign_in
 PASSKEY = ["user", "mfa"]
 
 
+# Dans l'ordre des clés étrangères ; les équipes pointent vers les pôles.
+MESSAGING_TABLES = (
+    "saved_messages",
+    "message_report_items",
+    "message_reports",
+    "message_reactions",
+    "message_mentions",
+    "message_attachments",
+    "message_versions",
+    "messages",
+    "conversation_states",
+    "conversation_participants",
+    "conversations",
+    "message_team_members",
+    "message_teams",
+    "messaging_preferences",
+    "push_subscriptions",
+)
+
+
 @pytest.fixture
 def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
     def wipe() -> None:
@@ -26,20 +46,7 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
             # Cycle mouvements → levées → décisions → mouvements : détacher d'abord.
             c.execute(text("UPDATE jini.capital_movements SET funding_round_id = NULL"))
             for table in (
-                "message_report_items",
-                "message_reports",
-                "message_reactions",
-                "message_mentions",
-                "message_attachments",
-                "message_versions",
-                "messages",
-                "conversation_states",
-                "conversation_participants",
-                "conversations",
-                "message_team_members",
-                "message_teams",
-                "messaging_preferences",
-                "push_subscriptions",
+                *MESSAGING_TABLES,
                 "factor_reset_executions",
                 "factor_reset_confirmations",
                 "factor_resets",

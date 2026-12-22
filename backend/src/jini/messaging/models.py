@@ -141,6 +141,9 @@ class Message(Base):
         CheckConstraint("kind IN ('text', 'file')", name="kind_known"),
         CheckConstraint("(pinned_at IS NULL) = (pinned_by IS NULL)", name="pinned_by_someone"),
         CheckConstraint("(body IS NULL) = (erased_at IS NOT NULL)", name="erased_without_body"),
+        CheckConstraint("priority IN ('normal', 'important', 'urgent')", name="priority_known"),
+        CheckConstraint("card_kind IN ('expense', 'document', 'objective')", name="card_known"),
+        CheckConstraint("(card_kind IS NULL) = (card_id IS NULL)", name="card_complete"),
         Index("ix_messages_conversation_seq", "conversation_id", "seq"),
     )
 
@@ -158,6 +161,12 @@ class Message(Base):
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pinned_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    priority: Mapped[str] = mapped_column(String(16), server_default=text("'normal'"))
+    # Carte (RG-40) : le type et l'identifiant seulement, relus avec les droits du lecteur.
+    card_kind: Mapped[str | None] = mapped_column(String(16))
+    card_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Premier message d'une suite de transferts : dit l'auteur d'origine.
+    forwarded_from: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.messages.id"))
 
 
 class MessageVersion(Base):
@@ -235,11 +244,28 @@ class ConversationState(Base):
     unread: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
+class SavedMessage(Base):
+    """Message gardé pour plus tard, par une personne et pour elle seule."""
+
+    __tablename__ = "saved_messages"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), primary_key=True)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class MessagingPreference(Base):
     __tablename__ = "messaging_preferences"
+    __table_args__ = (
+        CheckConstraint("(status IS NULL) = (status_until IS NULL)", name="status_ends"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
     read_receipts: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Statut personnalisé, chiffré : le nouveau écrase l'ancien, sans historique.
+    status: Mapped[bytes | None] = mapped_column(LargeBinary)
+    status_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PushSubscription(Base):

@@ -10,6 +10,7 @@ import {
 } from '../api'
 import { expenseState } from '../expenseState'
 import { formatLongDay, formatXaf } from '../format'
+import ShareButton from '../messaging/ShareButton'
 import Dialog from './Dialog'
 import Receipts from './Receipts'
 import ReasonForm from './ReasonForm'
@@ -91,6 +92,7 @@ export default function ExpenseSheet({
             onAdd={e.mine && e.status !== 'rejected' ? addFiles : undefined}
           />
           {payout}
+          <ShareButton kind="expense" id={e.id} />
         </div>
         {(e.can_decide || e.can_settle) && (
           <div className="sheet-actions">

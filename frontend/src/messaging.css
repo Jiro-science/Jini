@@ -218,6 +218,42 @@
   text-align: center;
 }
 
+/* Mon statut et mes messages enregistrés. */
+.conversations-own {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 1rem 0.75rem;
+}
+
+.conversations-own .chip:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+
+.conversations-own .chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversations-own .chip:last-child {
+  flex: none;
+}
+
+.person-status {
+  margin-left: 0.5rem;
+  color: var(--discret);
+  font-weight: 400;
+}
+
+.participants .person-status {
+  display: block;
+  margin-left: 0;
+}
+
 /* La conversation. Au téléphone, elle prend tout l'écran : la saisie reste sous le pouce. */
 .thread {
   position: fixed;
@@ -438,6 +474,60 @@
   color: var(--discret);
 }
 
+.message.first .message-head .pill {
+  margin-left: 0.5rem;
+}
+
+.message-forwarded {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--discret);
+}
+
+.message-forwarded .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.message-card {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: fit-content;
+  max-width: min(28rem, 100%);
+  margin: 0.3rem 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--texte);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+a.message-card:hover {
+  border-color: var(--primaire);
+}
+
+.message-card > .icon {
+  flex: none;
+  color: var(--primaire);
+}
+
+.message-card > span > * {
+  display: block;
+}
+
+.message-card small,
+.message-card.closed {
+  color: var(--discret);
+}
+
+.message-card.closed {
+  border-style: dashed;
+}
+
 .message-files {
   display: flex;
   flex-wrap: wrap;
@@ -624,6 +714,16 @@
   color: var(--discret);
 }
 
+.composer-priority {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.6rem 1rem 0;
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
 .composer-files {
   display: flex;
   flex-wrap: wrap;
@@ -777,6 +877,33 @@
   margin-top: 0.4rem;
 }
 
+.saved-list {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.saved-list li > button:first-child:not(.button, .nav-link) {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.saved-list span {
+  display: block;
+  overflow: hidden;
+  color: var(--discret);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .participants li {
   display: flex;
   align-items: center;
@@ -832,6 +959,10 @@
 
 /* Conversation ouverte au téléphone : par-dessus la barre du bas, donc hors d'un calque à part. */
 @media (max-width: 59.99rem) {
+  .composer-tools .icon-button:not(.button, .nav-link) {
+    min-width: 2.5rem;
+  }
+
   .messaging[data-open='true'] {
     isolation: auto;
   }

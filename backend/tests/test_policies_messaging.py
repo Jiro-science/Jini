@@ -15,6 +15,7 @@ from jini.policies.messaging import (
     may_create_channel,
     may_create_group,
     may_create_team,
+    may_forward,
     may_join_group,
     may_pin,
     may_read,
@@ -236,3 +237,20 @@ def test_without_president_a_founder_handles_the_report() -> None:
     assert report_handlers([EMPLOYEE, FOUNDER], author=EMPLOYEE.id, reporter=BOTH.id) == {
         FOUNDER.id
     }
+
+
+@pytest.mark.parametrize(
+    ("kind", "same", "allowed"),
+    [
+        ("channel", False, True),
+        ("channel", True, True),
+        # Porteur, 22/12/2026 : un message privé ou de groupe ne sort pas de sa conversation.
+        ("direct", False, False),
+        ("direct", True, True),
+        ("group", False, False),
+        ("group", True, True),
+    ],
+)
+def test_what_may_be_forwarded(kind: str, same: bool, allowed: bool) -> None:
+    source = Conversation(kind=kind, participants=frozenset({EMPLOYEE.id}))
+    assert may_forward(source, same=same).allowed is allowed

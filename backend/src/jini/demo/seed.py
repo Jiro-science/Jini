@@ -1121,6 +1121,29 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         say("commercial", group, "Le garage d'Owendo propose une visite jeudi à 10 h.")
         say("associe", group, "Je peux venir jeudi.")
 
+        # Étape B (#192) : une carte, un message important, un statut, un message gardé.
+        expense = s.as_("salarie").get("/expenses")["expenses"][0]
+        say(
+            "salarie",
+            operations,
+            "Voici la dépense dont nous parlions.",
+            card={"kind": "expense", "id": expense["id"]},
+        )
+        safety = say(
+            "chef-pole",
+            operations,
+            "Contrôle de sécurité vendredi à 8 h : tout le monde est attendu au dépôt.",
+            priority="important",
+        )
+        s.as_("salarie").post(f"/messaging/messages/{safety}/save", {"saved": True})
+        s.as_("finance").post(
+            "/messaging/status",
+            {
+                "text": "En déplacement à Port-Gentil",
+                "until": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
+            },
+        )
+
     s.step("Messagerie : canaux, conversation privée et groupe", messages)
 
 

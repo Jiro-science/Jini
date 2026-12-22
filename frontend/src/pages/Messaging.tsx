@@ -17,10 +17,12 @@ import {
 import { formatWhen } from '../messaging/dates'
 import { useLive } from '../messaging/live'
 import NewConversation from '../messaging/NewConversation'
-import { FORMER, fullName } from '../messaging/names'
+import { FORMER, fullName, statusOf } from '../messaging/names'
 import { Face } from '../messaging/people'
 import Preferences from '../messaging/Preferences'
 import Reports from '../messaging/Reports'
+import Saved from '../messaging/Saved'
+import StatusDialog from '../messaging/Status'
 import { decodeMentions } from '../messaging/mentions'
 import Thread from '../messaging/Thread'
 import { matches } from '../search'
@@ -30,7 +32,7 @@ import { matches } from '../search'
 
 const chosenInAddress = () => window.location.hash.slice(1) || null
 
-type Window = 'new' | 'preferences' | 'reports' | null
+type Window = 'new' | 'preferences' | 'reports' | 'saved' | 'status' | null
 
 export default function Messaging({ account }: { account: Account | null | undefined }) {
   const [overview, setOverview] = useState<Overview | null>(null)
@@ -133,6 +135,7 @@ export default function Messaging({ account }: { account: Account | null | undef
     )
 
   const line = overview.conversations.find((c) => c.id === chosen)
+  const mine = people.get(overview.me)
   const handlesReports =
     overview.reports_to_handle > 0 ||
     account?.functions.includes('president') ||
@@ -179,6 +182,26 @@ export default function Messaging({ account }: { account: Account | null | undef
             <Icon name="plus" />
           </button>
         </header>
+        <div className="conversations-own">
+          <button
+            type="button"
+            className="chip"
+            onClick={() => setOpen('status')}
+            data-testid="open-status"
+          >
+            <Icon name="account" />
+            <span>{statusOf(mine) ? mine?.status?.text : 'Mon statut'}</span>
+          </button>
+          <button
+            type="button"
+            className="chip"
+            onClick={() => setOpen('saved')}
+            data-testid="open-saved"
+          >
+            <Icon name="bookmark" />
+            <span>Enregistrés</span>
+          </button>
+        </div>
         <Conversations
           overview={overview}
           chosen={chosen}
@@ -219,6 +242,24 @@ export default function Messaging({ account }: { account: Account | null | undef
       )}
       {open === 'preferences' && (
         <Preferences overview={overview} onClose={() => setOpen(null)} onChanged={refresh} />
+      )}
+      {open === 'status' && (
+        <StatusDialog
+          status={mine?.status ?? null}
+          onClose={() => setOpen(null)}
+          onChanged={() => void load(false)}
+        />
+      )}
+      {open === 'saved' && (
+        <Saved
+          nameOf={nameOf}
+          titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
+          onOpen={(hit) => {
+            setOpen(null)
+            choose(hit.conversation_id, hit.message_id)
+          }}
+          onClose={() => setOpen(null)}
+        />
       )}
       {open === 'reports' && (
         <Reports
@@ -394,13 +435,16 @@ function Entry({
   onClick: () => void
 }) {
   const last = line.last
+  const status = statusOf(person)
   const waiting = line.unread > 0 || line.marked_unread
   const text = last
     ? last.excerpt
       ? decodeMentions(last.excerpt, nameOf).text
       : last.has_files
         ? 'Fichier joint'
-        : 'Message supprimé'
+        : last.has_card
+          ? 'Élément de Jini partagé'
+          : 'Message supprimé'
     : 'Aucun message'
   const author =
     last &&
@@ -425,7 +469,10 @@ function Entry({
         </span>
       )}
       <span className="conversation-main">
-        <strong>{line.name}</strong>
+        <strong>
+          {line.name}
+          {status && <small className="person-status">{status}</small>}
+        </strong>
         <span>
           {author}
           {text}

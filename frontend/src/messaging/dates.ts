@@ -29,6 +29,14 @@ export function formatWhen(at: string): string {
   return ago === 1 ? 'Hier' : short.format(date)
 }
 
+/** « jusqu'à 14:30 », « jusqu'au 3 janv. » */
+export function formatUntil(at: string): string {
+  const date = new Date(at)
+  if (daysAgo(date) !== 0) return `jusqu'au ${short.format(date)}`
+  // Fin de journée : l'heure exacte n'apprend rien.
+  return date.getHours() === 23 ? "jusqu'à ce soir" : `jusqu'à ${clock.format(date)}`
+}
+
 const full = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
 export const formatDate = (at: string) => full.format(new Date(at))

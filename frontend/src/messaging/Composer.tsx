@@ -3,13 +3,19 @@ import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } 
 import { ApiError, FILE_ACCEPT } from '../api'
 import Icon from '../components/Icon'
 import { matches } from '../search'
-import { uploadAttachment, type Attachment, type Contact, type Message } from './api'
+import { uploadAttachment, type Attachment, type Contact, type Message, type Priority } from './api'
+import { PRIORITY_LABELS } from './priority'
 import { fullName } from './names'
 import { Face } from './people'
 import { decodeMentions, encodeMentions } from './mentions'
 
 const MAX_FILES = 10
 const TYPING_EVERY = 4000
+const NEXT: Record<Priority, Priority> = {
+  normal: 'important',
+  important: 'urgent',
+  urgent: 'normal',
+}
 
 // Texte commencé puis laissé : gardé tant que la page est ouverte, jamais écrit sur l'appareil.
 const drafts = new Map<string, { text: string; called: Map<string, string> }>()
@@ -40,7 +46,7 @@ export default function Composer({
   editing: Message | null
   onCancel: () => void
   /** Vrai si le message est enregistré : le champ se vide. */
-  onSend: (body: string, files: string[]) => Promise<boolean>
+  onSend: (body: string, files: string[], priority: Priority) => Promise<boolean>
   onTyping: () => void
 }) {
   const initial = editing
@@ -51,6 +57,7 @@ export default function Composer({
   const [files, setFiles] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(0)
   const [failure, setFailure] = useState<string | null>(null)
+  const [priority, setPriority] = useState<Priority>('normal')
   const [sending, setSending] = useState(false)
   const [caret, setCaret] = useState(0)
   const [choice, setChoice] = useState(0)
@@ -144,11 +151,13 @@ export default function Composer({
     const ok = await onSend(
       encodeMentions(text, called.current),
       files.map((f) => f.id),
+      priority,
     )
     setSending(false)
     if (!ok) return
     setText('')
     setFiles([])
+    setPriority('normal')
     setFailure(null)
     called.current = new Map()
     field.current?.focus()
@@ -211,6 +220,14 @@ export default function Composer({
             <Icon name="close" />
           </button>
         </div>
+      )}
+      {priority !== 'normal' && (
+        <p className="composer-priority" role="status">
+          <span className={priority === 'urgent' ? 'pill ko' : 'pill attente'}>
+            {PRIORITY_LABELS[priority]}
+          </span>
+          Une conversation en sourdine reste silencieuse.
+        </p>
       )}
       {suggestions.length > 0 && (
         <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mentionner">
@@ -296,6 +313,19 @@ export default function Composer({
               data-testid="message-files"
             />
           </>
+        )}
+        {!editing && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Priorité : ${priority === 'normal' ? 'normale' : PRIORITY_LABELS[priority].toLowerCase()}`}
+            title="Message important, puis urgent"
+            aria-pressed={priority !== 'normal'}
+            onClick={() => setPriority(NEXT[priority])}
+            data-testid="message-priority-toggle"
+          >
+            <Icon name="alert" />
+          </button>
         )}
         <button type="button" className="icon-button" aria-label="Gras" onClick={() => wrap('**')}>
           <strong aria-hidden>G</strong>

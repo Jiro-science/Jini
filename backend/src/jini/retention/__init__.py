@@ -60,7 +60,7 @@ PURGE_AUDIT_CONTEXTS = text(
 # fichier d'un message effacé ou jamais envoyé. Un message transmis avec un signalement ouvert
 # attend la fin du traitement.
 ERASE_MESSAGES = text(
-    "UPDATE jini.messages SET body = NULL, erased_at = :now "
+    "UPDATE jini.messages SET body = NULL, card_kind = NULL, card_id = NULL, erased_at = :now "
     "WHERE erased_at IS NULL AND deleted_at < :erased_before AND NOT EXISTS ("
     "SELECT 1 FROM jini.message_report_items i JOIN jini.message_reports r ON r.id = i.report_id "
     "WHERE i.message_id = messages.id AND r.closed_at IS NULL)"
@@ -79,6 +79,10 @@ ERASE_ATTACHMENTS = text(
     "WHERE erased_at IS NULL AND ((message_id IS NULL AND uploaded_at < :unsent_before) "
     "OR EXISTS (SELECT 1 FROM jini.messages m WHERE m.id = message_id "
     "AND m.erased_at IS NOT NULL))"
+)
+ERASE_STATUSES = text(
+    "UPDATE jini.messaging_preferences SET status = NULL, status_until = NULL "
+    "WHERE status_until <= :now"
 )
 UNSENT_ATTACHMENT_KEPT = timedelta(days=1)
 
@@ -113,6 +117,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         messages = connection.execute(ERASE_MESSAGES, erasure).rowcount
         versions = connection.execute(ERASE_VERSIONS, erasure).rowcount
         attachments = connection.execute(ERASE_ATTACHMENTS, erasure).rowcount
+        statuses = connection.execute(ERASE_STATUSES, erasure).rowcount
     summary = {
         "sessions": sessions,
         "login_requests": login_requests,
@@ -121,6 +126,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "messages": messages,
         "message_versions": versions,
         "message_attachments": attachments,
+        "message_statuses": statuses,
     }
     logger.info(
         "Purge des données techniques : %d sessions, %d demandes de connexion, "
@@ -148,6 +154,7 @@ def run_retention(
         "messages_erased": purged["messages"],
         "message_versions_erased": purged["message_versions"],
         "message_attachments_erased": purged["message_attachments"],
+        "message_statuses_erased": purged["message_statuses"],
     }
     with Session(app_engine) as db, db.begin():
         record_event(
