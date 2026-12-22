@@ -281,11 +281,12 @@ test('a thread beside its channel, then a poll', async ({ browser }, info) => {
   // Le canal de toute l'entreprise, chez les deux personnes.
   const channel = async (page: Page) => {
     await page
+      .getByTestId('conversations')
       .locator('section', { has: page.getByRole('heading', { name: "Toute l'entreprise" }) })
       .getByTestId('conversation')
       .first()
       .click()
-    await expect(inConversation(page)).toBeVisible()
+    await expect(page.getByTestId('thread-title')).toContainText("Toute l'entreprise")
   }
   await channel(one)
   await write(one, text)
