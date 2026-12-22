@@ -9,7 +9,7 @@ ARG ZITADEL_PROGRAM=corrige
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS dossiers
 RUN mkdir -p /zitadel/bootstrap && chmod 0750 /zitadel/bootstrap
 
-# Programme recompilé, à code égal (v4.20.5, commit figé) et avec les commandes de Zitadel, pour
+# Programme recompilé, à code égal (v4.23.1, commit figé) et avec les commandes de Zitadel, pour
 # reprendre Go 1.26.12, golang.org/x/net et compress corrigés (CVE-2026-78661, 97044, 97047 à 97049,
 # 97053, 116591), que Zitadel n'a pas encore publiés (ADR-0013). Le commit et l'image officielle
 # ci-dessous vont ensemble : les changer en même temps. À retirer dès qu'une version les corrige.
@@ -24,18 +24,18 @@ WORKDIR /src
 # Une étape à la fois : Zitadel lance sinon quatorze compilations ensemble, et la mémoire manque.
 # Une seule couche, vidée à la fin : le cache de la CI ne garde que le programme.
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && corepack enable \
- && git init -q && git fetch -q --depth 1 https://github.com/zitadel/zitadel 59827a8ec6dd0c23acbba5d0ebdf41fdc857d66c \
+ && git init -q && git fetch -q --depth 1 https://github.com/zitadel/zitadel 72904610615fd8e3459c8f0a2b5088f742497349 \
  && git checkout -q FETCH_HEAD \
  && go get golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 \
  && pnpm install --frozen-lockfile \
  && node -e 'const f="apps/api/project.json",fs=require("fs"),p=JSON.parse(fs.readFileSync(f));p.targets["generate-install"].options.parallel=false;fs.writeFileSync(f,JSON.stringify(p))' \
  && pnpm nx run-many -t generate build-console -p @zitadel/api --parallel=1 \
  && CGO_ENABLED=0 go build -trimpath -o /zitadel-corrige \
-    -ldflags "-s -w -X github.com/zitadel/zitadel/cmd/build.version=v4.20.5 -X github.com/zitadel/zitadel/cmd/build.commit=59827a8" \
+    -ldflags "-s -w -X github.com/zitadel/zitadel/cmd/build.version=v4.23.1 -X github.com/zitadel/zitadel/cmd/build.commit=7290461" \
  && /zitadel-corrige --version \
  && cd / && rm -rf /src /root/go /root/.cache /root/.local /var/lib/apt/lists/*
 
-FROM ghcr.io/zitadel/zitadel:v4.20.5@sha256:cb21fe73badfe44972bb24a66cf0ebce6a8dc63ab8ed24567af6b731bd8bbf45 AS officiel
+FROM ghcr.io/zitadel/zitadel:v4.23.1@sha256:7c0498f653f4274d6d39637a15721f81f0ca36991cadfe90f1bc04e8692b914b AS officiel
 
 FROM officiel AS corrige
 COPY --from=programme --chmod=0755 /zitadel-corrige /app/zitadel
