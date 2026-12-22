@@ -221,6 +221,13 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-departments',
   },
   {
+    path: '/reinitialisations',
+    label: 'Réinitialisations',
+    group: 'directory',
+    permission: 'factor_resets.use',
+    testId: 'menu-factor-resets',
+  },
+  {
     path: '/reglages',
     label: 'Réglages',
     group: 'settings',

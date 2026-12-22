@@ -364,6 +364,32 @@ GUIDE: tuple[Section, ...] = (
         ),
     ),
     Section(
+        "reinitialisations",
+        P.FACTOR_RESETS_USE,
+        "Débloquer une personne qui a perdu ses passkeys",
+        "/reinitialisations",
+        (
+            "L'administrateur technique ouvre « Réinitialisations » et clique sur"
+            " « Nouvelle demande » : la personne et ce qu'elle a perdu.",
+            "Le Président vérifie l'identité de la personne en face à face ou en visio,"
+            " puis clique sur « Je confirme son identité ». Pour un rôle sensible ou pour"
+            " le Président, ce sont deux fondateurs qui confirment.",
+            "Ensuite, l'administrateur technique clique sur « Réinitialiser ».",
+            "La personne reçoit un mail pour choisir un nouveau mot de passe, puis"
+            " enregistre une nouvelle passkey dans « Mon compte ».",
+        ),
+        theme="work",
+        summary=(
+            "Une personne qui a perdu tous ses moyens de connexion est débloquée, jamais par une"
+            " seule personne."
+        ),
+        tips=(
+            "Ses sessions sont fermées avant ; tous les fondateurs sont prévenus après.",
+            "Une demande vaut 24 heures. Passé ce délai, ouvrez-en une nouvelle.",
+            "Personne ne réinitialise ses propres moyens de connexion.",
+        ),
+    ),
+    Section(
         "masse-salariale",
         P.PAYROLL_MASS_READ,
         "Voir la masse salariale",

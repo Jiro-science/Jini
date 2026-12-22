@@ -68,7 +68,12 @@ def test_the_tech_admin_gets_no_business_permission(
     admin = create_user()
     assign(admin, function=Function.TECH_ADMIN)
     client, csrf = team.as_(admin)
-    allowed = {str(p) for p in BASE_PERMISSIONS} | {str(Permission.EMPLOYEES_REGISTER)}
+    # Inscrire les employés, et réinitialiser des facteurs après la confirmation de l'identité
+    # par d'autres (SPEC §10.3, ADR-0052) : de la sécurité, aucun accès métier.
+    allowed = {str(p) for p in BASE_PERMISSIONS} | {
+        str(Permission.EMPLOYEES_REGISTER),
+        str(Permission.FACTOR_RESETS_USE),
+    }
     escalations = [
         (method, path, status)
         for method, path, declared in _routes(application)

@@ -27,6 +27,7 @@ from jini.dividends.routes import router as dividends_router
 from jini.documents.routes import router as templates_router
 from jini.expenses.payout import router as payout_router
 from jini.expenses.routes import router as expenses_router
+from jini.factor_resets.routes import router as factor_resets_router
 from jini.files.routes import router as files_router
 from jini.files.storage import FileStore
 from jini.guide.routes import router as guide_router
@@ -133,6 +134,7 @@ def create_app(
     app.include_router(vault_router, prefix=API_PREFIX)
     app.include_router(vault_readings_router, prefix=API_PREFIX)
     app.include_router(partners_router, prefix=API_PREFIX)
+    app.include_router(factor_resets_router, prefix=API_PREFIX)
     app.include_router(circuits_router, prefix=API_PREFIX)
     app.include_router(signatures_router, prefix=API_PREFIX)
     app.include_router(convert_router, prefix=API_PREFIX)

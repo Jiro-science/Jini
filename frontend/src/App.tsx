@@ -39,6 +39,7 @@ import Signup from './pages/Signup'
 import Statutes from './pages/Statutes'
 import Templates from './pages/Templates'
 import Vault from './pages/Vault'
+import FactorResets from './pages/FactorResets'
 import Partners from './pages/Partners'
 import Signatures from './pages/Signatures'
 import ExternalSign from './pages/ExternalSign'
@@ -175,6 +176,8 @@ function Page({
       return <Vault />
     case '/partenaires':
       return <Partners />
+    case '/reinitialisations':
+      return <FactorResets />
     case '/guide':
       return <Guide />
     case '/initialisation':

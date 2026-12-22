@@ -51,6 +51,11 @@ from jini.expenses.models import (
     ExpenseReminder,
     PayoutMethod,
 )
+from jini.factor_resets.models import (
+    FactorReset,
+    FactorResetConfirmation,
+    FactorResetExecution,
+)
 from jini.files.models import FileLink, StoredFile
 from jini.guide.models import NoticeAcknowledgement
 from jini.identity.models import (
@@ -156,6 +161,9 @@ __all__ = [
     "ExpenseFile",
     "ExpensePayment",
     "ExpenseReminder",
+    "FactorReset",
+    "FactorResetConfirmation",
+    "FactorResetExecution",
     "FileLink",
     "FunctionAssignment",
     "FundingRound",

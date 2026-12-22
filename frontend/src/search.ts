@@ -30,6 +30,7 @@ const WORDS: Record<string, string> = {
   '/fiches-de-paie': 'salaire bulletin',
   '/patrimoine': 'bien matériel ordinateur véhicule',
   '/partenaires': 'partenariat fournisseur client contrat convention',
+  '/reinitialisations': 'passkey perdue téléphone volé débloquer compte facteur connexion',
   '/directory': 'organigramme personne collègue équipe inviter inscrire employé départ',
   '/departments': 'équipe service',
   '/reglages': 'paramètres configuration seuil délai',

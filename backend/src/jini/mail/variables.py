@@ -55,6 +55,18 @@ class InvitationCode:
 
 
 @dataclass(frozen=True)
+class RecoveryCode:
+    """Code de Zitadel pour choisir un nouveau mot de passe après une réinitialisation des
+    facteurs (ADR-0052) : 6 à 12 lettres majuscules ou chiffres."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[A-Z0-9]{6,12}", self.value):
+            raise ValueError("Code de récupération invalide")
+
+
+@dataclass(frozen=True)
 class VerificationCode:
     """Code de vérification d'un document signé : 4 groupes de 4 caractères (base32 Crockford)."""
 
