@@ -135,6 +135,22 @@ Alerte levée quand une chaîne recalculée ne correspond plus à ses ancrages, 
 **Analyse des menaces** :
 Court examen, avant de coder un module, de qui pourrait voir ou modifier ce qu'il ne doit pas, et comment.
 
+## Messagerie
+
+**Conversation** :
+Fil de messages entre des participants : **message privé** (deux personnes), **groupe** ou **canal**.
+_Avoid_ : chat, discussion (réservée au fil d'un signalement)
+
+**Équipe** :
+Ensemble de personnes qui partagent des canaux ; chaque pôle a la sienne, la direction peut en créer d'autres.
+_Avoid_ : pôle (l'unité de l'organisation)
+
+**Canal** :
+Conversation d'une équipe, ouverte à tous ses membres.
+
+**Carte** :
+Aperçu cliquable d'un objet de Jini dans un message ; ne donne aucun droit sur l'objet.
+
 ## Identifiants dans le code
 
 Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, variables, paramètres, constantes, noms des tests, tables, colonnes, routes, clés JSON et de journal, variables d'environnement, valeurs stockées). **Les commentaires, les docstrings et les textes affichés restent en français.** Chaque terme métier a un identifiant anglais, pris dans le vocabulaire standard du droit des sociétés et de la finance. On l'emploie partout dans le code. Un nouveau terme reçoit son identifiant ici avant d'être codé.
@@ -199,6 +215,11 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Alerte d'intégrité | `integrity_alert` |
 | Conservation, purge | `retention`, `purge` |
 | Analyse des menaces | `threat_analysis` |
+| Conversation, participant | `conversation`, `participant` |
+| Message privé, groupe, canal | `direct`, `group`, `channel` |
+| Équipe | `team` |
+| Message, mention, carte | `message`, `mention`, `card` |
+| Message signalé | `message_report` |
 
 ### Valeurs (statuts et types de la SPEC)
 

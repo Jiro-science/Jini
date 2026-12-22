@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 15 novembre 2026 (§13 : recentrage sur le cœur, socle réduit et nouvel ordre des lots, ADR-0021).
+> Dernière mise à jour : 22 décembre 2026 (§6.L : messagerie interne, avant la première mise en service réelle, ADR-0053).
 
 ---
 
@@ -19,7 +19,7 @@
 3. Acteurs et pouvoirs
 4. Règles transverses
 5. Circuits de validation
-6. Modules fonctionnels (A à K)
+6. Modules fonctionnels (A à L)
 7. Paramètres statutaires et réglages
 8. Modèle de données
 9. Règles de gestion
@@ -140,6 +140,7 @@ Avant la fermeture du compte, l'outil liste ses **biens attribués**, ses **vali
 - La suppression est **interdite par les droits de la base**, pas seulement par le code (D42).
 - Le capital fonctionne comme un **registre d'événements** : la répartition est **calculée** à partir des mouvements effectifs, jamais stockée comme un nombre modifiable.
 - La rectification de données personnelles passe aussi par une correction (D48).
+- **Seule exception : la messagerie** (§6.L, ADR-0053). Le contenu d'un message supprimé par son auteur est effacé après 30 jours, par le rôle de purge ; la ligne reste, vidée de son contenu.
 
 ### 4.3 Journal d'audit [VALIDÉ]
 - Toute action sensible est tracée : **qui, quoi, quand, sur quelle ressource, état avant, état après, pourquoi**, adresse IP, appareil.
@@ -203,6 +204,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
 - Dans l'outil et par mail, via une **interface d'envoi remplaçable** (Netim au départ, D26).
 - Les mails ne contiennent **pas de données sensibles** : un lien vers l'outil. Exceptions : le code de signature des externes, l'empreinte d'ancrage envoyée aux fondateurs, la copie du document signé envoyée à chaque signataire (D15).
 - **Aucun texte libre** : chaque mail est un **modèle typé** dont les variables ont un format strict validé (empreinte = 64 caractères hexadécimaux, code = 6 chiffres, chemin interne à Jini, pièce jointe PDF vérifiée sur son contenu) ; une variable mal formée est refusée avant tout envoi (ADR-0008).
+- **Messagerie** (§6.L) : la notification sur l'appareil montre l'expéditeur et le début du message ; un mail n'en contient jamais le texte (ADR-0053).
 
 ---
 
@@ -478,6 +480,35 @@ Statuts : `intent`, `lock_up`, `approval_clause`, `pre_emption_right`, `expert_v
 - Organisation des votes dans l'outil : lancement d'une consultation écrite, collecte des votes, pondération statutaire, **délai minimal** et **règle de non-réponse** (paramètres, section 7.1), résultat inscrit au registre des décisions.
 - Construit après le module G, **uniquement quand les nouveaux statuts autorisent la consultation électronique**. D'ici là : **[À DÉFINIR]** dans le détail.
 
+### L. Messagerie interne [VALIDÉ] (porteur, 22/12/2026, ADR-0053)
+Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsApp dans le travail.
+
+**Conversations**
+- **Message privé** entre deux personnes, **groupe**, **équipe avec canaux**.
+- Chaque pôle est une équipe avec un canal « Général » ; ses membres y entrent et en sortent avec leur rattachement au pôle. Un canal général réunit toute l'entreprise, sauf les associés extérieurs.
+- Un nouveau membre voit tout l'historique d'un canal ; dans un groupe, la personne qui l'ajoute choisit.
+
+| Qui | Peut |
+|---|---|
+| Toute personne qui a des droits dans Jini, sauf l'associé extérieur | Écrire à ses collègues, créer un groupe |
+| Responsable de pôle | Ajouter des canaux à l'équipe de son pôle |
+| Direction | Créer une équipe commune à plusieurs pôles |
+| **Associé extérieur** | Écrire à la direction et aux fondateurs, et dans les groupes où on l'ajoute ; il ne voit ni les équipes ni leurs canaux |
+
+**Messages**
+- Texte, images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux et réactions : plus tard.
+- **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
+- L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
+- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique**.
+- Notifications sur l'appareil ; chacun peut couper une conversation (§4.10).
+
+**Confidentialité**
+- Une conversation privée ou de groupe n'est lisible que de ses participants, ni du Président ni de l'administrateur technique (RG-39).
+- Texte **chiffré dans la base**, clé hors de la base et au coffre de secours. Limite assumée : cela ne protège pas d'une personne qui contrôle le serveur en marche.
+- **Signaler un message** : ce message et les quelques messages autour sont transmis au Président, ou à un fondateur si le Président est concerné ; signalement et lecture audités (RG-41).
+
+**Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable sur le téléphone d'abord, application mobile ensuite, sur la même API.
+
 ---
 
 ## 7. Paramètres statutaires et réglages
@@ -525,6 +556,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
 | Fin de session après inactivité | 30 minutes (validé le 9 novembre 2026) |
 | Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |
+| Conservation des messages (§6.L) | Pas d'effacement automatique au départ ; durée réglable (porteur, 22/12/2026, ADR-0053) |
 | Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
 | Durées de conservation | Section 11.3 |
 
@@ -597,6 +629,9 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'une décision du registre ayant pris effet ne lui attribue pas une qualité (§5.4). | D52, ADR-0017 |
 | RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
 | RG-38 | Un prêt va uniquement du prêteur (associé ou tiers) vers l'entreprise. | D31, ADR-0036 |
+| RG-39 | Une conversation privée ou de groupe n'est lisible que de ses participants ; aucun rôle n'y donne accès. | ADR-0053 |
+| RG-40 | Partager un objet de Jini dans un message ne donne aucun droit sur cet objet. | ADR-0053 |
+| RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
 
 ---
 
@@ -651,7 +686,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 - Clés R2 limitées au bucket et aux opérations nécessaires ; clés de sauvegarde distinctes.
 - Outillage : détection de secrets (pre-commit et CI, ex. gitleaks), analyse des dépendances (pip-audit, npm audit, Dependabot), des images (Trivy), analyse statique (Bandit, Semgrep), fichiers de verrouillage, versions figées, branche principale protégée.
 - Toute nouvelle dépendance est justifiée, maintenue et passe l'analyse de vulnérabilités. Pas de dépendance pour quelques lignes de code.
-- Pas de chiffrement applicatif supplémentaire pour le MVP (HTTPS + chiffrement au repos des fournisseurs) ; chiffrement par enveloppe envisageable plus tard pour les documents très sensibles.
+- Pas de chiffrement applicatif supplémentaire pour le MVP, **sauf le texte des messages** (§6.L, ADR-0053) (HTTPS + chiffrement au repos des fournisseurs) ; chiffrement par enveloppe envisageable plus tard pour les documents très sensibles.
 
 ### 10.6 Tests d'intrusion [VALIDÉ] (D50)
 | Quand | Quoi |
@@ -701,6 +736,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Pièces comptables et justificatifs | 10 ans |
 | Registre du capital et décisions | Toute la vie de la société |
 | Fiches de paie | 10 ans |
+| Messages de la messagerie | Sans effacement automatique au départ, durée réglable (**durée légale à vérifier**, §15) ; contenu d'un message supprimé : effacé après 30 jours (ADR-0053) |
 | Ancrages d'intégrité | 10 ans (verrouillage des objets) |
 | Comptes désactivés | Anonymisés à l'issue de la conservation nécessaire (sauf actionnaires et fondateurs) |
 | Journaux techniques, adresses IP de l'audit, sessions de connexion terminées | **12 mois**, puis suppression par un rôle de purge dédié (ADR-0010) ; les adresses IP de l'audit sont conservées hors de la chaîne |
@@ -760,6 +796,7 @@ Ordre : D14, recentré sur le cœur de Jini par ADR-0021 (capital, dépenses, pa
 | 7 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
 | 8 | **Paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
 | 9 | Partenaires | Fin de la phase web |
+| 10 | **Messagerie interne** (§6.L, ADR-0053), avant la première mise en service réelle ; appels et calendrier dans une autre version | Contrôle de sécurité du module passé, failles critiques et élevées corrigées |
 | K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 5 |
 
 **Déploiement et première mise en service réelle** (ADR-0021) : **à la fin**, au moment choisi par le porteur. Commande du VPS OVHcloud (8 Go, France), staging, puis production. Conditions : données du capital importées et validées, chaque associé vérifie ses lignes ; audit de sécurité par agent passé (failles critiques et élevées corrigées) ; restauration testée ; obligations de la section 11.2 (DKIM, CNPDCP, notice). Jusque-là, tout se teste en local avec Docker Compose.
@@ -795,6 +832,7 @@ Une fonctionnalité est terminée quand :
 
 ## 15. Points ouverts
 
+- **Messagerie** (§6.L), avant la mise en service : durée de conservation des messages au regard de la loi 001/2011 ; information des employés et accès de l'employeur en cas de litige.
 - **Droits de vote** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `general_manager`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.
