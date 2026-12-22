@@ -2,6 +2,21 @@
 
 Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (règles non négociables) sans le répéter : **lire `CLAUDE.md` d'abord**, puis ce fichier. État écrit le 17 novembre 2026 ; l'état vivant est dans l'**issue #83** (journal) et dans `gh pr list`.
 
+> **23 décembre 2026 : état pour un agent frais.** Fusionnés depuis : #182 (#26 staging préparé, à faire par le porteur avec `deploy/STAGING.md`), #184 (passe red team corrigée, rapport `docs/security/2026-12-23-attaque-red-team.md`), #186 (mises à jour Dependabot regroupées). Tri d'entretien fait : #132 et #123 fermés, 14 PR Dependabot fermées.
+> **Reste, dans l'ordre** :
+> 1. Zitadel 4.22/4.23 (PR #155, #156), à essayer en local avec la pile Docker, car c'est la connexion de tout le monde.
+> 2. #180 (F5 : isoler Gotenberg de l'API).
+> 3. Python 3.15 (PR #109, avec #42).
+> 4. Le *grill* de la V2 messagerie, appels et équipes (#185), mené avec le porteur (compétence `grilling`) ; rien n'est codé avant.
+>
+> **Décisions du porteur à respecter** :
+> - le garde-fou « un fondateur n'inscrit que la présidence et les droits » reste fixe, jamais un paramètre ;
+> - le dernier test de sécurité se fait en production avant les vraies données, sans déni de service ni rien qui fasse couper le serveur (#183) ;
+> - la branche `test/render-demo` sert seulement à la démo Render, jamais de PR vers `main` ;
+> - #168 trésorerie reportée.
+>
+> **Poste du porteur** : mémoire faible. Ne pas lancer en même temps la pile Docker, Vite et la suite backend complète, et arrêter chaque processus lancé (un Vite oublié verrouille `node_modules`).
+>
 > **22 décembre 2026 (soir) : prêt pour le staging.** Fusionnés : #177 (première version), #178 et #179 (déblocage d'un compte en une fois, masse salariale détaillée, choix du porteur), #181 (corrections de l'audit de sécurité, rapport dans `docs/security/`). #26 est préparé : le porteur suit `deploy/STAGING.md`. Reste : #180 (F5, Gotenberg), puis le tri d'entretien (Dependabot, #132, #50, #34, #43, #42, #75, #123).
 >
 > **20 décembre 2026 : lire d'abord [`VERSION-1.md`](VERSION-1.md)** (première version, spec #166). La refonte est livrée (PR #161).
