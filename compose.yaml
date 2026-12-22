@@ -82,7 +82,9 @@ services:
     restart: unless-stopped
 
   # Conversion en PDF des documents à signer (SPEC §6.H, ADR-0047). Joint par l'API seule, sans
-  # accès à internet, à la base ni au stockage : un document piégé n'a rien à atteindre.
+  # accès à internet, à la base ni au stockage : un document piégé n'a rien à atteindre. L'API est
+  # sur le même réseau : LibreOffice n'ouvre donc aucune adresse, et le conteneur est en lecture
+  # seule (#180, vérifié par deploy/conversion-test.py).
   gotenberg:
     build:
       context: gotenberg
@@ -90,7 +92,12 @@ services:
       - gotenberg
       - --webhook-disable=true
       - --api-timeout=50s
+      - --api-disable-download-from=true
+      - --libreoffice-deny-private-ips=true
+      - --libreoffice-deny-public-ips=true
     networks: [convert]
+    read_only: true
+    tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 1g

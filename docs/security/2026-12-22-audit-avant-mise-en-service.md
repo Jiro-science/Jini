@@ -165,6 +165,6 @@ Bilan : **0 critique, 4 élevées, 3 moyennes, 7 faibles**.
 | F2 | Corrigée : verrou tenu jusqu'au bout, second déblocage dans les 5 minutes refusé. | `tests/db/test_factor_resets.py` |
 | F3 | Corrigée : authentification récente, et mail au Président à chaque inscription. | `tests/db/test_signup.py` |
 | F4 | Corrigée : l'administrateur technique ne voit au coffre-fort que ce qu'il a ajouté ou ce qui le concerne, et seulement ses propres objectifs. | `test_policies_vault.py`, `test_policies_objectives.py` |
-| F5 | Reportée (ticket dédié) : isoler Gotenberg de l'API et désactiver les liens externes de LibreOffice. L'effet reste borné par le réseau interne sans internet. | — |
+| F5 | Non reproduite avec LibreOffice 26.8.3 (Gotenberg 8.40.0), même réglé pour accepter les liens : images liées, INCLUDETEXT et INCLUDEPICTURE, vers un fichier ou une adresse. Durcie quand même (#180) : toute adresse sortante refusée par Gotenberg, conteneur en lecture seule. L'API reste sur le même réseau. | `deploy/conversion-test.py`, joué en CI sur la pile |
 | F6 | Corrigée : le RIB ne s'ouvre que pour une note de frais que la finance peut payer maintenant. | `tests/db/test_expenses.py` |
 | F7 | Corrigée : authentification récente pour un contrat, l'export du classeur et l'import des fiches. | `tests/db/test_payroll.py` |

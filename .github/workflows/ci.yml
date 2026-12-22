@@ -265,6 +265,9 @@ jobs:
         if: success() || failure()
         working-directory: frontend
         run: npm run test:e2e:live
+      - name: Conversion en PDF face à des documents piégés (#180)
+        if: success() || failure()
+        run: docker compose --env-file .env.example exec -T api python - < deploy/conversion-test.py
       - name: Sauvegarde et restauration (#25, ADR-0027)
         if: success() || failure()
         # Clé jetable, sauvegarde chiffrée, restauration dans des bases d'essai, contrôle des
