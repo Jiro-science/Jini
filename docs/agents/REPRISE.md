@@ -4,7 +4,7 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 
 > **23 décembre 2026 : état pour un agent frais.** Fusionnés depuis : #182 (#26 staging préparé, à faire par le porteur avec `deploy/STAGING.md`), #184 (passe red team corrigée, rapport `docs/security/2026-12-23-attaque-red-team.md`), #186 (mises à jour Dependabot regroupées). Tri d'entretien fait : #132 et #123 fermés, 14 PR Dependabot fermées.
 > **Reste, dans l'ordre** (porteur, 22/12/2026) :
-> 1. Zitadel 4.23.1, à essayer en local avec la pile Docker. **Ne pas fusionner #155 telle quelle** : `zitadel/Dockerfile` recompile encore le code de la 4.20.5 ; changer ensemble l'image officielle, le commit recompilé et la page de connexion (#156), dans une seule PR.
+> 1. Zitadel 4.23.1 : PR `security/zitadel-4.23.1` (remplace #155 et #156), voir ADR-0013.
 > 2. #180 (F5 : isoler Gotenberg de l'API).
 > 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service, en cinq étapes, une PR chacune : A #191, B #192, C #193, D #194, E #195 ; appels et calendrier dans une autre version. Puis son contrôle de sécurité, puis le staging (#26).
 > 4. Python 3.15 (PR #109, avec #42) : peut attendre.
