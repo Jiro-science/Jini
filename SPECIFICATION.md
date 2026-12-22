@@ -516,10 +516,10 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 
 | Étape | Contenu |
 |---|---|
-| A, le cœur (#191) | Tout ce qui précède, sauf les cartes |
-| B, le confort (#192) | Statut personnalisé (« Absent jusqu'au… »), transférer un message, l'enregistrer, message important ou urgent |
+| A, le cœur (#191) | Tout ce qui précède, sauf les cartes (étape B) |
+| B, le confort (#192) | Statut personnalisé (« Absent jusqu'au… »), transférer un message, l'enregistrer, message important ou urgent ; cartes d'une dépense, d'un document ou d'un objectif |
 | C, l'organisation (#193) | Fils de discussion dans les canaux, sondage rapide (ni vote, ni décision, ni consultation au sens du §6.K) |
-| D, l'avantage Jini (#194) | Onglets dans le canal d'un pôle (budget, dépenses à valider, documents) et cartes ; un onglet ou une carte ne donne aucun droit (RG-40) |
+| D, l'avantage Jini (#194) | Onglets dans le canal d'un pôle (budget, dépenses à valider, documents) ; un onglet ne donne aucun droit (RG-40) |
 | E, le temps (#195) | Envoyer plus tard et « me le rappeler », par le `worker` ; droits revérifiés à l'envoi |
 
 Contrôle de sécurité à la fin de l'étape E. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).

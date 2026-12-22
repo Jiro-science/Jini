@@ -44,9 +44,9 @@ Une PR par étape, chacune testée et utilisable seule.
 | Étape | Contenu | Ticket |
 |---|---|---|
 | **A, le cœur** | Messages privés, groupes, canaux, fichiers, mentions, recherche, non lus, « Vu », « En ligne » ; réactions, citation, mise en forme, message épinglé, sourdine, conversation épinglée ou non lue, « est en train d'écrire ». Aussi ce que l'usage réel exige dès le départ : chiffrement, correction et suppression, notifications, signalement. | #191 |
-| **B, le confort** | Statut personnalisé (« Absent jusqu'au… »), transférer, enregistrer un message, important ou urgent | #192 |
+| **B, le confort** | Statut personnalisé (« Absent jusqu'au… »), transférer, enregistrer un message, important ou urgent ; **cartes** d'une dépense, d'un document ou d'un objectif | #192 |
 | **C, l'organisation** | Fils de discussion dans les canaux, sondage rapide | #193 |
-| **D, l'avantage Jini** | Onglets Jini dans le canal d'un pôle (budget, dépenses à valider, documents) et cartes ; visibles seulement par qui y a déjà droit | #194 |
+| **D, l'avantage Jini** | Onglets Jini dans le canal d'un pôle (budget, dépenses à valider, documents), visibles seulement par qui y a déjà droit | #194 |
 | **E, le temps** | Envoyer plus tard et « me le rappeler », par le worker existant | #195 |
 
 Le **contrôle de sécurité** de la messagerie se fait à la fin de l'étape E. Si le calendrier glisse,
