@@ -152,6 +152,8 @@ def test_a_private_conversation_is_closed_to_everyone_else(chat: Chat, team: Tea
             (f"/messages/{first['id']}/reaction", {"reaction": "like", "active": True}),
             (f"/messages/{first['id']}/pin", {"pinned": True}),
             (f"/messages/{first['id']}/report", {"reason": "Je veux lire"}),
+            (f"/messages/{first['id']}/forward", {"conversation_id": own}),
+            (f"/messages/{first['id']}/save", {"saved": True}),
             ("/search", {"query": "mangue", "conversation_id": conversation}),
             # Citer un message d'ailleurs ne le révèle pas.
             (f"/conversations/{own}/messages", {"body": "?", "reply_to": first["id"]}),
@@ -571,6 +573,10 @@ def test_deleted_content_is_really_erased_after_30_days(
         "UPDATE jini.message_versions SET body = body",
         "UPDATE jini.conversation_participants SET hidden_until = 0",
         "UPDATE jini.message_reports SET reason = reason",
+        "UPDATE jini.messages SET card_id = card_id",
+        "UPDATE jini.messages SET forwarded_from = id",
+        "UPDATE jini.messages SET priority = 'urgent'",
+        "DELETE FROM jini.saved_messages",
         "DELETE FROM jini.message_report_items",
         "INSERT INTO jini.message_reactions SELECT id, author_id, 'x' FROM jini.messages",
     ],
@@ -588,6 +594,8 @@ def test_the_application_role_cannot_rewrite_history(
     [
         "DELETE FROM jini.messages",
         "UPDATE jini.messages SET deleted_at = now()",
+        "UPDATE jini.messaging_preferences SET read_receipts = false",
+        "SELECT * FROM jini.saved_messages",
         "INSERT INTO jini.message_mentions SELECT id, author_id FROM jini.messages",
     ],
 )

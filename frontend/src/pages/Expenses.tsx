@@ -22,6 +22,7 @@ import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
+import { idInAddress } from '../messaging/share'
 import { formatDay, formatLongDay, formatXaf, latestFirst } from '../format'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
@@ -125,7 +126,7 @@ type Run = (action: () => Promise<unknown>) => Promise<boolean>
 // Ordre de lecture : saisir, ce qui attend la personne, puis l'historique.
 function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: string | null }) {
   const canSubmit = view.departments.length > 0 && view.categories.length > 0
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState(idInAddress)
   const opened = view.expenses.find((e) => e.id === openId)
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)

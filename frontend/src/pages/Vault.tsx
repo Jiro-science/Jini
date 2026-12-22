@@ -18,6 +18,7 @@ import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import { VAULT_LABELS } from '../labels'
 import { formatDay } from '../format'
+import { idInAddress } from '../messaging/share'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { takeReadyDocument, type ReadyDocument } from '../readyDocument'
@@ -55,7 +56,7 @@ type State =
 
 export default function Vault() {
   const [ready] = useState(takeReadyDocument)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState(idInAddress)
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
 
@@ -199,6 +200,7 @@ function DocumentSheet({
   return (
     <RecordSheet
       testId="vault-sheet"
+      share={{ kind: 'document', id: doc.id }}
       title={doc.title}
       status={statusOf(doc)}
       failure={failure}

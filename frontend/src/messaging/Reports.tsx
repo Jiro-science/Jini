@@ -10,6 +10,7 @@ import {
   type Report,
   type ReportLine,
 } from './api'
+import Card from './Card'
 import { formatDate } from './dates'
 import { MessageText } from './text'
 
@@ -88,6 +89,7 @@ export default function Reports({
                     ) : (
                       <MessageText body={m.body} nameOf={nameOf} me={me} />
                     )}
+                    {m.card && <Card content={m.card.content} />}
                     {m.attachments.map((file) => (
                       <a
                         key={file.id}

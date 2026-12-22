@@ -16,7 +16,7 @@ from jini.files.storage import MemoryFileStore
 from jini.identity.roles import Function
 from jini.mail import MemorySender
 
-from .capital_support import Team, _code
+from .capital_support import MESSAGING_TABLES, Team, _code
 
 
 class Office:
@@ -86,6 +86,7 @@ def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -
     def wipe() -> None:
         with migrator_engine.begin() as c:
             for table in (
+                *MESSAGING_TABLES,
                 "notice_acknowledgements",
                 "objective_events",
                 "objective_items",

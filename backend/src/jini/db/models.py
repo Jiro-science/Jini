@@ -81,6 +81,7 @@ from jini.messaging.models import (
     PushSubscription,
     Reaction,
     ReportedMessage,
+    SavedMessage,
     Team,
     TeamMember,
 )
@@ -227,6 +228,7 @@ __all__ = [
     "ReportedMessage",
     "Revenue",
     "RoleRightChange",
+    "SavedMessage",
     "SettingChange",
     "Shareholder",
     "SignatureCode",

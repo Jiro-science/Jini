@@ -3327,3 +3327,11 @@ i.swatch {
     grid-template-columns: 1fr;
   }
 }
+
+/* Partager une fiche dans la messagerie. */
+.share-button:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}

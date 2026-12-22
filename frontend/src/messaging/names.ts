@@ -1,5 +1,13 @@
 import type { Contact } from './api'
+import { formatUntil } from './dates'
 
 export const FORMER = 'Ancien compte'
 
 export const fullName = (person: Contact) => `${person.given_name} ${person.family_name}`
+
+/** « Absent, jusqu'au 3 janv. » ; vide si la personne n'a pas de statut en cours. */
+export function statusOf(person: Contact | undefined): string | null {
+  const status = person?.status
+  if (!status || new Date(status.until) <= new Date()) return null
+  return `${status.text}, ${formatUntil(status.until)}`
+}

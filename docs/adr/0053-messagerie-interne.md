@@ -110,6 +110,22 @@ Contrepartie assumée : Jini construit et entretient sa propre messagerie, plus 
   développement. C'est la limite d'une recherche ; au-delà, l'interface dit que les plus anciens n'ont
   pas été parcourus.
 
+## Choix faits à l'étape B (#192)
+
+- **Une carte ne garde que le type et l'identifiant.** La fiche est relue à chaque affichage par les
+  règles de son propre module (dépenses, coffre-fort, objectifs), avec la session du lecteur : aucune
+  règle n'est recopiée. Sans droit, la réponse ne contient ni titre, ni montant, ni type, ni
+  identifiant. Seule une personne qui voit la fiche la partage. Traiter un signalement n'ouvre pas
+  non plus la fiche.
+- **Transférer, c'est copier** : la copie et ses fichiers, chiffrés à part, restent si l'original est
+  supprimé. Elle nomme l'auteur d'origine et **ne se modifie pas**, sinon on lui ferait dire ce qu'il
+  n'a pas écrit. Les personnes citées ne sont pas prévenues une seconde fois.
+- **Statut** : texte chiffré, fin obligatoire (un an au plus), un seul par personne, écrasé par le
+  suivant. Il cesse d'être rendu à son terme et la purge quotidienne l'efface. Il n'est montré qu'aux
+  personnes à qui l'on peut écrire, comme « En ligne ».
+- **Messages enregistrés** : accès relu à chaque ouverture de la liste ; personne d'autre ne sait
+  qu'un message est gardé.
+
 ## Conséquences
 
 - La première mise en service réelle attend la messagerie, sauf décision du porteur de la faire après

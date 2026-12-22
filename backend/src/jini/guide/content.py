@@ -67,6 +67,17 @@ GUIDE: tuple[Section, ...] = (
             "Seuls les participants lisent une conversation. Ni le Président ni un fondateur "
             "n'ouvre une conversation dont il n'est pas membre.",
             "Écrivez @ puis un nom pour appeler quelqu'un.",
+            "Absent ou en déplacement ? « Mon statut » l'affiche à côté de votre nom, puis "
+            "s'efface seul.",
+            "Une dépense, un document ou un objectif se partage depuis sa fiche : « Partager dans "
+            "la messagerie ». Seules les personnes qui le voient déjà dans Jini en lisent le "
+            "contenu.",
+            "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
+            "ne voit.",
+            "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "
+            "conversation.",
+            "Le triangle marque un message important, puis urgent. Une conversation en sourdine "
+            "reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
             "Un message déplacé ? « Signaler ce message » le transmet au Président, ou à un "
@@ -709,7 +720,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-22"
+NOTICE_VERSION = "2026-12-22-2"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -723,7 +734,8 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Votre identité et votre adresse mail, vos rôles et votre pôle, les opérations que vous "
         "saisissez ou validez et leurs justificatifs, votre moyen de remboursement si vous "
         "avancez des frais, et, pour la sécurité, l'adresse IP et l'appareil de vos connexions. "
-        "Dans la messagerie : vos messages et fichiers, et ce que vous avez lu.",
+        "Dans la messagerie : vos messages et fichiers, ce que vous avez lu ou gardé, et le "
+        "statut que vous affichez, sans historique.",
     ),
     (
         "Qui les voit",

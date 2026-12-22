@@ -24,7 +24,7 @@ from jini.capital.notify import notify
 from jini.http.rate_limit import RateLimit
 from jini.identity.sessions import now
 from jini.mail import JiniPath, NotificationTitle
-from jini.messaging import service
+from jini.messaging import cards, service
 from jini.messaging.access import DB, Reader, Writer, cipher, message, refused, reveal
 from jini.messaging.models import (
     Attachment,
@@ -69,6 +69,7 @@ class ReportedOut(BaseModel):
     author_id: uuid.UUID
     attachments: list[ReportedFile]
     body: str | None
+    card: cards.CardOut | None
     at: datetime
     reported: bool
 
@@ -276,6 +277,9 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
             files.setdefault(f.message_id, []).append(
                 ReportedFile(id=f.id, name=reveal(box, f.name, f.id) or "Fichier")
             )
+    # Avec les droits de la personne qui traite : un signalement n'ouvre aucune fiche (RG-40).
+    refs = {m.id: (m.card_kind, m.card_id) for m in rows if m.card_kind and m.card_id}
+    contents = cards.visible(request, db, session, refs.values())
     return ReportOut(
         id=row.id,
         reporter_id=row.reporter_id,
@@ -289,6 +293,7 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
                 author_id=m.author_id,
                 body=reveal(box, reported_text.get(m.id, m.body), m.id),
                 attachments=files.get(m.id, []),
+                card=cards.CardOut(content=contents.get(refs[m.id])) if m.id in refs else None,
                 at=m.created_at,
                 reported=m.id == row.message_id,
             )

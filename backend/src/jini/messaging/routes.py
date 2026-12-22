@@ -33,8 +33,8 @@ from jini.http.file_response import EventStreamResponse, VerifiedFileResponse
 from jini.http.rate_limit import RateLimit
 from jini.identity.models import User, UserSession
 from jini.identity.permissions import Permission, effective_permissions, roles_of
-from jini.identity.sessions import now
-from jini.messaging import push, service
+from jini.identity.sessions import CurrentSession, now
+from jini.messaging import cards, push, service
 from jini.messaging.access import (
     DB,
     FORMER,
@@ -62,6 +62,7 @@ from jini.messaging.models import (
     MessagingPreference,
     PushSubscription,
     Reaction,
+    SavedMessage,
     Team,
     TeamMember,
 )
@@ -85,10 +86,17 @@ send_limit = RateLimit(maximum=300, window_seconds=60)
 search_limit = RateLimit(maximum=60, window_seconds=60)
 typing_limit = RateLimit(maximum=600, window_seconds=60)
 
+Priority = Literal["normal", "important", "urgent"]
+PRIORITY_LABELS = {"important": "Important", "urgent": "Urgent"}
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
 # --- Modèles ---
+
+
+class StatusOut(BaseModel):
+    text: str
+    until: datetime
 
 
 class PersonOut(BaseModel):
@@ -99,12 +107,15 @@ class PersonOut(BaseModel):
     # Peut-on lui écrire en privé, et l'ajouter à un groupe ?
     contact: bool
     member: bool
+    # Statut personnalisé en cours, pour soi et les personnes à qui l'on peut écrire.
+    status: StatusOut | None
 
 
 class LastMessage(BaseModel):
     author_id: uuid.UUID
     excerpt: str | None
     has_files: bool
+    has_card: bool
     at: datetime
 
 
@@ -180,6 +191,11 @@ class MessageOut(BaseModel):
     reply_to: ReplyOut | None
     attachments: list[AttachmentOut]
     reactions: list[ReactionOut]
+    priority: Priority
+    card: cards.CardOut | None
+    # Auteur d'origine d'un message transféré.
+    forwarded_author: uuid.UUID | None
+    saved: bool
 
 
 class MessagePage(BaseModel):
@@ -257,6 +273,8 @@ class MessageIn(BaseModel):
     body: str = Field(default="", max_length=MAX_BODY)
     reply_to: uuid.UUID | None = None
     attachments: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_FILES)
+    priority: Priority = "normal"
+    card: cards.CardIn | None = None
 
 
 class EditIn(BaseModel):
@@ -331,10 +349,45 @@ def _receipts_on(db: Session, user_id: uuid.UUID) -> bool:
     return found is None or found.read_receipts
 
 
-def _messages_out(
-    db: Session, box: Cipher, rows: Sequence[Message], hidden_until: int
+def _statuses(db: Session, box: Cipher, at: datetime) -> dict[uuid.UUID, StatusOut]:
+    """Statuts en cours : passé son terme, un statut n'est plus rendu, avant même son effacement."""
+    found = {}
+    for row in db.scalars(select(MessagingPreference).where(MessagingPreference.status_until > at)):
+        shown = reveal(box, row.status, row.user_id)
+        if shown and row.status_until:
+            found[row.user_id] = StatusOut(text=shown, until=row.status_until)
+    return found
+
+
+def messages_out(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    rows: Sequence[Message],
+    hidden_until: int,
 ) -> list[MessageOut]:
-    ids = [r.id for r in rows if r.deleted_at is None]
+    box = cipher(request)
+    shown_rows = [r for r in rows if r.deleted_at is None]
+    ids = [r.id for r in shown_rows]
+    refs = {r.id: (r.card_kind, r.card_id) for r in shown_rows if r.card_kind and r.card_id}
+    contents = cards.visible(request, db, session, refs.values())
+    authors = {
+        mid: author
+        for mid, author in db.execute(
+            select(Message.id, Message.author_id).where(
+                Message.id.in_([r.forwarded_from for r in shown_rows if r.forwarded_from])
+            )
+        )
+    }
+    saved = set(
+        db.scalars(
+            select(SavedMessage.message_id).where(
+                SavedMessage.user_id == session.user_id,
+                SavedMessage.active,
+                SavedMessage.message_id.in_(ids),
+            )
+        )
+    )
     files: dict[uuid.UUID, list[AttachmentOut]] = {}
     for f in db.scalars(
         select(Attachment)
@@ -382,6 +435,12 @@ def _messages_out(
                 for code in policy.REACTIONS
                 if code in reactions.get(row.id, {})
             ],
+            priority=row.priority if row.deleted_at is None else "normal",  # type: ignore[arg-type]
+            card=cards.CardOut(content=contents.get(refs[row.id])) if row.id in refs else None,
+            forwarded_author=authors.get(row.forwarded_from)
+            if row.forwarded_from and row.deleted_at is None
+            else None,
+            saved=row.id in saved,
         )
         for row in rows
     ]
@@ -467,6 +526,7 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
             author_id=m.author_id,
             excerpt=_excerpt(push.plain(body_of(box, m) or "", known)) or None,
             has_files=m.id in with_files,
+            has_card=m.card_kind is not None and m.deleted_at is None,
             at=m.created_at,
         )
 
@@ -508,6 +568,7 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         select(PersonProfile).order_by(PersonProfile.given_name, PersonProfile.family_name)
     ).all()
     photos = current_photos(db, [p.user_id for p in profiles])
+    statuses = _statuses(db, box, at)
     # L'annuaire est ouvert à tous (SPEC §6.A) : les noms ne révèlent rien de plus.
     return Overview(
         me=me.id,
@@ -524,6 +585,10 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
                 contact=profile.user_id in people
                 and policy.may_contact(me, people[profile.user_id]),
                 member=profile.user_id in people,
+                status=statuses.get(profile.user_id)
+                if profile.user_id == me.id
+                or (profile.user_id in people and policy.may_contact(me, people[profile.user_id]))
+                else None,
             )
             for profile in profiles
         ],
@@ -639,7 +704,6 @@ def detail(
     request: Request, conversation_id: uuid.UUID, session: Reader, db: DB
 ) -> ConversationOut:
     at = now(request)
-    box = cipher(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
     if seen.row.kind == "channel":
@@ -681,7 +745,7 @@ def detail(
         why_not=None if write.allowed else write.reason,
         can_change=policy.may_change_participants(me, seen.rule).allowed,
         can_pin=policy.may_pin(me, seen.rule).allowed,
-        pinned=_messages_out(db, box, pinned, seen.hidden_until),
+        pinned=messages_out(request, db, session, pinned, seen.hidden_until),
         read_until=read_until,
     )
 
@@ -875,7 +939,7 @@ def messages(
         return db.scalar(base.where(condition).limit(1)) is not None  # type: ignore[arg-type]
 
     return MessagePage(
-        messages=_messages_out(db, cipher(request), rows, seen.hidden_until),
+        messages=messages_out(request, db, session, rows, seen.hidden_until),
         has_older=bool(rows) and exists(Message.seq < rows[0].seq),
         has_newer=bool(rows) and exists(Message.seq > rows[-1].seq),
     )
@@ -912,7 +976,7 @@ def send(
     writable(db, me, seen, at)
     body = _clean(data.body)
     wanted = list(dict.fromkeys(data.attachments))
-    if not body and not wanted:
+    if not body and not wanted and data.card is None:
         raise refused(422, "message_empty", "Écrivez un message ou joignez un fichier.")
     if data.reply_to is not None:
         cited, _ = message(db, me, data.reply_to)
@@ -930,14 +994,22 @@ def send(
     ).all()
     if len(files) != len(wanted):
         raise refused(404, "attachment_not_found", "Fichier introuvable.")
+    if data.card is not None and not cards.visible(
+        request, db, session, [(data.card.kind, data.card.id)]
+    ):
+        # La même réponse pour une fiche inconnue et pour celle d'autrui.
+        raise refused(404, "card_not_found", "Élément introuvable.")
     identifier = uuid.uuid4()
     row = Message(
         id=identifier,
         conversation_id=seen.row.id,
         author_id=me.id,
-        kind="text" if body else "file",
+        kind="file" if wanted and not body else "text",
         body=box.encrypt(body.encode(), identifier),
         reply_to=data.reply_to,
+        priority=data.priority,
+        card_kind=data.card.kind if data.card else None,
+        card_id=data.card.id if data.card else None,
         created_at=at,
     )
     db.add(row)
@@ -945,23 +1017,39 @@ def send(
     for f in files:
         f.message_id = row.id
     _mention(db, seen, row, body, at)
-    # Écrire, c'est avoir lu.
-    service.set_state(db, seen.row.id, me.id, read_until=row.seq, unread=False)
-    service.announce(db, "message", seen.row.id, by=me.id)
+    deliver(request, db, seen, row, body, background, at)
+    return messages_out(request, db, session, [row], seen.hidden_until)[0]
+
+
+def deliver(
+    request: Request,
+    db: Session,
+    seen: service.Seen,
+    row: Message,
+    body: str,
+    background: BackgroundTasks,
+    at: datetime,
+) -> None:
+    """Un message vient d'être écrit : lu par son auteur, annoncé, notifié."""
+    service.set_state(db, seen.row.id, row.author_id, read_until=row.seq, unread=False)
+    service.announce(db, "message", seen.row.id, by=row.author_id)
     db.flush()
     known = names(db)
-    author = known.get(me.id, FORMER)
+    author = known.get(row.author_id, FORMER)
     title = author if seen.row.kind == "direct" else f"{author} · {seen.row.name}"
+    if row.priority in PRIORITY_LABELS:
+        title = f"{PRIORITY_LABELS[row.priority]} · {title}"
+    # Une carte ne montre rien de la fiche : la notification part à des droits différents.
+    empty = "Élément de Jini partagé" if row.card_kind else "Fichier joint"
     background.add_task(
         push.send_message,
         engine_for(request.app.state.settings, request.app.state),
         request.app.state.settings,
         row.id,
         title=title,
-        preview=push.plain(body, known) or "Fichier joint",
+        preview=push.plain(body, known) or empty,
         at=at,
     )
-    return _messages_out(db, box, [row], seen.hidden_until)[0]
 
 
 def _own_message(
@@ -984,6 +1072,9 @@ def edit(
     me = service.person(db, session.user_id, at)
     row, seen = _own_message(db, me, message_id)
     writable(db, me, seen, at)
+    if row.forwarded_from is not None:
+        # Sinon, on ferait dire à l'auteur d'origine ce qu'il n'a pas écrit.
+        raise refused(409, "message_forwarded", "Un message transféré ne se modifie pas.")
     body = _clean(data.body)
     if not body:
         raise refused(422, "message_empty", "Écrivez un message, ou supprimez-le.")
@@ -994,7 +1085,7 @@ def edit(
         _mention(db, seen, row, body, at)
         service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
         db.flush()
-    return _messages_out(db, box, [row], seen.hidden_until)[0]
+    return messages_out(request, db, session, [row], seen.hidden_until)[0]
 
 
 @router.post("/messages/{message_id}/delete", response_model=Done)

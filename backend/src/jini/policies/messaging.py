@@ -113,6 +113,14 @@ def may_write(
     return allow()
 
 
+def may_forward(source: Conversation, *, same: bool) -> PolicyDecision:
+    """`source` : conversation que la personne lit ; `same` : vers cette même conversation. Écrire
+    dans la conversation d'arrivée se vérifie à part (`may_write`)."""
+    if source.kind != "channel" and not same:
+        return block("Un message privé ou de groupe ne sort pas de sa conversation")
+    return allow()
+
+
 def may_create_group(person: Person) -> PolicyDecision:
     if not person.internal:
         return block("Un associé extérieur ne crée pas de groupe")

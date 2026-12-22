@@ -2,17 +2,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
-import Icon from '../components/Icon'
+import Icon, { type IconName } from '../components/Icon'
 import ReasonForm from '../components/ReasonForm'
 import {
   deleteMessage,
   editMessage,
   fetchDetail,
   fetchMessages,
+  forwardMessage,
   markRead,
   pinMessage,
   react,
   reportMessage,
+  saveMessage,
   sayTyping,
   sendMessage,
   type Contact,
@@ -20,6 +22,7 @@ import {
   type Line,
   type Message,
   type Overview,
+  type Priority,
   type ReactionCode,
 } from './api'
 import Composer from './Composer'
@@ -27,6 +30,8 @@ import { formatDayTitle, sameDay } from './dates'
 import DetailsPanel from './DetailsPanel'
 import { useLive } from './live'
 import MessageItem from './MessageItem'
+import { statusOf } from './names'
+import SendTo from './SendTo'
 import { Face } from './people'
 import { REACTIONS } from './reactions'
 import { decodeMentions } from './mentions'
@@ -92,6 +97,7 @@ export default function Thread({
   const [editing, setEditing] = useState<Message | null>(null)
   const [acting, setActing] = useState<Message | null>(null)
   const [step, setStep] = useState<'menu' | 'delete' | 'report'>('menu')
+  const [forwarding, setForwarding] = useState<Message | null>(null)
   const [panel, setPanel] = useState(false)
   const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
   const scroller = useRef<HTMLDivElement>(null)
@@ -260,14 +266,19 @@ export default function Thread({
     setMessages((before) => merge(before ?? [], [message]))
   }
 
-  function send(body: string, files: string[]): Promise<boolean> {
+  function send(body: string, files: string[], priority: Priority): Promise<boolean> {
     return run(async () => {
       if (editing) {
         replace(await editMessage(editing.id, body))
         setEditing(null)
         return
       }
-      const sent = await sendMessage(line.id, body, reply?.id ?? null, files)
+      const sent = await sendMessage(line.id, {
+        body,
+        reply_to: reply?.id ?? null,
+        attachments: files,
+        priority,
+      })
       setReply(null)
       setDivider(null)
       if (more.newer) await show(null)
@@ -331,9 +342,8 @@ export default function Thread({
           <strong>{line.name}</strong>
           <small>
             {line.kind === 'direct'
-              ? online.has(line.person_id ?? '')
-                ? 'En ligne'
-                : 'Conversation privée'
+              ? (statusOf(other) ??
+                (online.has(line.person_id ?? '') ? 'En ligne' : 'Conversation privée'))
               : [team?.name, participants.length > 0 && `${participants.length} personnes`]
                   .filter(Boolean)
                   .join(' · ')}
@@ -531,6 +541,28 @@ export default function Thread({
                   }}
                 />
               )}
+              {line.kind === 'channel' && (
+                <MenuButton
+                  icon="forward"
+                  label="Transférer"
+                  testId="message-forward"
+                  onClick={() => {
+                    setForwarding(acting)
+                    setActing(null)
+                  }}
+                />
+              )}
+              <MenuButton
+                icon="bookmark"
+                label={acting.saved ? 'Ne plus garder' : 'Garder pour plus tard'}
+                testId="message-save"
+                onClick={() => {
+                  setActing(null)
+                  void run(() => saveMessage(acting.id, !acting.saved)).then(
+                    (ok) => ok && replace({ ...acting, saved: !acting.saved }),
+                  )
+                }}
+              />
               {detail?.can_pin && (
                 <MenuButton
                   icon="pin"
@@ -548,7 +580,7 @@ export default function Thread({
               )}
               {acting.author_id === me ? (
                 <>
-                  {canWrite && (
+                  {canWrite && !acting.forwarded_author && (
                     <MenuButton
                       icon="signatures"
                       label="Modifier"
@@ -603,6 +635,10 @@ export default function Thread({
                         attachments: [],
                         reactions: [],
                         reply_to: null,
+                        priority: 'normal',
+                        card: null,
+                        forwarded_author: null,
+                        saved: false,
                       })
                       if (reply?.id === acting.id) setReply(null)
                       onChanged()
@@ -647,6 +683,18 @@ export default function Thread({
         </Dialog>
       )}
 
+      {forwarding && (
+        <SendTo
+          title="Transférer"
+          onSend={(conversation) => forwardMessage(forwarding.id, conversation)}
+          onClose={() => setForwarding(null)}
+        >
+          <p className="discreet">
+            Une copie part avec le nom de son auteur. Elle reste, même si l'original est supprimé.
+          </p>
+        </SendTo>
+      )}
+
       {panel && detail && (
         <DetailsPanel
           line={line}
@@ -680,7 +728,7 @@ function MenuButton({
   testId,
   onClick,
 }: {
-  icon: 'reply' | 'copy' | 'pin' | 'signatures' | 'close' | 'alert'
+  icon: IconName
   label: string
   testId: string
   onClick: () => void

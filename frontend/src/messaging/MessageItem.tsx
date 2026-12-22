@@ -1,4 +1,5 @@
 import { formatClock } from './dates'
+import Card from './Card'
 import {
   attachmentUrl,
   type Attachment,
@@ -8,6 +9,7 @@ import {
 } from './api'
 import { fullName } from './names'
 import { Face } from './people'
+import { PRIORITY_LABELS } from './priority'
 import { REACTIONS } from './reactions'
 import { decodeMentions } from './mentions'
 import { MessageText } from './text'
@@ -91,12 +93,26 @@ export default function MessageItem({
             {author ? fullName(author) : nameOf(message.author_id)}
           </strong>{' '}
           <time dateTime={message.at}>{formatClock(message.at)}</time>
+          {message.priority !== 'normal' && (
+            <span
+              className={message.priority === 'urgent' ? 'pill ko' : 'pill attente'}
+              data-testid="message-priority"
+            >
+              {PRIORITY_LABELS[message.priority]}
+            </span>
+          )}
           {message.pinned && <span className="message-mark">Épinglé</span>}
+          {message.saved && <span className="message-mark">Enregistré</span>}
         </p>
         {message.deleted ? (
           <p className="message-deleted">Message supprimé</p>
         ) : (
           <>
+            {message.forwarded_author && (
+              <small className="message-forwarded" data-testid="message-forwarded">
+                <Icon name="forward" /> Transféré, écrit par {nameOf(message.forwarded_author)}
+              </small>
+            )}
             {reply && (
               <button type="button" className="message-reply" onClick={() => onJump(reply.id)}>
                 <strong>{nameOf(reply.author_id)}</strong>
@@ -108,6 +124,7 @@ export default function MessageItem({
               </button>
             )}
             {message.body && <MessageText body={message.body} nameOf={nameOf} me={me} />}
+            {message.card && <Card content={message.card.content} />}
             {message.edited && <small className="message-edited">modifié</small>}
             {message.attachments.length > 0 && <Files files={message.attachments} />}
             {message.reactions.length > 0 && (

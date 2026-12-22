@@ -5,6 +5,17 @@ import { ApiError, fetchCsrfToken, isObject, NotSignedInError } from '../api'
 
 const BASE = '/api/messaging'
 
+export type PersonStatus = { text: string; until: string }
+export type CardKind = 'expense' | 'document' | 'objective'
+export type CardContent = {
+  kind: CardKind
+  id: string
+  title: string
+  detail: string
+  amount_xaf: string | null
+}
+export type Card = { content: CardContent | null }
+export type Priority = 'normal' | 'important' | 'urgent'
 export type Contact = {
   id: string
   given_name: string
@@ -12,6 +23,7 @@ export type Contact = {
   photo: string | null
   contact: boolean
   member: boolean
+  status: PersonStatus | null
 }
 export type Line = {
   id: string
@@ -20,7 +32,13 @@ export type Line = {
   team_id: string | null
   general: boolean
   person_id: string | null
-  last: { author_id: string; excerpt: string | null; has_files: boolean; at: string } | null
+  last: {
+    author_id: string
+    excerpt: string | null
+    has_files: boolean
+    has_card: boolean
+    at: string
+  } | null
   unread: number
   mentions: number
   marked_unread: boolean
@@ -67,6 +85,11 @@ export type Message = {
   reply_to: { id: string; author_id: string; excerpt: string | null } | null
   attachments: Attachment[]
   reactions: { reaction: ReactionCode; people: string[] }[]
+  priority: Priority
+  card: Card | null
+  /** Auteur d'origine d'un message transféré. */
+  forwarded_author: string | null
+  saved: boolean
 }
 export type MessagePage = { messages: Message[]; has_older: boolean; has_newer: boolean }
 export type Detail = {
@@ -97,6 +120,7 @@ export type Report = ReportLine & {
     at: string
     reported: boolean
     attachments: { id: string; name: string }[]
+    card: Card | null
   }[]
 }
 
@@ -207,10 +231,20 @@ export const markRead = (id: string, seq: number) =>
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
 export const sendMessage = (
   id: string,
-  body: string,
-  replyTo: string | null,
-  attachments: string[],
-) => send<Message>(`/conversations/${id}/messages`, { body, reply_to: replyTo, attachments })
+  message: {
+    body: string
+    reply_to?: string | null
+    attachments?: string[]
+    priority?: Priority
+    card?: { kind: CardKind; id: string }
+  },
+) => send<Message>(`/conversations/${id}/messages`, message)
+export const forwardMessage = (id: string, conversation: string) =>
+  send<Message>(`/messages/${id}/forward`, { conversation_id: conversation })
+export const saveMessage = (id: string, saved: boolean) => send(`/messages/${id}/save`, { saved })
+export const fetchSaved = () => get<{ messages: Hit[] }>('/saved')
+export const setStatus = (text: string, until: string) => send('/status', { text, until })
+export const clearStatus = () => send('/status/clear')
 export const editMessage = (id: string, body: string) =>
   send<Message>(`/messages/${id}/edit`, { body })
 export const deleteMessage = (id: string) => send(`/messages/${id}/delete`)
