@@ -25,8 +25,9 @@ from sqlalchemy.orm import Session
 from jini.config import Settings
 from jini.files.storage import MemoryFileStore
 from jini.identity.roles import Capacity, Function
-from jini.messaging import push, service
+from jini.messaging import push, routes, service
 from jini.messaging.realtime import LISTEN, RESYNC, Hub
+from jini.messaging.reports import report_limit
 from jini.messaging.routes import _still_allowed
 from jini.retention import purge
 
@@ -41,7 +42,9 @@ PRIVATE_TEXT = "Le code du dépôt est mangue-4471"
 @pytest.fixture(autouse=True)
 def shares(monkeypatch: pytest.MonkeyPatch) -> None:
     """L'associé de l'équipe de test a des actions (RG-02)."""
-    monkeypatch.setattr("jini.identity.permissions.effective_shares", lambda *_: 100)
+    monkeypatch.setattr(
+        "jini.identity.permissions.effective_shares_of", lambda _db, ids: dict.fromkeys(ids, 100)
+    )
 
 
 class Chat:
@@ -96,7 +99,13 @@ class Chat:
 
 
 @pytest.fixture
-def chat(team: Team, app_engine: Engine, store: MemoryFileStore) -> Chat:
+def chat(
+    team: Team, app_engine: Engine, store: MemoryFileStore, monkeypatch: pytest.MonkeyPatch
+) -> Chat:
+    # Tous les tests viennent de la même adresse : chacun part de compteurs vides, sinon un test
+    # rapide épuise la limite du suivant.
+    for limit in (report_limit, routes.send_limit, routes.search_limit, routes.typing_limit):
+        monkeypatch.setattr(limit, "_calls", {})
     return Chat(team, app_engine)
 
 

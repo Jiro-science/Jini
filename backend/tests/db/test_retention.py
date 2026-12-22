@@ -266,6 +266,8 @@ def test_retention_pass_leaves_a_verifiable_audit_entry(
     assert entry.resource_type == "retention"
     # Uniquement des nombres (D48).
     assert set(entry.after) == {
+        "message_reports_erased",
+        "push_subscriptions_deleted",
         "sessions_ended",
         "sessions_deleted",
         "login_requests_deleted",

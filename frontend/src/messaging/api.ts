@@ -55,6 +55,20 @@ export type Team = {
   can_manage: boolean
   members: string[]
 }
+/** Groupe quitté depuis 30 jours au plus : lisible jusqu'au départ, rien d'autre. */
+export type FormerGroup = { id: string; name: string; left_at: string; until: string }
+export type FormerMessage = {
+  id: string
+  seq: number
+  author_id: string
+  forwarded_author: string | null
+  body: string | null
+  deleted: boolean
+  at: string
+  attachments: { id: string; name: string }[]
+  card: Card | null
+  options: string[]
+}
 export type Overview = {
   me: string
   can_create_group: boolean
@@ -64,6 +78,7 @@ export type Overview = {
   people: Contact[]
   teams: Team[]
   conversations: Line[]
+  former: FormerGroup[]
   reports_to_handle: number
   /** Rappels arrivés, et envois prévus qui attendent une décision. */
   later: number
@@ -136,6 +151,8 @@ export type Report = ReportLine & {
   messages: {
     author_id: string
     body: string | null
+    /** Textes d'avant une correction, dans les 30 jours d'avant le signalement. */
+    replaced: { body: string | null; replaced_at: string }[]
     at: string
     reported: boolean
     attachments: { id: string; name: string }[]
@@ -312,12 +329,22 @@ export const reportMessage = (id: string, reason: string) =>
 export const searchMessages = (query: string) =>
   send<{ hits: Hit[]; complete: boolean }>('/search', { query })
 export const setReceipts = (on: boolean) => send('/preferences', { read_receipts: on })
+export const fetchFormer = (id: string, before?: number) =>
+  get<{ messages: FormerMessage[]; has_older: boolean }>(
+    `/former/${id}${before === undefined ? '' : `?before=${before}`}`,
+  )
 export const fetchReports = () => get<{ reports: ReportLine[] }>('/reports')
 export const fetchReport = (id: string) => get<Report>(`/reports/${id}`)
 export const closeReport = (id: string, reason: string) => send(`/reports/${id}/close`, { reason })
-export const addDevice = (device: { endpoint: string; public_key: string; auth_secret: string }) =>
-  send('/devices', device)
+export const addDevice = (device: {
+  endpoint: string
+  public_key: string
+  auth_secret: string
+  resume: boolean
+}) => send<{ active: boolean }>('/devices', device)
 export const removeDevice = (endpoint: string) => send('/devices/remove', { endpoint })
+/** Tous les appareils de la personne. */
+export const silenceDevices = () => send('/devices/silence')
 
 export const attachmentUrl = (id: string) => `${BASE}/attachments/${id}`
 export const uploadAttachment = (file: File) =>

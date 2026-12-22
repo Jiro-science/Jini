@@ -135,6 +135,7 @@ def _send(
             title="Message non envoyé",
             preview=NOT_SENT[problem],
             opens=None,
+            at=at,
             transport=transport,
         )
 
@@ -143,6 +144,8 @@ def _open(
     db: Session, me: policy.Person, planned: ScheduledMessage, at: datetime
 ) -> service.Seen | None:
     """La conversation, si l'auteur peut encore y écrire, dans ce fil compris."""
+    # Verrou d'abord : un départ en cours est pris en compte.
+    service.hold(db, planned.conversation_id)
     seen = service.conversation_for(db, me, planned.conversation_id)
     if seen is None or not service.may_write(db, me, seen, at).allowed:
         return None
@@ -192,6 +195,7 @@ def _remind(
         title="Rappel",
         preview=preview,
         opens=str(opens),
+        at=at,
         transport=transport,
     )
 

@@ -19,6 +19,7 @@ from jini.messaging import service
 from jini.messaging.access import (
     DB,
     Writer,
+    act_limit,
     check,
     cipher,
     conversation,
@@ -62,7 +63,7 @@ def create_poll(
     box = cipher(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
     question = " ".join(_clean(data.question).split())
     options = [" ".join(_clean(o).split()) for o in data.options]
     if not question or not all(options):
@@ -118,7 +119,7 @@ def vote(
     at = now(request)
     me = service.person(db, session.user_id, at)
     row, _, seen = _open_poll(db, me, message_id)
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
     if not db.scalar(
         select(PollOption.id).where(
             PollOption.id == data.option_id, PollOption.message_id == row.id
@@ -141,6 +142,7 @@ def close_poll(request: Request, message_id: uuid.UUID, session: Writer, db: DB)
     at = now(request)
     me = service.person(db, session.user_id, at)
     row, poll, seen = _open_poll(db, me, message_id)
+    act_limit.hit(str(me.id))
     check(policy.may_close_poll(me, author=row.author_id))
     poll.closed_at = at
     service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))

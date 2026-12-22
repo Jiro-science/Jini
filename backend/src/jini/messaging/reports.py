@@ -4,7 +4,9 @@ est concerné, avec les seuls messages voisins, figés au moment du signalement.
 Menaces : se servir d'un signalement pour lire une conversation (seuls les messages figés sont
 rendus, à la seule personne désignée par la règle) ; signaler un message qu'on ne voit pas (404) ;
 faire disparaître la preuve (le texte rendu est celui du moment du signalement, même corrigé ou
-supprimé depuis ; il échappe à l'effacement tant que le signalement est ouvert) ; lecture discrète
+supprimé depuis, avec les textes remplacés dans les 30 jours d'avant ; il échappe à
+l'effacement tant que le signalement est ouvert) ; garder l'accès par un vieux signalement (il
+se ferme quand le motif s'efface, un an après la clôture) ; lecture discrète
 (chaque lecture est auditée).
 """
 
@@ -16,7 +18,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, true
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
@@ -65,8 +67,17 @@ class ReportedFile(BaseModel):
     name: str
 
 
+class ReplacedText(BaseModel):
+    """Texte d'avant une correction ; `body` nul s'il est déjà effacé."""
+
+    body: str | None
+    replaced_at: datetime
+
+
 class ReportedOut(BaseModel):
     author_id: uuid.UUID
+    # Textes remplacés dans les 30 jours d'avant le signalement, du plus ancien au plus récent.
+    replaced: list[ReplacedText]
     attachments: list[ReportedFile]
     body: str | None
     card: cards.CardOut | None
@@ -116,6 +127,7 @@ def _mine(
     query = (
         select(MessageReport, Message.author_id)
         .join(Message, Message.id == MessageReport.message_id)
+        .where(MessageReport.erased_at.is_(None))
         .order_by(MessageReport.reported_at.desc())
     )
     if waiting:
@@ -125,6 +137,19 @@ def _mine(
         for report, author in db.execute(query)
         if me in policy.report_handlers(known, author=author, reporter=report.reporter_id)
     ]
+
+
+def concerned(db: Session, me: uuid.UUID, people: Iterable[policy.Person]) -> set[uuid.UUID]:
+    """Auteurs des messages transmis et personnes qui signalent, dans ses signalements."""
+    mine = _mine(db, me, people, waiting=False)
+    if not mine:
+        return set()
+    authors = db.scalars(
+        select(Message.author_id)
+        .join(ReportedMessage, ReportedMessage.message_id == Message.id)
+        .where(ReportedMessage.report_id.in_([r.id for r in mine]))
+    )
+    return {r.reporter_id for r in mine} | set(authors)
 
 
 def waiting_reports(
@@ -145,7 +170,15 @@ def report_message(
     at = now(request)
     box = cipher(request)
     me = service.person(db, session.user_id, at)
-    row, seen = message(db, me, message_id, lock=True)
+    # D'abord ses conversations, puis les groupes quittés depuis peu : une personne retirée après
+    # une menace peut encore la signaler.
+    former = service.former_message(db, me, message_id, at, lock=True)
+    if former is not None and service.message_for(db, me, message_id) is None:
+        row, passage = former
+        first, last = passage.joined_seq or 0, passage.left_seq
+    else:
+        row, seen = message(db, me, message_id, lock=True)
+        first, last = seen.hidden_until, None
     if row.author_id == me.id:
         raise refused(403, "messaging_refused", "Vous ne signalez pas votre propre message.")
     if row.body is None:
@@ -169,10 +202,12 @@ def report_message(
         )
     )
     db.flush()
-    # Les voisins que la personne qui signale voit elle-même : ni avant son arrivée, ni supprimés.
+    # Les voisins que la personne qui signale voit elle-même : ni avant son arrivée, ni après son
+    # départ, ni supprimés.
     around = select(Message.id).where(
-        Message.conversation_id == seen.row.id,
-        Message.seq > seen.hidden_until,
+        Message.conversation_id == row.conversation_id,
+        Message.seq > first,
+        Message.seq <= last if last is not None else true(),
         Message.deleted_at.is_(None),
         # Le même fil, ou la conversation sans ses fils.
         Message.thread_id.is_(None)
@@ -229,7 +264,7 @@ def handles(db: Session, me: uuid.UUID, message_id: uuid.UUID, at: datetime) -> 
             select(Message.author_id, MessageReport.reporter_id)
             .join(MessageReport, MessageReport.message_id == Message.id)
             .join(ReportedMessage, ReportedMessage.report_id == MessageReport.id)
-            .where(ReportedMessage.message_id == message_id)
+            .where(ReportedMessage.message_id == message_id, MessageReport.erased_at.is_(None))
         )
     )
 
@@ -241,6 +276,7 @@ def _assigned(db: Session, me: uuid.UUID, report_id: uuid.UUID, at: datetime) ->
     )
     if (
         row is None
+        or row.erased_at is not None
         or author is None
         or me
         not in policy.report_handlers(
@@ -264,17 +300,23 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
         .order_by(Message.seq)
     ).all()
     ids = [m.id for m in rows]
-    # La plus ancienne version remplacée après le signalement : le texte signalé.
-    reported_text: dict[uuid.UUID, bytes | None] = {}
+    reported_text = service.texts_at(db, ids, row.reported_at)
+    # Une correction faite avant le signalement ne cache pas ce qui avait été écrit.
+    replaced: dict[uuid.UUID, list[ReplacedText]] = {}
     for version in db.scalars(
         select(MessageVersion)
         .where(
             MessageVersion.message_id.in_(ids),
-            MessageVersion.replaced_at >= row.reported_at,
+            MessageVersion.replaced_at < row.reported_at,
+            MessageVersion.replaced_at >= row.reported_at - policy.ERASED_AFTER,
         )
         .order_by(MessageVersion.replaced_at)
     ):
-        reported_text.setdefault(version.message_id, version.body)
+        replaced.setdefault(version.message_id, []).append(
+            ReplacedText(
+                body=reveal(box, version.body, version.message_id), replaced_at=version.replaced_at
+            )
+        )
     files: dict[uuid.UUID, list[ReportedFile]] = {}
     for f in db.scalars(
         select(Attachment).where(Attachment.message_id.in_(ids), Attachment.erased_at.is_(None))
@@ -299,6 +341,7 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
             ReportedOut(
                 author_id=m.author_id,
                 body=reveal(box, reported_text.get(m.id, m.body), m.id),
+                replaced=replaced.get(m.id, []),
                 attachments=files.get(m.id, []),
                 options=[o.label for o in asked[m.id].options] if m.id in asked else [],
                 card=cards.CardOut(content=contents.get(refs[m.id])) if m.id in refs else None,

@@ -89,6 +89,23 @@ export default function Reports({
                     ) : (
                       <MessageText body={m.body} nameOf={nameOf} me={me} />
                     )}
+                    {m.replaced.length > 0 && (
+                      <details open data-testid="report-replaced">
+                        <summary>Message corrigé : texte d'avant</summary>
+                        <ul>
+                          {m.replaced.map((old, n) => (
+                            <li key={n}>
+                              <small>Remplacé le {formatDate(old.replaced_at)}</small>
+                              {old.body === null ? (
+                                <p className="message-deleted">Texte effacé</p>
+                              ) : (
+                                <MessageText body={old.body} nameOf={nameOf} me={me} />
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                     {m.card && <Card content={m.card.content} />}
                     {m.options.length > 0 && <p>Choix proposés : {m.options.join(', ')}</p>}
                     {m.attachments.map((file) => (

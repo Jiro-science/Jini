@@ -259,6 +259,10 @@ def logout(
     if row is not None and row.ended_at is None:
         instant = now(request)
         end_session(row, instant, "logout")
+        # Import tardif : la messagerie lit les droits définis dans ce paquet.
+        from jini.messaging import push
+
+        push.silence(db, session.user_id, instant, session.id)
         audit_session(
             db,
             "session.closed",

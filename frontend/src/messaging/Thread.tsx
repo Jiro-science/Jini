@@ -592,7 +592,19 @@ export default function Thread({
           onClose={() => setActing(null)}
           testId="message-actions"
         >
-          {step === 'menu' && (
+          {step === 'menu' && acting.deleted && (
+            <div className="form message-menu">
+              <h2>Message supprimé</h2>
+              <p className="discreet">Son contenu est encore transmis si vous le signalez.</p>
+              <MenuButton
+                icon="alert"
+                label="Signaler ce message"
+                testId="message-report"
+                onClick={() => setStep('report')}
+              />
+            </div>
+          )}
+          {step === 'menu' && !acting.deleted && (
             <div className="form message-menu">
               <h2>{nameOf(acting.author_id)}</h2>
               {canWrite && (
@@ -779,7 +791,8 @@ export default function Thread({
               <p>
                 Le message et quelques messages autour (5 avant, 5 après) sont transmis au
                 Président, ou à un fondateur si le Président est concerné. Le reste de la
-                conversation reste privé.
+                conversation reste privé. Si un de ces messages a été corrigé, le texte d'avant est
+                transmis aussi.
               </p>
               <ReasonForm
                 label="Pourquoi ?"

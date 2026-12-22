@@ -7,21 +7,23 @@ vérifiée à chaque requête (RG-39), jamais déduite d'un identifiant reçu.
 import json
 import re
 import uuid
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from jini.identity.models import FunctionAssignment, User
-from jini.identity.permissions import roles_of
-from jini.identity.roles import Function
+from jini.identity.permissions import Permission, Roles, permissions_for, roles_of_many
+from jini.identity.roles import Capacity, Function
 from jini.messaging.models import (
     Conversation,
     ConversationState,
     Message,
+    MessageVersion,
     Participant,
     Team,
     TeamMember,
@@ -40,43 +42,79 @@ MENTION = re.compile(r"@\{([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}")
 
 
 def person(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Person:
-    """Rôles et pôles en cours ; sans rôle si le compte n'est pas actif."""
-    user = db.get(User, user_id)
-    if user is None or user.status != "active":
-        return policy.Person(id=user_id)
-    roles = roles_of(db, user_id, at)
-    departments: set[uuid.UUID] = set()
-    heads: set[uuid.UUID] = set()
-    if roles.functions:
-        for function, department in db.execute(
-            select(FunctionAssignment.function, FunctionAssignment.department_id).where(
-                FunctionAssignment.user_id == user_id,
-                FunctionAssignment.department_id.is_not(None),
-                FunctionAssignment.started_at <= at,
-                or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
+    return people(db, [user_id], at)[user_id]
+
+
+def people(db: Session, ids: Collection[uuid.UUID], at: datetime) -> dict[uuid.UUID, policy.Person]:
+    """Rôles et pôles en cours, en un nombre fixe de requêtes. Sans rôle, donc hors de la
+    messagerie : un compte inactif, ou une personne dont aucun rôle n'ouvre plus la messagerie
+    (droit retiré par une décision) ; ni notification, ni envoi prévu ne lui échappent."""
+    # Un rôle qui n'ouvre pas la messagerie n'y donne rien, même si un autre rôle l'ouvre : un
+    # employé privé du droit, aussi associé extérieur, n'y est plus qu'associé extérieur.
+    active = set(db.scalars(select(User.id).where(User.id.in_(ids), User.status == "active")))
+    roles = {uid: _opening(held) for uid, held in roles_of_many(db, active, at).items()}
+    departments: dict[uuid.UUID, set[uuid.UUID]] = {}
+    heads: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for uid, function, department in db.execute(
+        select(
+            FunctionAssignment.user_id,
+            FunctionAssignment.function,
+            FunctionAssignment.department_id,
+        ).where(
+            FunctionAssignment.user_id.in_(roles),
+            FunctionAssignment.department_id.is_not(None),
+            FunctionAssignment.started_at <= at,
+            or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
+        )
+    ):
+        # Fonction d'une initialisation pas encore confirmée : sans effet (ADR-0022).
+        if department is None or function not in {f.value for f in roles[uid].functions}:
+            continue
+        departments.setdefault(uid, set()).add(department)
+        if function == Function.DEPARTMENT_HEAD.value:
+            heads.setdefault(uid, set()).add(department)
+    return {
+        uid: policy.Person(
+            id=uid,
+            roles=frozenset(
+                {
+                    *(f.value for f in roles[uid].functions),
+                    *(c.value for c in roles[uid].capacities),
+                }
             )
-        ):
-            # Fonction d'une initialisation pas encore confirmée : sans effet (ADR-0022).
-            if department is None or function not in {f.value for f in roles.functions}:
-                continue
-            departments.add(department)
-            if function == Function.DEPARTMENT_HEAD.value:
-                heads.add(department)
-    return policy.Person(
-        id=user_id,
-        roles=frozenset(
-            {*(f.value for f in roles.functions), *(c.value for c in roles.capacities)}
-        ),
-        departments=frozenset(departments),
-        heads=frozenset(heads),
+            if uid in roles
+            else frozenset(),
+            departments=frozenset(departments.get(uid, ())),
+            heads=frozenset(heads.get(uid, ())),
+        )
+        for uid in ids
+    }
+
+
+def _opening(held: Roles) -> Roles:
+    """Les seuls rôles qui ouvrent eux-mêmes la messagerie, droits réglés par décision compris."""
+
+    none: frozenset[Any] = frozenset()
+
+    def opens(function: Function | None = None, capacity: Capacity | None = None) -> bool:
+        alone = replace(
+            held,
+            functions=frozenset({function}) if function else none,
+            capacities=frozenset({capacity}) if capacity else none,
+        )
+        return Permission.MESSAGING_USE in permissions_for(alone)
+
+    return replace(
+        held,
+        functions=frozenset(f for f in held.functions if opens(function=f)),
+        capacities=frozenset(c for c in held.capacities if opens(capacity=c)),
     )
 
 
 def everyone(db: Session, at: datetime) -> dict[uuid.UUID, policy.Person]:
     """Toutes les personnes qui ont accès à la messagerie (moins de 100, SPEC §1.3)."""
-    ids = db.scalars(select(User.id).where(User.status == "active"))
-    found = {uid: person(db, uid, at) for uid in ids}
-    return {uid: p for uid, p in found.items() if p.member}
+    ids = db.scalars(select(User.id).where(User.status == "active")).all()
+    return {uid: p for uid, p in people(db, ids, at).items() if p.member}
 
 
 # --- Équipes et conversations ---
@@ -217,6 +255,55 @@ def message_for(
     return row, seen
 
 
+def former_passages(db: Session, me: policy.Person, at: datetime) -> list[Participant]:
+    """Groupes quittés depuis 30 jours au plus, de son fait ou non."""
+    if not me.member:
+        return []
+    return list(
+        db.scalars(
+            select(Participant)
+            .where(
+                Participant.user_id == me.id,
+                Participant.left_at > at - policy.FORMER_ACCESS,
+                Participant.joined_seq.is_not(None),
+                Participant.left_seq.is_not(None),
+            )
+            .order_by(Participant.left_at.desc())
+        )
+    )
+
+
+def former_message(
+    db: Session, me: policy.Person, message_id: uuid.UUID, at: datetime, *, lock: bool = False
+) -> tuple[Message, Participant] | None:
+    """Un message d'un groupe quitté, s'il date du temps où la personne y était. Il se lit et se
+    signale ; aucune autre route ne le connaît."""
+    row = db.get(Message, message_id, with_for_update=lock or None, populate_existing=lock)
+    if row is None:
+        return None
+    for passage in former_passages(db, me, at):
+        if passage.conversation_id == row.conversation_id and (
+            (passage.joined_seq or 0) < row.seq <= (passage.left_seq or 0)
+        ):
+            return row, passage
+    return None
+
+
+def texts_at(
+    db: Session, ids: Collection[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, bytes | None]:
+    """Texte, à cet instant, des messages corrigés depuis : la plus ancienne version remplacée
+    ensuite. Un message absent du résultat n'a pas changé."""
+    found: dict[uuid.UUID, bytes | None] = {}
+    for version in db.scalars(
+        select(MessageVersion)
+        .where(MessageVersion.message_id.in_(ids), MessageVersion.replaced_at >= at)
+        .order_by(MessageVersion.replaced_at)
+    ):
+        found.setdefault(version.message_id, version.body)
+    return found
+
+
 def readers(
     db: Session,
     conversation_id: uuid.UUID,
@@ -229,14 +316,12 @@ def readers(
     if row is None:
         return set()
     if row.kind == "channel":
-        candidates = (
-            everyone(db, at) if among is None else {uid: person(db, uid, at) for uid in among}
-        )
+        candidates = everyone(db, at) if among is None else people(db, among, at)
         team = teams(db)[row.team_id][0] if row.team_id else None
         return {uid for uid, p in candidates.items() if team and policy.in_team(p, team)}
     present = _participants(db, [row.id]).get(row.id, {})
     kept = set(present) if among is None else set(present) & among
-    return {uid for uid in kept if person(db, uid, at).member}
+    return {uid for uid, p in people(db, kept, at).items() if p.member}
 
 
 def counterpart(seen: Seen, me: uuid.UUID) -> uuid.UUID | None:
@@ -273,6 +358,13 @@ def open_direct(db: Session, me: uuid.UUID, other: uuid.UUID, at: datetime) -> u
     return created
 
 
+def hold(db: Session, conversation_id: uuid.UUID, *, alone: bool = False) -> None:
+    """Un envoi en cours et l'arrivée d'une personne ne se croisent pas : sinon, un message pas
+    encore validé échapperait à l'historique caché. Les envois ne s'attendent pas entre eux."""
+    lock = func.pg_advisory_xact_lock if alone else func.pg_advisory_xact_lock_shared
+    db.execute(select(lock(func.hashtextextended(str(conversation_id), 0))))
+
+
 def last_seq(db: Session, conversation_id: uuid.UUID) -> int:
     return (
         db.scalar(select(func.max(Message.seq)).where(Message.conversation_id == conversation_id))
@@ -290,6 +382,7 @@ def add_participant(
     share_history: bool = True,
 ) -> bool:
     """Faux si la personne y est déjà. Ce qui précède son arrivée n'est pas compté non lu."""
+    hold(db, conversation_id, alone=True)
     last = last_seq(db, conversation_id)
     added = db.scalar(
         insert(Participant)
@@ -298,6 +391,7 @@ def add_participant(
             user_id=user_id,
             added_by=by,
             joined_at=at,
+            joined_seq=last,
             hidden_until=0 if share_history else last,
         )
         .on_conflict_do_nothing()
@@ -312,6 +406,9 @@ def add_participant(
 def remove_participant(
     db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID, at: datetime
 ) -> bool:
+    # Un message en cours d'envoi compte encore dans son passage.
+    hold(db, conversation_id, alone=True)
+    name = select(Conversation.name).where(Conversation.id == conversation_id).scalar_subquery()
     removed = db.scalar(
         update(Participant)
         .where(
@@ -319,7 +416,7 @@ def remove_participant(
             Participant.user_id == user_id,
             Participant.left_at.is_(None),
         )
-        .values(left_at=at)
+        .values(left_at=at, left_seq=last_seq(db, conversation_id), left_name=name)
         .returning(Participant.id)
     )
     return removed is not None

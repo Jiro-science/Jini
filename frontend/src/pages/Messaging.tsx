@@ -15,6 +15,7 @@ import {
   type Overview,
 } from '../messaging/api'
 import { formatWhen } from '../messaging/dates'
+import Former from '../messaging/Former'
 import Later from '../messaging/Later'
 import { useLive } from '../messaging/live'
 import NewConversation from '../messaging/NewConversation'
@@ -37,7 +38,7 @@ const inAddress = () => {
   return { conversation: conversation || null, thread: thread || null }
 }
 
-type Window = 'new' | 'preferences' | 'reports' | 'saved' | 'later' | 'status' | null
+type Window = 'former' | 'new' | 'preferences' | 'reports' | 'saved' | 'later' | 'status' | null
 
 export default function Messaging({ account }: { account: Account | null | undefined }) {
   const [overview, setOverview] = useState<Overview | null>(null)
@@ -62,7 +63,7 @@ export default function Messaging({ account }: { account: Account | null | undef
   const refresh = useCallback(() => {
     // Plusieurs nouveautés d'un coup : une seule relecture.
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void load(true), 250)
+    timer.current = window.setTimeout(() => void load(true), 500)
   }, [load])
   const loadPresence = useCallback(() => {
     fetchPresence()
@@ -219,6 +220,17 @@ export default function Messaging({ account }: { account: Account | null | undef
             <span>À venir</span>
             {overview.later > 0 && <span className="count">{overview.later}</span>}
           </button>
+          {overview.former.length > 0 && (
+            <button
+              type="button"
+              className="chip"
+              onClick={() => setOpen('former')}
+              data-testid="open-former"
+            >
+              <Icon name="messages" />
+              <span>Groupes quittés</span>
+            </button>
+          )}
         </div>
         <Conversations
           overview={overview}
@@ -291,6 +303,14 @@ export default function Messaging({ account }: { account: Account | null | undef
           }}
           onClose={() => setOpen(null)}
           onChanged={refresh}
+        />
+      )}
+      {open === 'former' && (
+        <Former
+          groups={overview.former}
+          nameOf={nameOf}
+          me={overview.me}
+          onClose={() => setOpen(null)}
         />
       )}
       {open === 'reports' && (

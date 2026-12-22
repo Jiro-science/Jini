@@ -178,7 +178,10 @@ def test_a_reported_card_opens_nothing_to_the_handler(chat: Chat, office: Office
     objective = _create(office, office.head, "/api/objectives", body).json()["id"]
     direct = chat.direct(office.head, team.employee)
     sent = chat.say(office.head, direct, "", card={"kind": "objective", "id": objective})
-    chat.post(team.employee, f"/messages/{sent['id']}/report", {"reason": "Pas pour moi"})
+    reported = chat.post(
+        team.employee, f"/messages/{sent['id']}/report", {"reason": "Pas pour moi"}
+    )
+    assert reported.status_code == 201
     report = chat.get(team.president, "/reports").json()["reports"][0]["id"]
     answer = chat.get(team.president, f"/reports/{report}")
     assert answer.json()["messages"][0]["card"] == HIDDEN

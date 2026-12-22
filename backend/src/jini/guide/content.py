@@ -89,8 +89,16 @@ GUIDE: tuple[Section, ...] = (
             "Un sondage demande un avis rapide : une réponse par personne, visible de tous et "
             "modifiable jusqu'à la clôture. Il ne vaut ni vote, ni décision.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
+            "Une correction garde l'ancien texte 30 jours. Personne ne le voit, sauf la personne "
+            "qui traite un signalement de ce message ou d'un message voisin.",
             "Un message déplacé ? « Signaler ce message » le transmet au Président, ou à un "
             "fondateur si le Président est concerné.",
+            "Vous avez quitté un groupe, ou on vous en a retiré ? Pendant 30 jours, « Groupes "
+            "quittés » vous laisse relire ce qui s'est écrit quand vous y étiez, et le signaler.",
+            "Téléphone perdu ou volé ? Dans les réglages, « Couper sur tous mes appareils » arrête "
+            "les notifications partout ; vous les réactivez ensuite sur ceux que vous gardez. "
+            "Demandez aussi au Président de débloquer votre compte : vos sessions se ferment "
+            "partout. Vous déconnecter les arrête sur l'appareil utilisé.",
             "Une dépense ou un document officiel se traite dans sa page, pas dans un message.",
         ),
     ),
@@ -729,7 +737,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-22-4"
+NOTICE_VERSION = "2026-12-22-5"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -752,7 +760,8 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Chacun ne voit que ce que son rôle permet. Votre moyen de remboursement n'est visible "
         "que par la finance, et chaque consultation est journalisée. Une conversation n'est lue "
         "que par ses participants. Un message signalé est montré, avec quelques messages voisins, "
-        "à la personne qui traite le signalement. « En ligne » n'est jamais enregistré. "
+        "et leur texte d'avant une correction récente, à la personne qui traite le signalement. "
+        "« En ligne » n'est jamais enregistré. "
         "Les messages sont chiffrés dans la base ; une personne qui contrôle le serveur en marche "
         "pourrait techniquement les lire.",
     ),
@@ -767,7 +776,9 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Combien de temps",
         "Les pièces comptables 10 ans ; le registre du capital et les décisions toute la vie de "
         "la société ; les adresses IP et appareils 12 mois ; les messages sans limite, sauf ceux "
-        "que vous supprimez, effacés après 30 jours. Un compte désactivé est ensuite "
+        "que vous supprimez et le texte d'avant une correction, effacés après 30 jours ; le motif "
+        "d'un signalement un an après sa clôture ; un appareil qui ne reçoit plus de notifications "
+        "30 jours. Un compte désactivé est ensuite "
         "anonymisé, sauf pour les associés et les fondateurs.",
     ),
     (

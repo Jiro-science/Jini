@@ -132,7 +132,7 @@ def schedule(
     box = cipher(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
     body = _text(data.body)
     _moment(data.send_at, at)
     root = _root(db, me, seen, data.thread_id) if data.thread_id else None

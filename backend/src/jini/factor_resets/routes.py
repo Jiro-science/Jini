@@ -36,6 +36,7 @@ from jini.identity.zitadel_accounts import FactorResetter, ZitadelAccounts
 from jini.identity.zitadel_config import ZitadelConfigError
 from jini.integrity.anchoring import request_anchor
 from jini.mail import FactorRecovery, IdentityUserId, JiniPath, MailSendError, NotificationTitle
+from jini.messaging import push
 from jini.organisation.models import PersonProfile
 from jini.policies import factor_resets as policy
 
@@ -197,6 +198,8 @@ def _end_jini_sessions(db: Session, person_id: uuid.UUID, at: datetime, actor: u
             before={"status": "open"},
             after={"status": "ended", "reason": "factor_reset"},
         )
+    # Un téléphone volé ne reçoit plus le début des messages.
+    push.silence(db, person_id, at)
     return len(open_sessions)
 
 

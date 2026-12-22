@@ -114,6 +114,7 @@ function useSession(): { account: AccountData | null | undefined; todo: Todo | n
 function useUnread(account: AccountData | null | undefined): number {
   const [count, setCount] = useState(0)
   const userId = account?.permissions.includes('messaging.use') ? account.user_id : null
+  const connectedAt = account?.connected_at
   const wait = useRef<number | undefined>(undefined)
   const load = () => {
     window.clearTimeout(wait.current)
@@ -124,10 +125,10 @@ function useUnread(account: AccountData | null | undefined): number {
     }, 300)
   }
   useEffect(() => {
-    if (!userId) return
+    if (!userId || !connectedAt) return
     load()
-    claimDevice(userId).catch(() => undefined)
-  }, [userId])
+    claimDevice(userId, connectedAt).catch(() => undefined)
+  }, [userId, connectedAt])
   useLive(userId !== null, (event) => {
     if (event.kind !== 'presence' && event.kind !== 'typing') load()
   })
