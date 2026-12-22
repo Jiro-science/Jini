@@ -56,6 +56,37 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
   son nom, rouverte au besoin. La CSP ne change pas.
 - En dessous de 1200 pixels, le panneau laisse la place au plein écran.
 
+## Choix faits à l'étape F2 (#209)
+
+- **Un canal privé a sa propre nature en base** (`private`), que l'ancienne version du code ne connaît
+  pas : relancée, elle le refuse au lieu de l'ouvrir. On le lit si l'on en est membre **et** membre de
+  l'équipe ; quitter l'équipe le ferme aussitôt.
+- La direction n'est propriétaire d'une équipe de pôle que si elle en est membre (RG-39). Pour Toute
+  l'entreprise, la direction comprend les responsables de pôle ; cette équipe n'a que son canal Général.
+- Un associé seulement extérieur ne crée pas de canal et n'est propriétaire ni d'une équipe, ni d'un
+  canal privé. Si le dernier propriétaire d'un canal privé s'en va, le plus ancien membre interne le
+  devient ; sans membre interne, le canal se ferme.
+- Un compte bloqué garde sa place, sans effet. Sans Président en fonction, une équipe commune sans
+  propriétaire attend le prochain.
+- Un canal montre tout son historique à qui y entre, et ne change pas de nom. Un message de canal privé
+  ne se transfère pas ailleurs.
+- Le logo est réencodé en JPEG par le navigateur, sans ses métadonnées, et servi aux seuls membres.
+- Seuls les canaux se masquent. Un canal masqué prévient encore d'une mention personnelle.
+- @canal dans un fil prévient, mais n'abonne pas au fil. `notify` remplace la sourdine, encore écrite
+  pour la version précédente du code.
+
+## Choix faits à l'étape F3 (#210)
+
+- **Le fil d'activité ne stocke rien** : il se déduit à la lecture, avec les droits d'aujourd'hui. Perdre
+  l'accès à une conversation retire ses éléments. Seuls s'ajoutent la date d'une réaction (les anciennes,
+  sans date, n'y sont pas) et le repère « tout lu ».
+- Un message n'y apparaît qu'une fois, pour sa raison la plus forte. Lu dans sa conversation, il est lu
+  dans l'Activité ; arrivées, réactions et épinglages attendent « Tout marquer comme lu ».
+- « Discussions » ne montre pas les canaux vides, masqués ou fermés ; la recherche les trouve.
+- Un canal se présente en publications : les trois dernières réponses arrivent avec la page, les autres
+  à la demande. L'ancienne vue séparée du fil disparaît, ses adresses ouvrent la publication.
+- La recherche de personnes se fait dans l'annuaire déjà reçu, sans nouvelle route.
+
 ## Conséquences
 
 - La règle de lecture des canaux change à l'étape F2 : un **nouveau contrôle de sécurité par un agent
