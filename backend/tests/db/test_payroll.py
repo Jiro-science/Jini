@@ -284,11 +284,11 @@ def test_the_payslip_template_keeps_its_lines(team: Team) -> None:
     assert _code(made) == "template_payslip"
 
 
-def test_the_payroll_mass_shows_totals_and_never_a_salary(
+def test_the_payroll_mass_shows_the_total_and_each_department(
     team: Team, migrator_engine: Engine, client: TestClient
 ) -> None:
-    """Masse salariale (SPEC §3.3, porteur 20/12/2026) : fondateurs, associés, Président et
-    finance ; un pôle d'une personne n'est jamais montré seul ; ni nom, ni poste, ni salaire."""
+    """Masse salariale (porteur 22/12/2026) : la direction, la finance et les fondateurs ; le
+    total et chaque pôle, même d'une personne ; ni nom ni poste."""
     with migrator_engine.begin() as c:
         ops = c.execute(
             text("INSERT INTO jini.departments (code, name) VALUES (:code, :code) RETURNING id"),
@@ -316,15 +316,17 @@ def test_the_payroll_mass_shows_totals_and_never_a_salary(
         assert seen.status_code == 200, seen.text
         mass = seen.json()
         assert mass["headcount"] == 3 and mass["total_xaf"] == "1500000.00"
-        # Le Président seul, sans pôle, rejoindrait « Autres » seul : Opérations le rejoint.
-        assert [(g["name"], g["headcount"]) for g in mass["groups"]] == [("Autres pôles", 3)]
+        # Opérations détaillé ; le Président, sans pôle, seul dans « Autres pôles ».
+        groups = [(g["headcount"], g["total_xaf"]) for g in mass["groups"]]
+        assert groups == [(2, "900000.00"), (1, "600000.00")]
+        assert mass["groups"][1]["name"] == "Autres pôles"
         assert all(
             set(g) == {"department_id", "name", "headcount", "total_xaf", "budget_xaf"}
             for g in mass["groups"]
         )
         assert "Fictif" not in seen.text and "Poste fictif" not in seen.text
 
-    # Un employé, et un associé extérieur sans action effective (RG-02), n'y ont pas accès.
+    # Ni un employé, ni un associé extérieur (porteur, 22/12/2026).
     assert _call(team, team.employee, "GET", path).status_code == 403
     assert _call(team, team.associate, "GET", path).status_code == 403
     assert client.get(path).status_code == 401

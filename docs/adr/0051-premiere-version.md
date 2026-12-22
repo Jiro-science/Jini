@@ -15,16 +15,17 @@ sans réponse, sont appliqués avec un choix prudent (VERSION-1.md §3).
 |---|---|
 | Partenaires | La **direction** crée les fiches : Président, directeur général, finance, responsables de pôle. Le **référent** change le statut, avec un pourquoi ; `signed` ne vient que de la signature électronique, et le contrat signé est rangé au coffre-fort (document sensible, public : la direction). La direction et les fondateurs voient tout, un membre d'un pôle voit les partenaires de son pôle ; l'associé extérieur ne voit pas ce module. |
 | Lectures demandées | Peuvent demander de lire un document (`procedure` ou `information`, avec échéance) : le Président, la finance, les responsables de pôle pour les personnes de leur pôle, et la personne qui a ajouté le document. On ne vise que des personnes qui voient déjà le document : la tâche ne donne aucun droit. « J'ai lu » n'est accepté qu'après avoir ouvert le document. La signature reste le module H, sans doublon ici. |
-| Masse salariale | Totale et par pôle, visible des fondateurs, des associés, du Président et de la finance (`payroll.mass_read`, verrouillé à ces rôles) ; jamais le salaire, le nom ni le poste d'une personne. |
+| Masse salariale | Totale et par pôle, quel que soit le nombre de personnes du pôle, visible de la direction (Président, directeur général), de la finance et des fondateurs (`payroll.mass_read`, verrouillé à ces rôles ; porteur, 22/12/2026) ; jamais le nom ni le poste d'une personne. |
 | Dépôt des fiches de paie | La finance dépose les fiches du mois en une fois : chaque fichier est associé à une personne par son matricule ou par son nom, puis vérifié avant l'envoi ; tout ou rien. |
 
-## Choix prudents (en attente du porteur, non écrits dans la SPEC)
+## Choix tranchés par le porteur (22 décembre 2026)
 
-- Un pôle de moins de 2 personnes n'est pas détaillé dans la masse salariale : il rejoint
-  « Autres pôles » ; sous 2 personnes en tout, rien n'est montré.
-- Une lecture demandée est relancée 2 jours avant l'échéance ; une fois l'échéance passée, le
+- Masse salariale : **refusé** le regroupement des pôles de moins de 2 personnes. Le total et
+  chaque pôle sont toujours montrés ; « Autres pôles » ne réunit que les personnes sans pôle. En
+  contrepartie, l'associé extérieur ne la voit plus ; le directeur général la voit.
+- **Validé** : une lecture demandée est relancée 2 jours avant l'échéance ; une fois l'échéance passée, le
   demandeur est prévenu (une seule fois chacun, mails sans titre ni contenu).
-- Un partenaire `ended` peut revenir à `in_discussion`, avec un pourquoi.
+- **Validé** : un partenaire `ended` peut revenir à `in_discussion`, avec un pourquoi.
 
 ## Conséquences
 

@@ -84,9 +84,10 @@ def check(rows: list[Row], people: dict[str, uuid.UUID]) -> list[Checked]:
 
 # --- Masse salariale (SPEC §3.3, porteur 20/12/2026) ---
 
-# Un groupe de moins de MASS_MINIMUM personnes n'est jamais montré seul : son total serait un
-# salaire reconnaissable (choix prudent en attente du porteur, docs/agents/VERSION-1.md §3).
-MASS_MINIMUM = 2
+# Décision du porteur (22/12/2026) : le total et chaque pôle sont toujours montrés, quel que
+# soit le nombre de personnes ; la masse salariale ne va qu'à la direction, à la finance et aux
+# fondateurs (`policies.role_rights`). Seules les personnes sans pôle forment « Autres pôles ».
+MASS_MINIMUM = 1
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,7 @@ class MassGroup:
 @dataclass(frozen=True)
 class Mass:
     headcount: int
-    # None quand moins de MASS_MINIMUM personnes : le total serait un salaire.
+    # None quand personne n'est sous contrat ce mois-ci.
     total_xaf: Decimal | None
     departments: tuple[MassGroup, ...]
     others: MassGroup | None

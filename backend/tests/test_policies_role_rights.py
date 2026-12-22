@@ -86,13 +86,13 @@ def test_apply_adds_and_removes_but_never_for_the_tech_admin() -> None:
 
 
 def test_the_payroll_mass_goes_to_the_roles_chosen_by_the_owner() -> None:
-    """Porteur, 20/12/2026 : fondateurs, associés, Président et finance ; personne d'autre."""
+    """Porteur, 22/12/2026 : la direction, la finance et les fondateurs ; personne d'autre."""
     holders = {
         role for role, rights in ROLE_PERMISSIONS.items() if Permission.PAYROLL_MASS_READ in rights
     }
     assert holders == {
         Capacity.FOUNDER,
-        Capacity.EXTERNAL_SHAREHOLDER,
         Function.PRESIDENT,
+        Function.GENERAL_MANAGER,
         Function.FINANCE,
     }

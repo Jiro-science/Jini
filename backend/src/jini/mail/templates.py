@@ -83,9 +83,7 @@ class NotificationTitle(StrEnum):
     SIGNATURE_EXPIRED = "Une demande de signature est arrivée à échéance sans être terminée"
     # Inscription (#19) : un compte attend une décision pour recevoir une qualité.
     SIGNUP_PENDING = "Une personne s'est inscrite et attend une décision"
-    # Réinitialisation des facteurs (ADR-0052, #70) : l'identité attend une confirmation, puis
-    # tous les fondateurs sont prévenus de l'exécution (jamais le nom de la personne).
-    FACTOR_RESET_TO_CONFIRM = "Une réinitialisation des facteurs attend votre confirmation"
+    # Déblocage d'une personne (ADR-0052, #70) : tous les fondateurs sont prévenus (sans nom).
     FACTOR_RESET_DONE = "Les facteurs de connexion d'une personne ont été réinitialisés"
 
 

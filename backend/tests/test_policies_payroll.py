@@ -111,27 +111,19 @@ def _shown(mass: policy.Mass) -> list[tuple[str, int, int]]:
 @pytest.mark.parametrize(
     ("salaries", "total", "shown"),
     [
-        # Personne, ou une seule personne : rien, pas même le total.
+        # Personne sous contrat : rien.
         ([], None, []),
-        ([(A, 100)], None, []),
-        # Deux pôles de deux personnes : détaillés.
+        # Décision du porteur (22/12/2026) : le total et chaque pôle, même d'une personne.
+        ([(A, 100)], 100, [("1", 1, 100)]),
         ([(A, 100), (A, 200), (B, 300), (B, 400)], 1000, [("2", 2, 700), ("1", 2, 300)]),
-        # Un pôle d'une personne et un pôle de deux : le petit ne peut pas rester seul dans
-        # « Autres », le plus petit pôle détaillé le rejoint.
-        ([(A, 100), (A, 200), (B, 300)], 600, [("autres", 3, 600)]),
-        # Deux petits pôles : ensemble dans « Autres », le grand reste détaillé.
-        (
-            [(A, 100), (A, 200), (B, 300), (C, 400)],
-            1000,
-            [("1", 2, 300), ("autres", 2, 700)],
-        ),
-        # Une personne sans pôle et un pôle de trois : regroupés.
-        ([(None, 50), (A, 100), (A, 200), (A, 300)], 650, [("autres", 4, 650)]),
-        # Deux personnes sans pôle : « Autres » à deux, rien d'autre.
+        ([(A, 100), (A, 200), (B, 300)], 600, [("1", 2, 300), ("2", 1, 300)]),
+        ([(A, 100), (B, 300), (C, 400)], 800, [("3", 1, 400), ("2", 1, 300), ("1", 1, 100)]),
+        # Seules les personnes sans pôle forment « Autres pôles ».
+        ([(None, 50), (A, 100), (A, 200)], 350, [("1", 2, 300), ("autres", 1, 50)]),
         ([(None, 50), (None, 70)], 120, [("autres", 2, 120)]),
     ],
 )
-def test_payroll_mass_never_shows_a_single_salary(
+def test_payroll_mass_shows_the_total_and_every_department(
     salaries: list[tuple[uuid.UUID | None, int]],
     total: int | None,
     shown: list[tuple[str, int, int]],
@@ -139,8 +131,6 @@ def test_payroll_mass_never_shows_a_single_salary(
     mass = policy.payroll_mass([(d, Decimal(s)) for d, s in salaries])
     assert mass.total_xaf == (None if total is None else Decimal(total))
     assert _shown(mass) == shown
-    assert all(g.headcount >= policy.MASS_MINIMUM for g in mass.departments)
-    assert mass.others is None or mass.others.headcount >= policy.MASS_MINIMUM
 
 
 # --- Dépôt groupé : Jini propose la personne d'après le nom du fichier ---
