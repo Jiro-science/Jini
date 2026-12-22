@@ -548,7 +548,6 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 | C, l'organisation (#193) | Fils de discussion dans les canaux, sondage rapide (ni vote, ni décision, ni consultation au sens du §6.K) |
 | D, l'avantage Jini (#194) | Onglets dans le canal d'un pôle (budget, dépenses à valider, documents) ; un onglet ne donne aucun droit (RG-40) |
 | E, le temps (#195) | Envoyer plus tard et « me le rappeler », par le `worker` ; droits revérifiés à l'envoi |
-
 | F0, petites corrections (#207) | Groupe sans nom, ajouter à une conversation à deux, télécharger une image |
 | F1, les affichages (#208) | Plein écran, panneau, fenêtre à part |
 | F2, les équipes (#209) | Propriétaires, canaux privés, logo, fermer, masquer, notifications par conversation, @tous, @canal, @équipe |

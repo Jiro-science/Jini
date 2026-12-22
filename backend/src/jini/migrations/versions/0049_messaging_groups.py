@@ -49,7 +49,9 @@ def upgrade() -> None:
         source_schema="jini",
         referent_schema="jini",
     )
-    op.create_index(op.f("ix_conversations_shared_from"), TABLE, ["shared_from"], schema="jini")
+    op.create_index(
+        op.f("ix_jini_conversations_shared_from"), TABLE, ["shared_from"], schema="jini"
+    )
     op.create_check_constraint(
         op.f(SHARE),
         TABLE,
@@ -61,7 +63,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_constraint(op.f(SHARE), TABLE, schema="jini", type_="check")
-    op.drop_index(op.f("ix_conversations_shared_from"), TABLE, schema="jini")
+    op.drop_index(op.f("ix_jini_conversations_shared_from"), TABLE, schema="jini")
     op.drop_constraint(op.f(SOURCE), TABLE, schema="jini", type_="foreignkey")
     op.drop_column(TABLE, "shared_until", schema="jini")
     op.drop_column(TABLE, "shared_from", schema="jini")
