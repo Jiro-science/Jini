@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
@@ -30,6 +30,7 @@ import {
   type ReactionCode,
   type Tab,
 } from './api'
+import AddPeople from './AddPeople'
 import Composer from './Composer'
 import { formatDate, formatDayTitle, sameDay } from './dates'
 import DetailsPanel from './DetailsPanel'
@@ -39,6 +40,7 @@ import { useLive } from './live'
 import MessageItem from './MessageItem'
 import { statusOf } from './names'
 import SendTo from './SendTo'
+import SharedHistory from './SharedHistory'
 import { Face } from './people'
 import { REACTIONS } from './reactions'
 import { decodeMentions, summary } from './mentions'
@@ -86,7 +88,9 @@ export default function Thread({
   online,
   target,
   root,
+  tools,
   onThread,
+  onOpen,
   onBack,
   onChanged,
 }: {
@@ -99,6 +103,10 @@ export default function Thread({
   target: string | null
   /** Premier message du fil ouvert ; null : la conversation, sans ses fils. */
   root: string | null
+  /** Choix de l'affichage. */
+  tools: ReactNode
+  /** Ouvre une conversation qui vient d'être créée. */
+  onOpen: (conversation: string) => void
   onThread: (root: string | null, message?: string | null) => void
   onBack: () => void
   onChanged: () => void
@@ -117,6 +125,8 @@ export default function Thread({
   const [step, setStep] = useState<'menu' | 'delete' | 'report'>('menu')
   const [forwarding, setForwarding] = useState<Message | null>(null)
   const [panel, setPanel] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [reading, setReading] = useState(false)
   const [polling, setPolling] = useState(false)
   const [reminding, setReminding] = useState<Message | null>(null)
   // Onglet de Jini ouvert ; null : la discussion.
@@ -130,6 +140,8 @@ export default function Thread({
   const nearBottom = useRef(true)
   const unreadAtOpening = useRef(line.unread)
   const loading = useRef(false)
+  // Arrivé pendant qu'on lit : il glisse en place. Le reste s'affiche sans mouvement.
+  const [openedAt] = useState(Date.now)
 
   const load = useCallback(
     (where: { before?: number; after?: number; around?: string }, passive = false) =>
@@ -405,6 +417,19 @@ export default function Thread({
                     .join(' · ')}
           </small>
         </button>
+        {tools}
+        {!root && line.person_id && overview.can_create_group && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Ajouter des personnes"
+            title="Ajouter des personnes"
+            onClick={() => setAdding(true)}
+            data-testid="open-add-people"
+          >
+            <Icon name="person-add" />
+          </button>
+        )}
         <button
           type="button"
           className="icon-button"
@@ -432,6 +457,16 @@ export default function Thread({
       )}
       {tab && detail?.department_id && (
         <DepartmentTab key={tab} tab={tab} department={detail.department_id} />
+      )}
+
+      {!root && detail?.shared && (
+        <p className="thread-shared" data-testid="shared-notice">
+          {nameOf(detail.shared.by)} a partagé l'historique de sa conversation avec{' '}
+          {nameOf(detail.shared.other)}.{' '}
+          <button type="button" onClick={() => setReading(true)} data-testid="open-shared">
+            Relire
+          </button>
+        </p>
       )}
 
       {!tab && waiting.length > 0 && (
@@ -497,6 +532,7 @@ export default function Thread({
                     author={people.get(message.author_id)}
                     me={me}
                     first={first}
+                    fresh={at.getTime() > openedAt}
                     nameOf={nameOf}
                     canAct={canWrite}
                     highlighted={highlight === message.id}
@@ -538,6 +574,13 @@ export default function Thread({
           </div>
 
           <p className="thread-typing" aria-live="polite" data-testid="typing">
+            {typists.length > 0 && (
+              <span className="typing-dots" aria-hidden>
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
             {typists.length > 0 &&
               (typists.length === 1
                 ? `${typists[0]} est en train d'écrire`
@@ -586,6 +629,28 @@ export default function Thread({
         </>
       )}
 
+      {reading && detail?.shared && (
+        <SharedHistory
+          group={line.id}
+          shared={detail.shared}
+          nameOf={nameOf}
+          me={me}
+          onClose={() => setReading(false)}
+        />
+      )}
+      {adding && line.person_id && (
+        <AddPeople
+          overview={overview}
+          conversation={line.id}
+          other={line.person_id}
+          otherName={nameOf(line.person_id)}
+          onClose={() => setAdding(false)}
+          onOpened={(group) => {
+            setAdding(false)
+            onOpen(group)
+          }}
+        />
+      )}
       {acting && (
         <Dialog
           label="Actions sur le message"

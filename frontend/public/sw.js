@@ -26,7 +26,8 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
       // Une page Messagerie déjà ouverte ; jamais une autre, où une saisie serait perdue.
-      const open = windows.find((w) => new URL(w.url).pathname === '/messagerie')
+      const showing = (path) => windows.find((w) => new URL(w.url).pathname === path)
+      const open = showing('/messagerie/fenetre') ?? showing('/messagerie')
       if (!open) return self.clients.openWindow(path)
       open.postMessage({ open: path.split('#')[1] ?? '' })
       return open.focus()

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Account } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
 import { GROUPS, visibleEntries, type MenuEntry } from '../menu'
+import { backPage } from '../messaging/display'
 import { find } from '../search'
 import Icon, { type IconName } from './Icon'
 import SearchBox from './SearchBox'
@@ -19,6 +20,9 @@ export default function Shell({
   taskCount,
   expenseCount,
   unreadCount,
+  rail = false,
+  aside,
+  onMessaging,
   children,
 }: {
   path: string
@@ -26,13 +30,28 @@ export default function Shell({
   taskCount: number
   expenseCount: number
   unreadCount: number
+  /** Messagerie en plein écran : le menu se réduit à des icônes. */
+  rail?: boolean
+  /** Messagerie en panneau, à droite de la page. */
+  aside?: ReactNode
+  /** « Messagerie » du menu : vrai si elle s'est ouverte autrement que par le lien. */
+  onMessaging?: () => boolean
   children: ReactNode
 }) {
   // Une seule structure dans les deux cas : la page garde sa place, donc ce qui y est déjà saisi,
   // quand la réponse sur la session arrive.
   const signedOut = account === null
   return (
-    <div className={signedOut ? 'shell-public' : 'shell'}>
+    <div
+      className={signedOut ? 'shell-public' : 'shell'}
+      data-rail={rail || undefined}
+      data-aside={aside ? true : undefined}
+      onClick={(event) => {
+        const link = (event.target as Element).closest('a')
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (link?.getAttribute('href') === '/messagerie' && onMessaging?.()) event.preventDefault()
+      }}
+    >
       <a className="skip-link" href="#contenu">
         Aller au contenu
       </a>
@@ -44,6 +63,7 @@ export default function Shell({
         <Sidebar
           path={path}
           account={account}
+          rail={rail}
           counts={{ '/expenses': expenseCount, '/messagerie': unreadCount }}
         />
       )}
@@ -51,6 +71,7 @@ export default function Shell({
         {account && <TopBar path={path} account={account} taskCount={taskCount} />}
         {children}
       </div>
+      {aside}
     </div>
   )
 }
@@ -106,10 +127,12 @@ function Sidebar({
   path,
   account,
   counts,
+  rail,
 }: {
   path: string
   account: Account | undefined
   counts: Record<string, number>
+  rail: boolean
 }) {
   const entries = onePerPath(visibleEntries(account ?? NOBODY).filter((entry) => !entry.aside))
   const current = entries.find((entry) => entry.path === path)
@@ -222,6 +245,7 @@ function Sidebar({
           </div>
         </div>
       </nav>
+      {rail && <Rail path={path} entries={entries} counts={counts} />}
       {/* Téléphone : les pages de tous les jours sous le pouce, le reste derrière « Menu ». */}
       <div className="bottom-bar">
         <a href="/" aria-current={path === '/' ? 'page' : undefined}>
@@ -251,6 +275,46 @@ function Sidebar({
         </button>
       </div>
     </header>
+  )
+}
+
+// Messagerie en plein écran, sur ordinateur : une icône par rubrique, vers sa première page.
+function Rail({
+  path,
+  entries,
+  counts,
+}: {
+  path: string
+  entries: MenuEntry[]
+  counts: Record<string, number>
+}) {
+  const link = (href: string, icon: IconName, label: string) => (
+    <a
+      key={href}
+      href={href}
+      aria-current={href === path ? 'page' : undefined}
+      data-testid={`rail-${icon}`}
+    >
+      <Icon name={icon} />
+      <Count value={counts[href] ?? 0} />
+      {label}
+    </a>
+  )
+  return (
+    <nav className="rail" aria-label="Rubriques">
+      {link('/', 'home', 'Accueil')}
+      {GROUPS.map((group) => {
+        const first = entries.find((entry) => entry.group === group.id)
+        return first && link(first.path, group.id, group.label)
+      })}
+      <div className="rail-end">
+        {link('/account', 'account', 'Mon compte')}
+        <a href={backPage()} data-testid="rail-leave">
+          <Icon name="leave" />
+          Quitter
+        </a>
+      </div>
+    </nav>
   )
 }
 

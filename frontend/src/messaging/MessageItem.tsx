@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import { formatClock, formatWhen } from './dates'
 import Card from './Card'
 import Poll from './Poll'
@@ -48,6 +50,18 @@ function Files({ files }: { files: Attachment[] }) {
               </>
             )}
           </a>
+          {file.image && (
+            <a
+              className="message-download"
+              href={attachmentUrl(file.id)}
+              download={file.name}
+              data-testid="image-download"
+            >
+              <Icon name="outcome" />
+              Télécharger
+              <span className="sr-only"> {file.name}</span>
+            </a>
+          )}
         </li>
       ))}
     </ul>
@@ -59,6 +73,7 @@ export default function MessageItem({
   author,
   me,
   first,
+  fresh,
   nameOf,
   canAct,
   highlighted,
@@ -75,6 +90,8 @@ export default function MessageItem({
   me: string
   /** Premier d'une suite du même auteur : avec son nom et son portrait. */
   first: boolean
+  /** Arrivé pendant la lecture. */
+  fresh: boolean
   nameOf: (id: string) => string
   canAct: boolean
   highlighted: boolean
@@ -88,10 +105,14 @@ export default function MessageItem({
   onClosePoll: () => void
 }) {
   const reply = message.reply_to
+  // Réactions déjà là à l'affichage : seule une nouvelle grossit brièvement.
+  const [settled] = useState(
+    () => new Set(message.reactions.map((r) => `${r.reaction}-${r.people.length}`)),
+  )
   return (
     <li
       id={`message-${message.id}`}
-      className={`message${first ? ' first' : ''}${highlighted ? ' highlighted' : ''}`}
+      className={`message${first ? ' first' : ''}${highlighted ? ' highlighted' : ''}${fresh ? ' fresh' : ''}`}
       data-testid="message"
     >
       {first ? <Face person={author} /> : <span className="message-gap" aria-hidden />}
@@ -151,11 +172,12 @@ export default function MessageItem({
                 {message.reactions.map(({ reaction, people }) => {
                   const known = REACTIONS.find((r) => r.code === reaction)
                   const mine = people.includes(me)
+                  const count = `${reaction}-${people.length}`
                   return (
-                    <li key={reaction}>
+                    <li key={count}>
                       <button
                         type="button"
-                        className="reaction"
+                        className={settled.has(count) ? 'reaction' : 'reaction new'}
                         aria-pressed={mine}
                         aria-label={`${known?.label} : ${people.map(nameOf).join(', ')}`}
                         title={people.map(nameOf).join(', ')}

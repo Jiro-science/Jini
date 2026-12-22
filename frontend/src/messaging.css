@@ -209,39 +209,308 @@
   stroke-width: 2.4;
 }
 
+.thread-none .display-tools {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
 .thread-none {
   display: none;
   place-self: center;
-  max-width: 24rem;
+  max-width: 28rem;
   padding: 1rem;
   color: var(--discret);
   text-align: center;
 }
 
-/* Mon statut et mes messages enregistrés. */
-.conversations-own {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0 1rem 0.75rem;
+/* Ma photo : mon statut et ce qui n'est qu'à moi. */
+.own {
+  position: relative;
+  padding: 0 0.5rem 0.6rem;
 }
 
-.conversations-own .chip:not(.button, .nav-link) {
+.own-button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.own-button:not(.button, .nav-link):hover,
+.own-button[aria-expanded='true']:not(.button, .nav-link) {
+  background: var(--surface-douce);
+}
+
+.own-button .count,
+.own-entries .count {
+  background: var(--primaire);
+  color: var(--sur-primaire);
+}
+
+.own-button .icon-chevron {
+  margin-left: 0;
+}
+
+.own-entries {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% - 0.4rem);
+  right: 0.5rem;
+  left: 0.5rem;
+  margin: 0;
+  padding: 0.35rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgb(22 38 59 / 14%);
+  list-style: none;
+  transform-origin: top;
+  animation: unfold 0.16s ease-out;
+}
+
+.own-entries button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.own-entries button:not(.button, .nav-link):hover {
+  background: var(--surface-douce);
+}
+
+.own-entries .icon {
+  color: var(--discret);
+}
+
+/* Plein écran, panneau ou fenêtre à part. */
+.display-tools {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.display-tools button:not(.button, .nav-link) {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  min-width: 0;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0 0.7rem;
+  background: var(--surface);
+  color: var(--discret);
   font-size: 0.9rem;
 }
 
-.conversations-own .chip span {
+.display-tools[data-display='full'] button:not(.button, .nav-link) {
+  border-radius: 0;
+}
+
+.display-tools[data-display='full'] button:not(:first-of-type) {
+  border-left: 0;
+}
+
+.display-tools[data-display='full'] button:first-of-type {
+  border-radius: var(--rayon) 0 0 var(--rayon);
+}
+
+.display-tools[data-display='full'] button:last-of-type {
+  border-radius: 0 var(--rayon) var(--rayon) 0;
+}
+
+.display-tools button[aria-pressed='true']:not(.button, .nav-link) {
+  background: var(--actif);
+  color: var(--sur-actif);
+}
+
+.display-tools[data-display='panel'] button:not(.button, .nav-link) {
+  justify-content: center;
+  min-width: 2.5rem;
+  padding: 0;
+  border-color: transparent;
+}
+
+.display-tools[data-display='panel'] button span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-.conversations-own .chip:last-child {
+.display-problem {
+  position: absolute;
+  z-index: 7;
+  top: 100%;
+  right: 0;
+  width: 20rem;
+  max-width: 80vw;
+}
+
+.display-return.button {
   flex: none;
+  margin: 0;
+}
+
+.messaging-panel {
+  position: sticky;
+  top: 0;
+  display: flex;
+  height: 100vh;
+  border-left: 1px solid var(--ligne);
+  background: var(--fond);
+  animation: from-right 0.2s ease-out;
+}
+
+.messaging-panel > .messaging {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.panel-edge {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.panel-edge:hover,
+.panel-edge:focus-visible {
+  background: var(--bord-action);
+}
+
+.messaging[data-display='window'] {
+  height: 100dvh;
+}
+
+.thread-shared {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--ligne);
+  background: var(--info-doux);
+  color: var(--info);
+  font-size: 0.92rem;
+}
+
+.thread-shared button:not(.button, .nav-link) {
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.history-choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.history-choice legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.message-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+  font-size: 0.88rem;
+}
+
+.message-download .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+/* Mouvements courts, seulement pour ce qui vient de changer. */
+.message.fresh {
+  animation: arrive 0.2s ease-out;
+}
+
+.reaction.new {
+  animation: pop 0.22s ease-out;
+}
+
+.typing-dots {
+  display: inline-flex;
+  gap: 0.18rem;
+  margin-right: 0.45rem;
+}
+
+.typing-dots i {
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: typing 1.2s ease-in-out infinite;
+}
+
+.typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: scaleY(0.94);
+  }
+}
+
+@keyframes from-right {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@keyframes pop {
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+
+  30% {
+    opacity: 1;
+  }
 }
 
 .person-status {
@@ -1196,10 +1465,45 @@ a.message-card:hover {
   }
 }
 
+/* Au téléphone, un seul affichage. */
+@media (max-width: 59.99rem) {
+  .display-tools[data-display='full'] {
+    display: none;
+  }
+}
+
+@media (max-width: 74.99rem) {
+  .display-tools button[data-testid='display-panel']:not(.button, .nav-link) {
+    display: none;
+  }
+}
+
+/* À côté d'une conversation, il reste peu de place : les icônes seules. */
+@media (max-width: 84.99rem) {
+  .thread-head .display-tools button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Panneau : l'une puis l'autre, comme au téléphone, mais dans sa colonne. */
+.messaging[data-display='panel'] .thread {
+  position: absolute;
+  height: auto;
+  z-index: 5;
+}
+
 @media (min-width: 60rem) {
-  .messaging {
+  .messaging:not([data-display='panel']) {
     grid-template-columns: 21rem minmax(0, 1fr);
-    height: calc(100dvh - 4.5rem);
+  }
+
+  .messaging[data-display='full'] {
+    height: 100dvh;
   }
 
   .messaging .light {
@@ -1210,7 +1514,7 @@ a.message-card:hover {
     border-right: 1px solid var(--ligne);
   }
 
-  .thread {
+  .messaging:not([data-display='panel']) .thread {
     position: static;
     z-index: auto;
     height: auto;
@@ -1218,7 +1522,7 @@ a.message-card:hover {
     background: none;
   }
 
-  .thread-back:not(.button, .nav-link, .always) {
+  .messaging:not([data-display='panel']) .thread-back:not(.button, .nav-link, .always) {
     display: none;
   }
 
@@ -1234,7 +1538,7 @@ a.message-card:hover {
     margin: 0 1rem 1rem;
   }
 
-  .thread-none {
+  .messaging:not([data-display='panel']) .thread-none {
     display: block;
   }
 }
