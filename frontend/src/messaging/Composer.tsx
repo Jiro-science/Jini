@@ -38,6 +38,8 @@ export default function Composer({
   onCancel,
   onSend,
   onTyping,
+  onPoll,
+  placeholder = 'Écrire un message',
 }: {
   conversation: string
   mentionable: Contact[]
@@ -48,6 +50,9 @@ export default function Composer({
   /** Vrai si le message est enregistré : le champ se vide. */
   onSend: (body: string, files: string[], priority: Priority) => Promise<boolean>
   onTyping: () => void
+  /** Ouvre un nouveau sondage ; absent dans un fil. */
+  onPoll?: () => void
+  placeholder?: string
 }) {
   const initial = editing
     ? decodeMentions(editing.body ?? '', nameOf)
@@ -273,7 +278,7 @@ export default function Composer({
         maxLength={4000}
         value={text}
         aria-label="Votre message"
-        placeholder="Écrire un message"
+        placeholder={placeholder}
         aria-controls={suggestions.length > 0 ? 'mention-list' : undefined}
         onChange={(event) => {
           setText(event.target.value)
@@ -325,6 +330,18 @@ export default function Composer({
             data-testid="message-priority-toggle"
           >
             <Icon name="alert" />
+          </button>
+        )}
+        {!editing && onPoll && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Nouveau sondage"
+            title="Nouveau sondage"
+            onClick={onPoll}
+            data-testid="open-poll"
+          >
+            <Icon name="poll" />
           </button>
         )}
         <button type="button" className="icon-button" aria-label="Gras" onClick={() => wrap('**')}>

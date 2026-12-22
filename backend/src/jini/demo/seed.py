@@ -1144,6 +1144,24 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
+        # Étape C (#193) : un fil sous un message du canal, un sondage.
+        for who, body in (
+            ("salarie", "Faut-il apporter les carnets d'entretien ?"),
+            ("chef-pole", "Oui, ceux des trois derniers mois."),
+        ):
+            say(who, operations, body, thread_id=safety)
+        poll = s.as_("chef-pole").post(
+            f"/messaging/conversations/{operations}/polls",
+            {
+                "question": "Quel jour pour le repas d'équipe ?",
+                "options": ["Jeudi midi", "Vendredi midi", "Vendredi soir"],
+            },
+        )
+        s.as_("salarie").post(
+            f"/messaging/messages/{poll['id']}/vote",
+            {"option_id": poll["poll"]["options"][1]["id"]},
+        )
+
     s.step("Messagerie : canaux, conversation privée et groupe", messages)
 
 

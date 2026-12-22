@@ -16,7 +16,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
@@ -24,7 +24,7 @@ from jini.capital.notify import notify
 from jini.http.rate_limit import RateLimit
 from jini.identity.sessions import now
 from jini.mail import JiniPath, NotificationTitle
-from jini.messaging import cards, service
+from jini.messaging import cards, polls, service
 from jini.messaging.access import DB, Reader, Writer, cipher, message, refused, reveal
 from jini.messaging.models import (
     Attachment,
@@ -70,6 +70,8 @@ class ReportedOut(BaseModel):
     attachments: list[ReportedFile]
     body: str | None
     card: cards.CardOut | None
+    # Choix d'un sondage.
+    options: list[str]
     at: datetime
     reported: bool
 
@@ -172,6 +174,10 @@ def report_message(
         Message.conversation_id == seen.row.id,
         Message.seq > seen.hidden_until,
         Message.deleted_at.is_(None),
+        # Le même fil, ou la conversation sans ses fils.
+        Message.thread_id.is_(None)
+        if row.thread_id is None
+        else or_(Message.thread_id == row.thread_id, Message.id == row.thread_id),
     )
     kept = {
         row.id,
@@ -280,6 +286,7 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
     # Avec les droits de la personne qui traite : un signalement n'ouvre aucune fiche (RG-40).
     refs = {m.id: (m.card_kind, m.card_id) for m in rows if m.card_kind and m.card_id}
     contents = cards.visible(request, db, session, refs.values())
+    asked = polls.polls_of(db, box, ids)
     return ReportOut(
         id=row.id,
         reporter_id=row.reporter_id,
@@ -293,6 +300,7 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
                 author_id=m.author_id,
                 body=reveal(box, reported_text.get(m.id, m.body), m.id),
                 attachments=files.get(m.id, []),
+                options=[o.label for o in asked[m.id].options] if m.id in asked else [],
                 card=cards.CardOut(content=contents.get(refs[m.id])) if m.id in refs else None,
                 at=m.created_at,
                 reported=m.id == row.message_id,

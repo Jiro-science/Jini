@@ -31,7 +31,7 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from jini.config import Settings
-from jini.messaging import service
+from jini.messaging import service, threads
 from jini.messaging.models import (
     Conversation,
     ConversationState,
@@ -162,6 +162,8 @@ def recipients(db: Session, message: Message, at: datetime) -> set[uuid.UUID]:
             called |= set(
                 db.scalars(select(Message.author_id).where(Message.id == message.reply_to))
             )
+        if message.thread_id is not None:
+            called |= threads.followers(db, message.thread_id)
         readers &= called
     muted = set(
         db.scalars(
@@ -192,6 +194,7 @@ def send_message(
         if message is None or message.deleted_at is not None:
             return 0
         conversation = message.conversation_id
+        opens = f"{conversation}:{message.thread_id}" if message.thread_id else str(conversation)
         devices = [
             (d.id, d.endpoint, d.public_key, d.auth_secret)
             for d in db.scalars(
@@ -206,8 +209,8 @@ def send_message(
     content: dict[str, Any] = {
         "title": title,
         "body": preview,
-        "path": f"/messagerie#{conversation}",
-        "tag": str(conversation),
+        "path": f"/messagerie#{opens}",
+        "tag": opens,
     }
     payload = json.dumps(content, ensure_ascii=False).encode()
     sent, gone = 0, []

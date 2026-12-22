@@ -15,11 +15,14 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
+    Integer,
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -145,6 +148,12 @@ class Message(Base):
         CheckConstraint("card_kind IN ('expense', 'document', 'objective')", name="card_known"),
         CheckConstraint("(card_kind IS NULL) = (card_id IS NULL)", name="card_complete"),
         Index("ix_messages_conversation_seq", "conversation_id", "seq"),
+        Index(
+            "ix_messages_thread_seq",
+            "thread_id",
+            "seq",
+            postgresql_where=text("thread_id IS NOT NULL"),
+        ),
     )
 
     # Identifiant choisi par l'API : le texte chiffré lui est lié.
@@ -167,6 +176,8 @@ class Message(Base):
     card_id: Mapped[uuid.UUID | None] = mapped_column()
     # Premier message d'une suite de transferts : dit l'auteur d'origine.
     forwarded_from: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.messages.id"))
+    # Réponse dans le fil d'un message du même canal ; vide : message de la conversation.
+    thread_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.messages.id"))
 
 
 class MessageVersion(Base):
@@ -242,6 +253,54 @@ class ConversationState(Base):
     muted: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     pinned: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     unread: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+
+class ThreadState(Base):
+    """Jusqu'où une personne a lu un fil."""
+
+    __tablename__ = "message_thread_states"
+
+    root_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    read_until: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+
+
+class Poll(Base):
+    """Sondage : la question est le texte du message."""
+
+    __tablename__ = "message_polls"
+
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), primary_key=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PollOption(Base):
+    __tablename__ = "message_poll_options"
+    __table_args__ = (UniqueConstraint("message_id", "id"),)
+
+    # Identifiant choisi par l'API : le texte chiffré lui est lié. NULL une fois effacé.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Poll.message_id))
+    position: Mapped[int] = mapped_column(Integer)
+    label: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+class PollVote(Base):
+    """Une réponse par personne : la clé le garantit, même pour deux envois simultanés."""
+
+    __tablename__ = "message_poll_votes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["message_id", "option_id"],
+            [PollOption.message_id, PollOption.id],
+            name="option_of_the_poll",
+        ),
+    )
+
+    message_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    option_id: Mapped[uuid.UUID] = mapped_column()
+    voted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class SavedMessage(Base):

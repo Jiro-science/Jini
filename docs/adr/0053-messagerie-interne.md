@@ -126,6 +126,19 @@ Contrepartie assumée : Jini construit et entretient sa propre messagerie, plus 
 - **Messages enregistrés** : accès relu à chaque ouverture de la liste ; personne d'autre ne sait
   qu'un message est gardé.
 
+## Choix faits à l'étape C (#193)
+
+- **Un fil n'a aucune règle de lecture à lui** : ses réponses sont des messages du canal, lus avec les
+  droits du canal. Un seul niveau, dans les canaux seulement.
+- **Suivre un fil ne s'enregistre pas**, cela se déduit : l'auteur du premier message, qui y a
+  répondu, qui y est mentionné. Le fil compte comme non lu et prévient pour ces seules personnes ; la
+  sourdine du canal vaut pour ses fils.
+- **La question d'un sondage est le texte de son message** : chiffrée, cherchée, signalée et effacée
+  comme lui. Elle ne se modifie pas et ne se transfère pas : les réponses changeraient de sens.
+- **Une réponse par personne**, garantie par la clé de la table, même pour deux envois simultanés ; la
+  suivante écrase la précédente, sans historique. Seul l'auteur clôt, sans retour.
+- **Aucun lien avec les décisions ni les consultations** ; l'écran le dit sous chaque sondage.
+
 ## Conséquences
 
 - La première mise en service réelle attend la messagerie, sauf décision du porteur de la faire après

@@ -439,7 +439,9 @@
   font-weight: 600;
 }
 
+/* `.me` existe aussi dans l'en-tête de la page, en bloc. */
 .mention.me {
+  display: inline;
   background: var(--attente-doux);
   color: var(--attente);
 }
@@ -504,6 +506,114 @@
   color: var(--texte);
   overflow-wrap: anywhere;
   text-decoration: none;
+}
+
+.message-thread:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  margin: 0.3rem 0 0.2rem;
+  padding: 0.3rem 0.8rem;
+  border-color: var(--ligne);
+  color: var(--primaire);
+}
+
+.message-thread .icon,
+.thread-waiting .icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.message-thread .count {
+  background: var(--primaire);
+  color: var(--sur-primaire);
+}
+
+.message-thread small {
+  color: var(--discret);
+}
+
+.thread-waiting {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--ligne);
+  list-style: none;
+}
+
+.thread-waiting button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 2.75rem;
+  border-color: transparent;
+  background: none;
+  color: var(--primaire);
+  text-align: left;
+}
+
+.thread-waiting span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poll {
+  max-width: 28rem;
+  margin: 0.4rem 0;
+}
+
+.poll ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poll-option:not(.button, .nav-link) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border-color: var(--ligne);
+  background: var(--surface);
+  color: var(--texte);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.poll-option > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.poll-option:not(.button, .nav-link)[aria-pressed='true'] {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+}
+
+.poll-option progress {
+  width: 100%;
+  height: 0.35rem;
+  accent-color: var(--primaire);
+}
+
+.poll small,
+.poll .discreet {
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.poll .discreet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
 }
 
 a.message-card:hover {
@@ -990,7 +1100,7 @@ a.message-card:hover {
     background: none;
   }
 
-  .thread-back:not(.button, .nav-link) {
+  .thread-back:not(.button, .nav-link, .always) {
     display: none;
   }
 

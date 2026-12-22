@@ -1,5 +1,6 @@
-import { formatClock } from './dates'
+import { formatClock, formatWhen } from './dates'
 import Card from './Card'
+import Poll from './Poll'
 import {
   attachmentUrl,
   type Attachment,
@@ -65,6 +66,9 @@ export default function MessageItem({
   onReply,
   onMore,
   onJump,
+  onThread,
+  onVote,
+  onClosePoll,
 }: {
   message: Message
   author: Contact | undefined
@@ -78,6 +82,10 @@ export default function MessageItem({
   onReply: () => void
   onMore: () => void
   onJump: (id: string) => void
+  /** Ouvre le fil sous ce message ; absent quand on y est déjà. */
+  onThread?: () => void
+  onVote: (option: string) => void
+  onClosePoll: () => void
 }) {
   const reply = message.reply_to
   return (
@@ -125,6 +133,17 @@ export default function MessageItem({
             )}
             {message.body && <MessageText body={message.body} nameOf={nameOf} me={me} />}
             {message.card && <Card content={message.card.content} />}
+            {message.poll && (
+              <Poll
+                poll={message.poll}
+                me={me}
+                mine={message.author_id === me}
+                nameOf={nameOf}
+                canAnswer={canAct}
+                onVote={onVote}
+                onClose={onClosePoll}
+              />
+            )}
             {message.edited && <small className="message-edited">modifié</small>}
             {message.attachments.length > 0 && <Files files={message.attachments} />}
             {message.reactions.length > 0 && (
@@ -152,6 +171,26 @@ export default function MessageItem({
               </ul>
             )}
           </>
+        )}
+        {message.thread && onThread && (
+          <button
+            type="button"
+            className="message-thread"
+            onClick={onThread}
+            data-testid="open-thread"
+          >
+            <Icon name="thread" />
+            <strong>
+              {message.thread.replies} {message.thread.replies > 1 ? 'réponses' : 'réponse'}
+            </strong>
+            {message.thread.unread > 0 && (
+              <span className="count">
+                {message.thread.unread}
+                <span className="sr-only"> non lues</span>
+              </span>
+            )}
+            <small>{formatWhen(message.thread.last_at)}</small>
+          </button>
         )}
       </div>
       {!message.deleted && (

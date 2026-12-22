@@ -6,7 +6,7 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 > **Reste, dans l'ordre** (porteur, 22/12/2026) :
 > 1. Zitadel 4.23.1 : fait (PR #196, ADR-0013).
 > 2. #180 (F5, conversion en PDF) : fait (PR #197).
-> 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service, en cinq étapes, une PR chacune : A #191 (**faite**, PR #198 : module `backend/src/jini/messaging`, page `frontend/src/pages/Messaging.tsx`, parcours réel à deux personnes `npm run test:e2e:live` après `demo-seed`), B #192 (PR `feat/messaging-comfort` : cartes dans `messaging/cards.py`, le reste dans `messaging/comfort.py`), C #193, D #194, E #195 ; appels et calendrier dans une autre version. Puis son contrôle de sécurité, puis le staging (#26).
+> 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service, en cinq étapes, une PR chacune : A #191 (**faite**, PR #198 : module `backend/src/jini/messaging`, page `frontend/src/pages/Messaging.tsx`, parcours réel à deux personnes `npm run test:e2e:live` après `demo-seed`), B #192 (**faite**, PR #199 : cartes dans `messaging/cards.py`, le reste dans `messaging/comfort.py`), C #193 (PR `feat/messaging-threads` : `messaging/threads.py`, `polls.py`, `poll_routes.py`), D #194, E #195 ; appels et calendrier dans une autre version. Puis son contrôle de sécurité, puis le staging (#26).
 > 4. Python 3.15 (PR #109, avec #42) : peut attendre.
 >
 > **Décisions du porteur à respecter** :

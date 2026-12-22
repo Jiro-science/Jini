@@ -12,12 +12,13 @@ import {
   type Contact,
   type Detail,
   type Line,
+  type Message,
   type Overview,
 } from './api'
 import { formatWhen } from './dates'
 import { fullName, statusOf } from './names'
 import { Face } from './people'
-import { decodeMentions } from './mentions'
+import { summary } from './mentions'
 
 /** Détails d'une conversation : mes réglages, messages épinglés, personnes. */
 export default function DetailsPanel({
@@ -29,6 +30,7 @@ export default function DetailsPanel({
   nameOf,
   onClose,
   onJump,
+  onThread,
   onLeft,
   onChanged,
 }: {
@@ -39,7 +41,8 @@ export default function DetailsPanel({
   online: ReadonlySet<string>
   nameOf: (id: string) => string
   onClose: () => void
-  onJump: (id: string) => void
+  onJump: (message: Message) => void
+  onThread: (root: string) => void
   onLeft: () => void
   onChanged: () => void
 }) {
@@ -113,18 +116,35 @@ export default function DetailsPanel({
             </button>
           </section>
 
+          {detail.threads.length > 0 && (
+            <section>
+              <h3>Fils que je suis</h3>
+              <ul className="pinned-list">
+                {detail.threads.map((m) => (
+                  <li key={m.id}>
+                    <button type="button" onClick={() => onThread(m.id)} data-testid="my-thread">
+                      <strong>{nameOf(m.author_id)}</strong>{' '}
+                      <small>{m.thread && formatWhen(m.thread.last_at)}</small>
+                      {m.thread && m.thread.unread > 0 && (
+                        <span className="pill attente">Nouveau</span>
+                      )}
+                      <span>{summary(m, nameOf)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {detail.pinned.length > 0 && (
             <section>
               <h3>Messages épinglés</h3>
               <ul className="pinned-list">
                 {detail.pinned.map((m) => (
                   <li key={m.id}>
-                    <button type="button" onClick={() => onJump(m.id)} data-testid="pinned-message">
+                    <button type="button" onClick={() => onJump(m)} data-testid="pinned-message">
                       <strong>{nameOf(m.author_id)}</strong> <small>{formatWhen(m.at)}</small>
-                      <span>
-                        {decodeMentions(m.body ?? '', nameOf).text ||
-                          (m.card ? 'Élément de Jini' : 'Fichier')}
-                      </span>
+                      <span>{summary(m, nameOf)}</span>
                     </button>
                   </li>
                 ))}

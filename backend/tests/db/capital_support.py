@@ -21,6 +21,10 @@ PASSKEY = ["user", "mfa"]
 
 # Dans l'ordre des clés étrangères ; les équipes pointent vers les pôles.
 MESSAGING_TABLES = (
+    "message_poll_votes",
+    "message_poll_options",
+    "message_polls",
+    "message_thread_states",
     "saved_messages",
     "message_report_items",
     "message_reports",

@@ -12,6 +12,8 @@ export type LiveEvent = {
   conversation?: string
   by?: string
   message?: string
+  /** Fil où le message est écrit. */
+  thread?: string
 }
 type Listener = (event: LiveEvent) => void
 
