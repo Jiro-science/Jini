@@ -1,26 +1,26 @@
 import { useState } from 'react'
 
-import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
 import {
-  addMember,
   addParticipant,
   changeState,
-  removeMember,
   removeParticipant,
   renameGroup,
+  setChannelOwner,
   type Contact,
   type Detail,
   type Line,
-  type Message,
   type Overview,
 } from './api'
 import { formatWhen } from './dates'
+import CloseChannel from './CloseChannel'
+import { failureOf } from './failure'
+import ForMe from './ForMe'
 import { fullName, statusOf } from './names'
-import { Face } from './people'
+import { PersonFace, PersonName } from './people'
 import { summary } from './mentions'
 
-/** Détails d'une conversation : mes réglages, messages épinglés, personnes. */
+/** Détails d'une conversation : mes réglages, les fils que je suis, les personnes. */
 export default function DetailsPanel({
   line,
   detail,
@@ -29,7 +29,6 @@ export default function DetailsPanel({
   online,
   nameOf,
   onClose,
-  onJump,
   onThread,
   onLeft,
   onChanged,
@@ -41,7 +40,6 @@ export default function DetailsPanel({
   online: ReadonlySet<string>
   nameOf: (id: string) => string
   onClose: () => void
-  onJump: (message: Message) => void
   onThread: (root: string) => void
   onLeft: () => void
   onChanged: () => void
@@ -53,10 +51,14 @@ export default function DetailsPanel({
   const [name, setName] = useState(known)
   const [leaving, setLeaving] = useState(false)
   const team = overview.teams.find((t) => t.id === line.team_id)
-  // Une équipe commune se gère depuis son canal « Général ».
-  const managed = team?.kind === 'shared' && team.can_manage && line.general ? team : null
-  const canChange = detail.can_change || managed !== null
-  const others = overview.people.filter((p) => p.member && !detail.participants.includes(p.id))
+  const canChange = detail.can_change
+  // Un canal privé réunit des membres de son équipe.
+  const others = overview.people.filter(
+    (p) =>
+      p.member &&
+      !detail.participants.includes(p.id) &&
+      (!line.private || team?.members.includes(p.id)),
+  )
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     setFailure(null)
@@ -65,11 +67,7 @@ export default function DetailsPanel({
       onChanged()
       return true
     } catch (error) {
-      setFailure(
-        error instanceof ApiError && error.reason
-          ? error.reason
-          : "Ce n'est pas passé. Réessayez dans un instant.",
-      )
+      setFailure(failureOf(error))
       return false
     }
   }
@@ -86,36 +84,16 @@ export default function DetailsPanel({
             </p>
           )}
 
-          <section>
-            <h3>Pour moi</h3>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={line.muted}
-                onChange={() => void run(() => changeState(line.id, { muted: !line.muted }))}
-                data-testid="detail-muted"
-              />
-              Sourdine : aucune notification
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={line.pinned}
-                onChange={() => void run(() => changeState(line.id, { pinned: !line.pinned }))}
-                data-testid="detail-pinned"
-              />
-              Garder en haut de ma liste
-            </label>
-            <button
-              type="button"
-              onClick={() =>
-                void run(() => changeState(line.id, { unread: true })).then((ok) => ok && onLeft())
-              }
-              data-testid="detail-unread"
-            >
-              Marquer comme non lue
-            </button>
-          </section>
+          <ForMe line={line} run={run} />
+          <button
+            type="button"
+            onClick={() =>
+              void run(() => changeState(line.id, { unread: true })).then((ok) => ok && onLeft())
+            }
+            data-testid="detail-unread"
+          >
+            Marquer comme non lue
+          </button>
 
           {detail.threads.length > 0 && (
             <section>
@@ -137,23 +115,7 @@ export default function DetailsPanel({
             </section>
           )}
 
-          {detail.pinned.length > 0 && (
-            <section>
-              <h3>Messages épinglés</h3>
-              <ul className="pinned-list">
-                {detail.pinned.map((m) => (
-                  <li key={m.id}>
-                    <button type="button" onClick={() => onJump(m)} data-testid="pinned-message">
-                      <strong>{nameOf(m.author_id)}</strong> <small>{formatWhen(m.at)}</small>
-                      <span>{summary(m, nameOf)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {detail.can_change && (
+          {detail.can_change && line.kind === 'group' && (
             <form
               onSubmit={(event) => {
                 event.preventDefault()
@@ -183,11 +145,9 @@ export default function DetailsPanel({
                 className="add-person"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void run(() =>
-                    managed
-                      ? addMember(managed.id, adding)
-                      : addParticipant(line.id, adding, share),
-                  ).then((ok) => ok && setAdding(''))
+                  void run(() => addParticipant(line.id, adding, share || line.private)).then(
+                    (ok) => ok && setAdding(''),
+                  )
                 }}
               >
                 <label>
@@ -206,7 +166,7 @@ export default function DetailsPanel({
                     ))}
                   </select>
                 </label>
-                {!managed && (
+                {!line.private && (
                   <label className="check">
                     <input
                       type="checkbox"
@@ -227,19 +187,34 @@ export default function DetailsPanel({
             <ul className="participants">
               {detail.participants.map((id) => (
                 <li key={id} data-testid="participant">
-                  <Face person={people.get(id)} online={online.has(id)} />
+                  <PersonFace person={people.get(id)} online={online.has(id)} />
                   <span>
-                    {id === overview.me ? `${nameOf(id)} (moi)` : nameOf(id)}
-                    <small className="person-status">{statusOf(people.get(id))}</small>
+                    <PersonName
+                      id={id}
+                      name={id === overview.me ? `${nameOf(id)} (moi)` : nameOf(id)}
+                    />
+                    <small className="person-status">
+                      {[detail.owners.includes(id) && 'Propriétaire', statusOf(people.get(id))]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
                   </span>
-                  {canChange && id !== overview.me && (
+                  {canChange && line.private && !line.closed && (
                     <button
                       type="button"
                       onClick={() =>
-                        void run(() =>
-                          managed ? removeMember(managed.id, id) : removeParticipant(line.id, id),
-                        )
+                        void run(() => setChannelOwner(line.id, id, !detail.owners.includes(id)))
                       }
+                      data-testid={detail.owners.includes(id) ? 'owner-remove' : 'owner-add'}
+                    >
+                      {detail.owners.includes(id) ? 'Redevient membre' : 'Nommer propriétaire'}
+                      <span className="sr-only"> : {nameOf(id)}</span>
+                    </button>
+                  )}
+                  {canChange && id !== overview.me && (
+                    <button
+                      type="button"
+                      onClick={() => void run(() => removeParticipant(line.id, id))}
                       data-testid="remove-person"
                     >
                       Retirer
@@ -250,11 +225,22 @@ export default function DetailsPanel({
             </ul>
           </section>
 
-          {line.kind === 'group' && (
+          {detail.can_close && (
+            <section>
+              <h3>Pour tout le monde</h3>
+              <CloseChannel channel={line.id} name={line.name} closed={line.closed} run={run} />
+            </section>
+          )}
+
+          {(line.kind === 'group' || line.private) && (
             <section>
               {leaving ? (
                 <>
-                  <p>Vous ne pourrez plus lire ce groupe, sauf si on vous y ajoute à nouveau.</p>
+                  <p>
+                    {line.private
+                      ? 'Vous ne pourrez plus lire ce canal, sauf si on vous y invite à nouveau.'
+                      : 'Vous ne pourrez plus lire ce groupe, sauf si on vous y ajoute à nouveau.'}
+                  </p>
                   <div className="actions">
                     <button
                       type="button"
@@ -273,13 +259,13 @@ export default function DetailsPanel({
                       }
                       data-testid="leave-confirm"
                     >
-                      Quitter le groupe
+                      {line.private ? 'Quitter le canal' : 'Quitter le groupe'}
                     </button>
                   </div>
                 </>
               ) : (
                 <button type="button" onClick={() => setLeaving(true)} data-testid="leave">
-                  Quitter le groupe
+                  {line.private ? 'Quitter le canal' : 'Quitter le groupe'}
                 </button>
               )}
             </section>

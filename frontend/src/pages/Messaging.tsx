@@ -4,39 +4,38 @@ import { NotSignedInError, type Account } from '../api'
 import Help from '../components/Help'
 import Icon from '../components/Icon'
 import { Light } from '../components/PageHeader'
-import SearchBox from '../components/SearchBox'
-import {
-  fetchOverview,
-  fetchPresence,
-  searchMessages,
-  type Contact,
-  type Hit,
-  type Line,
-  type Overview,
-} from '../messaging/api'
-import { formatWhen } from '../messaging/dates'
+import Activity from '../messaging/Activity'
+import { fetchOverview, fetchPresence, type Contact, type Overview } from '../messaging/api'
 import { currentPlace, openInMain, savePlace, type Display } from '../messaging/display'
 import DisplayTools from '../messaging/DisplayTools'
 import Former from '../messaging/Former'
 import Later from '../messaging/Later'
 import { useLive } from '../messaging/live'
-import NewConversation from '../messaging/NewConversation'
-import { FORMER, fullName, statusOf } from '../messaging/names'
+import NewConversation, { type Start } from '../messaging/NewConversation'
+import { FORMER, fullName } from '../messaging/names'
 import OwnMenu from '../messaging/OwnMenu'
-import { Face } from '../messaging/people'
 import Preferences from '../messaging/Preferences'
+import { OpenCard } from '../messaging/profile'
+import ProfileCard from '../messaging/ProfileCard'
 import Reports from '../messaging/Reports'
 import Saved from '../messaging/Saved'
 import StatusDialog from '../messaging/Status'
-import { decodeMentions } from '../messaging/mentions'
+import Talks from '../messaging/Talks'
+import { TeamChannels, TeamGrid } from '../messaging/Teams'
+import TeamSettings from '../messaging/TeamSettings'
 import Thread from '../messaging/Thread'
-import { matches } from '../search'
 
 // Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
 // l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur ; dans
 // le panneau, l'adresse est celle de la page voisine.
 
-type Window = 'former' | 'new' | 'preferences' | 'reports' | 'saved' | 'later' | 'status' | null
+type Window = 'former' | 'preferences' | 'reports' | 'saved' | 'later' | 'status' | 'team' | null
+type Section = 'talks' | 'teams' | 'activity'
+const SECTIONS: Record<Section, string> = {
+  talks: 'Discussions',
+  teams: 'Équipes',
+  activity: 'Activité',
+}
 
 export default function Messaging({
   account,
@@ -54,6 +53,12 @@ export default function Messaging({
   const [target, setTarget] = useState<string | null>(null)
   const [online, setOnline] = useState<ReadonlySet<string>>(new Set())
   const [open, setOpen] = useState<Window>(null)
+  const [section, setSection] = useState<Section>('talks')
+  const [teamId, setTeamId] = useState<string | null>(null)
+  const [creating, setCreating] = useState<Start | null>(null)
+  const [card, setCard] = useState<string | null>(null)
+  // Change quand un message précis est demandé, même dans la conversation déjà ouverte.
+  const [turn, setTurn] = useState(0)
   const timer = useRef<number | undefined>(undefined)
 
   const load = useCallback(
@@ -83,6 +88,7 @@ export default function Messaging({
     loadPresence()
     const move = () => {
       setTarget(null)
+      setTurn((n) => n + 1)
       setChosen(currentPlace(display))
     }
     // Notification touchée alors que la page est déjà ouverte.
@@ -124,7 +130,29 @@ export default function Messaging({
     if (id !== chosen.conversation || thread !== chosen.thread)
       savePlace(display, { conversation: id, thread })
     setTarget(message)
+    if (message || thread) setTurn((n) => n + 1)
     setChosen({ conversation: id, thread })
+    // Une page large montre les équipes sur toute sa largeur : place à la conversation.
+    if (id && section === 'teams' && !teamId)
+      setTeamId(overview?.conversations.find((c) => c.id === id)?.team_id ?? null)
+  }
+
+  /** Une conversation qui vient de naître, ou une équipe avec son canal « Général ». */
+  function openNew(id: string, start: Start | null = null) {
+    setCreating(null)
+    setCard(null)
+    void fetchOverview().then(
+      (found) => {
+        setOverview(found)
+        const made = found.conversations.find((c) => c.id === id)
+        if (start?.mode === 'team' || start?.mode === 'channel') {
+          setSection('teams')
+          setTeamId(made?.team_id ?? null)
+        }
+        choose(id)
+      },
+      () => setProblem('error'),
+    )
   }
 
   if (problem === 'signed-out')
@@ -152,6 +180,14 @@ export default function Messaging({
 
   const line = overview.conversations.find((c) => c.id === chosen.conversation)
   const mine = people.get(overview.me)
+  const team = overview.teams.find((t) => t.id === teamId)
+  // Les tuiles prennent toute la largeur : la conversation ne s'affiche pas à côté, donc ne se lit
+  // pas à l'insu de la personne.
+  const tiles = section === 'teams' && !team
+  const shownPerson = card ? people.get(card) : undefined
+  const teamsWaiting = overview.conversations.some(
+    (c) => c.kind === 'channel' && !c.hidden && c.mentions > 0,
+  )
   const handlesReports =
     overview.reports_to_handle > 0 ||
     account?.functions.includes('president') ||
@@ -170,395 +206,282 @@ export default function Messaging({
   }
 
   return (
-    <Frame
-      className="messaging"
-      data-display={display}
-      data-open={line !== undefined}
-      data-testid="messaging"
-      onClick={follow}
-    >
-      <Light />
-      <section className="conversations" aria-label="Conversations">
-        <header className="conversations-head">
-          <h1>
-            Messagerie <Help section="messagerie" />
-          </h1>
-          {handlesReports && (
+    <OpenCard.Provider value={setCard}>
+      <Frame
+        className="messaging"
+        data-display={display}
+        data-tiles={tiles}
+        data-open={line !== undefined && !tiles}
+        data-testid="messaging"
+        onClick={follow}
+      >
+        <Light />
+        <section className="conversations" aria-label="Conversations">
+          <header className="conversations-head">
+            <h1>
+              Messagerie <Help section="messagerie" />
+            </h1>
+            {handlesReports && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Messages signalés"
+                onClick={() => setOpen('reports')}
+                data-testid="open-reports"
+              >
+                <Icon name="alert" />
+                {overview.reports_to_handle > 0 && (
+                  <span className="count">{overview.reports_to_handle}</span>
+                )}
+              </button>
+            )}
             <button
               type="button"
-              className="icon-button"
-              aria-label="Messages signalés"
-              onClick={() => setOpen('reports')}
-              data-testid="open-reports"
+              className="icon-button strong"
+              aria-label="Nouvelle conversation"
+              onClick={() => setCreating({ mode: 'people' })}
+              data-testid="open-new"
             >
-              <Icon name="alert" />
-              {overview.reports_to_handle > 0 && (
-                <span className="count">{overview.reports_to_handle}</span>
-              )}
+              <Icon name="plus" />
             </button>
-          )}
-          <button
-            type="button"
-            className="icon-button strong"
-            aria-label="Nouvelle conversation"
-            onClick={() => setOpen('new')}
-            data-testid="open-new"
-          >
-            <Icon name="plus" />
-          </button>
-          {display !== 'full' && tools}
-        </header>
-        <OwnMenu
-          mine={mine}
-          entries={[
-            { id: 'status', label: 'Mon statut', icon: 'account', onOpen: () => setOpen('status') },
-            { id: 'saved', label: 'Enregistrés', icon: 'bookmark', onOpen: () => setOpen('saved') },
-            {
-              id: 'later',
-              label: 'À venir',
-              icon: 'clock',
-              count: overview.later,
-              onOpen: () => setOpen('later'),
-            },
-            ...(overview.former.length > 0
-              ? [
-                  {
-                    id: 'former',
-                    label: 'Conversations quittées',
-                    icon: 'messages' as const,
-                    onOpen: () => setOpen('former'),
-                  },
-                ]
-              : []),
-            {
-              id: 'preferences',
-              label: 'Réglages',
-              icon: 'settings',
-              onOpen: () => setOpen('preferences'),
-            },
-          ]}
-        />
-        <Conversations
-          overview={overview}
-          chosen={chosen.conversation}
-          people={people}
-          nameOf={nameOf}
-          online={online}
-          onChoose={choose}
-        />
-      </section>
-      {line ? (
-        <Thread
-          key={`${line.id}:${chosen.thread}`}
-          line={line}
-          overview={overview}
-          people={people}
-          nameOf={nameOf}
-          online={online}
-          target={target}
-          root={chosen.thread}
-          onThread={(root, message) => choose(line.id, message, root)}
-          tools={tools}
-          onOpen={(id) => void load(false).then(() => choose(id))}
-          onBack={() => choose(null)}
-          onChanged={refresh}
-        />
-      ) : (
-        <div className="thread-none">
-          {display === 'full' && tools}
-          <p>
-            {chosen.conversation
-              ? "Cette conversation n'est pas ou plus accessible."
-              : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
-          </p>
-        </div>
-      )}
-      {open === 'new' && (
-        <NewConversation
-          overview={overview}
-          onClose={() => setOpen(null)}
-          onOpened={(id) => {
-            setOpen(null)
-            void load(false).then(() => choose(id))
-          }}
-        />
-      )}
-      {open === 'preferences' && (
-        <Preferences overview={overview} onClose={() => setOpen(null)} onChanged={refresh} />
-      )}
-      {open === 'status' && (
-        <StatusDialog
-          status={mine?.status ?? null}
-          onClose={() => setOpen(null)}
-          onChanged={() => void load(false)}
-        />
-      )}
-      {open === 'saved' && (
-        <Saved
-          nameOf={nameOf}
-          titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
-          onOpen={(hit) => {
-            setOpen(null)
-            choose(hit.conversation_id, hit.message_id, hit.thread_id)
-          }}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {open === 'later' && (
-        <Later
-          nameOf={nameOf}
-          titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
-          onOpen={(hit) => {
-            setOpen(null)
-            choose(hit.conversation_id, hit.message_id, hit.thread_id)
-          }}
-          onClose={() => setOpen(null)}
-          onChanged={refresh}
-        />
-      )}
-      {open === 'former' && (
-        <Former
-          groups={overview.former}
-          nameOf={nameOf}
-          me={overview.me}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {open === 'reports' && (
-        <Reports
-          nameOf={nameOf}
-          me={overview.me}
-          onClose={() => setOpen(null)}
-          onChanged={refresh}
-        />
-      )}
-    </Frame>
-  )
-}
-
-type Found = { hits: Hit[]; complete: boolean } | 'failed'
-
-const recent = (a: Line, b: Line) => (b.last?.at ?? '').localeCompare(a.last?.at ?? '')
-
-function Conversations({
-  overview,
-  chosen,
-  people,
-  nameOf,
-  online,
-  onChoose,
-}: {
-  overview: Overview
-  chosen: string | null
-  people: ReadonlyMap<string, Contact>
-  nameOf: (id: string) => string
-  online: ReadonlySet<string>
-  onChoose: (id: string, message?: string | null, thread?: string | null) => void
-}) {
-  const [query, setQuery] = useState('')
-  const [answer, setAnswer] = useState<{ query: string; found: Found } | null>(null)
-  const wanted = query.trim()
-  // Seulement la réponse à ce qui est écrit maintenant.
-  const found = answer?.query === wanted ? answer.found : null
-
-  useEffect(() => {
-    if (wanted.length < 2) return
-    let current = true
-    const wait = window.setTimeout(() => {
-      searchMessages(wanted)
-        .then((result) => current && setAnswer({ query: wanted, found: result }))
-        .catch(() => current && setAnswer({ query: wanted, found: 'failed' }))
-    }, 400)
-    return () => {
-      current = false
-      window.clearTimeout(wait)
-    }
-  }, [wanted])
-
-  const lines = overview.conversations.filter((c) => !wanted || matches(wanted, c.name))
-  const pinned = lines.filter((c) => c.pinned).sort(recent)
-  const direct = lines.filter((c) => !c.pinned && c.kind !== 'channel').sort(recent)
-  const byId = new Map(overview.conversations.map((c) => [c.id, c]))
-
-  const list = (items: Line[]) => (
-    <ul>
-      {items.map((item) => (
-        <li key={item.id}>
-          <Entry
-            line={item}
-            current={item.id === chosen}
-            person={people.get(item.person_id ?? '')}
-            online={online.has(item.person_id ?? '')}
-            me={overview.me}
-            nameOf={nameOf}
-            onClick={() => onChoose(item.id)}
+            {(display !== 'full' || tiles) && tools}
+          </header>
+          <OwnMenu
+            mine={mine}
+            entries={[
+              ...(mine && !mine.photo
+                ? [
+                    {
+                      id: 'photo',
+                      label: 'Ajouter ma photo',
+                      icon: 'camera' as const,
+                      href: '/account',
+                    },
+                  ]
+                : []),
+              {
+                id: 'status',
+                label: 'Mon statut',
+                icon: 'account',
+                onOpen: () => setOpen('status'),
+              },
+              {
+                id: 'saved',
+                label: 'Enregistrés',
+                icon: 'bookmark',
+                onOpen: () => setOpen('saved'),
+              },
+              {
+                id: 'later',
+                label: 'À venir',
+                icon: 'clock',
+                count: overview.later,
+                onOpen: () => setOpen('later'),
+              },
+              ...(overview.former.length > 0
+                ? [
+                    {
+                      id: 'former',
+                      label: 'Conversations quittées',
+                      icon: 'messages' as const,
+                      onOpen: () => setOpen('former'),
+                    },
+                  ]
+                : []),
+              {
+                id: 'preferences',
+                label: 'Réglages',
+                icon: 'settings',
+                onOpen: () => setOpen('preferences'),
+              },
+            ]}
           />
-        </li>
-      ))}
-    </ul>
-  )
-
-  return (
-    <>
-      <div className="conversations-search">
-        <SearchBox
-          label="Chercher dans mes messages"
-          value={query}
-          onChange={setQuery}
-          testId="message-search"
-        />
-      </div>
-      <div className="conversations-list" data-testid="conversations">
-        {pinned.length > 0 && (
-          <section>
-            <h2>En haut</h2>
-            {list(pinned)}
-          </section>
-        )}
-        {(direct.length > 0 || !wanted) && (
-          <section>
-            <h2>Messages</h2>
-            {direct.length === 0 ? (
-              <p className="discreet">
-                Aucune conversation pour l'instant. Le bouton « + » en ouvre une.
-              </p>
-            ) : (
-              list(direct)
-            )}
-          </section>
-        )}
-        {overview.teams.map((team) => {
-          const channels = lines.filter((c) => c.team_id === team.id && !c.pinned)
-          return (
-            channels.length > 0 && (
-              <section key={team.id}>
-                <h2>{team.name}</h2>
-                {list(channels.sort((a, b) => Number(b.general) - Number(a.general)))}
-              </section>
-            )
-          )
-        })}
-        {wanted.length >= 2 && (
-          <section aria-live="polite">
-            <h2>Dans les messages</h2>
-            {found === null && <p className="discreet">Recherche…</p>}
-            {found === 'failed' && <p className="discreet">La recherche n'a pas abouti.</p>}
-            {found && found !== 'failed' && (
-              <>
-                {found.hits.length === 0 && <p className="discreet">Aucun message trouvé.</p>}
-                <ul>
-                  {found.hits.map((hit) => (
-                    <li key={hit.message_id}>
-                      <button
-                        type="button"
-                        className="conversation"
-                        onClick={() => onChoose(hit.conversation_id, hit.message_id, hit.thread_id)}
-                        data-testid="search-hit"
-                      >
-                        <span className="conversation-main">
-                          <strong>{byId.get(hit.conversation_id)?.name}</strong>
-                          <span>
-                            {nameOf(hit.author_id)} : {hit.excerpt}
-                          </span>
-                        </span>
-                        <small>{formatWhen(hit.at)}</small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {!found.complete && (
-                  <p className="discreet">
-                    Seuls les messages les plus récents sont montrés. Précisez votre recherche.
-                  </p>
+          <div className="sections" role="group" aria-label="Messagerie">
+            {(Object.keys(SECTIONS) as Section[]).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={section === name}
+                onClick={() => {
+                  // « Équipes » déjà ouvert : retour à toutes les équipes.
+                  if (name === 'teams' && section === 'teams') setTeamId(null)
+                  setSection(name)
+                }}
+                data-testid={`section-${name}`}
+              >
+                {SECTIONS[name]}
+                {name === 'activity' && overview.activity > 0 && (
+                  <span className="count">
+                    {overview.activity}
+                    <span className="sr-only"> non lus</span>
+                  </span>
                 )}
-              </>
-            )}
-          </section>
-        )}
-      </div>
-    </>
-  )
-}
-
-function Entry({
-  line,
-  current,
-  person,
-  online,
-  me,
-  nameOf,
-  onClick,
-}: {
-  line: Line
-  current: boolean
-  person: Contact | undefined
-  online: boolean
-  me: string
-  nameOf: (id: string) => string
-  onClick: () => void
-}) {
-  const last = line.last
-  const status = statusOf(person)
-  const unread = line.unread + line.threads_unread
-  const waiting = unread > 0 || line.marked_unread
-  const text = last
-    ? last.excerpt
-      ? decodeMentions(last.excerpt, nameOf).text
-      : last.has_files
-        ? 'Fichier joint'
-        : last.has_card
-          ? 'Élément de Jini partagé'
-          : 'Message supprimé'
-    : 'Aucun message'
-  const author =
-    last &&
-    (last.author_id === me
-      ? 'Vous : '
-      : line.kind === 'direct'
-        ? ''
-        : `${nameOf(last.author_id)} : `)
-  return (
-    <button
-      type="button"
-      className={waiting ? 'conversation waiting' : 'conversation'}
-      aria-current={current ? 'true' : undefined}
-      onClick={onClick}
-      data-testid="conversation"
-    >
-      {line.kind === 'direct' ? (
-        <Face person={person} online={online} />
-      ) : (
-        <span className="portrait neutral" aria-hidden>
-          {line.kind === 'group' ? line.name.slice(0, 1).toUpperCase() : '#'}
-        </span>
-      )}
-      <span className="conversation-main">
-        <strong>
-          {line.name}
-          {status && <small className="person-status">{status}</small>}
-        </strong>
-        <span>
-          {author}
-          {text}
-        </span>
-      </span>
-      <span className="conversation-side">
-        {last && <small>{formatWhen(last.at)}</small>}
-        {line.muted && <Icon name="muted" />}
-        {unread > 0 ? (
-          <span className={line.muted && line.mentions === 0 ? 'count quiet' : 'count'}>
-            {line.mentions > 0 && '@'}
-            {unread}
-            <span className="sr-only"> non lus</span>
-          </span>
+                {name === 'teams' && teamsWaiting && (
+                  <span className="count dot">
+                    <span className="sr-only">On vous y mentionne</span>
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          {section === 'talks' && (
+            <Talks
+              overview={overview}
+              chosen={chosen.conversation}
+              people={people}
+              nameOf={nameOf}
+              online={online}
+              onChoose={choose}
+              onOpened={openNew}
+            />
+          )}
+          {tiles && (
+            <TeamGrid
+              overview={overview}
+              people={people}
+              onTeam={setTeamId}
+              onNew={() => setCreating({ mode: 'team' })}
+            />
+          )}
+          {section === 'teams' && team && (
+            <TeamChannels
+              key={team.id}
+              team={team}
+              overview={overview}
+              people={people}
+              online={online}
+              chosen={chosen.conversation}
+              onChoose={choose}
+              onBack={() => setTeamId(null)}
+              onSettings={() => setOpen('team')}
+              onNew={() => setCreating({ mode: 'channel', team: team.id })}
+              onChanged={() => load(false)}
+            />
+          )}
+          {section === 'activity' && (
+            <Activity
+              overview={overview}
+              people={people}
+              nameOf={nameOf}
+              onOpen={choose}
+              onRead={() => void load(false)}
+            />
+          )}
+        </section>
+        {tiles ? null : line ? (
+          <Thread
+            key={`${line.id}:${turn}`}
+            line={line}
+            overview={overview}
+            people={people}
+            nameOf={nameOf}
+            online={online}
+            target={target}
+            root={chosen.thread}
+            onThread={(root, message) => choose(line.id, message, root)}
+            tools={tools}
+            onOpen={openNew}
+            onBack={() => choose(null)}
+            onChanged={refresh}
+          />
         ) : (
-          line.marked_unread && (
-            <span className="count" data-testid="marked-unread">
-              <span className="sr-only">Non lue</span>
-            </span>
-          )
+          <div className="thread-none">
+            {display === 'full' && tools}
+            <p>
+              {chosen.conversation
+                ? "Cette conversation n'est pas ou plus accessible."
+                : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
+            </p>
+          </div>
         )}
-      </span>
-    </button>
+        {creating && (
+          <NewConversation
+            overview={overview}
+            start={creating}
+            onClose={() => setCreating(null)}
+            onOpened={(id) =>
+              openNew(id, overview.conversations.some((c) => c.id === id) ? null : creating)
+            }
+          />
+        )}
+        {open === 'team' && team && (
+          <TeamSettings
+            key={team.id}
+            team={team}
+            overview={overview}
+            people={people}
+            nameOf={nameOf}
+            onClose={() => setOpen(null)}
+            onLeft={() => {
+              setOpen(null)
+              setTeamId(null)
+              void load(false)
+            }}
+            onChanged={() => load(false)}
+          />
+        )}
+        {shownPerson && (
+          <ProfileCard
+            key={shownPerson.id}
+            person={shownPerson}
+            overview={overview}
+            online={online.has(shownPerson.id)}
+            directory={account?.permissions.includes('directory.read') ?? false}
+            onPerson={setCard}
+            onOpened={openNew}
+            onClose={() => setCard(null)}
+          />
+        )}
+        {open === 'preferences' && (
+          <Preferences overview={overview} onClose={() => setOpen(null)} onChanged={refresh} />
+        )}
+        {open === 'status' && (
+          <StatusDialog
+            status={mine?.status ?? null}
+            onClose={() => setOpen(null)}
+            onChanged={() => void load(false)}
+          />
+        )}
+        {open === 'saved' && (
+          <Saved
+            nameOf={nameOf}
+            titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
+            onOpen={(hit) => {
+              setOpen(null)
+              choose(hit.conversation_id, hit.message_id, hit.thread_id)
+            }}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {open === 'later' && (
+          <Later
+            nameOf={nameOf}
+            titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
+            onOpen={(hit) => {
+              setOpen(null)
+              choose(hit.conversation_id, hit.message_id, hit.thread_id)
+            }}
+            onClose={() => setOpen(null)}
+            onChanged={refresh}
+          />
+        )}
+        {open === 'former' && (
+          <Former
+            groups={overview.former}
+            nameOf={nameOf}
+            me={overview.me}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {open === 'reports' && (
+          <Reports
+            nameOf={nameOf}
+            me={overview.me}
+            onClose={() => setOpen(null)}
+            onChanged={refresh}
+          />
+        )}
+      </Frame>
+    </OpenCard.Provider>
   )
 }

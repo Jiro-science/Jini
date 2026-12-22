@@ -28,36 +28,50 @@ import {
   type Overview,
   type Priority,
   type ReactionCode,
-  type Tab,
 } from './api'
 import AddPeople from './AddPeople'
 import Composer from './Composer'
-import { formatDate, formatDayTitle, sameDay } from './dates'
+import { formatDate, formatDayTitle, formatWhen, sameDay } from './dates'
 import DetailsPanel from './DetailsPanel'
-import DepartmentTab from './Tabs'
+import Files from './Files'
+import { Budget, DepartmentVault, ToValidate } from './Tabs'
 import When from './When'
 import { useLive } from './live'
 import MessageItem from './MessageItem'
+import Replies from './Replies'
 import { statusOf } from './names'
 import SendTo from './SendTo'
 import SharedHistory from './SharedHistory'
-import { Face } from './people'
+import { PersonFace } from './people'
 import { REACTIONS } from './reactions'
 import { decodeMentions, summary } from './mentions'
 import { NewPoll } from './Poll'
 
 const TYPING_SHOWN = 6000
 const SAME_BURST = 5 * 60_000
-const TABS: Record<Tab, string> = {
+type View = 'talk' | 'documents' | 'pinned' | 'budget' | 'expenses'
+const VIEWS: Record<View, string> = {
+  talk: 'Discussion',
+  documents: 'Documents',
+  pinned: 'Épinglés',
   budget: 'Budget',
   expenses: 'À valider',
-  documents: 'Documents',
 }
+type RepliesByPost = ReadonlyMap<string, Message[]>
 
 function merge(before: Message[], more: Message[]): Message[] {
   const all = new Map(before.map((m) => [m.id, m]))
   for (const m of more) all.set(m.id, m)
   return [...all.values()].sort((a, b) => a.seq - b.seq)
+}
+
+/** Ajoute des réponses sous leurs publications. */
+function mergeReplies(before: RepliesByPost, more: Message[]): RepliesByPost {
+  if (more.length === 0) return before
+  const all = new Map(before)
+  for (const m of more)
+    if (m.thread_id) all.set(m.thread_id, merge(all.get(m.thread_id) ?? [], [m]))
+  return all
 }
 
 function why(error: unknown): string {
@@ -79,7 +93,8 @@ function firstUnread(messages: Message[], unread: number, me: string): string | 
   return null
 }
 
-/** Une conversation ouverte, ou un fil d'un canal. Remontée à chaque changement (`key`). */
+/** Une conversation ouverte ; un canal se présente en publications. Remontée à chaque changement
+ * (`key`). */
 export default function Thread({
   line,
   overview,
@@ -101,7 +116,7 @@ export default function Thread({
   online: ReadonlySet<string>
   /** Message à montrer (recherche) ; sinon les derniers. */
   target: string | null
-  /** Premier message du fil ouvert ; null : la conversation, sans ses fils. */
+  /** Publication à montrer avec toutes ses réponses ; null : les derniers messages. */
   root: string | null
   /** Choix de l'affichage. */
   tools: ReactNode
@@ -112,7 +127,12 @@ export default function Thread({
   onChanged: () => void
 }) {
   const me = overview.me
+  const posts = line.kind === 'channel'
   const [messages, setMessages] = useState<Message[] | null>(null)
+  const [replies, setReplies] = useState<RepliesByPost>(new Map())
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  // Publication sous laquelle on répond.
+  const [answering, setAnswering] = useState<string | null>(null)
   const [more, setMore] = useState({ older: false, newer: false })
   const [detail, setDetail] = useState<Detail | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -129,8 +149,7 @@ export default function Thread({
   const [reading, setReading] = useState(false)
   const [polling, setPolling] = useState(false)
   const [reminding, setReminding] = useState<Message | null>(null)
-  // Onglet de Jini ouvert ; null : la discussion.
-  const [tab, setTab] = useState<Tab | null>(null)
+  const [view, setView] = useState<View>('talk')
   const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
   const scroller = useRef<HTMLDivElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
@@ -145,8 +164,28 @@ export default function Thread({
 
   const load = useCallback(
     (where: { before?: number; after?: number; around?: string }, passive = false) =>
-      fetchMessages(line.id, root ? { ...where, thread: root } : where, passive),
-    [line.id, root],
+      fetchMessages(line.id, where, passive),
+    [line.id],
+  )
+
+  /** Toutes les réponses d'une publication. */
+  const loadReplies = useCallback(
+    async (post: string) => {
+      let found: Message[] = []
+      for (let after = 1, newer = true; newer;) {
+        const page = await fetchMessages(line.id, { thread: post, after }, true)
+        found = merge(found, page.messages)
+        after = page.messages.at(-1)?.seq ?? after
+        newer = page.has_newer
+      }
+      setReplies((before) =>
+        mergeReplies(
+          before,
+          found.filter((m) => m.id !== post),
+        ),
+      )
+    },
+    [line.id],
   )
 
   const loadDetail = useCallback(
@@ -157,35 +196,37 @@ export default function Thread({
     [line.id],
   )
 
+  /** Les derniers messages, ou autour d'un message ; `post` : la publication dont il est une
+   * réponse. */
   const show = useCallback(
-    (id: string | null) =>
-      load(id ? { around: id } : {}).then(
-        (page) => {
-          place.current = id ? { kind: 'message', id } : { kind: 'bottom' }
-          setHighlight(id)
-          setMessages(page.messages)
-          setMore({ older: page.has_older, newer: page.has_newer })
-          if (!id) {
-            const unread = root
-              ? (page.messages.find((m) => m.id === root)?.thread?.unread ?? 0)
-              : unreadAtOpening.current
-            setDivider(firstUnread(page.messages, unread, me))
-          }
-          setFailure(null)
-        },
-        (error: unknown) =>
-          setFailure(
-            error instanceof ApiError && error.status === 404
-              ? "Ce message n'est plus disponible."
-              : why(error),
-          ),
-      ),
-    [load, me, root],
+    (id: string | null, post: string | null = null) => {
+      const around = post ?? id
+      return load(around ? { around } : {})
+        .then((page) => (post ? loadReplies(post).then(() => page) : page))
+        .then(
+          (page) => {
+            place.current = around ? { kind: 'message', id: id ?? around } : { kind: 'bottom' }
+            setHighlight(id ?? post)
+            setMessages(page.messages)
+            setReplies((before) => mergeReplies(before, page.replies))
+            setMore({ older: page.has_older, newer: page.has_newer })
+            if (!around) setDivider(firstUnread(page.messages, unreadAtOpening.current, me))
+            setFailure(null)
+          },
+          (error: unknown) =>
+            setFailure(
+              error instanceof ApiError && error.status === 404
+                ? "Ce message n'est plus disponible."
+                : why(error),
+            ),
+        )
+    },
+    [load, loadReplies, me],
   )
 
   useEffect(() => {
-    void show(target)
-  }, [show, target])
+    void show(target, root)
+  }, [show, target, root])
   useEffect(() => {
     void loadDetail()
   }, [loadDetail])
@@ -195,10 +236,10 @@ export default function Thread({
   const readUpTo = more.newer ? undefined : newest?.seq
   const read = useRef(0)
   const sayRead = useCallback(() => {
-    if (!readUpTo || tab || document.hidden || readUpTo <= read.current) return
+    if (!readUpTo || view !== 'talk' || document.hidden || readUpTo <= read.current) return
     read.current = readUpTo
-    void markRead(line.id, readUpTo, root).then(onChanged, () => undefined)
-  }, [line.id, onChanged, readUpTo, root, tab])
+    void markRead(line.id, readUpTo, null).then(onChanged, () => undefined)
+  }, [line.id, onChanged, readUpTo, view])
   useEffect(() => {
     sayRead()
     document.addEventListener('visibilitychange', sayRead)
@@ -213,7 +254,7 @@ export default function Thread({
     if (wanted.kind === 'bottom') area.scrollTop = area.scrollHeight
     else if (wanted.kind === 'keep') area.scrollTop += area.scrollHeight - wanted.height
     else document.getElementById(`message-${wanted.id}`)?.scrollIntoView({ block: 'center' })
-  }, [messages, tab])
+  }, [messages, view])
 
   const catchUp = useCallback(async () => {
     if (!messages || more.newer) return
@@ -223,6 +264,7 @@ export default function Thread({
     let found: Message[] = []
     for (let newer = true; newer;) {
       const page = await load({ after }, true)
+      setReplies((before) => mergeReplies(before, page.replies))
       found = merge(found, page.messages)
       after = page.messages.at(-1)?.seq ?? after
       newer = page.has_newer
@@ -236,20 +278,44 @@ export default function Thread({
     setTyping((before) => (before.has(id) ? without(before, id) : before))
   }
 
-  function refreshShown(id: string) {
-    if (!messages?.some((m) => m.id === id)) return
-    load({ around: id }, true)
-      .then((page) =>
-        // Seulement les messages déjà affichés : pas de trou dans la suite.
-        setMessages((before) => {
-          const shown = new Set(before?.map((m) => m.id))
-          return merge(
-            before ?? [],
-            page.messages.filter((m) => shown.has(m.id)),
-          )
-        }),
+  /** La publication dont ce message affiché est une réponse. */
+  function postOf(id: string): string | null {
+    for (const [post, found] of replies) if (found.some((m) => m.id === id)) return post
+    return null
+  }
+
+  async function reread(id: string, post = postOf(id)): Promise<void> {
+    if (post) {
+      const page = await fetchMessages(line.id, { around: id, thread: post }, true)
+      // Seulement ce message : ses voisins ne sont peut-être pas affichés.
+      setReplies((before) =>
+        mergeReplies(
+          before,
+          page.messages.filter((m) => m.id === id),
+        ),
       )
-      .catch(() => undefined)
+      return
+    }
+    if (!messages?.some((m) => m.id === id)) return
+    const page = await load({ around: id }, true)
+    setReplies((before) =>
+      mergeReplies(
+        before,
+        page.replies.filter((m) => m.thread_id === id),
+      ),
+    )
+    // Seulement les messages déjà affichés : pas de trou dans la suite.
+    setMessages((before) => {
+      const shown = new Set(before?.map((m) => m.id))
+      return merge(
+        before ?? [],
+        page.messages.filter((m) => shown.has(m.id)),
+      )
+    })
+  }
+
+  function refreshShown(id: string) {
+    reread(id).catch(() => undefined)
   }
 
   useLive(true, (event) => {
@@ -259,20 +325,21 @@ export default function Thread({
       return
     }
     if (event.conversation !== line.id) return
-    if (event.kind === 'message' && (event.thread ?? null) !== root) {
-      // Une réponse dans un fil : le canal n'en montre que le compte.
-      if (!root && event.thread) {
-        refreshShown(event.thread)
-        void loadDetail(true)
-      }
+    if (event.kind === 'message' && event.thread) {
+      // Une réponse : sa publication la montre, avec le nouveau compte.
+      refreshShown(event.thread)
+      void loadDetail(true)
     } else if (event.kind === 'message') {
       catchUp().catch(() => undefined)
       if (event.by) stopTyping(event.by)
     } else if (event.kind === 'changed' && event.message) {
       refreshShown(event.message)
+      // Une réponse supprimée change aussi le compte de sa publication.
+      const post = postOf(event.message)
+      if (post) refreshShown(post)
       void loadDetail(true)
     } else if (event.kind === 'read' || event.kind === 'conversation') void loadDetail(true)
-    else if (event.kind === 'typing' && !root && event.by && event.by !== me) {
+    else if (event.kind === 'typing' && event.by && event.by !== me) {
       const by = event.by
       setTyping((before) => new Map(before).set(by, Date.now()))
       window.setTimeout(() => {
@@ -292,6 +359,7 @@ export default function Thread({
       if (where === 'before' && scroller.current)
         place.current = { kind: 'keep', height: scroller.current.scrollHeight }
       setMessages((before) => merge(before ?? [], found.messages))
+      setReplies((before) => mergeReplies(before, found.replies))
       setMore((before) =>
         where === 'before'
           ? { ...before, older: found.has_older }
@@ -317,10 +385,17 @@ export default function Thread({
   }
 
   function replace(message: Message) {
-    setMessages((before) => merge(before ?? [], [message]))
+    if (message.thread_id) setReplies((before) => mergeReplies(before, [message]))
+    else setMessages((before) => merge(before ?? [], [message]))
   }
 
-  function send(body: string, files: string[], priority: Priority): Promise<boolean> {
+  /** `post` : une réponse sous cette publication ; sinon un nouveau message. */
+  function send(
+    body: string,
+    files: string[],
+    priority: Priority,
+    post: string | null,
+  ): Promise<boolean> {
     return run(async () => {
       if (editing) {
         replace(await editMessage(editing.id, body))
@@ -332,9 +407,15 @@ export default function Thread({
         reply_to: reply?.id ?? null,
         attachments: files,
         priority,
-        thread_id: root,
+        thread_id: post,
       })
       setReply(null)
+      if (post) {
+        replace(sent)
+        await reread(post)
+        onChanged()
+        return
+      }
       setDivider(null)
       if (more.newer) await show(null)
       else {
@@ -348,28 +429,43 @@ export default function Thread({
   function toggle(message: Message, reaction: ReactionCode, active: boolean) {
     void run(async () => {
       await react(message.id, reaction, active)
-      const page = await load({ around: message.id }, true)
-      const fresh = page.messages.find((m) => m.id === message.id)
-      if (fresh) replace(fresh)
+      await reread(message.id, message.thread_id)
     })
   }
 
-  function openTab(next: Tab | null) {
-    if (!next && tab) place.current = { kind: 'bottom' }
-    setTab(next)
+  function openView(next: View) {
+    if (next === 'talk' && view !== 'talk') place.current = { kind: 'bottom' }
+    setView(next)
   }
 
-  function jump(id: string) {
+  /** Montre un message de la discussion ; `post` : la publication dont il est une réponse. */
+  function jump(id: string, post: string | null = null) {
     setPanel(false)
-    if (tab) {
-      setTab(null)
-      void show(id)
+    const here = (post ? replies.get(post) : messages)?.some((m) => m.id === id)
+    if (post) fold(post, false)
+    if (view !== 'talk' || !here) {
+      setView('talk')
+      void show(id, post)
       return
     }
-    if (messages?.some((m) => m.id === id)) {
-      setHighlight(id)
-      document.getElementById(`message-${id}`)?.scrollIntoView({ block: 'center' })
-    } else void show(id)
+    setHighlight(id)
+    document.getElementById(`message-${id}`)?.scrollIntoView({ block: 'center' })
+  }
+
+  function fold(post: string, closed: boolean) {
+    setFolded((before) => {
+      const next = new Set(before)
+      if (closed) next.add(post)
+      else next.delete(post)
+      return next
+    })
+  }
+
+  /** Dans un canal, on répond sous la publication ; ailleurs, en la citant. */
+  function answer(message: Message) {
+    setEditing(null)
+    setReply(posts && !message.thread_id ? null : message)
+    setAnswering(posts ? (message.thread_id ?? message.id) : null)
   }
 
   function act(message: Message) {
@@ -382,22 +478,126 @@ export default function Thread({
   const participants = detail?.participants ?? []
   const typists = [...typing.keys()].map(nameOf)
   const canWrite = detail?.can_write ?? false
-  const waiting = root ? [] : (detail?.threads.filter((m) => m.thread?.unread) ?? [])
+  const waiting = detail?.threads.filter((m) => m.thread?.unread) ?? []
+  const views: View[] = [
+    'talk',
+    'documents',
+    'pinned',
+    ...(detail?.department_id
+      ? (['budget', 'expenses'] as const).filter((v) => detail.tabs.includes(v))
+      : []),
+  ]
+
+  /** La saisie : un nouveau message, ou une réponse sous une publication. */
+  function composer(post: string | null) {
+    const inThis = (message: Message | null) =>
+      (message?.thread_id ?? null) === post ? message : null
+    const corrected = inThis(editing)
+    return (
+      <Composer
+        key={corrected?.id ?? 'new'}
+        conversation={post ? `${line.id}:${post}` : line.id}
+        placeholder={
+          post
+            ? 'Répondre à ce message'
+            : posts
+              ? `Nouveau message dans ${line.name}`
+              : other
+                ? `Écrire à ${other.given_name}`
+                : undefined
+        }
+        focused={post !== null}
+        onPoll={post ? undefined : () => setPolling(true)}
+        mentionable={participants.filter((id) => id !== me).flatMap((id) => people.get(id) ?? [])}
+        calls={detail?.calls ?? []}
+        nameOf={nameOf}
+        replyTo={inThis(reply)}
+        editing={corrected}
+        onCancel={() => {
+          setReply(null)
+          setEditing(null)
+        }}
+        onSend={(body, files, priority) => send(body, files, priority, post)}
+        onSchedule={(body, priority, at) =>
+          scheduleMessage(line.id, { body, priority, thread_id: post }, at)
+        }
+        onTyping={() => void sayTyping(line.id).catch(() => undefined)}
+      />
+    )
+  }
+
+  const item = (message: Message, first: boolean) => (
+    <MessageItem
+      key={message.id}
+      message={message}
+      author={people.get(message.author_id)}
+      me={me}
+      first={first}
+      fresh={new Date(message.at).getTime() > openedAt}
+      dated={message.thread_id !== null}
+      nameOf={nameOf}
+      canAct={canWrite}
+      highlighted={highlight === message.id}
+      onReact={(reaction, active) => toggle(message, reaction, active)}
+      onReply={() => answer(message)}
+      onMore={() => act(message)}
+      onJump={(id) => jump(id, message.thread_id)}
+      onVote={(option) => void run(async () => replace(await votePoll(message.id, option)))}
+      onClosePoll={() => void run(async () => replace(await closePoll(message.id)))}
+    />
+  )
+
+  /** Une publication : le message, puis ses réponses dans le même cadre. */
+  const publication = (message: Message) => {
+    const under = replies.get(message.id) ?? []
+    return (
+      <li key={message.id} className="post" data-testid="post">
+        <ol>{item(message, true)}</ol>
+        <Replies
+          post={message}
+          replies={under}
+          folded={folded.has(message.id)}
+          canAct={canWrite && !message.deleted}
+          answering={answering === message.id}
+          composer={composer(message.id)}
+          onFold={(closed) => fold(message.id, closed)}
+          onAll={() => void run(() => loadReplies(message.id))}
+          onRead={(seq) =>
+            void markRead(line.id, seq, message.id).then(
+              () => {
+                refreshShown(message.id)
+                void loadDetail(true)
+                onChanged()
+              },
+              () => undefined,
+            )
+          }
+          onAnswer={() => {
+            setEditing(null)
+            setReply(null)
+            setAnswering(message.id)
+          }}
+        >
+          {under.map((m) => item(m, true))}
+        </Replies>
+      </li>
+    )
+  }
 
   return (
     <section className="thread" aria-label={line.name} data-testid="thread">
       <header className="thread-head">
         <button
           type="button"
-          className={root ? 'icon-button thread-back always' : 'icon-button thread-back'}
-          aria-label={root ? 'Revenir au canal' : 'Revenir aux conversations'}
-          onClick={() => (root ? onThread(null) : onBack())}
+          className="icon-button thread-back"
+          aria-label="Revenir aux conversations"
+          onClick={onBack}
           data-testid="thread-back"
         >
           <Icon name="chevron" />
         </button>
         {line.kind === 'direct' && (
-          <Face person={other} online={online.has(line.person_id ?? '')} />
+          <PersonFace person={other} online={online.has(line.person_id ?? '')} />
         )}
         <button
           type="button"
@@ -405,20 +605,26 @@ export default function Thread({
           onClick={() => setPanel(true)}
           data-testid="thread-title"
         >
-          <strong>{root ? 'Fil de discussion' : line.name}</strong>
+          <strong>
+            {posts && <Icon name={line.private ? 'lock' : 'hash'} />}
+            {line.name}
+          </strong>
           <small>
-            {root
-              ? [team?.name, line.name].filter(Boolean).join(' · ')
-              : line.kind === 'direct'
-                ? (statusOf(other) ??
-                  (online.has(line.person_id ?? '') ? 'En ligne' : 'Conversation privée'))
-                : [team?.name, participants.length > 0 && `${participants.length} personnes`]
-                    .filter(Boolean)
-                    .join(' · ')}
+            {line.kind === 'direct'
+              ? (statusOf(other) ??
+                (online.has(line.person_id ?? '') ? 'En ligne' : 'Conversation privée'))
+              : [
+                  team?.name,
+                  line.private && 'canal privé',
+                  participants.length > 0 &&
+                    `${participants.length} ${participants.length > 1 ? 'personnes' : 'personne'}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
           </small>
         </button>
         {tools}
-        {!root && line.person_id && overview.can_create_group && (
+        {line.person_id && overview.can_create_group && (
           <button
             type="button"
             className="icon-button"
@@ -426,6 +632,18 @@ export default function Thread({
             title="Ajouter des personnes"
             onClick={() => setAdding(true)}
             data-testid="open-add-people"
+          >
+            <Icon name="person-add" />
+          </button>
+        )}
+        {line.private && detail?.can_change && canWrite && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Inviter dans ce canal"
+            title="Inviter dans ce canal"
+            onClick={() => setPanel(true)}
+            data-testid="open-invite"
           >
             <Icon name="person-add" />
           </button>
@@ -440,26 +658,72 @@ export default function Thread({
         </button>
       </header>
 
-      {!root && detail?.department_id && detail.tabs.length > 0 && (
-        <nav className="thread-tabs" aria-label="Onglets du pôle">
-          {[null, ...detail.tabs].map((name) => (
-            <button
-              key={name ?? 'talk'}
-              type="button"
-              aria-current={name === tab ? 'page' : undefined}
-              onClick={() => openTab(name)}
-              data-testid={`tab-${name ?? 'talk'}`}
-            >
-              {name ? TABS[name] : 'Discussion'}
-            </button>
-          ))}
-        </nav>
-      )}
-      {tab && detail?.department_id && (
-        <DepartmentTab key={tab} tab={tab} department={detail.department_id} />
+      <nav className="thread-tabs" aria-label="Onglets de la conversation">
+        {views.map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-current={name === view ? 'page' : undefined}
+            onClick={() => openView(name)}
+            data-testid={`tab-${name}`}
+          >
+            {VIEWS[name]}
+          </button>
+        ))}
+      </nav>
+      {view !== 'talk' && (
+        <div key={view} className="thread-tab" data-testid={`tab-${view}-content`}>
+          {view === 'documents' && (
+            <>
+              <Files
+                conversation={line.id}
+                nameOf={nameOf}
+                onOpen={(file) => jump(file.message_id, file.thread_id)}
+              />
+              {detail?.department_id && detail.tabs.includes('documents') && (
+                <DepartmentVault department={detail.department_id} />
+              )}
+            </>
+          )}
+          {view === 'pinned' && (
+            <>
+              <h2>Messages épinglés</h2>
+              {detail?.pinned.length === 0 && (
+                <p>Aucun message épinglé. Les actions d'un message permettent de l'épingler.</p>
+              )}
+              <ul className="pinned-list">
+                {detail?.pinned.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      onClick={() => jump(m.id, m.thread_id)}
+                      data-testid="pinned-message"
+                    >
+                      <strong>{nameOf(m.author_id)}</strong> <small>{formatWhen(m.at)}</small>
+                      <span>{summary(m, nameOf)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {view === 'budget' && detail?.department_id && (
+            <Budget department={detail.department_id} />
+          )}
+          {view === 'expenses' && detail?.department_id && (
+            <ToValidate department={detail.department_id} />
+          )}
+        </div>
       )}
 
-      {!root && detail?.shared && (
+      {view === 'talk' && line.private && (
+        <p className="thread-private" data-testid="private-notice">
+          <Icon name="lock" />
+          Seuls les membres de ce canal le voient. Les propriétaires de l'équipe voient son nom, pas
+          ses messages.
+        </p>
+      )}
+      {detail?.shared && (
         <p className="thread-shared" data-testid="shared-notice">
           {nameOf(detail.shared.by)} a partagé l'historique de sa conversation avec{' '}
           {nameOf(detail.shared.other)}.{' '}
@@ -469,7 +733,7 @@ export default function Thread({
         </p>
       )}
 
-      {!tab && waiting.length > 0 && (
+      {view === 'talk' && waiting.length > 0 && (
         <ul className="thread-waiting" aria-label="Nouveautés dans mes fils">
           {waiting.slice(0, 3).map((m) => (
             <li key={m.id}>
@@ -482,7 +746,7 @@ export default function Thread({
         </ul>
       )}
 
-      {!tab && (
+      {view === 'talk' && (
         <>
           <div
             className="thread-messages"
@@ -497,14 +761,18 @@ export default function Thread({
             }}
           >
             {messages?.length === 0 && (
-              <p className="thread-empty">Écrivez le premier message de cette conversation.</p>
+              <p className="thread-empty">
+                {canWrite
+                  ? `Écrivez le premier message de ${posts ? 'ce canal' : 'cette conversation'}.`
+                  : 'Aucun message.'}
+              </p>
             )}
             {more.older && (
               <button type="button" className="thread-more" onClick={() => void page('before')}>
                 Messages plus anciens
               </button>
             )}
-            <ol>
+            <ol className={posts ? 'posts' : undefined}>
               {messages?.map((message, i) => {
                 const before = messages[i - 1]
                 const at = new Date(message.at)
@@ -526,33 +794,11 @@ export default function Thread({
                       Nouveaux messages
                     </li>
                   ),
-                  <MessageItem
-                    key={message.id}
-                    message={message}
-                    author={people.get(message.author_id)}
-                    me={me}
-                    first={first}
-                    fresh={at.getTime() > openedAt}
-                    nameOf={nameOf}
-                    canAct={canWrite}
-                    highlighted={highlight === message.id}
-                    onReact={(reaction, active) => toggle(message, reaction, active)}
-                    onReply={() => {
-                      setEditing(null)
-                      setReply(message)
-                    }}
-                    onMore={() => act(message)}
-                    onJump={jump}
-                    onThread={root ? undefined : () => onThread(message.id)}
-                    onVote={(option) =>
-                      void run(async () => replace(await votePoll(message.id, option)))
-                    }
-                    onClosePoll={() => void run(async () => replace(await closePoll(message.id)))}
-                  />,
+                  posts ? publication(message) : item(message, first),
                 ]
               })}
             </ol>
-            {messages && !more.newer && !root && (
+            {messages && !more.newer && !posts && (
               <Receipt
                 messages={messages}
                 detail={detail}
@@ -598,29 +844,7 @@ export default function Thread({
           )}
           {detail &&
             (canWrite ? (
-              <Composer
-                key={editing?.id ?? 'new'}
-                conversation={root ? `${line.id}:${root}` : line.id}
-                placeholder={root ? 'Répondre dans le fil' : undefined}
-                onPoll={root ? undefined : () => setPolling(true)}
-                mentionable={participants
-                  .filter((id) => id !== me)
-                  .flatMap((id) => people.get(id) ?? [])}
-                nameOf={nameOf}
-                replyTo={reply}
-                editing={editing}
-                onCancel={() => {
-                  setReply(null)
-                  setEditing(null)
-                }}
-                onSend={send}
-                onSchedule={(body, priority, at) =>
-                  scheduleMessage(line.id, { body, priority, thread_id: root }, at)
-                }
-                onTyping={() => {
-                  if (!root) void sayTyping(line.id).catch(() => undefined)
-                }}
-              />
+              composer(null)
             ) : (
               <p className="thread-closed" data-testid="thread-closed">
                 {detail.why_not}. Vous pouvez relire la conversation.
@@ -703,18 +927,9 @@ export default function Thread({
                   label="Répondre"
                   testId="message-reply"
                   onClick={() => {
-                    setEditing(null)
-                    setReply(acting)
+                    answer(acting)
                     setActing(null)
                   }}
-                />
-              )}
-              {canWrite && line.kind === 'channel' && !root && (
-                <MenuButton
-                  icon="thread"
-                  label="Répondre dans un fil"
-                  testId="message-thread"
-                  onClick={() => onThread(acting.id)}
                 />
               )}
               {acting.body && (
@@ -730,7 +945,7 @@ export default function Thread({
                   }}
                 />
               )}
-              {line.kind === 'channel' && !acting.poll && (
+              {posts && !line.private && !acting.poll && (
                 <MenuButton
                   icon="forward"
                   label="Transférer"
@@ -785,6 +1000,7 @@ export default function Thread({
                       testId="message-edit"
                       onClick={() => {
                         setReply(null)
+                        setAnswering(acting.thread_id)
                         setEditing(acting)
                         setActing(null)
                       }}
@@ -840,6 +1056,7 @@ export default function Thread({
                         poll: null,
                       })
                       if (reply?.id === acting.id) setReply(null)
+                      if (acting.thread_id) refreshShown(acting.thread_id)
                       onChanged()
                     })
                   }}
@@ -936,7 +1153,6 @@ export default function Thread({
           online={online}
           nameOf={nameOf}
           onClose={() => setPanel(false)}
-          onJump={(m) => (m.thread_id ? onThread(m.thread_id, m.id) : jump(m.id))}
           onThread={onThread}
           onLeft={onBack}
           onChanged={() => {

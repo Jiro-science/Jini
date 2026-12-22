@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { formatClock, formatWhen } from './dates'
+import { formatClock, formatMoment } from './dates'
 import Card from './Card'
 import Poll from './Poll'
 import {
@@ -11,17 +11,13 @@ import {
   type ReactionCode,
 } from './api'
 import { fullName } from './names'
-import { Face } from './people'
+import { PersonFace, PersonName } from './people'
 import { PRIORITY_LABELS } from './priority'
 import { REACTIONS } from './reactions'
 import { decodeMentions } from './mentions'
+import { formatSize } from './size'
 import { MessageText } from './text'
 import Icon from '../components/Icon'
-
-function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} Mo`
-}
 
 function Files({ files }: { files: Attachment[] }) {
   return (
@@ -44,7 +40,7 @@ function Files({ files }: { files: Attachment[] }) {
                 <span>
                   {file.name}
                   <small>
-                    {file.kind.toUpperCase()}, {size(file.size_bytes)}
+                    {file.kind.toUpperCase()}, {formatSize(file.size_bytes)}
                   </small>
                 </span>
               </>
@@ -74,6 +70,7 @@ export default function MessageItem({
   me,
   first,
   fresh,
+  dated = false,
   nameOf,
   canAct,
   highlighted,
@@ -81,7 +78,6 @@ export default function MessageItem({
   onReply,
   onMore,
   onJump,
-  onThread,
   onVote,
   onClosePoll,
 }: {
@@ -92,6 +88,8 @@ export default function MessageItem({
   first: boolean
   /** Arrivé pendant la lecture. */
   fresh: boolean
+  /** Heure avec le jour : réponse d'une publication. */
+  dated?: boolean
   nameOf: (id: string) => string
   canAct: boolean
   highlighted: boolean
@@ -99,8 +97,6 @@ export default function MessageItem({
   onReply: () => void
   onMore: () => void
   onJump: (id: string) => void
-  /** Ouvre le fil sous ce message ; absent quand on y est déjà. */
-  onThread?: () => void
   onVote: (option: string) => void
   onClosePoll: () => void
 }) {
@@ -109,19 +105,21 @@ export default function MessageItem({
   const [settled] = useState(
     () => new Set(message.reactions.map((r) => `${r.reaction}-${r.people.length}`)),
   )
+  const [wasPinned] = useState(message.pinned)
+  const name = author ? fullName(author) : nameOf(message.author_id)
   return (
     <li
       id={`message-${message.id}`}
       className={`message${first ? ' first' : ''}${highlighted ? ' highlighted' : ''}${fresh ? ' fresh' : ''}`}
       data-testid="message"
     >
-      {first ? <Face person={author} /> : <span className="message-gap" aria-hidden />}
+      {first ? <PersonFace person={author} /> : <span className="message-gap" aria-hidden />}
       <div className="message-main">
         <p className="message-head">
           <strong className={first ? undefined : 'sr-only'}>
-            {author ? fullName(author) : nameOf(message.author_id)}
+            {first && author ? <PersonName id={author.id} name={name} /> : name}
           </strong>{' '}
-          <time dateTime={message.at}>{formatClock(message.at)}</time>
+          <time dateTime={message.at}>{(dated ? formatMoment : formatClock)(message.at)}</time>
           {message.priority !== 'normal' && (
             <span
               className={message.priority === 'urgent' ? 'pill ko' : 'pill attente'}
@@ -130,7 +128,9 @@ export default function MessageItem({
               {PRIORITY_LABELS[message.priority]}
             </span>
           )}
-          {message.pinned && <span className="message-mark">Épinglé</span>}
+          {message.pinned && (
+            <span className={wasPinned ? 'message-mark' : 'message-mark new'}>Épinglé</span>
+          )}
           {message.saved && <span className="message-mark">Enregistré</span>}
         </p>
         {message.deleted ? (
@@ -193,26 +193,6 @@ export default function MessageItem({
               </ul>
             )}
           </>
-        )}
-        {message.thread && onThread && (
-          <button
-            type="button"
-            className="message-thread"
-            onClick={onThread}
-            data-testid="open-thread"
-          >
-            <Icon name="thread" />
-            <strong>
-              {message.thread.replies} {message.thread.replies > 1 ? 'réponses' : 'réponse'}
-            </strong>
-            {message.thread.unread > 0 && (
-              <span className="count">
-                {message.thread.unread}
-                <span className="sr-only"> non lues</span>
-              </span>
-            )}
-            <small>{formatWhen(message.thread.last_at)}</small>
-          </button>
         )}
       </div>
       {/* Un message supprimé se signale encore : le supprimer ne l'efface pas aussitôt. */}

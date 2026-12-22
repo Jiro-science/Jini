@@ -41,9 +41,31 @@ async function own(page: Page, entry: 'status' | 'saved' | 'later') {
   await page.getByTestId(`open-${entry}`).click()
 }
 
+/** Toujours la grande zone de saisie : celle d'une publication vient avant elle. */
 async function write(page: Page, text: string) {
-  await page.getByTestId('message-field').fill(text)
-  await page.getByTestId('message-send').click()
+  await page.getByTestId('message-field').last().fill(text)
+  await page.getByTestId('message-send').last().click()
+}
+
+/** Au téléphone, la conversation cache les listes. */
+async function lists(page: Page, section: 'talks' | 'teams' | 'activity') {
+  const back = page.getByTestId('thread-back')
+  if (await back.isVisible()) await back.click()
+  await page.getByTestId(`section-${section}`).click()
+}
+
+async function openTeam(page: Page, team: string) {
+  await lists(page, 'teams')
+  const back = page.getByTestId('team-back')
+  if (await back.isVisible()) await back.click()
+  await page.getByTestId('team').filter({ hasText: team }).click()
+  await expect(page.getByTestId('team-open')).toContainText(team)
+}
+
+async function openChannel(page: Page, team: string, name = 'Général') {
+  await openTeam(page, team)
+  await page.getByTestId('channel').filter({ hasText: name }).click()
+  await expect(page.getByTestId('thread-title')).toContainText(team)
 }
 
 test('two people talk, live', async ({ browser }, info) => {
@@ -277,60 +299,39 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await expect(other.getByTestId('own-status')).not.toHaveText('En rendez-vous')
 })
 
-test('a thread beside its channel, then a poll', async ({ browser }, info) => {
+test('a post with its replies, then a poll', async ({ browser }, info) => {
   test.setTimeout(180_000)
-  const phone = info.project.name === 'telephone'
   const one = await person(browser, 'salarie')
   const other = await person(browser, 'commercial')
   const text = `Navette ${info.project.name} ${Date.now()}`
+  const post = (page: Page) => page.getByTestId('post').filter({ hasText: text })
 
   // Le canal de toute l'entreprise, chez les deux personnes.
-  const channel = async (page: Page) => {
-    await page
-      .getByTestId('conversations')
-      .locator('section', { has: page.getByRole('heading', { name: "Toute l'entreprise" }) })
-      .getByTestId('conversation')
-      .first()
-      .click()
-    await expect(page.getByTestId('thread-title')).toContainText("Toute l'entreprise")
-  }
-  await channel(one)
+  await openChannel(one, "Toute l'entreprise")
   await write(one, text)
-  await expect(last(one)).toContainText(text)
-  await channel(other)
-  await expect(last(other)).toContainText(text)
+  await expect(post(one)).toBeVisible()
+  await openChannel(other, "Toute l'entreprise")
 
-  // Une réponse dans le fil : hors du canal, comptée sous le message, signalée à l'auteur.
-  await last(other).hover()
-  await last(other).getByTestId('message-more').click()
-  await other.getByTestId('message-thread').click()
-  await expect(other.getByTestId('thread-title')).toContainText('Fil de discussion')
-  await write(other, `Réponse ${text}`)
-  await expect(other.getByTestId('message')).toHaveCount(2)
-  await expect(last(one)).toContainText(text)
-  await expect(last(one)).not.toContainText('Réponse')
-  await expect(last(one).getByTestId('open-thread')).toContainText('1 réponse')
-  const news = one.getByTestId('waiting-thread').filter({ hasText: text })
-  await expect(news).toBeVisible()
-  await one.screenshot({ path: `test-results/canal-fil-${info.project.name}.png` })
-  await news.click()
-  await expect(last(one)).toContainText(`Réponse ${text}`)
-  await write(one, `Merci ${text}`)
-  await expect(last(other)).toContainText(`Merci ${text}`)
-  await other.screenshot({ path: `test-results/fil-${info.project.name}.png` })
+  // Une réponse reste sous la publication, dans son cadre, chez les deux personnes.
+  await post(other).getByTestId('answer').click()
+  await post(other).getByTestId('message-field').fill(`Réponse ${text}`)
+  await post(other).getByTestId('message-send').click()
+  await expect(post(one)).toHaveCount(1)
+  await expect(post(one).getByTestId('replies')).toContainText(`Réponse ${text}`)
+  await expect(post(one).getByTestId('replies-toggle')).toContainText('1 réponse')
+  await post(one).getByTestId('answer').click()
+  await post(one).getByTestId('message-field').fill(`Merci ${text}`)
+  await post(one).getByTestId('message-send').click()
+  await expect(post(other).getByTestId('replies')).toContainText(`Merci ${text}`)
+  await one.screenshot({ path: `test-results/publication-${info.project.name}.png` })
 
-  // Retour au canal : le fil est lu, et la recherche ramène dedans.
-  await one.getByTestId('thread-back').click()
-  await expect(one.getByTestId('thread-title')).toContainText('Général')
-  await expect(last(one).getByTestId('open-thread')).toContainText('2 réponses')
-  await expect(news).toHaveCount(0)
-  await other.getByTestId('thread-back').click()
-  if (phone) await other.getByTestId('thread-back').click()
+  // Repliées, puis retrouvées par la recherche.
+  await post(other).getByTestId('replies-toggle').click()
+  await expect(post(other)).not.toContainText('Merci')
+  await lists(other, 'talks')
   await other.getByTestId('message-search').fill(`Merci ${text}`)
   await other.getByTestId('search-hit').first().click()
-  await expect(other.getByTestId('thread-title')).toContainText('Fil de discussion')
   await expect(other.locator('.message.highlighted')).toContainText('Merci')
-  await other.getByTestId('thread-back').click()
 
   // Un sondage : une réponse par personne, visible en face, puis la clôture.
   await one.getByTestId('open-poll').click()
@@ -383,18 +384,8 @@ test('the tabs of a department show each person what they may see', async ({ bro
   })
   expect(created.status()).toBe(201)
 
-  const channel = async (page: Page) => {
-    await page
-      .getByTestId('conversations')
-      .locator('section', { has: page.getByRole('heading', { name: 'Opérations' }) })
-      .getByTestId('conversation')
-      .first()
-      .click()
-    await expect(page.getByTestId('tab-documents')).toBeVisible()
-  }
-
   // Le salarié : les documents du pôle, ni budget ni dépenses à valider.
-  await channel(employee)
+  await openChannel(employee, 'Opérations')
   await expect(employee.getByTestId('tab-budget')).toHaveCount(0)
   await expect(employee.getByTestId('tab-expenses')).toHaveCount(0)
   await employee.getByTestId('tab-documents').click()
@@ -402,7 +393,7 @@ test('the tabs of a department show each person what they may see', async ({ bro
   await employee.screenshot({ path: `test-results/onglet-documents-${info.project.name}.png` })
 
   // La responsable : le budget, puis la validation dans la fiche habituelle.
-  await channel(head)
+  await openChannel(head, 'Opérations')
   await head.getByTestId('tab-budget').click()
   await expect(head.getByTestId('tab-budget-content').getByRole('heading')).toContainText('Budget')
   await head.getByTestId('tab-expenses').click()
@@ -421,17 +412,8 @@ test('a message planned for later, then a reminder', async ({ browser }, info) =
   const one = await person(browser, 'salarie')
   const other = await person(browser, 'commercial')
   const text = `Plus tard ${info.project.name} ${Date.now()}`
-  const channel = async (page: Page) => {
-    await page
-      .getByTestId('conversations')
-      .locator('section', { has: page.getByRole('heading', { name: "Toute l'entreprise" }) })
-      .getByTestId('conversation')
-      .first()
-      .click()
-    await expect(page.getByTestId('thread-title')).toContainText("Toute l'entreprise")
-  }
-  await channel(other)
-  await channel(one)
+  await openChannel(other, "Toute l'entreprise")
+  await openChannel(one, "Toute l'entreprise")
 
   // Prévu pour demain : rien ne part.
   await one.getByTestId('message-field').fill(text)
@@ -528,4 +510,66 @@ test('extend a private conversation, then full screen, panel and window', async 
     apart.getByTestId('thread').getByTestId('display-return').click(),
   ])
   await expect(panel.getByTestId('thread')).toContainText(`Groupe ${text}`)
+})
+
+test('a team, its private channel, a call to all and the activity feed', async ({
+  browser,
+}, info) => {
+  test.setTimeout(180_000)
+  const one = await person(browser, 'salarie')
+  const other = await person(browser, 'commercial')
+  const name = `Équipe ${info.project.name} ${Date.now()}`
+
+  // Une personne sans fonction de direction crée une équipe ; l'autre la reçoit.
+  await lists(one, 'teams')
+  await one.getByTestId('new-team').click()
+  const form = one.getByTestId('new-conversation')
+  await form.locator('input[name=conversation-name]').fill(name)
+  await form.getByLabel('Nadège Mouele').check()
+  await form.getByTestId('new-conversation-send').click()
+  await expect(one.getByTestId('thread-title')).toContainText(name)
+
+  // Le canal privé n'existe pas pour qui n'y est pas.
+  await openTeam(one, name)
+  await one.getByTestId('new-channel').click()
+  await form.locator('input[name=conversation-name]').fill('Entre propriétaires')
+  await form.getByTestId('channel-private').check()
+  await form.getByTestId('new-conversation-send').click()
+  await expect(one.getByTestId('private-notice')).toBeVisible()
+  await openTeam(one, name)
+  await expect(one.getByTestId('channel-row')).toHaveCount(2)
+  await openTeam(other, name)
+  await expect(other.getByTestId('channel-row')).toHaveCount(1)
+  await other.screenshot({ path: `test-results/equipe-${info.project.name}.png` })
+
+  // @canal : prévenue par l'activité, qui ramène au message.
+  await lists(other, 'talks')
+  await openChannel(one, name)
+  await one.getByTestId('message-field').pressSequentially('@can')
+  await one.getByTestId('mention-option').first().click()
+  await one.getByTestId('message-field').pressSequentially('rendez-vous à 9 h')
+  await one.getByTestId('message-send').click()
+  await lists(other, 'activity')
+  const news = other.getByTestId('activity').filter({ hasText: name })
+  await expect(news.first()).toContainText('rendez-vous')
+  await other.screenshot({ path: `test-results/activite-${info.project.name}.png` })
+  await news.first().click()
+  await expect(other.locator('.message.highlighted')).toContainText('rendez-vous')
+
+  // Chercher une personne, puis lui écrire.
+  await lists(other, 'talks')
+  await other.getByTestId('message-search').fill('koumba')
+  await other
+    .getByTestId('person-found')
+    .filter({ hasText: 'Yannick' })
+    .getByTestId('person-write')
+    .click()
+  await expect(other.getByTestId('thread-title')).toContainText('Yannick Koumba')
+
+  // Fermée : l'équipe se lit encore, sans zone de saisie.
+  await openTeam(one, name)
+  await one.getByTestId('open-team-settings').click()
+  await one.getByTestId('team-close').click()
+  await one.getByTestId('team-end-confirm').click()
+  await expect(one.getByTestId('team-reopen')).toBeVisible()
 })

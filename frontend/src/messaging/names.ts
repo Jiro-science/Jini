@@ -1,9 +1,12 @@
-import type { Contact } from './api'
+import type { Contact, Line } from './api'
 import { formatUntil } from './dates'
 
 export const FORMER = 'Ancien compte'
 
 export const fullName = (person: Contact) => `${person.given_name} ${person.family_name}`
+
+/** Messages non lus, fils suivis compris. */
+export const unreadOf = (line: Line) => line.unread + line.threads_unread
 
 /** « Absent, jusqu'au 3 janv. » ; vide si la personne n'a pas de statut en cours. */
 export function statusOf(person: Contact | undefined): string | null {

@@ -1,61 +1,79 @@
 import { useState } from 'react'
 
-import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
 import SearchBox from '../components/SearchBox'
-import { createChannel, createGroup, createTeam, openDirect, type Overview } from './api'
+import {
+  createChannel,
+  createGroup,
+  createTeam,
+  openDirect,
+  type Overview,
+  type TeamColor,
+} from './api'
+import ColorChoice from './ColorChoice'
+import { failureOf } from './failure'
 import { PeopleChoice } from './people'
 
 type Mode = 'people' | 'team' | 'channel'
+/** Par où commencer : « Créer une équipe », ou « Nouveau canal » d'une équipe. */
+export type Start = { mode: Mode; team?: string }
+
+const TITLES: Record<Mode, string> = {
+  people: 'Nouvelle conversation',
+  team: 'Créer une équipe',
+  channel: 'Nouveau canal',
+}
 
 /** Une personne choisie : conversation privée. Plusieurs : groupe, avec ou sans nom. */
 export default function NewConversation({
   overview,
+  start,
   onClose,
   onOpened,
 }: {
   overview: Overview
+  start: Start
   onClose: () => void
   onOpened: (id: string) => void
 }) {
   const teams = overview.teams.filter((t) => t.can_add_channel)
-  const [mode, setMode] = useState<Mode>('people')
+  const [mode, setMode] = useState<Mode>(start.mode)
   const [chosen, setChosen] = useState<string[]>([])
   const [group, setGroup] = useState(false)
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
-  const [team, setTeam] = useState(teams[0]?.id ?? '')
+  const [team, setTeam] = useState(start.team ?? teams[0]?.id ?? '')
+  const [secret, setSecret] = useState(false)
+  const [color, setColor] = useState<TeamColor>('green')
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const asGroup = mode === 'people' && (group || chosen.length > 1)
+  const members = teams.find((t) => t.id === team)?.members ?? []
   const candidates = overview.people.filter(
-    (p) => p.id !== overview.me && p.member && (asGroup || mode === 'team' || p.contact),
+    (p) =>
+      p.id !== overview.me &&
+      p.member &&
+      (mode === 'channel' ? members.includes(p.id) : asGroup || mode === 'team' || p.contact),
   )
   const named = asGroup || mode !== 'people'
-  const ready =
-    (mode === 'channel' || chosen.length > 0) && (mode === 'people' || name.trim() !== '')
+  const ready = mode === 'people' ? chosen.length > 0 : name.trim() !== ''
+
+  function create() {
+    const only = chosen[0]
+    if (mode === 'channel')
+      return createChannel(team, { name, private: secret, people: secret ? chosen : [] })
+    if (mode === 'team') return createTeam(name, chosen, color)
+    return !asGroup && only ? openDirect(only) : createGroup(name, chosen)
+  }
 
   async function submit() {
     setBusy(true)
     setFailure(null)
     try {
-      const only = chosen[0]
-      const { id } =
-        mode === 'channel'
-          ? await createChannel(team, name)
-          : mode === 'team'
-            ? await createTeam(name, chosen)
-            : !asGroup && only
-              ? await openDirect(only)
-              : await createGroup(name, chosen)
-      onOpened(id)
+      onOpened((await create()).id)
     } catch (error) {
-      setFailure(
-        error instanceof ApiError && error.reason
-          ? error.reason
-          : "Ce n'est pas passé. Réessayez dans un instant.",
-      )
+      setFailure(failureOf(error))
       setBusy(false)
     }
   }
@@ -68,10 +86,10 @@ export default function NewConversation({
   const offered = modes.filter((m) => m.shown)
 
   return (
-    <Dialog label="Nouvelle conversation" onClose={onClose} testId="new-conversation">
+    <Dialog label={TITLES[mode]} onClose={onClose} testId="new-conversation">
       <div className="form new-conversation">
-        <h2>Nouvelle conversation</h2>
-        {offered.length > 1 && (
+        <h2>{TITLES[mode]}</h2>
+        {start.mode === 'people' && offered.length > 1 && (
           <div className="chips">
             {offered.map((m) => (
               <button
@@ -91,12 +109,21 @@ export default function NewConversation({
           </div>
         )}
         {mode === 'team' && (
-          <p>Une équipe réunit des personnes de plusieurs pôles, avec ses propres canaux.</p>
+          <p>
+            Une équipe réunit des personnes autour d'un sujet, avec ses canaux. Vous en serez
+            propriétaire.
+          </p>
         )}
-        {mode === 'channel' && (
+        {mode === 'channel' && !start.team && (
           <label>
             Équipe
-            <select value={team} onChange={(event) => setTeam(event.target.value)}>
+            <select
+              value={team}
+              onChange={(event) => {
+                setTeam(event.target.value)
+                setChosen([])
+              }}
+            >
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -120,10 +147,45 @@ export default function NewConversation({
             />
           </label>
         )}
-        {mode !== 'channel' && (
+        {mode === 'team' && <ColorChoice color={color} onChange={setColor} />}
+        {mode === 'channel' && (
+          <fieldset className="levels">
+            <legend>Qui peut le lire ?</legend>
+            <label className="check">
+              <input
+                type="radio"
+                name="channel-access"
+                checked={!secret}
+                onChange={() => setSecret(false)}
+                data-testid="channel-open"
+              />
+              <span>
+                Toute l'équipe
+                <small>Canal ouvert</small>
+              </span>
+            </label>
+            <label className="check">
+              <input
+                type="radio"
+                name="channel-access"
+                checked={secret}
+                onChange={() => setSecret(true)}
+                data-testid="channel-private"
+              />
+              <span>
+                Seulement les personnes choisies
+                <small>
+                  Canal privé. Les propriétaires de l'équipe voient son nom, pas ses messages.
+                </small>
+              </span>
+            </label>
+            <p className="discreet">Ce choix ne change plus ensuite.</p>
+          </fieldset>
+        )}
+        {(mode !== 'channel' || secret) && (
           <>
             <SearchBox
-              label="Chercher une personne"
+              label={mode === 'channel' ? "Chercher dans l'équipe" : 'Chercher une personne'}
               value={query}
               onChange={setQuery}
               testId="people-search"

@@ -5,7 +5,9 @@ import type { Contact } from './api'
 import { fullName, statusOf } from './names'
 import { Face } from './people'
 
-type Entry = { id: string; label: string; icon: IconName; count?: number; onOpen: () => void }
+type Entry = { id: string; label: string; icon: IconName; count?: number } & (
+  { onOpen: () => void; href?: undefined } | { href: string }
+)
 
 /** Ma photo, en haut de la colonne : mon statut, et ce qui n'est qu'à moi. */
 export default function OwnMenu({ mine, entries }: { mine?: Contact; entries: Entry[] }) {
@@ -51,18 +53,25 @@ export default function OwnMenu({ mine, entries }: { mine?: Contact; entries: En
         <ul id="own-menu" className="own-entries">
           {entries.map((entry) => (
             <li key={entry.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  entry.onOpen()
-                }}
-                data-testid={`open-${entry.id}`}
-              >
-                <Icon name={entry.icon} />
-                {entry.label}
-                {!!entry.count && <span className="count">{entry.count}</span>}
-              </button>
+              {entry.href !== undefined ? (
+                <a href={entry.href} data-testid={`open-${entry.id}`}>
+                  <Icon name={entry.icon} />
+                  {entry.label}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    entry.onOpen()
+                  }}
+                  data-testid={`open-${entry.id}`}
+                >
+                  <Icon name={entry.icon} />
+                  {entry.label}
+                  {!!entry.count && <span className="count">{entry.count}</span>}
+                </button>
+              )}
             </li>
           ))}
         </ul>
