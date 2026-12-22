@@ -2,7 +2,7 @@
 
 Ce document rassemble les décisions du porteur pour la suite de la messagerie (#185, ADR-0053, SPEC §6.L), prises après une revue complète comparée à Teams. Il est écrit pour un agent qui reprend sans contexte.
 
-- **Toutes les décisions sont validées par le porteur**, sauf celles marquées **À CONFIRMER**, à lui poser avant de les coder (CLAUDE.md, règle métier 1).
+- **Toutes les décisions sont validées par le porteur**, y compris les réponses du 22/12/2026 à 23 h 31 aux dernières questions (§5). Il ne reste aucune question ouverte : une règle absente reste une question pour le porteur (CLAUDE.md, règle métier 1).
 - **Ce document n'est pas la SPEC.** La première tâche est de reporter ces décisions dans la SPEC §6.L et dans un ADR (voir §1). Ensuite, c'est la SPEC qui fait foi.
 - Il a été écrit d'après `main` au commit `6cc01cc` (PR #202), avec la PR #203 ouverte (corrections du contrôle de sécurité, branche `security/messaging-audit`). **Avant de commencer, revérifier chaque point de la §2 sur `main` à jour** et signaler au porteur tout écart.
 
@@ -32,7 +32,9 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
 | `15-fenetre-a-part.png` | Affichage « Fenêtre » sur deux écrans | 7 |
 | `16-telephone.png` | Téléphone : discussions, une équipe, un canal | 7 |
 
-**Ce que les maquettes n'ont pas dessiné, mais qui reste** : « Mon statut », « Enregistrés », « À venir » (envois programmés), les signalements (icône pour qui les traite), les réglages de la messagerie, les sondages, et l'accès aux conversations quittées (PR #203). Ces entrées gardent leur fonction. Les placer dans la nouvelle mise en page sans qu'elles encombrent, par exemple dans un menu en haut de la colonne de la messagerie, à proposer au porteur.
+**Ce que les maquettes n'ont pas dessiné, mais qui reste** : « Mon statut », « Enregistrés », « À venir » (envois programmés), les réglages de la messagerie, les signalements, les sondages et l'accès aux conversations quittées (PR #203). Ces entrées gardent leur fonction. Le porteur a choisi leur place :
+- **un clic sur sa propre photo**, en haut de la colonne de la messagerie, ouvre un menu avec Mon statut, Enregistrés, À venir, Conversations quittées et Réglages. Le statut en cours reste affiché sous le nom, pour être bien visible ;
+- **l'icône des signalements** reste visible à part, avec son compteur, seulement pour ceux qui les traitent, pour ne jamais être ratée.
 
 ## 1. Par où commencer
 
@@ -47,7 +49,7 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
    - ajouter au `GLOSSARY.md` : propriétaire (`owner`), canal privé (`private channel`), fermer / fermé (`close` / `closed`), fil d'activité (`activity`), publication (`post`), masquer un canal (`hide`) ;
    - mettre à jour la ligne « Lot en cours » de `CLAUDE.md` et `docs/agents/REPRISE.md` ;
    - créer les tickets F0 à F3 (§4), liés à #185.
-4. Poser au porteur les questions de la §5 avant de coder les points concernés.
+4. Lire les réponses du porteur (§5) et la demande sur les animations (§6) : elles font partie des décisions.
 5. Un **nouveau contrôle de sécurité par un agent distinct** se fait **après F3**. F2 et F3 changent en effet qui peut lire quoi. Ce contrôle relit aussi les dernières corrections de la PR #203, qu'aucun troisième agent n'a revues. Le staging vient ensuite.
 
 ## 2. Ce qui existe déjà (vérifié dans le code au commit `6cc01cc`)
@@ -84,7 +86,11 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
 
 ### Point 2 : ajouter quelqu'un à une conversation à deux
 - Comme dans Teams, « Ajouter des personnes » depuis une conversation à deux **crée un nouveau groupe** : les deux personnes, plus les nouvelles. La conversation à deux reste intacte, car il n'y en a qu'une par paire.
-- **À CONFIRMER** : les nouvelles personnes voient-elles l'historique de la conversation à deux ? Le plus simple et le plus sûr est **non** (le groupe démarre vide). Ouvrir l'historique demanderait que les deux personnes d'origine soient d'accord.
+- **Historique, décision du porteur : on a le choix.** Celui qui ajoute choisit, comme pour un groupe : « Sans l'historique » (**choisi par défaut**) ou « Avec l'historique de notre conversation ». Teams ne propose pas ce choix depuis une conversation à deux. Le porteur l'a voulu, avec ces garde-fous :
+  - l'autre personne de la conversation à deux est prévenue, par une ligne visible de tous en tête du groupe : « Arnaud a partagé l'historique de sa conversation avec Prisca ». C'est aussi un élément de son fil d'activité ;
+  - l'historique partagé est en **lecture seule** dans le groupe ; on ne répond pas dedans ;
+  - la conversation à deux reste intacte et privée pour la suite : seul ce qui précède le partage est visible ;
+  - le mécanisme (lien de lecture vers la conversation à deux bornée à la date du partage, sans copier le texte) est au choix de l'agent, dans `policies`, testé par tableaux de cas, et audité. Il doit respecter les bornes déjà en place (`hidden_until`, retraits, messages supprimés).
 
 ### Point 3 : mentionner tout le monde
 - **@tous** dans un groupe : prévient tous les participants. Ouvert à tout participant.
@@ -129,7 +135,7 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
 - **Retrait de l'équipe** : la personne perd aussi ses canaux privés. La règle de la PR #203 pour un groupe quitté s'applique de la même façon : 30 jours de relecture limitée à sa période de membre, et le signalement.
 - **Transparence et conservation** : un message d'un canal privé se signale comme ailleurs, avec le même chiffrement et la même conservation.
 - Le bandeau du canal privé rappelle que seuls ses membres le voient. Le rappel existant reste : les questions d'argent se traitent dans Dépenses et Capital.
-- **À CONFIRMER** : des canaux privés aussi dans les équipes de pôle ? Proposition : oui, créés par les propriétaires seulement.
+- **Équipes de pôle, décision du porteur** : canaux privés **autorisés**, mais créés **seulement par les propriétaires**, c'est-à-dire le responsable du pôle et la direction. Raison : on n'a pas choisi d'être dans une équipe de pôle, et des canaux privés ouverts par n'importe qui y créeraient des petits groupes cachés. Pour parler à quelques-uns, chacun peut faire un groupe.
 
 ### Point 6 : logo, masquer un canal, notifications par canal, fermer
 - **Logo d'une équipe** commune : choisi par un propriétaire. Il suit les règles de fichiers de `CLAUDE.md` :
@@ -195,7 +201,7 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
 - Filtres : Tout, Non lus, Mentions, Réponses, Réactions. Un bouton « Tout marquer comme lu ». Un clic ouvre le message, surligné.
 - **Le fil se déduit** des tables existantes (mentions, réponses, réactions, entrées dans une conversation, épinglages), comme le suivi d'un fil dans l'ADR-0053. Il ne crée pas un nouveau journal de données personnelles : seul un repère « lu jusqu'à » par personne s'enregistre. Il est **relu avec les droits à chaque lecture** : un élément d'une conversation que je ne peux plus lire disparaît. La présence n'y figure jamais.
 - **Séparé de la cloche** de Jini : la cloche reste « ce que j'ai à faire », l'Activité est « ce qui s'est passé dans la messagerie ».
-- **À CONFIRMER** : sur quelle période remonte le fil ? Proposition : 30 jours. Si un enregistrement propre s'avère nécessaire, sa durée de conservation est à noter dans `docs/REGISTRE_TRAITEMENTS.md`.
+- **Période, décision du porteur : 30 jours.** Au-delà, rien n'apparaît dans le fil, mais les messages restent dans leurs conversations. Si un enregistrement propre s'avère nécessaire, il est effacé après 30 jours, et cette durée est notée dans `docs/REGISTRE_TRAITEMENTS.md`.
 
 ### Point 10 : la carte de profil et les photos
 - Un clic sur un nom ou une photo, partout dans la messagerie, ouvre une carte avec :
@@ -206,7 +212,7 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
   - « En commun » : les équipes et les groupes que **les deux personnes** peuvent lire ;
   - les boutons **Envoyer un message** (seulement si `may_contact` le permet) et **Annuaire**.
 - **La carte ne montre rien de plus que l'annuaire** : ni e-mail, ni téléphone, ni salaire, ni contrat. Sa réponse est filtrée par un `response_model` explicite.
-- Les **photos** de « Mon compte » remplacent les initiales partout dans la messagerie. Les initiales restent quand il n'y a pas de photo.
+- Les **photos** de « Mon compte » (déjà possibles, `PhotoForm`) remplacent les initiales partout dans la messagerie. Les initiales restent quand il n'y a pas de photo. Dans la messagerie, un lien « Ajouter ma photo » mène à « Mon compte » pour qui n'en a pas encore.
 
 ### Point 11 : l'onglet Documents partout
 - **Partout** (canaux, groupes, conversations à deux), trois onglets : **Discussion, Documents, Épinglés**.
@@ -235,10 +241,10 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
 
 | Ticket | Contenu | Remarque |
 |---|---|---|
-| **F0**, petites corrections | Points 1, 2 et 12 | Point 2 après la réponse du porteur |
+| **F0**, petites corrections | Points 1, 2 et 12 | |
 | **F1**, les affichages | Point 7 | Interface seulement |
 | **F2**, les équipes | Points 4, 5, 6 et 3 | Règles d'accès, migrations, logo : le gros du risque |
-| **F3**, le confort | Points 8, 9, 10, 11 et 13 | Point 9 après la réponse du porteur |
+| **F3**, le confort | Points 8, 9, 10, 11 et 13 | |
 
 Puis le **nouveau contrôle de sécurité par un agent distinct** sur toute la messagerie (étapes A à F et corrections de la PR #203), et le staging.
 
@@ -259,11 +265,22 @@ Chaque ticket suit la « Définition de terminé » de `CLAUDE.md`. En particuli
   - répondre sous une publication.
 - **Jeu de démonstration** (`demo-seed`) complété : une équipe commune avec deux propriétaires, un logo et une associée extérieure invitée, un canal privé, un groupe sans nom, des éléments d'activité.
 
-## 5. Questions à poser au porteur avant de coder
+## 5. Réponses du porteur (22/12/2026, 23 h 31)
 
-1. **Point 2** : quand une conversation à deux devient un groupe, les nouvelles personnes voient-elles l'historique ? (proposition : non)
-2. **Point 5** : des canaux privés aussi dans les équipes de pôle ? (proposition : oui, créés par les propriétaires)
-3. **Point 9** : sur quelle période remonte le fil d'activité ? (proposition : 30 jours)
-4. **Maquettes** : où placer « Mon statut », « Enregistrés », « À venir », les signalements, les réglages et les conversations quittées dans la nouvelle mise en page ?
+1. **Point 2** : on a le choix, « sans l'historique » par défaut, avec les garde-fous du point 2.
+2. **Point 5** : canaux privés autorisés dans les équipes de pôle, créés seulement par les propriétaires (responsable du pôle, direction).
+3. **Point 9** : le fil d'activité remonte sur 30 jours.
+4. **Mise en page** : menu sous sa propre photo (statut, enregistrés, à venir, conversations quittées, réglages) ; icône des signalements à part, pour qui les traite.
+
+## 6. Animations
+
+Le porteur veut une messagerie, et plus largement un Jini, un peu plus vivants, **sans abus et sans perte de lisibilité ni de confort**. La demande générale pour tout Jini fait l'objet d'un ticket à part (issue #205, « Animations discrètes dans tout Jini »). Dans la messagerie, chaque ticket F applique ces règles aux moments suivants :
+- un nouveau message qui arrive glisse doucement en place ; la liste ne saute pas ;
+- une réaction ajoutée grossit brièvement ; un message épinglé ou envoyé le confirme d'un court retour visuel ;
+- le panneau, le passage en plein écran et l'ouverture d'un fil sous une publication se font par une transition courte qui montre d'où vient le contenu ;
+- le compteur de non lus change sans clignoter ;
+- « … est en train d'écrire » : trois points animés, discrets.
+
+Jamais d'animation en boucle hors de ce dernier cas, jamais d'animation qui retarde une action, et tout est coupé avec `prefers-reduced-motion`.
 
 Noter chaque étape dans l'issue #83, comme d'habitude.
