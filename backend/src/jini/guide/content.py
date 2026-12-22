@@ -58,14 +58,30 @@ GUIDE: tuple[Section, ...] = (
             "sur cet appareil ».",
         ),
         tour=(
-            "« Messagerie » remplace WhatsApp pour le travail : messages privés, groupes, et un "
-            "canal par pôle."
+            "« Messagerie » remplace WhatsApp pour le travail : messages privés, groupes, et des "
+            "équipes avec leurs canaux."
         ),
         theme="work",
-        summary="Des messages privés, des groupes et un canal par pôle, dans Jini.",
+        summary="Des messages privés, des groupes et des équipes avec leurs canaux, dans Jini.",
         tips=(
             "Seuls les participants lisent une conversation. Ni le Président ni un fondateur "
             "n'ouvre une conversation dont il n'est pas membre.",
+            "« Discussions » montre vos dernières conversations, « Équipes » range les canaux, et "
+            "« Activité » garde 30 jours de mentions, de réponses et de réactions.",
+            "La recherche trouve une personne, une discussion ou un message. « Écrire », à côté "
+            "d'une personne, ouvre votre conversation.",
+            "Touchez une photo ou un nom : la carte montre la fonction, le pôle et ce que vous "
+            "avez en commun.",
+            "« Créer une équipe », dans « Équipes », réunit des personnes autour d'un sujet. Vous "
+            "en êtes propriétaire et pouvez en nommer d'autres.",
+            "Un canal privé n'est lu que par les personnes choisies. Les propriétaires de l'équipe "
+            "en voient le nom et peuvent le fermer, sans lire ses messages.",
+            "Fermer un canal ou une équipe n'efface rien : tout se lit encore, et peut rouvrir.",
+            "Les trois points d'un canal règlent ce qui vous prévient, ou le masquent pour vous "
+            "seul.",
+            "@canal et @équipe préviennent tout le monde, @tous dans un groupe. À garder pour ce "
+            "qui concerne vraiment tout le monde.",
+            "L'onglet « Documents » d'une conversation réunit les fichiers qui y sont envoyés.",
             "Sur ordinateur, choisissez en haut : « Plein écran », « Panneau » à côté d'une page "
             "de Jini, ou « Fenêtre » à part. Jini retient votre choix.",
             "Votre photo ouvre ce qui n'est qu'à vous : statut, messages enregistrés, envois à "
@@ -79,7 +95,7 @@ GUIDE: tuple[Section, ...] = (
             "Une dépense, un document ou un objectif se partage depuis sa fiche : « Partager dans "
             "la messagerie ». Seules les personnes qui le voient déjà dans Jini en lisent le "
             "contenu.",
-            "Le canal de votre pôle a des onglets : les documents du pôle et, pour son "
+            "Le canal de votre pôle montre aussi les documents du coffre-fort et, pour son "
             "responsable, le budget du mois et les dépenses à valider.",
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
@@ -88,11 +104,11 @@ GUIDE: tuple[Section, ...] = (
             "« Me le rappeler », dans les actions d'un message, vous prévient à l'heure choisie.",
             "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "
             "conversation.",
-            "Le triangle marque un message important, puis urgent. Une conversation en sourdine "
-            "reste silencieuse.",
+            "Le triangle marque un message important, puis urgent. Une conversation réglée sur "
+            "« Rien » reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
-            "« Répondre dans un fil » range les réponses sous un message du canal. Vous êtes "
-            "prévenu dans les fils où vous avez écrit ou été mentionné.",
+            "« Répondre à ce message », sous un message d'un canal, garde les réponses avec lui. "
+            "Vous êtes prévenu là où vous avez écrit ou été mentionné.",
             "Un sondage demande un avis rapide : une réponse par personne, visible de tous et "
             "modifiable jusqu'à la clôture. Il ne vaut ni vote, ni décision.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
@@ -745,7 +761,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-22-6"
+NOTICE_VERSION = "2026-12-23-1"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -767,8 +783,9 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Qui les voit",
         "Chacun ne voit que ce que son rôle permet. Votre moyen de remboursement n'est visible "
         "que par la finance, et chaque consultation est journalisée. Une conversation n'est lue "
-        "que par ses participants ; la personne avec qui vous parlez à deux peut toutefois "
-        "ouvrir vos échanges passés à un groupe dont vous êtes, et le groupe l'affiche. "
+        "que par ses participants, un canal ouvert par les membres de son équipe, qui peuvent "
+        "compter un associé extérieur invité ; la personne avec qui vous parlez à deux peut "
+        "toutefois ouvrir vos échanges passés à un groupe dont vous êtes, et le groupe l'affiche. "
         "Un message signalé est montré, avec quelques messages voisins, "
         "et leur texte d'avant une correction récente, à la personne qui traite le signalement. "
         "« En ligne » n'est jamais enregistré. "

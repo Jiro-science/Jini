@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -30,13 +30,16 @@ from jini.messaging.models import (
 )
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import messaging as policy
-from jini.policies.common import PolicyDecision
+from jini.policies.common import PolicyDecision, allow
 
 CHANNEL = "jini_messaging"
 GENERAL = "Général"
 NAME_LENGTH = 80
 # Mention dans le texte : @{identifiant}. L'interface affiche le nom.
 MENTION = re.compile(r"@\{([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}")
+# Mention de tous : @{all}, @{channel}, @{team}.
+CALL = re.compile(r"@\{(all|channel|team)\}")
+CALL_NAMES = {"all": "tous", "channel": "canal", "team": "équipe"}
 
 
 # --- Personnes ---
@@ -161,12 +164,18 @@ def teams(db: Session) -> dict[uuid.UUID, tuple[policy.Team, str]]:
     """Chaque équipe vue par la règle, et son nom affiché."""
     departments = {d.id: d for d in db.scalars(select(Department))}
     members: dict[uuid.UUID, set[uuid.UUID]] = {}
-    for team_id, user_id in db.execute(
-        select(TeamMember.team_id, TeamMember.user_id).where(TeamMember.removed_at.is_(None))
+    owners: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for team_id, user_id, owner in db.execute(
+        select(TeamMember.team_id, TeamMember.user_id, TeamMember.owner).where(
+            TeamMember.removed_at.is_(None)
+        )
     ):
         members.setdefault(team_id, set()).add(user_id)
+        if owner:
+            owners.setdefault(team_id, set()).add(user_id)
     found = {}
-    for row in db.scalars(select(Team)):
+    # Relu en base à chaque appel : une fermeture décidée pendant une attente compte.
+    for row in db.scalars(select(Team).execution_options(populate_existing=True)):
         department = departments.get(row.department_id) if row.department_id else None
         name = row.name or (department.name if department else "Toute l'entreprise")
         found[row.id] = (
@@ -175,6 +184,10 @@ def teams(db: Session) -> dict[uuid.UUID, tuple[policy.Team, str]]:
                 department=row.department_id,
                 active=department.active if department else True,
                 members=frozenset(members.get(row.id, set())),
+                owners=frozenset(owners.get(row.id, set())),
+                closed=row.closed_at is not None,
+                members_create=row.members_create,
+                members_call=row.members_call,
             ),
             name,
         )
@@ -191,17 +204,33 @@ class Seen:
     hidden_until: int = 0
 
 
-def _participants(
+def participants_of(
     db: Session, ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, dict[uuid.UUID, Participant]]:
     found: dict[uuid.UUID, dict[uuid.UUID, Participant]] = {}
     for row in db.scalars(
-        select(Participant).where(
-            Participant.conversation_id.in_(list(ids)), Participant.left_at.is_(None)
-        )
+        select(Participant)
+        .where(Participant.conversation_id.in_(list(ids)), Participant.left_at.is_(None))
+        .order_by(Participant.joined_at, Participant.id)
+        .execution_options(populate_existing=True)
     ):
         found.setdefault(row.conversation_id, {})[row.user_id] = row
     return found
+
+
+def rule_of(
+    row: Conversation,
+    present: Mapping[uuid.UUID, Participant],
+    known_teams: Mapping[uuid.UUID, tuple[policy.Team, str]],
+) -> policy.Conversation:
+    return policy.Conversation(
+        kind=row.kind,
+        participants=frozenset(present),
+        team=known_teams[row.team_id][0] if row.team_id else None,
+        owners=frozenset(uid for uid, p in present.items() if p.owner),
+        general=row.general,
+        closed=row.closed_at is not None,
+    )
 
 
 def _seen(
@@ -210,8 +239,7 @@ def _seen(
     present: dict[uuid.UUID, Participant],
     known_teams: dict[uuid.UUID, tuple[policy.Team, str]],
 ) -> Seen | None:
-    team = known_teams[row.team_id][0] if row.team_id else None
-    rule = policy.Conversation(kind=row.kind, participants=frozenset(present), team=team)
+    rule = rule_of(row, present, known_teams)
     if not policy.may_read(me, rule):
         return None
     mine = present.get(me.id)
@@ -228,19 +256,31 @@ def visible_conversations(db: Session, me: policy.Person) -> list[Seen]:
     open_teams = [tid for tid, (team, _) in known.items() if policy.in_team(me, team)]
     rows = db.scalars(
         select(Conversation).where(
-            or_(Conversation.id.in_(mine), Conversation.team_id.in_(open_teams))
+            or_(
+                Conversation.id.in_(mine),
+                and_(Conversation.kind == "channel", Conversation.team_id.in_(open_teams)),
+            )
         )
     ).all()
-    present = _participants(db, [r.id for r in rows if r.kind != "channel"])
+    present = participants_of(db, [r.id for r in rows if r.kind != "channel"])
     found = [_seen(me, r, present.get(r.id, {}), known) for r in rows]
     return [s for s in found if s is not None]
 
 
+def fresh(db: Session, conversation_id: uuid.UUID) -> Conversation | None:
+    """Relue en base : une fermeture décidée pendant une attente compte."""
+    return db.scalar(
+        select(Conversation)
+        .where(Conversation.id == conversation_id)
+        .execution_options(populate_existing=True)
+    )
+
+
 def conversation_for(db: Session, me: policy.Person, conversation_id: uuid.UUID) -> Seen | None:
-    row = db.get(Conversation, conversation_id)
+    row = fresh(db, conversation_id)
     if row is None:
         return None
-    return _seen(me, row, _participants(db, [row.id]).get(row.id, {}), teams(db))
+    return _seen(me, row, participants_of(db, [row.id]).get(row.id, {}), teams(db))
 
 
 def message_for(
@@ -350,7 +390,8 @@ def readers(
     at: datetime,
     among: frozenset[uuid.UUID] | None = None,
 ) -> set[uuid.UUID]:
-    """Qui peut lire la conversation maintenant : c'est à eux que part une nouveauté.
+    """Qui peut lire la conversation maintenant : c'est à eux que part une nouveauté. D'un canal
+    privé, ses seuls membres encore dans l'équipe (RG-43).
     `among` : ne regarder que ces personnes (celles qui sont connectées)."""
     row = db.get(Conversation, conversation_id)
     if row is None:
@@ -359,9 +400,10 @@ def readers(
         candidates = everyone(db, at) if among is None else people(db, among, at)
         team = teams(db)[row.team_id][0] if row.team_id else None
         return {uid for uid, p in candidates.items() if team and policy.in_team(p, team)}
-    present = _participants(db, [row.id]).get(row.id, {})
+    present = participants_of(db, [row.id]).get(row.id, {})
     kept = set(present) if among is None else set(present) & among
-    return {uid for uid, p in people(db, kept, at).items() if p.member}
+    rule = rule_of(row, present, teams(db) if row.team_id else {})
+    return {uid for uid, p in people(db, kept, at).items() if policy.may_read(p, rule)}
 
 
 def counterpart(seen: Seen, me: uuid.UUID) -> uuid.UUID | None:
@@ -454,7 +496,7 @@ def remove_participant(
     # Un message en cours d'envoi compte encore dans son passage.
     hold(db, conversation_id, alone=True)
     row = db.get_one(Conversation, conversation_id)
-    present = _participants(db, [conversation_id]).get(conversation_id, {})
+    present = participants_of(db, [conversation_id]).get(conversation_id, {})
     name = group_title(row, present, user_id, given_names(db, present))[:NAME_LENGTH]
     removed = db.scalar(
         update(Participant)
@@ -470,7 +512,7 @@ def remove_participant(
 
 
 def set_state(
-    db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID, **values: int | bool
+    db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID, **values: int | bool | str
 ) -> None:
     statement = insert(ConversationState).values(
         conversation_id=conversation_id, user_id=user_id, **values
@@ -511,6 +553,26 @@ def states(
 
 def mentioned(body: str) -> set[uuid.UUID]:
     return {uuid.UUID(m) for m in MENTION.findall(body)}
+
+
+def calls(body: str) -> set[str]:
+    """Mentions de tous écrites dans le texte."""
+    return set(CALL.findall(body))
+
+
+def may_call(me: policy.Person, seen: Seen, body: str, before: str = "") -> PolicyDecision:
+    """`before` : texte d'avant une correction, dont les mentions ont déjà été acceptées."""
+    for word in sorted(calls(body) - calls(before)):
+        decision = policy.may_call(me, seen.rule, word)
+        if not decision.allowed:
+            return decision
+    return allow()
+
+
+def with_names(body: str, known: Mapping[uuid.UUID, str], unknown: str) -> str:
+    """Texte lisible : chaque mention remplacée par un nom."""
+    text = MENTION.sub(lambda m: "@" + known.get(uuid.UUID(m.group(1)), unknown), body)
+    return CALL.sub(lambda m: "@" + CALL_NAMES[m.group(1)], text)
 
 
 # --- Temps réel ---

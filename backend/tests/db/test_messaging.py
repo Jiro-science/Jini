@@ -149,7 +149,7 @@ def test_a_private_conversation_is_closed_to_everyone_else(chat: Chat, team: Tea
             (f"/conversations/{conversation}/messages", {"body": "?"}),
             (f"/conversations/{conversation}/read", {"seq": 1}),
             (f"/conversations/{conversation}/typing", None),
-            (f"/conversations/{conversation}/state", {"muted": True}),
+            (f"/conversations/{conversation}/state", {"notify": "none"}),
             (f"/conversations/{conversation}/name", {"name": "?"}),
             (
                 f"/conversations/{conversation}/participants",
@@ -362,26 +362,6 @@ def test_a_department_channel_belongs_to_its_department(
     assert [m["body"] for m in chat.read(late, channel)] == ["Trois taxis livrés"]
 
 
-def test_a_shared_team_is_created_and_managed_by_the_direction(chat: Chat, team: Team) -> None:
-    body = {"name": "Lancement", "people": [chat.id(team.employee)]}
-    assert _code(chat.post(team.employee, "/teams", body)) == "messaging_refused"
-    with_outsider = {"name": "Lancement", "people": [chat.id(team.associate)]}
-    assert _code(chat.post(team.president, "/teams", with_outsider)) == "messaging_refused"
-    general = chat.post(team.president, "/teams", body).json()["id"]
-    assert general in chat.seen_by(team.employee) and general not in chat.seen_by(team.finance)
-    shared = next(t for t in chat.get(team.president).json()["teams"] if t["kind"] == "shared")
-    assert shared["can_manage"]
-    member = {"person_id": chat.id(team.finance)}
-    # La finance est de la direction, mais pas membre : l'équipe lui est inconnue.
-    assert _code(chat.post(team.finance, f"/teams/{shared['id']}/members", member)) == (
-        "team_not_found"
-    )
-    assert chat.post(team.president, f"/teams/{shared['id']}/members", member).status_code == 200
-    assert general in chat.seen_by(team.finance)
-    chat.post(team.president, f"/teams/{shared['id']}/members/remove", member)
-    assert general not in chat.seen_by(team.finance)
-
-
 def test_unread_mentions_and_personal_settings(chat: Chat, team: Team) -> None:
     group = chat.group(team.employee, team.finance, team.president)
     call = f"@{{{chat.id(team.finance)}}} peux-tu regarder ?"
@@ -398,12 +378,12 @@ def test_unread_mentions_and_personal_settings(chat: Chat, team: Team) -> None:
     # Une lecture en retard ne fait pas revenir en arrière.
     chat.post(team.finance, f"/conversations/{group}/read", {"seq": 1})
     assert chat.line(team.finance, group)["unread"] == 0
-    for change in ({"muted": True}, {"pinned": True}, {"unread": True}):
+    for change in ({"notify": "none"}, {"pinned": True}, {"unread": True}):
         chat.post(team.finance, f"/conversations/{group}/state", change)
     line = chat.line(team.finance, group)
-    assert line["muted"] and line["pinned"] and line["marked_unread"]
+    assert line["notify"] == "none" and line["pinned"] and line["marked_unread"]
     other = chat.line(team.president, group)
-    assert not (other["muted"] or other["pinned"] or other["marked_unread"])
+    assert not (other["notify"] == "none" or other["pinned"] or other["marked_unread"])
 
     # Le compteur du menu : en sourdine, seule une mention compte.
     def waiting(sub: str) -> int:
@@ -928,7 +908,7 @@ def test_notifications_reach_the_right_devices(
     assert notify(first) == {endpoint(team.finance), endpoint(team.president)}
     # Appareil disparu : oublié. Conversation en sourdine : silence.
     assert notify(first) == {endpoint(team.finance)}
-    chat.post(team.finance, f"/conversations/{group}/state", {"muted": True})
+    chat.post(team.finance, f"/conversations/{group}/state", {"notify": "none"})
     assert notify(first) == set()
     # Canal : seulement la personne mentionnée.
     general = next(

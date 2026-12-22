@@ -24,13 +24,27 @@ class Notice:
 
 
 def mention(db: Session, seen: service.Seen, row: Message, body: str, at: datetime) -> None:
-    """Seuls les participants sont mentionnés : une mention ne révèle rien à un tiers."""
-    called = service.mentioned(body)
-    if called:
-        for uid in called & service.readers(db, seen.row.id, at):
-            db.execute(
-                insert(Mention).values(message_id=row.id, user_id=uid).on_conflict_do_nothing()
+    """Seuls les lecteurs sont mentionnés : une mention ne révèle rien à un tiers. Le droit de
+    prévenir tout le monde se vérifie avant (`service.may_call`)."""
+    named, called = service.mentioned(body), service.calls(body)
+    if not named and not called:
+        return
+    readers = service.readers(db, seen.row.id, at)
+    for uid in named & readers:
+        # En personne : l'emporte sur une mention de tous déjà notée.
+        db.execute(
+            insert(Mention)
+            .values(message_id=row.id, user_id=uid)
+            .on_conflict_do_update(
+                index_elements=[Mention.message_id, Mention.user_id], set_={"everyone": False}
             )
+        )
+    for uid in readers - named - {row.author_id} if called else set():
+        db.execute(
+            insert(Mention)
+            .values(message_id=row.id, user_id=uid, everyone=True)
+            .on_conflict_do_nothing()
+        )
 
 
 def announce(db: Session, seen: service.Seen, row: Message, body: str) -> Notice:

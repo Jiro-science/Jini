@@ -35,7 +35,19 @@ from jini.http.rate_limit import RateLimit
 from jini.identity.models import User, UserSession
 from jini.identity.permissions import Permission, effective_permissions, roles_of
 from jini.identity.sessions import CurrentSession, now
-from jini.messaging import cards, delivery, former, later, polls, push, service, tabs, threads
+from jini.messaging import (
+    activity,
+    cards,
+    delivery,
+    former,
+    later,
+    ownership,
+    polls,
+    push,
+    service,
+    tabs,
+    threads,
+)
 from jini.messaging.access import (
     DB,
     FORMER,
@@ -69,7 +81,6 @@ from jini.messaging.models import (
     Reaction,
     SavedMessage,
     Team,
-    TeamMember,
 )
 from jini.messaging.reports import concerned, handles, waiting_reports
 from jini.organisation.models import PersonProfile
@@ -80,6 +91,8 @@ router = APIRouter(prefix="/messaging", tags=["messaging"])
 
 MAX_BODY = 4000
 MAX_FILES = 10
+# Réponses montrées sous une publication, avant de demander les autres.
+REPLIES = 3
 PAGE = 50
 # Fils suivis montrés dans les détails d'un canal.
 FOLLOWED = 20
@@ -100,6 +113,7 @@ MAX_NAME = 80
 BLANKS = "\u115f\u1160\u2800\u3164\uffa0"
 
 Priority = Literal["normal", "important", "urgent"]
+Notify = Literal["all", "mentions", "none"]
 
 
 def _clean(body: str) -> str:
@@ -170,17 +184,31 @@ class ConversationLine(BaseModel):
     # Fils suivis qui ont une nouveauté (canal).
     threads_unread: int
     marked_unread: bool
-    muted: bool
     pinned: bool
+    # Canal : privé, fermé (lui-même ou son équipe), masqué pour soi.
+    private: bool
+    closed: bool
+    hidden: bool
+    notify: Notify
 
 
 class TeamOut(BaseModel):
     id: uuid.UUID
     kind: Literal["company", "department", "shared"]
     name: str
+    # Sans logo, l'initiale sur cette couleur. `logo` change avec l'image.
+    color: Literal["green", "amber", "blue", "purple", "navy"]
+    logo: uuid.UUID | None
+    closed: bool
     can_add_channel: bool
+    # Propriétaire, déduit ou nommé : voit les réglages et tous les canaux.
+    owner: bool
     can_manage: bool
+    can_leave: bool
+    members_create: bool
+    members_call: bool
     members: list[uuid.UUID]
+    owners: list[uuid.UUID]
 
 
 class Overview(BaseModel):
@@ -197,6 +225,8 @@ class Overview(BaseModel):
     reports_to_handle: int
     # Rappels arrivés et envois prévus qui attendent une décision.
     later: int
+    # Éléments non lus du fil d'activité.
+    activity: int
 
 
 class UnreadOut(BaseModel):
@@ -253,6 +283,8 @@ class MessageOut(BaseModel):
 
 class MessagePage(BaseModel):
     messages: list[MessageOut]
+    # Canal : les dernières réponses de chaque publication de la page.
+    replies: list[MessageOut] = []
     has_older: bool
     has_newer: bool
 
@@ -277,6 +309,12 @@ class ConversationOut(BaseModel):
     why_not: str | None
     can_change: bool
     can_pin: bool
+    # Fermer ou rouvrir ce canal.
+    can_close: bool
+    # Propriétaires d'un canal privé.
+    owners: list[uuid.UUID]
+    # Mentions de tous permises ici à cette personne.
+    calls: list[Literal["all", "channel", "team"]]
     pinned: list[MessageOut]
     # Fils que la personne suit : les nouveautés d'abord.
     threads: list[MessageOut]
@@ -318,11 +356,6 @@ class Done(BaseModel):
 
 class DirectIn(BaseModel):
     person_id: uuid.UUID
-
-
-class TeamIn(BaseModel):
-    name: Name
-    people: list[uuid.UUID] = Field(min_length=1, max_length=100)
 
 
 class GroupIn(BaseModel):
@@ -376,7 +409,8 @@ class ReadIn(BaseModel):
 
 
 class StateIn(BaseModel):
-    muted: bool | None = None
+    notify: Notify | None = None
+    hidden: bool | None = None
     pinned: bool | None = None
     unread: bool | None = None
 
@@ -564,7 +598,10 @@ def _unread(
         )
         .group_by(Message.conversation_id)
     )
-    called = new.join(Mention, (Mention.message_id == Message.id) & (Mention.user_id == me))
+    # Un canal masqué ne compte plus qu'une mention en personne.
+    called = new.join(Mention, (Mention.message_id == Message.id) & (Mention.user_id == me)).where(
+        or_(~Mention.everyone, ~ConversationState.hidden)
+    )
     return (
         {cid: count for cid, count in db.execute(new)},
         {cid: count for cid, count in db.execute(called)},
@@ -603,6 +640,36 @@ def _known_before(
     found = set(db.scalars(select(Message.author_id).where(wrote).distinct()))
     found |= set(db.scalars(select(Participant.user_id).where(present)))
     return found | former.authors(db, me, at) | concerned(db, me.id, people.values())
+
+
+# Couleur des équipes créées par Jini ; une équipe commune choisit la sienne.
+FIXED_COLORS = {"company": "navy", "department": "blue", "shared": "green"}
+
+
+def _team_out(
+    row: Team,
+    team: policy.Team,
+    name: str,
+    me: policy.Person,
+    people: Mapping[uuid.UUID, policy.Person],
+) -> TeamOut:
+    owners = [uid for uid, p in people.items() if policy.owns_team(p, team)]
+    return TeamOut(
+        id=row.id,
+        kind=team.kind,  # type: ignore[arg-type]
+        name=name,
+        color=row.color or FIXED_COLORS[team.kind],  # type: ignore[arg-type]
+        logo=row.logo_file_id,
+        closed=team.closed,
+        can_add_channel=policy.may_create_channel(me, team).allowed,
+        owner=me.id in owners,
+        can_manage=policy.may_manage_team(me, team).allowed,
+        can_leave=team.kind == "shared" and policy.may_step_down(me.id, frozenset(owners)).allowed,
+        members_create=team.members_create,
+        members_call=team.members_call,
+        members=[uid for uid, p in people.items() if policy.in_team(p, team)],
+        owners=owners,
+    )
 
 
 @router.get("", response_model=Overview)
@@ -667,7 +734,7 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         lines.append(
             ConversationLine(
                 id=s.row.id,
-                kind=s.row.kind,  # type: ignore[arg-type]
+                kind="channel" if s.rule.is_channel else s.row.kind,  # type: ignore[arg-type]
                 name=title(s, other),
                 named=s.row.name is not None or other is not None,
                 team_id=s.row.team_id,
@@ -678,20 +745,16 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
                 mentions=called.get(s.row.id, 0),
                 threads_unread=in_threads.get(s.row.id, 0),
                 marked_unread=state.unread,
-                muted=state.muted,
                 pinned=state.pinned,
+                private=s.row.kind == "private",
+                closed=s.rule.closed or (s.rule.team is not None and s.rule.team.closed),
+                hidden=state.hidden,
+                notify=state.notify or policy.default_level(s.row.kind),  # type: ignore[arg-type]
             )
         )
-    everyone_inside = [uid for uid, p in people.items() if p.internal]
+    team_rows = {row.id: row for row in db.scalars(select(Team))}
     team_lines = [
-        TeamOut(
-            id=tid,
-            kind=team.kind,  # type: ignore[arg-type]
-            name=name,
-            can_add_channel=policy.may_create_channel(me, team).allowed,
-            can_manage=policy.may_change_team(me, team).allowed,
-            members=[uid for uid in everyone_inside if policy.in_team(people[uid], team)],
-        )
+        _team_out(team_rows[tid], team, name, me, people)
         for tid, (team, name) in service.teams(db).items()
         if policy.in_team(me, team)
     ]
@@ -734,13 +797,14 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         former=former.groups(db, me, at),
         reports_to_handle=len(waiting_reports(db, me.id, people.values())),
         later=later.to_look_at(db, me),
+        activity=activity.count(db, me, at),
     )
 
 
 @router.get("/unread", response_model=UnreadOut)
 def unread_count(request: Request, session: Reader, db: DB) -> UnreadOut:
-    """Compteur du menu : conversations qui attendent une lecture. En sourdine, seule une mention
-    compte."""
+    """Compteur du menu : conversations qui attendent une lecture. Sans notification, seule une
+    mention compte ; masqué, seule une mention en personne."""
     me = service.person(db, session.user_id, now(request))
     seen = service.visible_conversations(db, me)
     states = service.states(db, me.id, seen)
@@ -755,7 +819,9 @@ def unread_count(request: Request, session: Reader, db: DB) -> UnreadOut:
         conversations=sum(
             1
             for cid, state in states.items()
-            if state.unread or cid in mentioned or (cid in waiting and not state.muted)
+            if state.unread
+            or cid in mentioned
+            or (cid in waiting and state.notify != "none" and not state.hidden)
         )
     )
 
@@ -855,9 +921,35 @@ def rename(
     me = service.person(db, session.user_id, now(request))
     seen = settled(db, me, conversation_id)
     check(policy.may_change_participants(me, seen.rule))
+    if seen.row.kind != "group":
+        raise refused(409, "messaging_refused", "Le nom d'un canal ne change pas.")
     seen.row.name = data.name
     service.announce(db, "conversation", seen.row.id, by=me.id)
     return Done()
+
+
+def _audit_member(
+    request: Request,
+    db: Session,
+    what: str,
+    channel: uuid.UUID,
+    by: uuid.UUID,
+    person: uuid.UUID,
+    at: datetime,
+) -> None:
+    ownership.audit(
+        db,
+        f"message_channel.{what}",
+        channel,
+        at,
+        by=by,
+        kind="message_channel",
+        context=Context(
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+        ),
+        user_id=person,
+    )
 
 
 @router.post("/conversations/{conversation_id}/participants", response_model=Done)
@@ -868,10 +960,25 @@ def add_participant(
     seen = settled(db, me, conversation_id)
     at = now(request)
     check(policy.may_change_participants(me, seen.rule))
-    check(policy.may_join_group(service.person(db, data.person_id, at)))
-    # Qui n'a pas tout l'historique ne peut pas l'ouvrir à un autre.
-    share = data.share_history and seen.hidden_until == 0
-    service.add_participant(db, seen.row.id, data.person_id, by=me.id, at=at, share_history=share)
+    person = service.person(db, data.person_id, at)
+    if seen.rule.team is not None:
+        if not policy.in_team(person, seen.rule.team):
+            raise refused(
+                403, "messaging_refused", "Un canal privé réunit des membres de l'équipe."
+            )
+        if seen.rule.closed or seen.rule.team.closed:
+            raise refused(409, "channel_closed", "Ce canal est fermé.")
+        # Un canal montre tout son historique à qui y entre.
+        share = True
+    else:
+        check(policy.may_join_group(person))
+        # Qui n'a pas tout l'historique ne peut pas l'ouvrir à un autre.
+        share = data.share_history and seen.hidden_until == 0
+    added = service.add_participant(
+        db, seen.row.id, person.id, by=me.id, at=at, share_history=share
+    )
+    if added and seen.rule.team is not None:
+        _audit_member(request, db, "member_added", seen.row.id, me.id, person.id, at)
     service.announce(db, "conversation", seen.row.id, by=me.id)
     return Done()
 
@@ -880,14 +987,18 @@ def add_participant(
 def remove_participant(
     request: Request, conversation_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
 ) -> Done:
-    """Quitter un groupe, ou en retirer quelqu'un."""
+    """Quitter un groupe ou un canal privé, ou en retirer quelqu'un."""
     me = service.person(db, session.user_id, now(request))
     seen = settled(db, me, conversation_id)
     # Pris après l'attente : une correction déjà enregistrée date d'avant le départ.
     at = now(request)
-    if seen.row.kind != "group" or data.person_id != me.id:
+    if seen.row.kind not in ("group", "private") or data.person_id != me.id:
         check(policy.may_change_participants(me, seen.rule))
     if service.remove_participant(db, seen.row.id, data.person_id, at):
+        if seen.row.kind == "private":
+            _audit_member(request, db, "member_removed", seen.row.id, me.id, data.person_id, at)
+            # Dernier propriétaire parti : un autre le devient, ou le canal se ferme.
+            ownership.settle_channel(db, seen.row.id, at)
         service.announce(db, "conversation", seen.row.id, by=me.id, removed=str(data.person_id))
     return Done()
 
@@ -899,10 +1010,8 @@ def detail(
     at = now(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
-    if seen.row.kind == "channel":
-        participants = service.readers(db, seen.row.id, at)
-    else:
-        participants = set(seen.rule.participants)
+    channel = seen.rule.is_channel
+    participants = service.readers(db, seen.row.id, at) if channel else set(seen.rule.participants)
     write = service.may_write(db, me, seen, at)
     pinned = db.scalars(
         select(Message)
@@ -916,12 +1025,12 @@ def detail(
         .limit(PAGE)
     ).all()
     followed: list[MessageOut] = []
-    if seen.row.kind == "channel":
+    if channel:
         order = [t.root for t in threads.followed(db, me.id, seen.row.id, FOLLOWED)]
         roots = {m.id: m for m in db.scalars(select(Message).where(Message.id.in_(order)))}
         followed = messages_out(request, db, session, [roots[i] for i in order], seen.hidden_until)
     read_until: list[ReadUntil] = []
-    if seen.row.kind != "channel" and _receipts_on(db, me.id):
+    if not channel and _receipts_on(db, me.id):
         silent = set(
             db.scalars(
                 select(MessagingPreference.user_id).where(~MessagingPreference.read_receipts)
@@ -945,6 +1054,9 @@ def detail(
         why_not=None if write.allowed else write.reason,
         can_change=policy.may_change_participants(me, seen.rule).allowed,
         can_pin=policy.may_pin(me, seen.rule).allowed,
+        can_close=policy.may_close_channel(me, seen.rule).allowed,
+        owners=sorted(seen.rule.owners),
+        calls=[word for word in policy.CALLS if policy.may_call(me, seen.rule, word).allowed],  # type: ignore[misc]
         pinned=messages_out(request, db, session, pinned, seen.hidden_until),
         threads=followed,
         department_id=department,
@@ -964,10 +1076,15 @@ def detail(
 def change_state(
     request: Request, conversation_id: uuid.UUID, data: StateIn, session: Writer, db: DB
 ) -> Done:
-    """Sourdine, épinglée en haut, marquée comme non lue : pour soi seulement."""
+    """Notifications, canal masqué, épinglée en haut, marquée comme non lue : pour soi seulement."""
     me = service.person(db, session.user_id, now(request))
     seen = conversation(db, me, conversation_id)
     values = data.model_dump(exclude_none=True)
+    if data.hidden and not seen.rule.is_channel:
+        raise refused(422, "not_a_channel", "Seul un canal se masque.")
+    if data.notify is not None:
+        # Lu par la version précédente du code, si elle est relancée.
+        values["muted"] = data.notify == "none"
     if values:
         service.states(db, me.id, [seen])
         service.set_state(db, seen.row.id, me.id, **values)
@@ -985,7 +1102,7 @@ def mark_read(
         return Done()
     until = min(data.seq, service.last_seq(db, seen.row.id))
     service.set_state(db, seen.row.id, me.id, read_until=until, unread=False)
-    if seen.row.kind != "channel" and _receipts_on(db, me.id):
+    if not seen.rule.is_channel and _receipts_on(db, me.id):
         service.announce(db, "read", seen.row.id, by=me.id)
     return Done()
 
@@ -1003,115 +1120,6 @@ def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB
     seen = writable(db, me, seen, at)
     service.announce(db, "typing", seen.row.id, by=me.id)
     return Done()
-
-
-# --- Équipes ---
-
-
-@router.post("/teams", response_model=ConversationRef, status_code=201)
-def create_team(request: Request, data: TeamIn, session: Writer, db: DB) -> ConversationRef:
-    """Équipe commune à plusieurs pôles ; renvoie son canal « Général »."""
-    at = now(request)
-    me = service.person(db, session.user_id, at)
-    check(policy.may_create_team(me))
-    act_limit.hit(str(me.id))
-    team = Team(kind="shared", name=data.name, created_by=me.id, created_at=at)
-    db.add(team)
-    db.flush()
-    for uid in {me.id, *data.people}:
-        _add_member(db, team.id, uid, me.id, at)
-    row = Conversation(
-        kind="channel",
-        name=service.GENERAL,
-        team_id=team.id,
-        general=True,
-        created_by=me.id,
-        created_at=at,
-    )
-    db.add(row)
-    db.flush()
-    service.announce(db, "conversation", row.id, by=me.id)
-    return ConversationRef(id=row.id)
-
-
-def _add_member(
-    db: Session, team_id: uuid.UUID, user_id: uuid.UUID, by: uuid.UUID, at: datetime
-) -> None:
-    if not service.person(db, user_id, at).internal:
-        raise refused(403, "messaging_refused", "Un associé extérieur n'entre pas dans une équipe.")
-    db.execute(
-        insert(TeamMember)
-        .values(team_id=team_id, user_id=user_id, added_by=by, added_at=at)
-        .on_conflict_do_nothing()
-    )
-
-
-def _team(db: Session, me: policy.Person, team_id: uuid.UUID) -> policy.Team:
-    act_limit.hit(str(me.id))
-    found = service.teams(db).get(team_id)
-    if found is None or not policy.in_team(me, found[0]):
-        raise refused(404, "team_not_found", "Équipe introuvable.")
-    return found[0]
-
-
-def _announce_team(db: Session, team_id: uuid.UUID, by: uuid.UUID, removed: str = "") -> None:
-    general = db.scalar(
-        select(Conversation.id).where(Conversation.team_id == team_id, Conversation.general)
-    )
-    if general is not None:
-        extra = {"removed": removed} if removed else {}
-        service.announce(db, "conversation", general, by=by, **extra)
-
-
-@router.post("/teams/{team_id}/members", response_model=Done)
-def add_member(
-    request: Request, team_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
-) -> Done:
-    at = now(request)
-    me = service.person(db, session.user_id, at)
-    check(policy.may_change_team(me, _team(db, me, team_id)))
-    _add_member(db, team_id, data.person_id, me.id, at)
-    _announce_team(db, team_id, me.id)
-    return Done()
-
-
-@router.post("/teams/{team_id}/members/remove", response_model=Done)
-def remove_member(
-    request: Request, team_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
-) -> Done:
-    at = now(request)
-    me = service.person(db, session.user_id, at)
-    check(policy.may_change_team(me, _team(db, me, team_id)))
-    row = db.scalar(
-        select(TeamMember)
-        .where(
-            TeamMember.team_id == team_id,
-            TeamMember.user_id == data.person_id,
-            TeamMember.removed_at.is_(None),
-        )
-        .with_for_update()
-    )
-    if row is not None:
-        row.removed_at = at
-        db.flush()
-        _announce_team(db, team_id, me.id, str(data.person_id))
-    return Done()
-
-
-@router.post("/teams/{team_id}/channels", response_model=ConversationRef, status_code=201)
-def create_channel(
-    request: Request, team_id: uuid.UUID, data: NameIn, session: Writer, db: DB
-) -> ConversationRef:
-    at = now(request)
-    me = service.person(db, session.user_id, at)
-    check(policy.may_create_channel(me, _team(db, me, team_id)))
-    row = Conversation(
-        kind="channel", name=data.name, team_id=team_id, created_by=me.id, created_at=at
-    )
-    db.add(row)
-    db.flush()
-    service.announce(db, "conversation", row.id, by=me.id)
-    return ConversationRef(id=row.id)
 
 
 # --- Messages ---
@@ -1160,8 +1168,14 @@ def messages(
     def exists(condition: object) -> bool:
         return db.scalar(base.where(condition).limit(1)) is not None  # type: ignore[arg-type]
 
+    replies = (
+        threads.latest(db, [r.id for r in rows], REPLIES, seen.hidden_until)
+        if thread is None and seen.rule.is_channel
+        else []
+    )
     return MessagePage(
         messages=messages_out(request, db, session, rows, seen.hidden_until),
+        replies=messages_out(request, db, session, replies, seen.hidden_until),
         has_older=bool(rows) and exists(Message.seq < rows[0].seq),
         has_newer=bool(rows) and exists(Message.seq > rows[-1].seq),
     )
@@ -1199,6 +1213,7 @@ def send(
     wanted = list(dict.fromkeys(data.attachments))
     if not body and not wanted and data.card is None:
         raise refused(422, "message_empty", "Écrivez un message ou joignez un fichier.")
+    check(service.may_call(me, seen, body))
     root = _root(db, me, seen, data.thread_id) if data.thread_id else None
     if data.reply_to is not None:
         cited, _ = message(db, me, data.reply_to)
@@ -1299,7 +1314,9 @@ def edit(
     body = _clean(data.body)
     if not body:
         raise refused(422, "message_empty", "Écrivez un message, ou supprimez-le.")
-    if body != body_of(box, row):
+    before = body_of(box, row) or ""
+    if body != before:
+        check(service.may_call(me, seen, body, before))
         db.add(MessageVersion(message_id=row.id, body=row.body, replaced_at=at))
         row.body = box.encrypt(body.encode(), row.id)
         row.edited_at = at
@@ -1334,10 +1351,18 @@ def react(
         raise refused(409, "message_deleted", "Ce message est supprimé.")
     db.execute(
         insert(Reaction)
-        .values(message_id=row.id, user_id=me.id, reaction=data.reaction, active=data.active)
+        .values(
+            message_id=row.id,
+            user_id=me.id,
+            reaction=data.reaction,
+            active=data.active,
+            reacted_at=at,
+        )
         .on_conflict_do_update(
             index_elements=[Reaction.message_id, Reaction.user_id, Reaction.reaction],
-            set_={"active": data.active},
+            set_={"active": data.active, "reacted_at": at},
+            # La même réaction envoyée deux fois ne se signale qu'une.
+            where=Reaction.active.is_distinct_from(data.active),
         )
     )
     service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
@@ -1499,7 +1524,7 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
         body = reveal(box, row.body, row.id)
         if not body:
             continue
-        shown = service.MENTION.sub(lambda m: "@" + known.get(uuid.UUID(m.group(1)), FORMER), body)
+        shown = service.with_names(body, known, FORMER)
         position = _fold(shown).find(wanted)
         if position < 0:
             continue

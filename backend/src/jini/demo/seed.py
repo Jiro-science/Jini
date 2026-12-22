@@ -1193,6 +1193,34 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         )
         s.as_("salarie").post(f"/messaging/messages/{poll['id']}/remind", {"remind_at": tomorrow})
 
+        # Étape F2 (#209) : une équipe commune à deux propriétaires, une associée extérieure
+        # invitée, un canal privé ; les mentions de tous nourrissent l'activité (#210).
+        launch = s.as_("chef-pole").post(
+            "/messaging/teams",
+            {
+                "name": "Lancement Libreville",
+                "color": "amber",
+                "people": [_uid(s, who) for who in ("commercial", "salarie", "president")],
+            },
+        )["id"]
+        overview = s.as_("chef-pole").get("/messaging")
+        room = next(c for c in overview["conversations"] if c["id"] == launch)
+        team = f"/messaging/teams/{room['team_id']}"
+        s.as_("chef-pole").post(
+            f"{team}/owners", {"person_id": _uid(s, "commercial"), "owner": True}
+        )
+        s.as_("chef-pole").post(f"{team}/members", {"person_id": _uid(s, "associe")})
+        opening = say(
+            "chef-pole", launch, "@{team} Ouverture le 15 : 20 véhicules, dépôt d'Owendo."
+        )
+        say("commercial", launch, "La radio confirme trois passages.", thread_id=opening)
+        say("associe", launch, "Merci, je relaie autour de moi.", thread_id=opening)
+        hiring = s.as_("chef-pole").post(
+            f"{team}/channels",
+            {"name": "Recrutement", "private": True, "people": [_uid(s, "commercial")]},
+        )["id"]
+        say("chef-pole", hiring, "Deux entretiens de chauffeurs jeudi matin.")
+
     s.step("Messagerie : canaux, conversation privée et groupe", messages)
 
 

@@ -308,7 +308,7 @@ def test_an_urgent_message_respects_the_muted_conversation(
     from jini.messaging.models import Message
 
     group = chat.group(team.employee, team.finance, team.president)
-    chat.post(team.finance, f"/conversations/{group}/state", {"muted": True})
+    chat.post(team.finance, f"/conversations/{group}/state", {"notify": "none"})
     message = chat.say(team.employee, group, "Vite", priority="urgent")["id"]
     with Session(app_engine) as db:
         row = db.get_one(Message, uuid.UUID(message))
