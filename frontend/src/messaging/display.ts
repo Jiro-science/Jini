@@ -83,7 +83,7 @@ export function savePlace(display: Display, place: Place) {
 
 // --- Passer d'un affichage à l'autre ---
 
-/** Dernière page de Jini vue dans cet onglet, hors messagerie. */
+/** Page de Jini d'où l'on a ouvert la messagerie, dans cet onglet. */
 export function backPage(): string {
   const found = read('sessionStorage', BACK) ?? '/'
   return /^\/(?!\/)/.test(found) ? found : '/'
@@ -158,7 +158,6 @@ export function usePanel(path: string) {
   const elsewhere = path !== FULL_PATH && path !== WINDOW_PATH
 
   useEffect(() => {
-    if (elsewhere && path !== '/sign-in') keep('sessionStorage', BACK, path)
     const query = window.matchMedia(WIDE)
     const resized = () => setWide(query.matches)
     const returned = () => {
@@ -176,7 +175,7 @@ export function usePanel(path: string) {
       query.removeEventListener('change', resized)
       window.removeEventListener(RETURNED, returned)
     }
-  }, [elsewhere, path])
+  }, [elsewhere])
 
   const close = useCallback(() => {
     keep('sessionStorage', OPEN, '')
@@ -186,12 +185,14 @@ export function usePanel(path: string) {
   /** « Messagerie » dans le menu : l'affichage choisi. Faux : suivre le lien. */
   const show = useCallback((): boolean => {
     const display = savedDisplay()
+    // Noté seulement en ouvrant la messagerie : rien dans l'onglet pour qui ne s'en sert pas.
+    if (elsewhere) keep('sessionStorage', BACK, path)
     if (display === 'window') return openApart({ conversation: null, thread: null })
     if (display === 'full' || !wide || !elsewhere) return false
     keep('sessionStorage', OPEN, '1')
     setOpen(true)
     return true
-  }, [wide, elsewhere])
+  }, [wide, elsewhere, path])
 
   return { shown: open && wide && elsewhere, turn, close, show }
 }

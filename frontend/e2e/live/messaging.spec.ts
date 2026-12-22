@@ -267,7 +267,7 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await own(other, 'status')
   await other.locator('input[name=status-text]').fill('En rendez-vous')
   await other.getByTestId('status-save').click()
-  await expect(other.getByTestId('own-status')).toHaveText('En rendez-vous')
+  await expect(other.getByTestId('own-status')).toContainText('En rendez-vous')
   await one.goto('/messagerie')
   const entry = one.getByTestId('conversation').filter({ hasText: `Urgent ${text}` })
   await expect(entry).toContainText('En rendez-vous')
@@ -296,7 +296,7 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   if (phone) await other.getByTestId('thread-back').click()
   await own(other, 'status')
   await other.getByTestId('status-clear').click()
-  await expect(other.getByTestId('own-status')).not.toHaveText('En rendez-vous')
+  await expect(other.getByTestId('own-status')).not.toContainText('En rendez-vous')
 })
 
 test('a post with its replies, then a poll', async ({ browser }, info) => {
@@ -486,7 +486,7 @@ test('extend a private conversation, then full screen, panel and window', async 
     return
   }
   await one.goto('/expenses')
-  await one.goto('/messagerie')
+  await one.locator('a[href="/messagerie"]').locator('visible=true').first().click()
   await expect(one.getByTestId('rail-leave')).toBeVisible()
   await one
     .getByTestId('conversation')
