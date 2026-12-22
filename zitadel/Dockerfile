@@ -35,7 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends unzip && corepa
  && /zitadel-corrige --version \
  && cd / && rm -rf /src /root/go /root/.cache /root/.local /var/lib/apt/lists/*
 
-FROM ghcr.io/zitadel/zitadel:v4.20.5@sha256:cb21fe73badfe44972bb24a66cf0ebce6a8dc63ab8ed24567af6b731bd8bbf45 AS officiel
+FROM ghcr.io/zitadel/zitadel:v4.23.1@sha256:7c0498f653f4274d6d39637a15721f81f0ca36991cadfe90f1bc04e8692b914b AS officiel
 
 FROM officiel AS corrige
 COPY --from=programme --chmod=0755 /zitadel-corrige /app/zitadel
