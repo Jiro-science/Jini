@@ -211,11 +211,15 @@ GUIDE: tuple[Section, ...] = (
         (
             "Ouvrez « Documents ».",
             "Cliquez sur un document pour le lire.",
+            "Si une lecture vous est demandée, ouvrez le document, puis cliquez sur « J'ai lu ».",
         ),
         theme="work",
         summary=("Statuts, contrats et assurances sont rangés au même endroit."),
         tips=(
             "Vous ne voyez que les documents qui vous concernent.",
+            "Le Président, la finance, les responsables de pôle et la personne qui a ajouté un "
+            "document peuvent en demander la lecture, avec une échéance, à qui le voit déjà ; "
+            "« Demander une lecture » montre ensuite qui a lu.",
             "Gardez toujours les originaux importants ailleurs.",
         ),
     ),
@@ -327,6 +331,8 @@ GUIDE: tuple[Section, ...] = (
             "Chaque mois : ajoutez primes, absences, congés et avances.",
             "Téléchargez le fichier du mois et donnez-le au comptable.",
             "Renvoyez son fichier dans Jini, vérifiez, puis créez les fiches.",
+            "Le comptable fait ses fiches lui-même ? Choisissez « Déposer les fiches du mois ».",
+            "Vérifiez à qui va chaque fiche, corrigez ou retirez une ligne, puis envoyez.",
         ),
         theme="money",
         summary=(
@@ -335,6 +341,42 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Jini ne calcule ni cotisation ni impôt.",
             "Une erreur ? Faites une fiche corrigée. L'ancienne reste visible.",
+        ),
+    ),
+    Section(
+        "partenaires",
+        P.PARTNERS_USE,
+        "Suivre les partenaires",
+        "/partenaires",
+        (
+            "Ouvrez « Partenaires » : une ligne par partenaire, avec son statut.",
+            "Cliquez sur un partenaire pour voir pourquoi, l'historique et les commentaires.",
+            "Le référent change le statut en disant pourquoi ; les autres commentent.",
+            "Quand c'est prêt, le référent clique sur « Envoyer à la signature ».",
+        ),
+        theme="work",
+        summary=("De la première prise de contact à la signature, chacun suit où on en est."),
+        tips=(
+            "La direction crée les fiches et choisit un référent.",
+            "Vous voyez les partenaires de votre pôle ;"
+            " la direction et les fondateurs voient tout.",
+            "« Signé » arrive seul quand tout le monde a signé ; le contrat va dans les documents.",
+        ),
+    ),
+    Section(
+        "masse-salariale",
+        P.PAYROLL_MASS_READ,
+        "Voir la masse salariale",
+        "/masse-salariale",
+        (
+            "Ouvrez « Masse salariale ».",
+            "Choisissez le mois : le total, puis une ligne par pôle.",
+        ),
+        theme="money",
+        summary=("Ce que coûtent les salaires de base, sans jamais montrer celui d'une personne."),
+        tips=(
+            "Un pôle de moins de deux personnes rejoint « Autres pôles ».",
+            "Sous deux personnes, rien n'est montré.",
         ),
     ),
     Section(

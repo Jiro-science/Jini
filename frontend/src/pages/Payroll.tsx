@@ -3,17 +3,21 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   ApiError,
   cancelPayrollItem,
+  depositPayslips,
   exportPayroll,
   fetchPayroll,
+  matchPayslips,
   NotSignedInError,
   payrollAction,
   payslipLink,
   previewPayroll,
   uploadFile,
+  uploadPatiently,
   type PayrollEmployee,
   type PayrollItemKind,
   type PayrollPreview,
   type PayrollView,
+  type StoredFile,
 } from '../api'
 import Dialog from '../components/Dialog'
 import FileDrop from '../components/FileDrop'
@@ -79,6 +83,7 @@ export default function Payroll() {
   const [done, setDone] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [received, setReceived] = useState<{ id: string; preview: PayrollPreview } | null>(null)
+  const [batch, setBatch] = useState<BatchLine[] | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -128,6 +133,20 @@ export default function Payroll() {
     try {
       const stored = await uploadFile(file)
       setReceived({ id: stored.id, preview: await previewPayroll(period, stored.id) })
+    } catch (error) {
+      setFailure(message(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function receivePayslips(files: File[]) {
+    if (files.length === 0) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      const matches = await matchPayslips(files.map((f) => f.name))
+      setBatch(files.map((file, i) => ({ file, userId: matches[i]?.user_id ?? '', rationale: '' })))
     } catch (error) {
       setFailure(message(error))
     } finally {
@@ -198,6 +217,15 @@ export default function Payroll() {
               onFiles={(files) => void receive(files)}
               testId="payroll-file"
             />
+            <FileDrop
+              label="Déposer les fiches du mois"
+              hint="Plusieurs PDF d'un coup : Jini propose à qui va chaque fiche"
+              accept=".pdf"
+              icon="files"
+              busy={busy}
+              onFiles={(files) => void receivePayslips(files)}
+              testId="payroll-batch-files"
+            />
           </section>
           <section className="panel">
             <div className="panel-head">
@@ -239,6 +267,24 @@ export default function Payroll() {
           failure={failure}
           onFailure={(error) => setFailure(message(error))}
           onClose={() => setOpenId(null)}
+        />
+      )}
+      {view && batch && (
+        <BatchWindow
+          lines={batch}
+          view={view}
+          period={period}
+          onChange={setBatch}
+          onClose={() => setBatch(null)}
+          onDone={async (count) => {
+            setBatch(null)
+            await run(async () => undefined)
+            setDone(
+              count > 1
+                ? `${count} fiches envoyées. Chacun est prévenu par mail.`
+                : 'Fiche envoyée. La personne est prévenue par mail.',
+            )
+          }}
         />
       )}
       {received && (
@@ -756,6 +802,140 @@ function ImportWindow({
           </form>
         )}
       </div>
+    </Dialog>
+  )
+}
+
+type BatchLine = { file: File; userId: string; rationale: string }
+
+/** Dépôt groupé (#170) : chaque fichier avec la personne proposée ; la finance corrige ou
+ * retire une ligne, puis tout part ensemble (une erreur, et rien ne part). */
+function BatchWindow({
+  lines,
+  view,
+  period,
+  onChange,
+  onClose,
+  onDone,
+}: {
+  lines: BatchLine[]
+  view: PayrollView
+  period: string
+  onChange: (lines: BatchLine[]) => void
+  onClose: () => void
+  onDone: (count: number) => Promise<void>
+}) {
+  const [progress, setProgress] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const chosen = lines.map((l) => l.userId).filter(Boolean)
+  const twice = new Set(chosen.filter((id, i) => chosen.indexOf(id) !== i))
+  const hasSlip = (id: string) =>
+    view.employees.some((e) => e.user_id === id && e.payslips.length > 0)
+  const ready =
+    lines.length > 0 &&
+    lines.every((l) => l.userId && (!hasSlip(l.userId) || l.rationale.trim().length >= 3)) &&
+    twice.size === 0
+
+  function update(index: number, change: Partial<BatchLine>) {
+    onChange(lines.map((l, i) => (i === index ? { ...l, ...change } : l)))
+  }
+
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    setFailure(null)
+    try {
+      const stored: StoredFile[] = []
+      for (const [i, line] of lines.entries()) {
+        setProgress(`Envoi des fichiers : ${i + 1} sur ${lines.length}…`)
+        stored.push(await uploadPatiently(line.file))
+      }
+      setProgress('Dépôt des fiches…')
+      const count = await depositPayslips(
+        period,
+        lines.map((l, i) => ({
+          user_id: l.userId,
+          file_id: stored[i]?.id ?? '',
+          ...(hasSlip(l.userId) ? { rationale: l.rationale.trim() } : {}),
+        })),
+      )
+      await onDone(count)
+    } catch (error) {
+      setFailure(message(error))
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  return (
+    <Dialog label="Fiches du mois" variant="viewer" onClose={onClose} testId="payroll-batch">
+      <form className="import" onSubmit={(e) => void send(e)}>
+        <h2>Fiches de {formatMonth(period).toLowerCase()}</h2>
+        <p>Vérifiez à qui va chaque fiche. Rien ne part avant « Envoyer ».</p>
+        {failure && (
+          <p role="alert" className="notice">
+            {failure}
+          </p>
+        )}
+        <ul className="records">
+          {lines.map((line, i) => (
+            <li
+              key={`${line.file.name}-${i}`}
+              className="batch-line"
+              data-testid="payroll-batch-line"
+            >
+              <span className="batch-file">{line.file.name}</span>
+              <label>
+                <span className="sr-only">Personne</span>
+                <select
+                  value={line.userId}
+                  onChange={(e) => update(i, { userId: e.target.value })}
+                  aria-invalid={!line.userId || twice.has(line.userId)}
+                  data-testid="payroll-batch-person"
+                >
+                  <option value="">À qui va cette fiche ?</option>
+                  {view.employees.map((e) => (
+                    <option key={e.user_id} value={e.user_id}>
+                      {e.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {line.userId && twice.has(line.userId) && (
+                <small className="problem">Cette personne a déjà une fiche dans la liste.</small>
+              )}
+              {line.userId && hasSlip(line.userId) && (
+                <label>
+                  Pourquoi corriger la fiche déjà envoyée
+                  <input
+                    value={line.rationale}
+                    onChange={(e) => update(i, { rationale: e.target.value })}
+                    required
+                    minLength={3}
+                    maxLength={500}
+                  />
+                </label>
+              )}
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => onChange(lines.filter((_, j) => j !== i))}
+                data-testid="payroll-batch-remove"
+              >
+                Retirer
+              </button>
+            </li>
+          ))}
+        </ul>
+        {progress && <p role="status">{progress}</p>}
+        <button
+          type="submit"
+          className="button"
+          disabled={!ready || progress !== null}
+          data-testid="payroll-batch-send"
+        >
+          {lines.length > 1 ? `Envoyer les ${lines.length} fiches` : 'Envoyer la fiche'}
+        </button>
+      </form>
     </Dialog>
   )
 }

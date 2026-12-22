@@ -70,6 +70,10 @@ class NotificationTitle(StrEnum):
     # Coffre-fort (§6.F) : un document arrive à échéance, ou est échu.
     VAULT_EXPIRING = "Un document du coffre-fort arrive à échéance"
     VAULT_EXPIRED = "Un document du coffre-fort est arrivé à échéance"
+    # Tâches sur un document (§6.H, #169) : à lire, relance, échéance passée (lien seulement).
+    READING_REQUESTED = "Un document vous attend pour lecture dans Jini"
+    READING_REMINDER = "Une lecture demandée dans Jini arrive à échéance"
+    READING_OVERDUE = "Une lecture demandée dans Jini n'est pas faite à l'échéance"
     # Signature (§6.H) : à signer, refusée, terminée (lien seulement, jamais le document).
     SIGNATURE_TO_SIGN = "Un document vous attend pour signature dans Jini"
     SIGNATURE_DECLINED = "Une demande de signature a été refusée"
@@ -137,12 +141,11 @@ class AccountInvitation(MailTemplate):
             "vous connecter. Préférez la passkey de votre téléphone : si l'ordinateur affiche\n"
             "un QR code, scannez-le avec votre téléphone. N'enregistrez pas de passkey sur un\n"
             "ordinateur partagé.\n\n"
-            "Enregistrez ensuite une seconde passkey sur un autre appareil (ordinateur\n"
-            "personnel, clé de sécurité) : si vous perdez le premier, elle vous permettra\n"
-            "encore de vous connecter. Sans elle, il faudra un déblocage confirmé par deux\n"
-            "personnes. Si vous êtes fondateur, Président, à la finance ou administrateur\n"
-            "technique, cette seconde passkey est obligatoire : Jini l'exigera avant d'ouvrir\n"
-            "vos accès.\n\n"
+            "Si vous êtes fondateur, Président, à la finance ou administrateur technique, la\n"
+            "passkey est obligatoire : Jini l'exigera avant d'ouvrir vos accès. Vous pouvez\n"
+            "en ajouter d'autres sur vos autres appareils (ordinateur personnel, clé de\n"
+            "sécurité) : si vous perdez le premier, elles vous permettront encore de vous\n"
+            "connecter. Sans elles, il faudra un déblocage confirmé par deux personnes.\n\n"
             "Ce lien vous est personnel : ne le transférez à personne. Si vous n'attendiez pas\n"
             "ce message, ignorez-le.\n"
             f"{FOOTER}"

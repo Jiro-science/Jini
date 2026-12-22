@@ -13,7 +13,7 @@ est enregistré par la personne à sa première connexion.
 
 Usage : `python -m jini.identity.demo_account` (service `demo-account`, profil Compose « demo »).
 Option `--founder` : donne aussi la qualité de fondateur au compte « demo », pour voir Jini comme
-un fondateur en local. Rôle sensible : Jini exige alors deux passkeys avant d'ouvrir ses droits.
+un fondateur en local. Rôle sensible : Jini exige alors une passkey avant d'ouvrir ses droits.
 """
 
 import logging
@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
                     ),
                     {"sub": subs[0]},
                 )
-                logger.info("Compte « demo » : qualité de fondateur (deux passkeys exigées)")
+                logger.info("Compte « demo » : qualité de fondateur (passkey exigée)")
     finally:
         engine.dispose()
     logger.info("Comptes de démonstration prêts")

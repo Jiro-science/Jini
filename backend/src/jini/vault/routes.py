@@ -37,6 +37,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import vault as policy
 from jini.vault.models import VaultAudience, VaultDocument
+from jini.vault.reading_models import MyReadingOut, ReadingOut
 
 router = APIRouter(tags=["vault"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -146,6 +147,11 @@ class DocumentOut(BaseModel):
     note: str | None
     added_at: datetime
     previous: list[VersionOut]
+    # Tâches de lecture (#169) : mes demandes sur ce document (qui a lu), celle qui m'attend,
+    # et si je peux en demander une.
+    readings: list[ReadingOut] = []
+    my_reading: MyReadingOut | None = None
+    can_request_reading: bool = False
 
 
 class VaultView(BaseModel):
@@ -253,6 +259,13 @@ def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> V
             cursor = older.replaces_id
         expiry = policy.expiry_status(row.expires_on, today, alert_days)
         documents.append(_out(row, audience_of(row), expiry, previous, shown, names))
+    from jini.vault.readings import may_ask, readings_for  # import tardif : le module lit celui-ci
+
+    mine, pending = readings_for(db, viewer.id, [d.id for d in documents])
+    for document in documents:
+        document.readings = mine.get(document.id, [])
+        document.my_reading = pending.get(document.id)
+        document.can_request_reading = may_ask(viewer, by_id[document.id])
     people, departments = names if viewer.manager else ({}, {})
     return VaultView(
         documents=documents,

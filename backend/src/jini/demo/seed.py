@@ -885,6 +885,82 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
     s.step("Coffre-fort : statuts et bail", vault)
 
+    def reading() -> None:
+        """#169 : une procédure ouverte aux salariés, dont le Président demande la lecture."""
+        file_id = finance.pdf(
+            "procedure-caisse.pdf",
+            ["Procédure de caisse (exemple fictif)", "Comptage chaque soir, deux personnes"],
+        )
+        document = finance.post(
+            "/vault",
+            {
+                "title": "Procédure de caisse (exemple)",
+                "category": "other",
+                "sensitive": False,
+                "roles": ["president", "finance", "employee"],
+                "file_id": file_id,
+            },
+        )
+        president.post(
+            f"/vault/{document['id']}/readings",
+            {
+                "kind": "procedure",
+                "person_ids": [_uid(s, "salarie"), _uid(s, "commercial")],
+                "due_on": (date.today() + timedelta(days=7)).isoformat(),
+                "message": "À lire avant la fin de la semaine",
+            },
+        )
+
+    s.step("Coffre-fort : lecture demandée", reading)
+
+    def partners() -> None:
+        """§6.I : trois partenaires fictifs à des étapes différentes."""
+        head = s.as_("chef-pole")
+        station = head.post(
+            "/partners",
+            {
+                "name": "Station-service d'Owendo (exemple)",
+                "contact": "Accueil de la station, 011 00 00 00",
+                "reason": "Recharge et lavage des taxis la nuit, à prix négocié",
+                "department_ids": [dep["Opérations"]],
+                "referent_id": _uid(s, "chef-pole"),
+                "status": "in_discussion",
+            },
+        )
+        s.as_("salarie").post(
+            f"/partners/{station['id']}/comments",
+            {"body": "Ils ouvrent jusqu'à 23 h, c'est pratique pour l'équipe de nuit."},
+        )
+        head.post(
+            f"/partners/{station['id']}/status",
+            {"status": "to_sign", "reason": "Tarif accepté, contrat en préparation"},
+        )
+        president.post(
+            "/partners",
+            {
+                "name": "Opérateur de paiement mobile (exemple)",
+                "reason": "Encaisser les courses par mobile money",
+                "department_ids": [dep["Commercial"], dep["Finance"]],
+                "referent_id": _uid(s, "president"),
+            },
+        )
+        ended = president.post(
+            "/partners",
+            {
+                "name": "Agence de publicité (exemple)",
+                "reason": "Campagne de lancement à Libreville",
+                "department_ids": [dep["Commercial"]],
+                "referent_id": _uid(s, "president"),
+                "status": "in_discussion",
+            },
+        )
+        president.post(
+            f"/partners/{ended['id']}/status",
+            {"status": "ended", "reason": "Budget reporté à l'an prochain"},
+        )
+
+    s.step("Partenaires", partners)
+
     def signature() -> None:
         file_id = finance.pdf(
             "contrat-chauffeur.pdf",

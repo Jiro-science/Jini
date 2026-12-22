@@ -195,3 +195,48 @@ def expiry_status(expires_on: date | None, today: date, alert_days: int) -> str:
     if expires_on <= today + timedelta(days=alert_days):
         return "expiring"
     return "valid"
+
+
+# --- Tâches sur un document (SPEC §6.H « Actions assignées », #169, porteur 20/12/2026) ---
+
+# `procedure` : lire une procédure ; `information` : prendre connaissance. La signature a son
+# propre module (`signatures`) : elle n'est pas une tâche de lecture.
+READING_KINDS = ("procedure", "information")
+# Relance avant l'échéance (choix prudent en attente du porteur, VERSION-1.md §3).
+READING_REMINDER_DAYS = 2
+
+
+def may_request_reading(
+    requester: Viewer,
+    headed: frozenset[uuid.UUID],
+    document: Document,
+    target: Viewer,
+) -> PolicyDecision:
+    """Président, finance, la personne qui a ajouté le document, et un responsable de pôle pour
+    les personnes de ses pôles (`headed`). On ne choisit que quelqu'un qui voit déjà le
+    document : la tâche ne donne aucun droit."""
+    if not may_see(requester, document):
+        return block("Document introuvable")
+    if target.id == requester.id:
+        return block("On ne se demande pas une lecture à soi-même")
+    if not may_see(target, document):
+        return block("Cette personne ne voit pas ce document : la tâche ne donne aucun droit")
+    if requester.roles & {"president", "finance"} or requester.id == document.added_by:
+        return allow()
+    if "department_head" in requester.roles and headed & target.departments:
+        return allow()
+    if "department_head" in requester.roles:
+        return block("Un responsable de pôle ne s'adresse qu'aux personnes de son pôle")
+    return block("Le Président, la finance, les responsables de pôle et qui a ajouté le document")
+
+
+def reading_follow_up(due_on: date, today: date, read: bool) -> str | None:
+    """`remind` à la personne dans les derniers jours, `overdue` au demandeur une fois
+    l'échéance passée ; rien une fois lu."""
+    if read:
+        return None
+    if today > due_on:
+        return "overdue"
+    if today >= due_on - timedelta(days=READING_REMINDER_DAYS):
+        return "remind"
+    return None

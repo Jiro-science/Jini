@@ -129,6 +129,13 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-payroll',
   },
   {
+    path: '/masse-salariale',
+    label: 'Masse salariale',
+    group: 'finances',
+    permission: 'payroll.mass_read',
+    testId: 'menu-payroll-mass',
+  },
+  {
     path: '/rapport-mensuel',
     label: 'Rapport mensuel',
     group: 'finances',
@@ -184,6 +191,13 @@ export const MENU: readonly MenuEntry[] = [
     group: 'documents',
     permission: 'templates.use',
     testId: 'menu-templates',
+  },
+  {
+    path: '/partenaires',
+    label: 'Partenaires',
+    group: 'company',
+    permission: 'partners.use',
+    testId: 'menu-partners',
   },
   {
     path: '/patrimoine',

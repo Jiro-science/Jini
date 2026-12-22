@@ -26,6 +26,7 @@ import Home from './pages/Home'
 import Guide from './pages/Guide'
 import Loans from './pages/Loans'
 import MonthlyReportPage from './pages/MonthlyReport'
+import PayrollMassPage from './pages/PayrollMass'
 import Objectives from './pages/Objectives'
 import MyPayslips from './pages/MyPayslips'
 import Payroll from './pages/Payroll'
@@ -38,6 +39,7 @@ import Signup from './pages/Signup'
 import Statutes from './pages/Statutes'
 import Templates from './pages/Templates'
 import Vault from './pages/Vault'
+import Partners from './pages/Partners'
 import Signatures from './pages/Signatures'
 import ExternalSign from './pages/ExternalSign'
 import Verify from './pages/Verify'
@@ -151,6 +153,8 @@ function Page({
       return <Dividends />
     case '/reglages':
       return <SettingsPage />
+    case '/masse-salariale':
+      return <PayrollMassPage />
     case '/rapport-mensuel':
       return <MonthlyReportPage />
     case '/patrimoine':
@@ -169,6 +173,8 @@ function Page({
       return <Verify />
     case '/coffre-fort':
       return <Vault />
+    case '/partenaires':
+      return <Partners />
     case '/guide':
       return <Guide />
     case '/initialisation':

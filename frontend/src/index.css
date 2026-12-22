@@ -3304,3 +3304,26 @@ i.swatch {
 .person-charts figure {
   margin: 0 0 1.3rem;
 }
+
+/* Dépôt groupé des fiches de paie : fichier, personne, pourquoi éventuel, retirer. */
+.batch-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem) auto;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--ligne);
+}
+.batch-line .batch-file {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.batch-line > label:not(:has(select)),
+.batch-line .problem {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .batch-line {
+    grid-template-columns: 1fr;
+  }
+}

@@ -139,6 +139,12 @@ class Permission(StrEnum):
     # voir celles de tous : le Président et la finance, et personne d'autre.
     PAYSLIPS_READ_OWN = "payslips.read_own"
     PAYROLL_MANAGE = "payroll.manage"
+    # Masse salariale totale et par pôle, jamais par personne (SPEC §3.3, porteur 20/12/2026) :
+    # fondateurs, associés, Président et finance.
+    PAYROLL_MASS_READ = "payroll.mass_read"
+    # Partenaires (§6.I) : direction, fondateurs et employés ; `policies.partners` filtre par
+    # pôle et décide qui crée, qui change le statut. Pas l'associé extérieur.
+    PARTNERS_USE = "partners.use"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -167,9 +173,11 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Le Président crée, renomme et désactive les pôles (#20).
     Function.PRESIDENT: frozenset(
         {
+            Permission.PARTNERS_USE,
             Permission.TEMPLATES_USE,
             Permission.TEMPLATES_VALIDATE,
             Permission.PAYROLL_MANAGE,
+            Permission.PAYROLL_MASS_READ,
             Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
@@ -203,8 +211,10 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.FINANCE: frozenset(
         {
+            Permission.PARTNERS_USE,
             Permission.TEMPLATES_USE,
             Permission.PAYROLL_MANAGE,
+            Permission.PAYROLL_MASS_READ,
             Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
@@ -239,6 +249,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
     Function.DEPARTMENT_HEAD: frozenset(
         {
+            Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.EXPENSES_VALIDATE,
@@ -249,6 +260,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.EMPLOYEE: frozenset(
         {
+            Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
@@ -257,6 +269,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.GENERAL_MANAGER: frozenset(
         {
+            Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
@@ -268,6 +281,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.HR: frozenset(
         {
+            Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
@@ -279,6 +293,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
     Capacity.FOUNDER: frozenset(
         {
+            Permission.PARTNERS_USE,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
             Permission.CAPITAL_READ_OWN,
@@ -301,6 +316,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.REVENUES_READ,
             Permission.SETTINGS_READ,
             Permission.MONTHLY_REPORT_READ,
+            Permission.PAYROLL_MASS_READ,
         }
     ),
     # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital
@@ -310,6 +326,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.CAPITAL_READ_OWN,
             Permission.EXPENSES_SUMMARY,
             Permission.MONTHLY_REPORT_READ,
+            Permission.PAYROLL_MASS_READ,
         }
     ),
 }
