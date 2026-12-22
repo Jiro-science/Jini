@@ -7,7 +7,7 @@ vérifiée à chaque requête (RG-39), jamais déduite d'un identifiant reçu.
 import json
 import re
 import uuid
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
@@ -28,12 +28,13 @@ from jini.messaging.models import (
     Team,
     TeamMember,
 )
-from jini.organisation.models import Department
+from jini.organisation.models import Department, PersonProfile
 from jini.policies import messaging as policy
 from jini.policies.common import PolicyDecision
 
 CHANNEL = "jini_messaging"
 GENERAL = "Général"
+NAME_LENGTH = 80
 # Mention dans le texte : @{identifiant}. L'interface affiche le nom.
 MENTION = re.compile(r"@\{([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}")
 
@@ -289,6 +290,45 @@ def former_message(
     return None
 
 
+def shared_message(
+    db: Session, me: policy.Person, message_id: uuid.UUID
+) -> tuple[Message, Conversation] | None:
+    """Un message d'une conversation à deux, lu par le groupe avec qui son historique est partagé.
+    Seules les pièces jointes passent par ici : on n'y répond pas."""
+    row = db.get(Message, message_id)
+    if row is None:
+        return None
+    for group in db.scalars(
+        select(Conversation).where(
+            Conversation.shared_from == row.conversation_id, Conversation.shared_until >= row.seq
+        )
+    ):
+        seen = conversation_for(db, me, group.id)
+        if seen and policy.may_read_shared(me, seen.rule, hidden_until=seen.hidden_until):
+            return row, group
+    return None
+
+
+def given_names(db: Session, ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
+    return {
+        uid: name
+        for uid, name in db.execute(
+            select(PersonProfile.user_id, PersonProfile.given_name).where(
+                PersonProfile.user_id.in_(ids)
+            )
+        )
+    }
+
+
+def group_title(
+    row: Conversation, present: Collection[uuid.UUID], me: uuid.UUID, given: Mapping[uuid.UUID, str]
+) -> str:
+    """Nom d'un groupe pour cette personne : le sien, sinon les prénoms des autres."""
+    if row.name:
+        return row.name
+    return policy.group_label(sorted(given[uid] for uid in present if uid != me and uid in given))
+
+
 def texts_at(
     db: Session, ids: Collection[uuid.UUID], at: datetime
 ) -> dict[uuid.UUID, bytes | None]:
@@ -326,10 +366,12 @@ def readers(
 
 def counterpart(seen: Seen, me: uuid.UUID) -> uuid.UUID | None:
     """L'autre personne d'une conversation privée."""
-    if seen.row.kind != "direct" or seen.row.direct_key is None:
-        return None
-    pair = [uuid.UUID(part) for part in seen.row.direct_key.split(":")]
-    return pair[1] if pair[0] == me else pair[0]
+    return direct_other(seen.row, me) if seen.row.kind == "direct" else None
+
+
+def direct_other(row: Conversation, one: uuid.UUID) -> uuid.UUID:
+    pair = [uuid.UUID(part) for part in (row.direct_key or "").split(":")]
+    return pair[1] if pair[0] == one else pair[0]
 
 
 def may_write(db: Session, me: policy.Person, seen: Seen, at: datetime) -> PolicyDecision:
@@ -384,6 +426,9 @@ def add_participant(
     """Faux si la personne y est déjà. Ce qui précède son arrivée n'est pas compté non lu."""
     hold(db, conversation_id, alone=True)
     last = last_seq(db, conversation_id)
+    # L'historique partagé précède le groupe : caché avec le reste, même si rien n'y est écrit.
+    before = select(Conversation.shared_until).where(Conversation.id == conversation_id)
+    hidden = 0 if share_history else max(last, db.scalar(before) or 0)
     added = db.scalar(
         insert(Participant)
         .values(
@@ -392,7 +437,7 @@ def add_participant(
             added_by=by,
             joined_at=at,
             joined_seq=last,
-            hidden_until=0 if share_history else last,
+            hidden_until=hidden,
         )
         .on_conflict_do_nothing()
         .returning(Participant.id)
@@ -408,7 +453,9 @@ def remove_participant(
 ) -> bool:
     # Un message en cours d'envoi compte encore dans son passage.
     hold(db, conversation_id, alone=True)
-    name = select(Conversation.name).where(Conversation.id == conversation_id).scalar_subquery()
+    row = db.get_one(Conversation, conversation_id)
+    present = _participants(db, [conversation_id]).get(conversation_id, {})
+    name = group_title(row, present, user_id, given_names(db, present))[:NAME_LENGTH]
     removed = db.scalar(
         update(Participant)
         .where(

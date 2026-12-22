@@ -45,7 +45,8 @@ def announce(db: Session, seen: service.Seen, row: Message, body: str) -> Notice
     db.flush()
     known = names(db)
     author = known.get(row.author_id, FORMER)
-    title = author if seen.row.kind == "direct" else f"{author} · {seen.row.name}"
+    # Un groupe sans nom : le même titre part à tous, donc sans prénoms.
+    title = author if seen.row.kind == "direct" else f"{author} · {seen.row.name or 'Groupe'}"
     if row.priority in PRIORITY_LABELS:
         title = f"{PRIORITY_LABELS[row.priority]} · {title}"
     # Une carte ne montre rien de la fiche : la notification part à des droits différents.
