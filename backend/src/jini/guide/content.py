@@ -54,8 +54,8 @@ GUIDE: tuple[Section, ...] = (
             "Choisissez une personne pour lui écrire en privé, ou plusieurs pour créer un groupe.",
             "Écrivez votre message, puis « Envoyer ». Le trombone joint une photo ou un document.",
             "Pour répondre, réagir, corriger ou supprimer, ouvrez les trois points du message.",
-            "Pour être prévenu sur votre téléphone : l'engrenage, puis « Me prévenir sur cet "
-            "appareil ».",
+            "Pour être prévenu sur votre téléphone : votre photo, « Réglages », puis « Me prévenir "
+            "sur cet appareil ».",
         ),
         tour=(
             "« Messagerie » remplace WhatsApp pour le travail : messages privés, groupes, et un "
@@ -66,6 +66,13 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Seuls les participants lisent une conversation. Ni le Président ni un fondateur "
             "n'ouvre une conversation dont il n'est pas membre.",
+            "Sur ordinateur, choisissez en haut : « Plein écran », « Panneau » à côté d'une page "
+            "de Jini, ou « Fenêtre » à part. Jini retient votre choix.",
+            "Votre photo ouvre ce qui n'est qu'à vous : statut, messages enregistrés, envois à "
+            "venir, conversations quittées et réglages.",
+            "Un groupe peut rester sans nom : il s'affiche avec les prénoms.",
+            "« Ajouter des personnes », dans une conversation à deux, crée un nouveau groupe. Vous "
+            "choisissez d'y montrer ou non vos messages d'avant ; l'autre personne le voit.",
             "Écrivez @ puis un nom pour appeler quelqu'un.",
             "Absent ou en déplacement ? « Mon statut » l'affiche à côté de votre nom, puis "
             "s'efface seul.",
@@ -93,8 +100,9 @@ GUIDE: tuple[Section, ...] = (
             "qui traite un signalement de ce message ou d'un message voisin.",
             "Un message déplacé ? « Signaler ce message » le transmet au Président, ou à un "
             "fondateur si le Président est concerné.",
-            "Vous avez quitté un groupe, ou on vous en a retiré ? Pendant 30 jours, « Groupes "
-            "quittés » vous laisse relire ce qui s'est écrit quand vous y étiez, et le signaler.",
+            "Vous avez quitté un groupe, ou on vous en a retiré ? Pendant 30 jours, "
+            "« Conversations quittées », sous votre photo, vous laisse relire ce qui s'est écrit "
+            "quand vous y étiez, et le signaler.",
             "Téléphone perdu ou volé ? Dans les réglages, « Couper sur tous mes appareils » arrête "
             "les notifications partout ; vous les réactivez ensuite sur ceux que vous gardez. "
             "Demandez aussi au Président de débloquer votre compte : vos sessions se ferment "
@@ -737,7 +745,7 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-22-5"
+NOTICE_VERSION = "2026-12-22-6"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
 NOTICE: tuple[tuple[str, str], ...] = (
@@ -759,7 +767,9 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Qui les voit",
         "Chacun ne voit que ce que son rôle permet. Votre moyen de remboursement n'est visible "
         "que par la finance, et chaque consultation est journalisée. Une conversation n'est lue "
-        "que par ses participants. Un message signalé est montré, avec quelques messages voisins, "
+        "que par ses participants ; la personne avec qui vous parlez à deux peut toutefois "
+        "ouvrir vos échanges passés à un groupe dont vous êtes, et le groupe l'affiche. "
+        "Un message signalé est montré, avec quelques messages voisins, "
         "et leur texte d'avant une correction récente, à la personne qui traite le signalement. "
         "« En ligne » n'est jamais enregistré. "
         "Les messages sont chiffrés dans la base ; une personne qui contrôle le serveur en marche "

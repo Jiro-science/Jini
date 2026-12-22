@@ -49,7 +49,8 @@ export default function DetailsPanel({
   const [failure, setFailure] = useState<string | null>(null)
   const [adding, setAdding] = useState('')
   const [share, setShare] = useState(false)
-  const [name, setName] = useState(line.name)
+  const known = line.named ? line.name : ''
+  const [name, setName] = useState(known)
   const [leaving, setLeaving] = useState(false)
   const team = overview.teams.find((t) => t.id === line.team_id)
   // Une équipe commune se gère depuis son canal « Général ».
@@ -169,7 +170,9 @@ export default function DetailsPanel({
                   name="group-name"
                 />
               </label>
-              {name.trim() !== line.name && <button type="submit">Renommer</button>}
+              {name.trim() !== known && (
+                <button type="submit">{known ? 'Renommer' : 'Donner ce nom'}</button>
+              )}
             </form>
           )}
 

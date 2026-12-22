@@ -10,7 +10,7 @@ Interface pure ; tests/test_policies_messaging.py en est la spécification.
 """
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -36,6 +36,8 @@ LATE_AFTER = timedelta(hours=1)
 LONGEST_WAIT = timedelta(days=366)
 # Messages transmis avec un message signalé, de chaque côté.
 REPORT_NEIGHBOURS = 5
+# Prénoms montrés pour un groupe sans nom.
+NAMES_SHOWN = 3
 # Réactions possibles (codes stockés ; l'interface affiche le dessin).
 REACTIONS = ("like", "heart", "laugh", "surprise", "sad", "thanks", "done", "seen")
 
@@ -153,6 +155,33 @@ def may_create_group(person: Person) -> PolicyDecision:
     if not person.internal:
         return block("Un associé extérieur ne crée pas de groupe")
     return allow()
+
+
+def group_label(names: Sequence[str]) -> str:
+    """Nom affiché d'un groupe sans nom : les prénoms des autres participants."""
+    if not names:
+        return "Groupe"
+    shown = ", ".join(names[:NAMES_SHOWN])
+    more = len(names) - NAMES_SHOWN
+    if more <= 0:
+        return shown
+    return f"{shown} et {more} {'autre' if more == 1 else 'autres'}"
+
+
+def may_extend(person: Person, conversation: Conversation) -> PolicyDecision:
+    """Ajouter des personnes à une conversation à deux : un nouveau groupe naît, avec ou sans
+    l'historique ; la conversation à deux ne change pas."""
+    if not may_read(person, conversation):
+        return block("Conversation introuvable")
+    if conversation.kind != "direct":
+        return block("Seule une conversation à deux donne un nouveau groupe")
+    return may_create_group(person)
+
+
+def may_read_shared(person: Person, conversation: Conversation, *, hidden_until: int) -> bool:
+    """L'historique partagé précède tout message du groupe : qui n'a pas tout l'historique du
+    groupe n'a pas non plus celui-là. Quitter le groupe le ferme."""
+    return conversation.kind == "group" and hidden_until == 0 and may_read(person, conversation)
 
 
 def may_change_participants(person: Person, conversation: Conversation) -> PolicyDecision:

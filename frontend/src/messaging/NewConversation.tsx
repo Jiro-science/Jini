@@ -8,7 +8,7 @@ import { PeopleChoice } from './people'
 
 type Mode = 'people' | 'team' | 'channel'
 
-/** Une personne choisie : conversation privée. Plusieurs : groupe, avec un nom. */
+/** Une personne choisie : conversation privée. Plusieurs : groupe, avec ou sans nom. */
 export default function NewConversation({
   overview,
   onClose,
@@ -33,7 +33,8 @@ export default function NewConversation({
     (p) => p.id !== overview.me && p.member && (asGroup || mode === 'team' || p.contact),
   )
   const named = asGroup || mode !== 'people'
-  const ready = (mode === 'channel' || chosen.length > 0) && (!named || name.trim() !== '')
+  const ready =
+    (mode === 'channel' || chosen.length > 0) && (mode === 'people' || name.trim() !== '')
 
   async function submit() {
     setBusy(true)
@@ -110,7 +111,7 @@ export default function NewConversation({
               ? 'Nom du canal'
               : mode === 'team'
                 ? "Nom de l'équipe"
-                : 'Nom du groupe'}
+                : 'Nom du groupe (facultatif)'}
             <input
               maxLength={80}
               value={name}
@@ -136,7 +137,7 @@ export default function NewConversation({
                   onChange={(event) => setGroup(event.target.checked)}
                   data-testid="as-group"
                 />
-                Créer un groupe avec un nom
+                Créer un groupe
               </label>
             )}
           </>

@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from jini.policies import messaging as policy
 from jini.policies.messaging import (
     Conversation,
     Person,
@@ -278,3 +279,53 @@ def test_a_poll_is_closed_by_its_author_alone() -> None:
 def test_a_planned_message_waits_for_its_author_after_an_hour(minutes: int, late: bool) -> None:
     planned = datetime(2026, 12, 22, 8, 0, tzinfo=UTC)
     assert too_late(planned, planned + timedelta(minutes=minutes)) is late
+
+
+# --- Étape F0 (#207) ---
+
+
+@pytest.mark.parametrize(
+    ("names", "label"),
+    [
+        ([], "Groupe"),
+        (["Prisca"], "Prisca"),
+        (["Prisca", "Yannick", "Hortense"], "Prisca, Yannick, Hortense"),
+        (["Prisca", "Yannick", "Hortense", "Rachelle"], "Prisca, Yannick, Hortense et 1 autre"),
+        (["Prisca", "Yannick", "Hortense", "R", "S"], "Prisca, Yannick, Hortense et 2 autres"),
+    ],
+)
+def test_a_group_without_name_shows_first_names(names: list[str], label: str) -> None:
+    assert policy.group_label(names) == label
+
+
+@pytest.mark.parametrize(
+    ("kind", "role", "present", "allowed"),
+    [
+        ("direct", "employee", True, True),
+        ("direct", "employee", False, False),
+        ("direct", policy.SHAREHOLDER, True, False),
+        ("group", "employee", True, False),
+    ],
+)
+def test_who_extends_a_conversation(kind: str, role: str, present: bool, allowed: bool) -> None:
+    person = policy.Person(roles=frozenset({role}))
+    row = policy.Conversation(kind, frozenset({person.id}) if present else frozenset())
+    assert policy.may_extend(person, row).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("kind", "present", "hidden_until", "allowed"),
+    [
+        ("group", True, 0, True),
+        # Arrivée sans l'historique, départ, ou autre conversation.
+        ("group", True, 12, False),
+        ("group", False, 0, False),
+        ("direct", True, 0, False),
+    ],
+)
+def test_who_reads_a_shared_history(
+    kind: str, present: bool, hidden_until: int, allowed: bool
+) -> None:
+    person = policy.Person(roles=frozenset({"employee"}))
+    row = policy.Conversation(kind, frozenset({person.id}) if present else frozenset())
+    assert policy.may_read_shared(person, row, hidden_until=hidden_until) is allowed

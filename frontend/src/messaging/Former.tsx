@@ -35,7 +35,19 @@ export default function Former({
         <div className="sheet-body conversation-details">
           <h2>{group ? group.name : 'Groupes quittés'}</h2>
           {group ? (
-            <Messages group={group} nameOf={nameOf} me={me} />
+            <>
+              <p>
+                Vous relisez les messages du temps où vous étiez dans ce groupe, jusqu'au{' '}
+                {formatDate(group.until)}. Vous ne pouvez plus y écrire, mais vous pouvez signaler
+                un message.
+              </p>
+              <PastMessages
+                load={(before) => fetchFormer(group.id, before)}
+                nameOf={nameOf}
+                me={me}
+                canReport
+              />
+            </>
           ) : (
             <ul className="pinned-list">
               {groups.map((g) => (
@@ -54,15 +66,19 @@ export default function Former({
   )
 }
 
-function Messages({
-  group,
+/** Messages qui se relisent sans pouvoir y répondre. */
+export function PastMessages({
+  load,
   nameOf,
   me,
+  canReport,
 }: {
-  group: FormerGroup
+  load: (before?: number) => ReturnType<typeof fetchFormer>
   nameOf: (id: string) => string
   me: string
+  canReport: boolean
 }) {
+  const [first] = useState(() => load)
   const [messages, setMessages] = useState<FormerMessage[] | null>(null)
   const [older, setOlder] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -72,22 +88,17 @@ function Messages({
   const failed = () => setFailure("Ce n'est pas passé. Réessayez dans un instant.")
 
   useEffect(() => {
-    fetchFormer(group.id).then(
+    first().then(
       (page) => {
         setMessages(page.messages)
         setOlder(page.has_older)
       },
-      () => setFailure("Ce groupe n'est plus lisible, ou Jini ne répond pas."),
+      () => setFailure('Ces messages ne sont plus lisibles, ou Jini ne répond pas.'),
     )
-  }, [group.id])
+  }, [first])
 
   return (
     <>
-      <p>
-        Vous relisez les messages du temps où vous étiez dans ce groupe, jusqu'au{' '}
-        {formatDate(group.until)}. Vous ne pouvez plus y écrire, mais vous pouvez signaler un
-        message.
-      </p>
       {failure && (
         <p className="notice" role="alert">
           {failure}
@@ -98,7 +109,7 @@ function Messages({
           type="button"
           className="button secondary"
           onClick={() =>
-            void fetchFormer(group.id, messages[0]?.seq).then((page) => {
+            void load(messages[0]?.seq).then((page) => {
               setMessages([...page.messages, ...messages])
               setOlder(page.has_older)
             }, failed)
@@ -119,6 +130,7 @@ function Messages({
             ) : (
               m.body && <MessageText body={m.body} nameOf={nameOf} me={me} />
             )}
+            {!m.deleted && m.body === null && <p className="message-deleted">Message corrigé</p>}
             {m.card && <Card content={m.card.content} />}
             {m.options.length > 0 && <p>Choix proposés : {m.options.join(', ')}</p>}
             {m.attachments.map((file) => (
@@ -151,6 +163,7 @@ function Messages({
                 }}
               />
             ) : (
+              canReport &&
               m.author_id !== me && (
                 <div className="actions">
                   <button

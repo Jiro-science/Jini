@@ -29,6 +29,8 @@ export type Line = {
   id: string
   kind: 'direct' | 'group' | 'channel'
   name: string
+  /** Faux : groupe sans nom, montré avec les prénoms de ses participants. */
+  named: boolean
   team_id: string | null
   general: boolean
   person_id: string | null
@@ -134,6 +136,8 @@ export type Detail = {
   department_id: string | null
   tabs: Tab[]
   read_until: { person_id: string; seq: number }[]
+  /** Historique d'une conversation à deux, ouvert à ce groupe. */
+  shared: { by: string; other: string; at: string } | null
 }
 export type Hit = {
   conversation_id: string
@@ -245,7 +249,9 @@ export const fetchMessages = (
 
 export const openDirect = (person: string) => send<Ref>('/direct', { person_id: person })
 export const createGroup = (name: string, people: string[]) =>
-  send<Ref>('/groups', { name, people })
+  send<Ref>('/groups', { name: name.trim() || null, people })
+export const extendConversation = (id: string, people: string[], share_history: boolean) =>
+  send<Ref>(`/conversations/${id}/extend`, { people, share_history })
 export const createTeam = (name: string, people: string[]) => send<Ref>('/teams', { name, people })
 export const createChannel = (team: string, name: string) =>
   send<Ref>(`/teams/${team}/channels`, { name })
@@ -329,10 +335,12 @@ export const reportMessage = (id: string, reason: string) =>
 export const searchMessages = (query: string) =>
   send<{ hits: Hit[]; complete: boolean }>('/search', { query })
 export const setReceipts = (on: boolean) => send('/preferences', { read_receipts: on })
+type PastPage = { messages: FormerMessage[]; has_older: boolean }
+const earlier = (before?: number) => (before === undefined ? '' : `?before=${before}`)
 export const fetchFormer = (id: string, before?: number) =>
-  get<{ messages: FormerMessage[]; has_older: boolean }>(
-    `/former/${id}${before === undefined ? '' : `?before=${before}`}`,
-  )
+  get<PastPage>(`/former/${id}${earlier(before)}`)
+export const fetchShared = (group: string, before?: number) =>
+  get<PastPage>(`/conversations/${group}/shared${earlier(before)}`)
 export const fetchReports = () => get<{ reports: ReportLine[] }>('/reports')
 export const fetchReport = (id: string) => get<Report>(`/reports/${id}`)
 export const closeReport = (id: string, reason: string) => send(`/reports/${id}/close`, { reason })

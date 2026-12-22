@@ -1137,6 +1137,13 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         say("commercial", group, "Le garage d'Owendo propose une visite jeudi à 10 h.")
         say("associe", group, "Je peux venir jeudi.")
 
+        # Étape F0 (#207) : un groupe sans nom, né d'une conversation à deux, avec son historique.
+        unnamed = s.as_("salarie").post(
+            f"/messaging/conversations/{direct}/extend",
+            {"people": [_uid(s, "chef-pole")], "share_history": True},
+        )["id"]
+        say("salarie", unnamed, "Je vous ajoute : le reçu concerne le véhicule du pôle.")
+
         # Étape B (#192) : une carte, un message important, un statut, un message gardé.
         expense = s.as_("salarie").get("/expenses")["expenses"][0]
         say(

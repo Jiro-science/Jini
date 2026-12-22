@@ -35,6 +35,12 @@ async function person(browser: Browser, user: string): Promise<Page> {
 const inConversation = (page: Page) => page.getByTestId('thread')
 const last = (page: Page) => page.getByTestId('message').last()
 
+/** Ce qui n'est qu'à moi : sous ma photo. */
+async function own(page: Page, entry: 'status' | 'saved' | 'later') {
+  await page.getByTestId('own-menu').click()
+  await page.getByTestId(`open-${entry}`).click()
+}
+
 async function write(page: Page, text: string) {
   await page.getByTestId('message-field').fill(text)
   await page.getByTestId('message-send').click()
@@ -236,10 +242,10 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await write(other, `Urgent ${text}`)
   await expect(last(other).getByTestId('message-priority')).toHaveText('Urgent')
   if (phone) await other.getByTestId('thread-back').click()
-  await other.getByTestId('open-status').click()
+  await own(other, 'status')
   await other.locator('input[name=status-text]').fill('En rendez-vous')
   await other.getByTestId('status-save').click()
-  await expect(other.getByTestId('open-status')).toContainText('En rendez-vous')
+  await expect(other.getByTestId('own-status')).toContainText('En rendez-vous')
   await one.goto('/messagerie')
   const entry = one.getByTestId('conversation').filter({ hasText: `Urgent ${text}` })
   await expect(entry).toContainText('En rendez-vous')
@@ -248,7 +254,7 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await one.screenshot({ path: `test-results/prive-${info.project.name}.png` })
 
   // La liste des messages gardés ramène au message.
-  await other.getByTestId('open-saved').click()
+  await own(other, 'saved')
   await other.screenshot({ path: `test-results/gardes-${info.project.name}.png` })
   await other
     .getByTestId('saved-message')
@@ -266,9 +272,9 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await expect(one.getByTestId('expense-sheet')).toContainText(title)
   await one.screenshot({ path: `test-results/fiche-${info.project.name}.png` })
   if (phone) await other.getByTestId('thread-back').click()
-  await other.getByTestId('open-status').click()
+  await own(other, 'status')
   await other.getByTestId('status-clear').click()
-  await expect(other.getByTestId('open-status')).toHaveText('Mon statut')
+  await expect(other.getByTestId('own-status')).not.toContainText('En rendez-vous')
 })
 
 test('a thread beside its channel, then a poll', async ({ browser }, info) => {
@@ -437,7 +443,7 @@ test('a message planned for later, then a reminder', async ({ browser }, info) =
 
   // Finalement tout de suite : le worker l'envoie dans la minute.
   await one.goto('/messagerie')
-  await one.getByTestId('open-later').click()
+  await own(one, 'later')
   const planned = one.getByTestId('scheduled').filter({ hasText: text })
   await expect(planned).toHaveAttribute('data-state', 'waiting')
   await one.screenshot({ path: `test-results/a-venir-${info.project.name}.png` })
@@ -450,9 +456,76 @@ test('a message planned for later, then a reminder', async ({ browser }, info) =
   await other.getByTestId('message-remind').click()
   await other.getByTestId('when-tomorrow').click()
   await other.goto('/messagerie')
-  await other.getByTestId('open-later').click()
+  await own(other, 'later')
   const reminder = other.getByTestId('reminder').filter({ hasText: text })
   await expect(reminder).toBeVisible()
   await reminder.getByTestId('reminder-done').click()
   await expect(reminder).toHaveCount(0)
+})
+
+test('extend a private conversation, then full screen, panel and window', async ({
+  browser,
+}, info) => {
+  test.setTimeout(180_000)
+  const phone = info.project.name === 'telephone'
+  const one = await person(browser, 'salarie')
+  const other = await person(browser, 'commercial')
+  const text = `Avant le partage ${info.project.name} ${Date.now()}`
+
+  await one.getByTestId('open-new').click()
+  const form = one.getByTestId('new-conversation')
+  await form.getByTestId('people-search').fill('mouele')
+  await form.getByLabel('Nadège Mouele').check()
+  await form.getByTestId('new-conversation-send').click()
+  await write(one, text)
+  await expect(last(one)).toContainText(text)
+
+  // Un nouveau groupe, sans nom ; l'historique choisi est annoncé à l'autre personne.
+  await one.getByTestId('open-add-people').click()
+  const add = one.getByTestId('add-people')
+  await expect(add.getByTestId('history-none')).toBeChecked()
+  await add.locator('.people-choice input').first().check()
+  await add.getByTestId('history-shared').check()
+  await add.getByTestId('add-people-send').click()
+  await expect(one.getByTestId('shared-notice')).toBeVisible()
+  await write(one, `Groupe ${text}`)
+  await expect(last(one)).toContainText(`Groupe ${text}`)
+  await other
+    .getByTestId('conversation')
+    .filter({ hasText: `Groupe ${text}` })
+    .click()
+  await other.getByTestId('shared-notice').getByTestId('open-shared').click()
+  await expect(other.getByTestId('former-message').filter({ hasText: text })).toBeVisible()
+  await other.getByTestId('dialog-close').click()
+
+  // Au téléphone, un seul affichage.
+  if (phone) {
+    await expect(one.getByTestId('display-full')).toBeHidden()
+    return
+  }
+  await one.goto('/expenses')
+  await one.locator('a[href="/messagerie"]').locator('visible=true').first().click()
+  await expect(one.getByTestId('rail-leave')).toBeVisible()
+  await one
+    .getByTestId('conversation')
+    .filter({ hasText: `Groupe ${text}` })
+    .click()
+  await expect(last(one)).toContainText(`Groupe ${text}`)
+  await one.getByTestId('display-panel').click()
+  const panel = one.getByTestId('messaging-panel')
+  await expect(one).toHaveURL(/\/expenses$/)
+  await expect(panel.getByTestId('thread')).toContainText(`Groupe ${text}`)
+  await one.screenshot({ path: `test-results/panneau-${info.project.name}.png` })
+
+  const [apart] = await Promise.all([
+    one.waitForEvent('popup'),
+    panel.getByTestId('thread').getByTestId('display-window').click(),
+  ])
+  await expect(apart.getByTestId('thread')).toContainText(`Groupe ${text}`)
+  await expect(panel).toHaveCount(0)
+  await Promise.all([
+    apart.waitForEvent('close'),
+    apart.getByTestId('thread').getByTestId('display-return').click(),
+  ])
+  await expect(panel.getByTestId('thread')).toContainText(`Groupe ${text}`)
 })

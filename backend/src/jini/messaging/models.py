@@ -92,7 +92,17 @@ class Conversation(Base):
         CheckConstraint("kind IN ('direct', 'group', 'channel')", name="kind_known"),
         CheckConstraint("(kind = 'channel') = (team_id IS NOT NULL)", name="team_of_a_channel"),
         CheckConstraint("(kind = 'direct') = (direct_key IS NOT NULL)", name="key_of_a_direct"),
-        CheckConstraint("(kind = 'direct') = (name IS NULL)", name="name_unless_direct"),
+        # Un groupe sans nom s'affiche avec les prénoms de ses participants.
+        CheckConstraint(
+            "CASE kind WHEN 'direct' THEN name IS NULL WHEN 'channel' THEN name IS NOT NULL "
+            "ELSE true END",
+            name="name_by_kind",
+        ),
+        CheckConstraint(
+            "(shared_from IS NULL) = (shared_until IS NULL) "
+            "AND (shared_from IS NULL OR kind = 'group')",
+            name="share_in_a_group",
+        ),
         Index(
             "uq_conversations_general",
             "team_id",
@@ -109,6 +119,12 @@ class Conversation(Base):
     general: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # Les deux personnes, triées : une seule conversation privée par paire.
     direct_key: Mapped[str | None] = mapped_column(String(73), unique=True)
+    # Groupe né d'une conversation à deux, avec son historique : lu jusqu'à ce message, dans la
+    # conversation d'origine (jamais copié). Écrit à la création, jamais modifié.
+    shared_from: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jini.conversations.id"), index=True
+    )
+    shared_until: Mapped[int | None] = mapped_column(BigInteger)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

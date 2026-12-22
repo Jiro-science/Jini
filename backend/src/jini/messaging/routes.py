@@ -158,6 +158,8 @@ class ConversationLine(BaseModel):
     id: uuid.UUID
     kind: Literal["direct", "group", "channel"]
     name: str
+    # Faux : groupe sans nom, montré avec les prénoms de ses participants.
+    named: bool
     team_id: uuid.UUID | None
     general: bool
     # Conversation privée : l'autre personne.
@@ -260,6 +262,14 @@ class ReadUntil(BaseModel):
     seq: int
 
 
+class SharedOut(BaseModel):
+    """Historique d'une conversation à deux, ouvert à ce groupe par l'une des deux personnes."""
+
+    by: uuid.UUID
+    other: uuid.UUID
+    at: datetime
+
+
 class ConversationOut(BaseModel):
     id: uuid.UUID
     participants: list[uuid.UUID]
@@ -275,6 +285,8 @@ class ConversationOut(BaseModel):
     tabs: list[tabs.Tab]
     # « Vu » : vide si la personne l'a désactivé pour elle-même (réciproque), et dans un canal.
     read_until: list[ReadUntil]
+    # Vide aussi pour qui est arrivé sans l'historique.
+    shared: SharedOut | None
 
 
 class ConversationRef(BaseModel):
@@ -308,9 +320,19 @@ class DirectIn(BaseModel):
     person_id: uuid.UUID
 
 
-class GroupIn(BaseModel):
+class TeamIn(BaseModel):
     name: Name
     people: list[uuid.UUID] = Field(min_length=1, max_length=100)
+
+
+class GroupIn(BaseModel):
+    name: Name | None = None
+    people: list[uuid.UUID] = Field(min_length=1, max_length=100)
+
+
+class ExtendIn(BaseModel):
+    people: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    share_history: bool = False
 
 
 class NameIn(BaseModel):
@@ -618,8 +640,13 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         in_threads[thread.conversation] = in_threads.get(thread.conversation, 0) + 1
         called[thread.conversation] = called.get(thread.conversation, 0) + thread.mentions
 
-    def title(row: Conversation, other: uuid.UUID | None) -> str:
-        return known.get(other, FORMER) if other else row.name or ""
+    unnamed = {uid for s in seen if s.row.name is None for uid in s.rule.participants}
+    given = service.given_names(db, unnamed)
+
+    def title(s: service.Seen, other: uuid.UUID | None) -> str:
+        if other:
+            return known.get(other, FORMER)
+        return service.group_title(s.row, s.rule.participants, me.id, given)
 
     def last_of(row: Conversation) -> LastMessage | None:
         m = last.get(row.id)
@@ -641,7 +668,8 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
             ConversationLine(
                 id=s.row.id,
                 kind=s.row.kind,  # type: ignore[arg-type]
-                name=title(s.row, other),
+                name=title(s, other),
+                named=s.row.name is not None or other is not None,
                 team_id=s.row.team_id,
                 general=s.row.general,
                 person_id=other,
@@ -764,16 +792,60 @@ def create_group(request: Request, data: GroupIn, session: Writer, db: DB) -> Co
     me = service.person(db, session.user_id, at)
     check(policy.may_create_group(me))
     act_limit.hit(str(me.id))
-    others = set(data.people) - {me.id}
+    row = Conversation(kind="group", name=data.name, created_by=me.id, created_at=at)
+    return _open_group(db, row, me.id, set(data.people) - {me.id}, at)
+
+
+def _open_group(
+    db: Session, row: Conversation, by: uuid.UUID, others: set[uuid.UUID], at: datetime
+) -> ConversationRef:
     for person in service.people(db, others, at).values():
         check(policy.may_join_group(person))
-    row = Conversation(kind="group", name=data.name, created_by=me.id, created_at=at)
     db.add(row)
     db.flush()
-    for uid in [me.id, *others]:
-        service.add_participant(db, row.id, uid, by=me.id, at=at)
-    service.announce(db, "conversation", row.id, by=me.id)
+    for uid in [by, *others]:
+        service.add_participant(db, row.id, uid, by=by, at=at)
+    service.announce(db, "conversation", row.id, by=by)
     return ConversationRef(id=row.id)
+
+
+@router.post(
+    "/conversations/{conversation_id}/extend", response_model=ConversationRef, status_code=201
+)
+def extend(
+    request: Request, conversation_id: uuid.UUID, data: ExtendIn, session: Writer, db: DB
+) -> ConversationRef:
+    """Ajouter des personnes à une conversation à deux : un nouveau groupe, sans nom. L'autre
+    personne y est, et voit en tête du groupe que l'historique est partagé."""
+    me = service.person(db, session.user_id, now(request))
+    # Seul sur la conversation : un message en cours d'envoi est avant ou après le partage.
+    seen = settled(db, me, conversation_id)
+    at = now(request)
+    check(policy.may_extend(me, seen.rule))
+    other = service.counterpart(seen, me.id)
+    added = set(data.people) - {me.id, other}
+    if other is None or not added:
+        raise refused(422, "nobody_to_add", "Choisissez au moins une autre personne.")
+    row = Conversation(kind="group", created_by=me.id, created_at=at)
+    last = service.last_seq(db, seen.row.id)
+    if data.share_history and last:
+        row.shared_from, row.shared_until = seen.row.id, last
+    created = _open_group(db, row, me.id, {other, *added}, at)
+    if row.shared_from is not None:
+        record_event(
+            db,
+            category=Category.SECURITY,
+            action="message_history.shared",
+            actor_id=me.id,
+            resource_type="conversation",
+            resource_id=row.id,
+            occurred_at=at,
+            context=Context(
+                ip_address=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent"),
+            ),
+        )
+    return created
 
 
 @router.post("/conversations/{conversation_id}/name", response_model=Done)
@@ -865,6 +937,7 @@ def detail(
             )
         ]
     department = seen.rule.team.department if seen.rule.team else None
+    source = former.shared_source(db, me, seen)
     return ConversationOut(
         id=seen.row.id,
         participants=sorted(participants),
@@ -877,6 +950,13 @@ def detail(
         department_id=department,
         tabs=tabs.tabs_of(db, session, department, at),
         read_until=read_until,
+        shared=SharedOut(
+            by=seen.row.created_by,
+            other=service.direct_other(source, seen.row.created_by),
+            at=seen.row.created_at,
+        )
+        if source and seen.row.created_by
+        else None,
     )
 
 
@@ -929,7 +1009,7 @@ def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB
 
 
 @router.post("/teams", response_model=ConversationRef, status_code=201)
-def create_team(request: Request, data: GroupIn, session: Writer, db: DB) -> ConversationRef:
+def create_team(request: Request, data: TeamIn, session: Writer, db: DB) -> ConversationRef:
     """Équipe commune à plusieurs pôles ; renvoie son canal « Général »."""
     at = now(request)
     me = service.person(db, session.user_id, at)
@@ -1340,9 +1420,12 @@ def read_attachment(
             raise not_found
     else:
         me = service.person(db, session.user_id, at)
-        # Aussi un groupe quitté depuis peu, si le fichier date de son passage.
-        found = service.message_for(db, me, row.message_id) or service.former_message(
-            db, me, row.message_id, at
+        # Aussi un groupe quitté depuis peu, si le fichier date de son passage, et l'historique
+        # partagé avec un groupe.
+        found = (
+            service.message_for(db, me, row.message_id)
+            or service.former_message(db, me, row.message_id, at)
+            or service.shared_message(db, me, row.message_id)
         )
         if (found is None or found[0].deleted_at is not None) and not handles(
             db, me.id, row.message_id, at

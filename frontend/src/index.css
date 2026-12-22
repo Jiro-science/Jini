@@ -458,6 +458,86 @@ a:hover {
   }
 }
 
+/* Messagerie en plein écran : une icône par rubrique, sans barre du haut. */
+.rail {
+  display: none;
+}
+
+@media (min-width: 60rem) {
+  .shell[data-aside] {
+    grid-template-columns: 16.5rem minmax(0, 1fr) auto;
+  }
+
+  .shell[data-rail] {
+    grid-template-columns: 5.75rem minmax(0, 1fr);
+  }
+
+  .shell[data-rail] .topbar,
+  .shell[data-rail] .sidebar nav:not(.rail),
+  .shell[data-rail] .brand span {
+    display: none;
+  }
+
+  .shell[data-rail] .brand {
+    justify-content: center;
+    margin: 0.9rem 0.5rem;
+  }
+
+  .shell[data-rail] .brand img {
+    width: 100%;
+    height: auto;
+  }
+
+  .shell[data-rail] .rail {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0 0.35rem 0.75rem;
+  }
+
+  .rail a {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.45rem 0.15rem;
+    border-radius: var(--rayon);
+    color: var(--discret);
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+  }
+
+  .rail a:hover {
+    background: var(--surface-douce);
+    color: var(--texte);
+  }
+
+  .rail a[aria-current='page'] {
+    background: var(--actif);
+    color: var(--sur-actif);
+  }
+
+  .rail .count {
+    position: absolute;
+    top: 0.2rem;
+    left: calc(50% + 0.35rem);
+    margin: 0;
+  }
+
+  .rail-end {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+  }
+}
+
 .crumbs {
   margin: 0 auto 0 0;
 }
@@ -2350,7 +2430,10 @@ figure.charts {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
     transition: none !important;
   }
 }

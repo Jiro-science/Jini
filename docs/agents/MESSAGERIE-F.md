@@ -80,7 +80,7 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 16 images. 
 ## 3. Les décisions, point par point
 
 ### Point 1 : un groupe sans nom obligatoire
-- Le nom d'un groupe devient **facultatif** (`GroupIn.name` facultatif ; la colonne `name` des conversations est déjà nullable, aucune migration).
+- Le nom d'un groupe devient **facultatif** (`GroupIn.name` facultatif ; la colonne `name` est nullable, mais une contrainte l'exigeait pour un groupe : migration 0049).
 - Sans nom, on affiche les prénoms des participants autres que soi : « Prisca, Yannick, Hortense », puis « et 2 autres » au-delà de trois. On peut le nommer plus tard.
 - Dans `NewConversation.tsx`, le nom n'est plus exigé pour créer un groupe.
 

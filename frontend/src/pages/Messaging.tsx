@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 
 import { NotSignedInError, type Account } from '../api'
 import Help from '../components/Help'
@@ -15,11 +15,14 @@ import {
   type Overview,
 } from '../messaging/api'
 import { formatWhen } from '../messaging/dates'
+import { currentPlace, openInMain, savePlace, type Display } from '../messaging/display'
+import DisplayTools from '../messaging/DisplayTools'
 import Former from '../messaging/Former'
 import Later from '../messaging/Later'
 import { useLive } from '../messaging/live'
 import NewConversation from '../messaging/NewConversation'
 import { FORMER, fullName, statusOf } from '../messaging/names'
+import OwnMenu from '../messaging/OwnMenu'
 import { Face } from '../messaging/people'
 import Preferences from '../messaging/Preferences'
 import Reports from '../messaging/Reports'
@@ -30,20 +33,24 @@ import Thread from '../messaging/Thread'
 import { matches } from '../search'
 
 // Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
-// l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur.
-
-// « conversation » ou « conversation:fil ».
-const inAddress = () => {
-  const [conversation, thread] = window.location.hash.slice(1).split(':')
-  return { conversation: conversation || null, thread: thread || null }
-}
+// l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur ; dans
+// le panneau, l'adresse est celle de la page voisine.
 
 type Window = 'former' | 'new' | 'preferences' | 'reports' | 'saved' | 'later' | 'status' | null
 
-export default function Messaging({ account }: { account: Account | null | undefined }) {
+export default function Messaging({
+  account,
+  display = 'full',
+  onClose,
+}: {
+  account: Account | null | undefined
+  display?: Display
+  /** Ferme le panneau. */
+  onClose?: () => void
+}) {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [problem, setProblem] = useState<'signed-out' | 'error' | null>(null)
-  const [chosen, setChosen] = useState(inAddress)
+  const [chosen, setChosen] = useState(() => currentPlace(display))
   const [target, setTarget] = useState<string | null>(null)
   const [online, setOnline] = useState<ReadonlySet<string>>(new Set())
   const [open, setOpen] = useState<Window>(null)
@@ -76,19 +83,21 @@ export default function Messaging({ account }: { account: Account | null | undef
     loadPresence()
     const move = () => {
       setTarget(null)
-      setChosen(inAddress())
+      setChosen(currentPlace(display))
     }
     // Notification touchée alors que la page est déjà ouverte.
     const opened = (event: MessageEvent<{ open?: string }>) => {
       if (event.data.open) window.location.hash = event.data.open
     }
+    // Dans le panneau, l'ancre est à la page voisine.
+    if (display === 'panel') return
     window.addEventListener('hashchange', move)
     navigator.serviceWorker?.addEventListener('message', opened)
     return () => {
       window.removeEventListener('hashchange', move)
       navigator.serviceWorker?.removeEventListener('message', opened)
     }
-  }, [load, loadPresence])
+  }, [load, loadPresence, display])
 
   useLive(overview !== null, (event) => {
     if (event.kind === 'presence') loadPresence()
@@ -112,10 +121,8 @@ export default function Messaging({ account }: { account: Account | null | undef
 
   function choose(id: string | null, message: string | null = null, thread: string | null = null) {
     // Une entrée d'historique par conversation : « Retour » du téléphone revient à la liste.
-    if (id !== chosen.conversation || thread !== chosen.thread) {
-      const place = thread ? `${id}:${thread}` : id
-      window.history.pushState(null, '', place ? `/messagerie#${place}` : '/messagerie')
-    }
+    if (id !== chosen.conversation || thread !== chosen.thread)
+      savePlace(display, { conversation: id, thread })
     setTarget(message)
     setChosen({ conversation: id, thread })
   }
@@ -150,8 +157,26 @@ export default function Messaging({ account }: { account: Account | null | undef
     account?.functions.includes('president') ||
     account?.capacities.includes('founder')
 
+  const tools = <DisplayTools display={display} onClose={onClose} />
+  const Frame = display === 'panel' ? 'div' : 'main'
+
+  // Fenêtre à part : une fiche s'ouvre dans la page principale de Jini.
+  function follow(event: MouseEvent<HTMLElement>) {
+    const link = (event.target as Element).closest('a')
+    const path = link?.getAttribute('href') ?? ''
+    if (display !== 'window' || !/^\/(?!\/|api\/)/.test(path) || event.defaultPrevented) return
+    event.preventDefault()
+    openInMain(path)
+  }
+
   return (
-    <main className="messaging" data-open={line !== undefined} data-testid="messaging">
+    <Frame
+      className="messaging"
+      data-display={display}
+      data-open={line !== undefined}
+      data-testid="messaging"
+      onClick={follow}
+    >
       <Light />
       <section className="conversations" aria-label="Conversations">
         <header className="conversations-head">
@@ -174,15 +199,6 @@ export default function Messaging({ account }: { account: Account | null | undef
           )}
           <button
             type="button"
-            className="icon-button"
-            aria-label="Réglages de la messagerie"
-            onClick={() => setOpen('preferences')}
-            data-testid="open-preferences"
-          >
-            <Icon name="settings" />
-          </button>
-          <button
-            type="button"
             className="icon-button strong"
             aria-label="Nouvelle conversation"
             onClick={() => setOpen('new')}
@@ -190,48 +206,38 @@ export default function Messaging({ account }: { account: Account | null | undef
           >
             <Icon name="plus" />
           </button>
+          {display !== 'full' && tools}
         </header>
-        <div className="conversations-own">
-          <button
-            type="button"
-            className="chip"
-            onClick={() => setOpen('status')}
-            data-testid="open-status"
-          >
-            <Icon name="account" />
-            <span>{statusOf(mine) ? mine?.status?.text : 'Mon statut'}</span>
-          </button>
-          <button
-            type="button"
-            className="chip"
-            onClick={() => setOpen('saved')}
-            data-testid="open-saved"
-          >
-            <Icon name="bookmark" />
-            <span>Enregistrés</span>
-          </button>
-          <button
-            type="button"
-            className="chip"
-            onClick={() => setOpen('later')}
-            data-testid="open-later"
-          >
-            <Icon name="clock" />
-            <span>À venir</span>
-            {overview.later > 0 && <span className="count">{overview.later}</span>}
-          </button>
-          {overview.former.length > 0 && (
-            <button
-              type="button"
-              className="chip"
-              onClick={() => setOpen('former')}
-              data-testid="open-former"
-            >
-              <Icon name="messages" />
-              <span>Groupes quittés</span>
-            </button>
-          )}
-        </div>
+        <OwnMenu
+          mine={mine}
+          entries={[
+            { id: 'status', label: 'Mon statut', icon: 'account', onOpen: () => setOpen('status') },
+            { id: 'saved', label: 'Enregistrés', icon: 'bookmark', onOpen: () => setOpen('saved') },
+            {
+              id: 'later',
+              label: 'À venir',
+              icon: 'clock',
+              count: overview.later,
+              onOpen: () => setOpen('later'),
+            },
+            ...(overview.former.length > 0
+              ? [
+                  {
+                    id: 'former',
+                    label: 'Conversations quittées',
+                    icon: 'messages' as const,
+                    onOpen: () => setOpen('former'),
+                  },
+                ]
+              : []),
+            {
+              id: 'preferences',
+              label: 'Réglages',
+              icon: 'settings',
+              onOpen: () => setOpen('preferences'),
+            },
+          ]}
+        />
         <Conversations
           overview={overview}
           chosen={chosen.conversation}
@@ -252,15 +258,20 @@ export default function Messaging({ account }: { account: Account | null | undef
           target={target}
           root={chosen.thread}
           onThread={(root, message) => choose(line.id, message, root)}
+          tools={tools}
+          onOpen={(id) => void load(false).then(() => choose(id))}
           onBack={() => choose(null)}
           onChanged={refresh}
         />
       ) : (
-        <p className="thread-none">
-          {chosen.conversation
-            ? "Cette conversation n'est pas ou plus accessible."
-            : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
-        </p>
+        <div className="thread-none">
+          {display === 'full' && tools}
+          <p>
+            {chosen.conversation
+              ? "Cette conversation n'est pas ou plus accessible."
+              : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
+          </p>
+        </div>
       )}
       {open === 'new' && (
         <NewConversation
@@ -321,7 +332,7 @@ export default function Messaging({ account }: { account: Account | null | undef
           onChanged={refresh}
         />
       )}
-    </main>
+    </Frame>
   )
 }
 

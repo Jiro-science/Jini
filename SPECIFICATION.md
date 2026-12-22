@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 22 décembre 2026 (§6.L : messagerie interne, avant la première mise en service réelle, ADR-0053).
+> Dernière mise à jour : 22 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, ADR-0054).
 
 ---
 
@@ -480,32 +480,55 @@ Statuts : `intent`, `lock_up`, `approval_clause`, `pre_emption_right`, `expert_v
 - Organisation des votes dans l'outil : lancement d'une consultation écrite, collecte des votes, pondération statutaire, **délai minimal** et **règle de non-réponse** (paramètres, section 7.1), résultat inscrit au registre des décisions.
 - Construit après le module G, **uniquement quand les nouveaux statuts autorisent la consultation électronique**. D'ici là : **[À DÉFINIR]** dans le détail.
 
-### L. Messagerie interne [VALIDÉ] (porteur, 22/12/2026, ADR-0053)
+### L. Messagerie interne [VALIDÉ] (porteur, 22/12/2026, ADR-0053, ADR-0054)
 Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsApp dans le travail.
 
 **Conversations**
 - **Message privé** entre deux personnes, **groupe**, **équipe avec canaux**.
-- Chaque pôle est une équipe avec un canal « Général » ; ses membres y entrent et en sortent avec leur rattachement au pôle. Un canal général réunit toute l'entreprise, sauf les personnes **seulement** associées extérieures.
+- **Groupe** : nom facultatif ; sans nom, il s'affiche avec les prénoms des autres participants (trois, puis « et N autres »).
+- **Ajouter des personnes à une conversation à deux** crée un nouveau groupe ; la conversation à deux ne change pas. Celui qui ajoute choisit « sans l'historique » (par défaut) ou « avec l'historique » : en lecture seule, jusqu'à l'instant du partage, annoncé à tous en tête du groupe, audité.
+- Chaque pôle est une équipe avec un canal « Général » ; ses membres y entrent et en sortent avec leur rattachement au pôle. Un canal général réunit toute l'entreprise, sauf les personnes **seulement** associées extérieures. Ces équipes ne se ferment pas, ne se renomment pas, et leurs membres ne se changent pas à la main.
 - Un nouveau membre voit tout l'historique d'un canal ; dans un groupe, la personne qui l'ajoute choisit.
+
+**Équipes communes et propriétaires**
+- Toute personne interne en crée une et en devient **propriétaire**. Les propriétaires gèrent nom, logo, membres, propriétaires, réglages, et la fermeture des canaux et de l'équipe.
+- Le dernier propriétaire ne quitte pas l'équipe sans en nommer un autre. S'il perd l'accès à la messagerie, le Président devient propriétaire (audité).
+- Propriétaires **déduits**, sans enregistrement : responsable du pôle et direction pour une équipe de pôle ; direction pour Toute l'entreprise.
+- **Fermer, jamais supprimer** : un canal (sauf « Général ») ou une équipe commune passe en lecture seule, reste lisible de ses membres, et peut rouvrir. Audité.
+- Logo : PNG ou JPG, règles de fichiers du §4.7 ; sinon l'initiale sur une couleur.
+
+**Canaux privés**
+- Un canal est **ouvert** à l'équipe ou **privé**, lisible de ses seuls membres, choisis dans l'équipe ; choix fait à la création, définitif. « Général » n'est jamais privé.
+- Dans une équipe commune, tout membre crée un canal, sauf si les propriétaires se le réservent. Dans une équipe de pôle, seuls ses propriétaires en créent.
+- Le créateur en est propriétaire. Si le dernier propriétaire part, le membre le plus ancien le devient ; sans membre, le canal se ferme.
+- **Rien n'en paraît à un non-membre** : ni nom, ni existence, ni compteur, ni notification, ni recherche, ni activité (RG-43).
+- Retiré de l'équipe, on perd aussi ses canaux privés, avec la même relecture de 30 jours que pour un groupe quitté.
 
 | Qui | Peut |
 |---|---|
-| Toute personne qui a une fonction en cours ou la qualité de fondateur, **même si elle est aussi associée extérieure** | Écrire à ses collègues, créer un groupe |
-| Responsable de pôle | Ajouter des canaux à l'équipe de son pôle |
-| Direction | Créer une équipe commune à plusieurs pôles |
-| Personne **seulement** associée extérieure (aucune fonction en cours) | Écrire à la direction et aux fondateurs, et dans les groupes où on l'ajoute ; elle ne voit ni les équipes ni leurs canaux |
+| Toute personne qui a une fonction en cours ou la qualité de fondateur, **même si elle est aussi associée extérieure** | Écrire à ses collègues, créer un groupe ou une équipe commune |
+| Propriétaire d'une équipe commune | Gérer l'équipe, ses membres et ses réglages ; fermer ses canaux, privés compris, **sans lire** les canaux privés dont il n'est pas membre |
+| Responsable de pôle, direction | Ajouter des canaux, ouverts ou privés, à l'équipe du pôle |
+| Personne **seulement** associée extérieure (aucune fonction en cours) | Écrire à la direction et aux fondateurs, dans les groupes où on l'ajoute et dans les **équipes communes où on l'invite**, sans jamais en être propriétaire ; elle ne voit aucune autre équipe |
 
 Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève rien à un employé (RG-42).
 
 **Messages**
 - Texte mis en forme (gras, italique, listes, liens), images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux : plus tard.
+- **Mentions de tous** : @tous dans un groupe ; @canal (qui lit le canal) et @équipe (membres de l'équipe qui lisent ce canal, sauf dans un canal privé). Réservées aux propriétaires dans Toute l'entreprise et les équipes de pôle ; réglables par les propriétaires d'une équipe commune.
+- Dans un canal, chaque message de premier niveau est une **publication** : ses réponses s'affichent dessous, dans le même cadre.
+- **Documents** et **Épinglés** : deux onglets dans chaque conversation. Un fichier est visible exactement comme son message.
+- **Activité** : mentions, réponses, réactions, arrivées et messages mis en avant, sur **30 jours**. Le fil se déduit et se relit avec les droits ; seul le repère « lu jusqu'à » s'enregistre. Séparé de la cloche de Jini.
+- **Carte de profil** : rien de plus que l'annuaire, la présence et le statut ; « En commun » ne montre que ce que les deux personnes lisent.
 - Réactions, réponse à un message précis (citation), message épinglé dans la conversation.
 - **Pas d'aperçu automatique des liens** pour l'instant : le serveur n'ouvre jamais une adresse envoyée par un utilisateur.
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
 - « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré.
-- Notifications sur l'appareil (§4.10) ; chacun peut mettre une conversation en sourdine, l'épingler en haut ou la marquer comme non lue.
+- Notifications sur l'appareil (§4.10), réglées par conversation : tout, mentions et réponses (défaut d'un canal), ou rien. Chacun peut masquer un canal pour soi, épingler une conversation en haut ou la marquer comme non lue.
 - Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
+
+**Affichages** : plein écran (menu réduit à des icônes), panneau à côté d'une page de Jini, ou fenêtre à part ; le choix est retenu sur l'appareil. Un seul affichage au téléphone.
 
 **Confidentialité**
 - Une conversation privée ou de groupe n'est lisible que de ses participants, ni du Président ni de l'administrateur technique (RG-39).
@@ -513,9 +536,10 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Signaler un message** : ce message et les quelques messages autour sont transmis au Président, ou à un fondateur si le Président est concerné ; signalement et lecture audités (RG-41). Les textes remplacés par une correction dans les 30 jours d'avant le signalement sont transmis avec ces messages.
 - **Groupe quitté** : pendant 30 jours, la personne relit les seuls messages du temps où elle y était et peut les signaler ; rien d'après son départ, aucune écriture.
 - **Appareils** : la déconnexion coupe les notifications de l'appareil, l'expiration automatique d'une session non ; un compte bloqué ou désactivé n'en reçoit plus aucune.
+- **Historique partagé** (seule exception à RG-39) : décidé par l'une des deux personnes, visible de l'autre, lisible des seuls membres du groupe, fermé à qui le quitte.
 - Aucun compteur global de messages dans Jini.
 
-**Étapes** (une PR chacune, testée et utilisable seule)
+**Étapes** (testées et utilisables seules)
 
 | Étape | Contenu |
 |---|---|
@@ -524,8 +548,12 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 | C, l'organisation (#193) | Fils de discussion dans les canaux, sondage rapide (ni vote, ni décision, ni consultation au sens du §6.K) |
 | D, l'avantage Jini (#194) | Onglets dans le canal d'un pôle (budget, dépenses à valider, documents) ; un onglet ne donne aucun droit (RG-40) |
 | E, le temps (#195) | Envoyer plus tard et « me le rappeler », par le `worker` ; droits revérifiés à l'envoi |
+| F0, petites corrections (#207) | Groupe sans nom, ajouter à une conversation à deux, télécharger une image |
+| F1, les affichages (#208) | Plein écran, panneau, fenêtre à part |
+| F2, les équipes (#209) | Propriétaires, canaux privés, logo, fermer, masquer, notifications par conversation, @tous, @canal, @équipe |
+| F3, le confort (#210) | Recherche, activité, carte de profil, documents et épinglés, publications |
 
-Contrôle de sécurité à la fin de l'étape E. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
+Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
 
 **Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable d'abord, sur le téléphone et l'ordinateur (Chrome, Edge) ; ensuite application mobile sur la même API, et application de bureau autour du même site. Préparées, pas construites (ADR-0053).
 
@@ -649,10 +677,11 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'une décision du registre ayant pris effet ne lui attribue pas une qualité (§5.4). | D52, ADR-0017 |
 | RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
 | RG-38 | Un prêt va uniquement du prêteur (associé ou tiers) vers l'entreprise. | D31, ADR-0036 |
-| RG-39 | Une conversation privée ou de groupe n'est lisible que de ses participants ; aucun rôle n'y donne accès. | ADR-0053 |
+| RG-39 | Une conversation privée ou de groupe n'est lisible que de ses participants ; aucun rôle n'y donne accès. Seule exception : l'historique que l'une des deux personnes partage avec un groupe, annoncé à l'autre. | ADR-0053, ADR-0054 |
 | RG-40 | Une carte ou un onglet de Jini dans la messagerie ne donne aucun droit sur ce qu'il montre. | ADR-0053 |
 | RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
 | RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
+| RG-43 | Un canal privé ne laisse rien paraître à qui n'en est pas membre ; seuls les propriétaires de son équipe en voient le nom, dans les réglages, sans lire ses messages. | ADR-0054 |
 
 ---
 
@@ -817,7 +846,7 @@ Ordre : D14, recentré sur le cœur de Jini par ADR-0021 (capital, dépenses, pa
 | 7 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
 | 8 | **Paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
 | 9 | Partenaires | Fin de la phase web |
-| 10 | **Messagerie interne** en cinq étapes, A à E (§6.L, ADR-0053), avant la première mise en service réelle, qui reste possible après n'importe quelle étape ; appels et calendrier dans une autre version | Contrôle de sécurité du module passé, failles critiques et élevées corrigées |
+| 10 | **Messagerie interne** par étapes, A à F (§6.L, ADR-0053, ADR-0054), avant la première mise en service réelle, qui reste possible après n'importe quelle étape ; appels et calendrier dans une autre version | Contrôle de sécurité du module passé, failles critiques et élevées corrigées |
 | K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 5 |
 
 **Déploiement et première mise en service réelle** (ADR-0021) : **à la fin**, au moment choisi par le porteur. Commande du VPS OVHcloud (8 Go, France), staging, puis production. Conditions : données du capital importées et validées, chaque associé vérifie ses lignes ; audit de sécurité par agent passé (failles critiques et élevées corrigées) ; restauration testée ; obligations de la section 11.2 (DKIM, CNPDCP, notice). Jusque-là, tout se teste en local avec Docker Compose.

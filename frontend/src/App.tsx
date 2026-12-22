@@ -11,7 +11,9 @@ import Shell from './components/Shell'
 import Welcome from './components/Welcome'
 import { fetchUnread } from './messaging/api'
 import { claimDevice } from './messaging/device'
+import { FULL_PATH, usePanel, WINDOW_PATH } from './messaging/display'
 import { useLive } from './messaging/live'
+import Panel from './messaging/Panel'
 
 import Account from './pages/Account'
 import Assets from './pages/Assets'
@@ -55,16 +57,26 @@ export default function App() {
   const path = window.location.pathname
   const { account, todo } = useSession()
   const unreadCount = useUnread(account)
+  const panel = usePanel(path)
   if (path === '/sign-in' || EXTERNAL_PATH.test(path) || SIGNUP_PATH.test(path))
     return (
       <Shell path={path} account={null} taskCount={0} expenseCount={0} unreadCount={0}>
         <Page path={path} account={null} todo={null} />
       </Shell>
     )
+  if (path === WINDOW_PATH) return <Messaging account={account} display="window" />
   return (
     <Shell
       path={path}
       account={account}
+      rail={path === FULL_PATH}
+      onMessaging={panel.show}
+      aside={
+        panel.shown &&
+        account?.permissions.includes('messaging.use') && (
+          <Panel key={panel.turn} account={account} onClose={panel.close} />
+        )
+      }
       taskCount={todo?.tasks.length ?? 0}
       expenseCount={todo?.tasks.filter((t) => t.kind.startsWith('expense_')).length ?? 0}
       unreadCount={unreadCount}

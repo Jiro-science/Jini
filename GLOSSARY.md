@@ -142,11 +142,29 @@ Suite de messages entre des participants : **message privé** (deux personnes), 
 _Avoid_ : chat, discussion (réservée au fil d'un signalement)
 
 **Équipe** :
-Ensemble de personnes qui partagent des canaux ; chaque pôle a la sienne, la direction peut en créer d'autres.
+Ensemble de personnes qui partagent des canaux ; chaque pôle a la sienne, toute personne interne peut en créer d'autres (équipes communes).
 _Avoid_ : pôle (l'unité de l'organisation)
 
 **Canal** :
-Conversation d'une équipe, ouverte à tous ses membres.
+Conversation d'une équipe, ouverte à tous ses membres, ou **privée** : lisible de ses seuls membres.
+
+**Propriétaire** (d'une équipe, d'un canal privé) :
+Personne qui le gère ; déduit des fonctions pour un pôle et Toute l'entreprise.
+_Avoid_ : administrateur (rôle technique de Jini)
+
+**Fermer** (un canal, une équipe) :
+Passer en lecture seule, sans rien effacer ; un propriétaire peut rouvrir.
+_Avoid_ : supprimer, archiver
+
+**Masquer** (un canal) :
+Le retirer de sa propre liste, sans rien changer pour les autres.
+
+**Publication** :
+Message de premier niveau d'un canal, montré avec ses réponses.
+
+**Activité** :
+Ce qui s'est passé dans la messagerie et me concerne, sur 30 jours.
+_Avoid_ : à faire (la cloche de Jini)
 
 **Carte** :
 Aperçu cliquable d'un objet de Jini dans un message ; ne donne aucun droit sur l'objet.
@@ -243,6 +261,9 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Message signalé | `message_report` |
 | Citation, réaction, fil | `reply`, `reaction`, `thread` |
 | Épinglé, sourdine, non lu | `pinned`, `muted`, `unread` |
+| Propriétaire, canal privé | `owner`, `private channel` |
+| Fermer, fermé ; masquer un canal | `close`, `closed` ; `hide`, `hidden` |
+| Activité, publication | `activity`, `post` |
 | Présence, « Vu », « est en train d'écrire » | `presence`, `read_receipt`, `typing` |
 | Statut personnalisé | `custom_status` |
 | Transférer, message enregistré | `forward`, `saved_message` |
