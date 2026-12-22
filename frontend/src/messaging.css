@@ -762,6 +762,10 @@
     grid-column: 2;
   }
 
+  .team-tile.new strong {
+    grid-row: 1 / 3;
+  }
+
   .team-tile .count {
     grid-column: 3;
     margin: 0;
@@ -2300,11 +2304,11 @@ a.message-card:hover {
     border-right: 0;
   }
 
-  .messaging[data-tiles='true'] :is(.own, .sections) {
+  .messaging[data-tiles='true']:not([data-display='panel']) :is(.own, .sections) {
     width: 21rem;
   }
 
-  .messaging[data-tiles='true'] .sections {
+  .messaging[data-tiles='true']:not([data-display='panel']) .sections {
     width: 19rem;
   }
 
