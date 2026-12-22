@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
@@ -246,7 +246,13 @@ def _out(
     )
 
 
-def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> VaultView:
+def _view(
+    db: Session,
+    viewer: policy.Viewer,
+    today: date,
+    alert_days: int,
+    department: uuid.UUID | None = None,
+) -> VaultView:
     rows = list(db.scalars(select(VaultDocument).order_by(VaultDocument.added_at.desc())))
     audiences = _audiences(db, [r.id for r in rows])
 
@@ -262,6 +268,12 @@ def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> V
     for row in rows:
         if row.id in replaced:
             continue  # remplacé : affiché comme version précédente de son successeur
+        if department is not None and not (
+            # Le public d'un document ne se devine pas : son pôle, ou qui voit déjà les publics.
+            (shown or department in viewer.departments)
+            and department in (audience_of(row) or policy.Audience()).departments
+        ):
+            continue
         previous, cursor = [], row.replaces_id
         while cursor is not None and cursor in by_id:
             older = by_id[cursor]
@@ -297,10 +309,12 @@ def vault(
     request: Request,
     session: Annotated[CurrentSession, requires(Permission.VAULT_USE)],
     db: DB,
+    department: Annotated[uuid.UUID | None, Query()] = None,
 ) -> VaultView:
+    """`department` réduit la liste aux documents partagés avec un pôle."""
     instant = now(request)
     alert_days = int(current(request, db).vault_expiry_alert_days)
-    return _view(db, _viewer(db, session, instant), instant.date(), alert_days)
+    return _view(db, _viewer(db, session, instant), instant.date(), alert_days, department)
 
 
 @router.post("/vault", response_model=DocumentOut, status_code=201)

@@ -72,6 +72,8 @@ GUIDE: tuple[Section, ...] = (
             "Une dépense, un document ou un objectif se partage depuis sa fiche : « Partager dans "
             "la messagerie ». Seules les personnes qui le voient déjà dans Jini en lisent le "
             "contenu.",
+            "Le canal de votre pôle a des onglets : les documents du pôle et, pour son "
+            "responsable, le budget du mois et les dépenses à valider.",
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
             "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "

@@ -794,8 +794,14 @@ export type ExpenseView = {
   can_manage_categories: boolean
 }
 
-export async function fetchExpenses(signal?: AbortSignal): Promise<ExpenseView> {
-  const body = await getJson('/api/expenses', signal)
+// `department` : seulement ce pôle, parmi ce que la personne voit déjà.
+const ofDepartment = (id?: string) => (id ? `?department=${encodeURIComponent(id)}` : '')
+
+export async function fetchExpenses(
+  signal?: AbortSignal,
+  department?: string,
+): Promise<ExpenseView> {
+  const body = await getJson(`/api/expenses${ofDepartment(department)}`, signal)
   if (!isObject(body) || !Array.isArray(body.expenses)) throw new Error('Réponse inattendue')
   return body as ExpenseView
 }
@@ -1607,8 +1613,8 @@ export type VaultView = {
   alert_days: number
 }
 
-export async function fetchVault(signal?: AbortSignal): Promise<VaultView> {
-  const body = await getJson('/api/vault', signal)
+export async function fetchVault(signal?: AbortSignal, department?: string): Promise<VaultView> {
+  const body = await getJson(`/api/vault${ofDepartment(department)}`, signal)
   if (!isObject(body) || !Array.isArray(body.documents)) throw new Error('Réponse inattendue')
   return body as unknown as VaultView
 }

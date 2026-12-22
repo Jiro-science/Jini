@@ -103,6 +103,7 @@ export type Message = {
   thread: { replies: number; unread: number; last_at: string } | null
 }
 export type MessagePage = { messages: Message[]; has_older: boolean; has_newer: boolean }
+export type Tab = 'budget' | 'expenses' | 'documents'
 export type Detail = {
   id: string
   participants: string[]
@@ -112,6 +113,9 @@ export type Detail = {
   can_pin: boolean
   pinned: Message[]
   threads: Message[]
+  /** Canal d'un pôle : le pôle, et les onglets ouverts à la personne. */
+  department_id: string | null
+  tabs: Tab[]
   read_until: { person_id: string; seq: number }[]
 }
 export type Hit = {

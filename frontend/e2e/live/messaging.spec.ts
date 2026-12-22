@@ -352,3 +352,60 @@ test('a thread beside its channel, then a poll', async ({ browser }, info) => {
   await expect(options(other).nth(2)).toBeDisabled()
   await expect(last(other).getByTestId('poll')).toContainText('Sondage clos')
 })
+
+test('the tabs of a department show each person what they may see', async ({ browser }, info) => {
+  test.setTimeout(180_000)
+  const employee = await person(browser, 'salarie')
+  const head = await person(browser, 'chef-pole')
+  const title = `Pneus ${info.project.name} ${Date.now()}`
+
+  // Une dépense du salarié attend la validation de son responsable.
+  const { csrf_token } = await (await employee.request.get('/api/auth/session')).json()
+  const view = await (await employee.request.get('/api/expenses')).json()
+  const created = await employee.request.post('/api/expenses', {
+    headers: { 'X-CSRF-Token': csrf_token },
+    data: {
+      department_id: view.departments[0].id,
+      category_id: view.categories[0].id,
+      amount: '18000',
+      currency: 'XAF',
+      spent_on: new Date().toISOString().slice(0, 10),
+      description: title,
+      rationale: 'Remplacer deux pneus usés',
+      paid_by: 'company',
+    },
+  })
+  expect(created.status()).toBe(201)
+
+  const channel = async (page: Page) => {
+    await page
+      .getByTestId('conversations')
+      .locator('section', { has: page.getByRole('heading', { name: 'Opérations' }) })
+      .getByTestId('conversation')
+      .first()
+      .click()
+    await expect(page.getByTestId('tab-documents')).toBeVisible()
+  }
+
+  // Le salarié : les documents du pôle, ni budget ni dépenses à valider.
+  await channel(employee)
+  await expect(employee.getByTestId('tab-budget')).toHaveCount(0)
+  await expect(employee.getByTestId('tab-expenses')).toHaveCount(0)
+  await employee.getByTestId('tab-documents').click()
+  await expect(employee.getByTestId('tab-document').first()).toBeVisible()
+  await employee.screenshot({ path: `test-results/onglet-documents-${info.project.name}.png` })
+
+  // La responsable : le budget, puis la validation dans la fiche habituelle.
+  await channel(head)
+  await head.getByTestId('tab-budget').click()
+  await expect(head.getByTestId('tab-budget-content').getByRole('heading')).toContainText('Budget')
+  await head.getByTestId('tab-expenses').click()
+  const row = head.getByTestId('tab-expense').filter({ hasText: title })
+  await row.getByRole('button').click()
+  await head.getByTestId('expense-approve').click()
+  await expect(row).toHaveCount(0)
+
+  // Retour à la discussion : les messages et la saisie reviennent.
+  await head.getByTestId('tab-talk').click()
+  await expect(head.getByTestId('message-field')).toBeVisible()
+})

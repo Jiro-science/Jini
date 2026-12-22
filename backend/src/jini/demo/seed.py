@@ -883,6 +883,22 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
+        # Partagé avec un pôle : visible aussi dans l'onglet « Documents » de son canal (#194).
+        routine = finance.pdf(
+            "entretien-taxis.pdf",
+            ["Entretien des taxis (exemple fictif)", "Batterie, freins et pneus chaque semaine"],
+        )
+        finance.post(
+            "/vault",
+            {
+                "title": "Entretien des taxis, mode opératoire",
+                "category": "other",
+                "sensitive": False,
+                "department_ids": [dep["Opérations"]],
+                "file_id": routine,
+            },
+        )
+
     s.step("Coffre-fort : statuts et bail", vault)
 
     def reading() -> None:

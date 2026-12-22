@@ -87,6 +87,8 @@ def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -
         with migrator_engine.begin() as c:
             for table in (
                 *MESSAGING_TABLES,
+                # Un document partagé avec un pôle le retient.
+                "vault_audiences",
                 "notice_acknowledgements",
                 "objective_events",
                 "objective_items",
