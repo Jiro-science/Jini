@@ -613,6 +613,9 @@ def test_only_finance_reads_the_full_payout_method(office: Office, migrator_engi
         client, _ = team.as_(sub)
         assert client.get(path).status_code == 403
     client, _ = team.as_(team.finance)
+    # Pas encore approuvée : le RIB reste fermé, même à la finance (audit F6).
+    assert _code(client.get(path)) == "payout_not_payable"
+    office.act(office.head, expense, "approve")
     full = client.get(path)
     assert full.status_code == 200, full.text
     assert full.json()["rib"] == RIB.replace(" ", "")
@@ -625,6 +628,9 @@ def test_only_finance_reads_the_full_payout_method(office: Office, migrator_engi
             {"e": expense},
         ).scalar()
     assert reads == 1
+    # Payée : le RIB se referme.
+    assert _pay(office, team.finance, expense).status_code == 200
+    assert _code(client.get(path)) == "payout_not_payable"
     # Une dépense payée par l'entreprise n'a pas de remboursement ; inconnue : 404.
     company = office.submit(team.employee, paid_by="company").json()["id"]
     assert client.get(f"/api/expenses/{company}/payout-method").status_code == 404

@@ -383,6 +383,7 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Ses sessions sont fermées avant ; tous les fondateurs sont prévenus après.",
             "Personne ne se débloque soi-même.",
+            "Son ancien mot de passe ne marche plus : elle en choisit un nouveau avec le lien.",
         ),
     ),
     Section(

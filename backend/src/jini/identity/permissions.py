@@ -430,6 +430,18 @@ def second_passkey_missing(roles: Roles, passkey_count: int | None) -> bool:
     )
 
 
+def session_roles(db: Session, session: CurrentSession, at: datetime) -> Roles:
+    """Rôles qui ouvrent un périmètre pour cette session : aucun (comme un employé sans rôle)
+    tant qu'un rôle sensible n'a pas sa passkey (D25, ADR-0050, audit E1 du 22/12/2026).
+
+    À utiliser pour tout calcul de « qui voit quoi » fondé sur les rôles derrière une permission
+    de base (coffre-fort, objectifs, patrimoine) : `requires` ne protège que les autres."""
+    roles = roles_of(db, session.user_id, at)
+    if passkey_missing(roles, session.amr) or second_passkey_missing(roles, session.passkey_count):
+        return Roles(frozenset(), frozenset(), roles.rights)
+    return roles
+
+
 def effective_permissions(
     roles: Roles, amr: tuple[str, ...], passkey_count: int | None
 ) -> frozenset[Permission]:

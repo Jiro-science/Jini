@@ -20,6 +20,7 @@ class FakeZitadel:
     def __init__(self, left: tuple[str, ...] = ("AUTHENTICATION_METHOD_TYPE_PASSWORD",)) -> None:
         self.left = left
         self.calls: list[str] = []
+        self.passwords: list[str] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         call = f"{request.method} {request.url.path}"
@@ -41,6 +42,10 @@ class FakeZitadel:
         }
         if call == "POST /v2/sessions/search":
             assert json.loads(request.content) == {"queries": [{"userIdQuery": {"id": "42"}}]}
+        if call == f"POST {USER}/password":
+            body = json.loads(request.content)["newPassword"]
+            assert body["changeRequired"] is False
+            self.passwords.append(body["password"])
         if call == f"POST {USER}/password_reset":
             assert json.loads(request.content) == {"returnCode": {}}
         return httpx.Response(200, json=answers.get(call, {}))
@@ -87,6 +92,18 @@ def test_a_factor_left_is_an_error_never_a_success(tmp_path: Path, left: str) ->
     fake = FakeZitadel(left=("AUTHENTICATION_METHOD_TYPE_PASSWORD", left))
     with pytest.raises(ZitadelConfigError, match="FACTORS_LEFT"):
         _accounts(fake, tmp_path).remove_factors("42")
+
+
+def test_the_old_password_is_replaced_by_a_secret_never_kept(tmp_path: Path) -> None:
+    """Audit E3 : après le déblocage, l'ancien mot de passe ne sert plus ; le nouveau, aléatoire,
+    n'est ni rendu ni gardé (chaque appel en tire un autre)."""
+    fake = FakeZitadel()
+    accounts = _accounts(fake, tmp_path)
+    assert accounts.lock_password("42") is None
+    accounts.lock_password("42")
+    assert fake.calls == [f"POST {USER}/password", f"POST {USER}/password"]
+    first, second = fake.passwords
+    assert first != second and len(first) >= 60
 
 
 def test_recovery_code(tmp_path: Path) -> None:

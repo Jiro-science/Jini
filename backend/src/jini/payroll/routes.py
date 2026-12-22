@@ -71,6 +71,10 @@ router = APIRouter(tags=["payroll"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
 Manager = Annotated[CurrentSession, requires(Permission.PAYROLL_MANAGE)]
 ManagerWrite = Annotated[CurrentSession, requires(Permission.PAYROLL_MANAGE, csrf=True)]
+# Contrats et salaires, classeur complet, import des fiches : authentification récente (audit F7).
+ManagerSensitive = Annotated[
+    CurrentSession, requires(Permission.PAYROLL_MANAGE, csrf=True, recent_auth=True)
+]
 Own = Annotated[CurrentSession, requires(Permission.PAYSLIPS_READ_OWN)]
 MassReader = Annotated[CurrentSession, requires(Permission.PAYROLL_MASS_READ)]
 PERIOD = r"^20\d\d-(0[1-9]|1[0-2])$"
@@ -436,7 +440,9 @@ def _active(db: Session, user_id: uuid.UUID) -> None:
 
 
 @router.post("/payroll/contracts", response_model=ContractOut, status_code=201)
-def set_contract(request: Request, body: ContractIn, session: ManagerWrite, db: DB) -> ContractOut:
+def set_contract(
+    request: Request, body: ContractIn, session: ManagerSensitive, db: DB
+) -> ContractOut:
     """Fiche contrat ; une modification ajoute une version, l'ancienne reste."""
     at = now(request)
     _active(db, body.user_id)
@@ -508,7 +514,9 @@ def _expected(db: Session, period: date) -> dict[uuid.UUID, EmploymentContract]:
 
 
 @router.post("/payroll/export", response_class=TemplateFileResponse)
-def export(request: Request, body: PeriodIn, session: ManagerWrite, db: DB) -> TemplateFileResponse:
+def export(
+    request: Request, body: PeriodIn, session: ManagerSensitive, db: DB
+) -> TemplateFileResponse:
     period, at = _period(body.period), now(request)
     names, items = _names(db), _items(db, period)
     departments = {d: n for d, n in db.execute(select(Department.id, Department.name))}
@@ -614,7 +622,7 @@ def _rectified(
 @router.post(
     "/payroll/import/commit", response_model=Done, dependencies=[Depends(upload_rate_limit)]
 )
-def commit(request: Request, body: CommitIn, session: ManagerWrite, db: DB) -> Done:
+def commit(request: Request, body: CommitIn, session: ManagerSensitive, db: DB) -> Done:
     """Une fiche par ligne, toutes ou aucune. Les contrôles sont refaits ici."""
     at, period = now(request), _period(body.period)
     _lock(db)

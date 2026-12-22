@@ -20,9 +20,9 @@ VAULT_ROLES = ("president", "general_manager", "finance")
 
 
 def member(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Member:
-    from jini.vault.routes import _viewer  # rôles et pôles en cours, calculés une seule fois
+    from jini.vault.routes import _viewer_for  # rôles et pôles en cours, calculés une fois
 
-    viewer = _viewer(db, user_id, at)
+    viewer = _viewer_for(db, user_id, at)
     return policy.Member(id=user_id, roles=viewer.roles, departments=viewer.departments)
 
 

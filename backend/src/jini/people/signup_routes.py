@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.notify import notify
+from jini.capital.service import holders
 from jini.company_settings.service import current
 from jini.db.session import db_session
 from jini.http.rate_limit import RateLimit
@@ -302,7 +303,9 @@ def pending_people(
 def register_employee(
     request: Request,
     body: EmployeeIn,
-    session: Annotated[CurrentSession, requires(Permission.EMPLOYEES_REGISTER, csrf=True)],
+    session: Annotated[
+        CurrentSession, requires(Permission.EMPLOYEES_REGISTER, csrf=True, recent_auth=True)
+    ],
     db: DB,
 ) -> EmployeeOut:
     at = now(request)
@@ -338,4 +341,13 @@ def register_employee(
     )
     db.commit()
     invited = _invite(request, user, email) if to_invite else False
+    # Audit F3 : chaque inscription faite par l'administrateur technique est connue du Président
+    # (mail sans nom), pour qu'un compte fantôme ne passe pas inaperçu.
+    notify(
+        db,
+        request.app.state.mail_sender,
+        holders(db, at).presidents,
+        NotificationTitle.EMPLOYEE_REGISTERED,
+        path=JiniPath("/directory"),
+    )
     return EmployeeOut(user_id=user.id, invited=invited)

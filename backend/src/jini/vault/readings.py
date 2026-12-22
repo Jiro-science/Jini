@@ -44,7 +44,15 @@ from jini.vault.models import (
     VaultReadingTarget,
 )
 from jini.vault.reading_models import MyReadingOut, ReaderState, ReadingOut
-from jini.vault.routes import NOT_FOUND, _audiences, _context, _policy_doc, _refused, _viewer
+from jini.vault.routes import (
+    NOT_FOUND,
+    _audiences,
+    _context,
+    _policy_doc,
+    _refused,
+    _viewer,
+    _viewer_for,
+)
 
 router = APIRouter(tags=["vault"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -193,13 +201,13 @@ def may_ask(viewer: policy.Viewer, row: VaultDocument) -> bool:
 def readers(request: Request, document_id: uuid.UUID, session: Reader, db: DB) -> ReadersOut:
     """Les personnes à qui je peux demander de lire ce document."""
     at = now(request)
-    me = _viewer(db, session.user_id, at)
+    me = _viewer(db, session, at)
     row = _visible(db, document_id, me)
     document, mine = document_of(db, row), headed(db, session.user_id, at)
     people = [
         Candidate(id=uid, name=name)
         for uid, name in sorted(_names(db).items(), key=lambda item: item[1])
-        if policy.may_request_reading(me, mine, document, _viewer(db, uid, at)).allowed
+        if policy.may_request_reading(me, mine, document, _viewer_for(db, uid, at)).allowed
     ]
     return ReadersOut(people=people)
 
@@ -209,7 +217,7 @@ def request_reading(
     request: Request, document_id: uuid.UUID, body: ReadingIn, session: Writer, db: DB
 ) -> ReadingOut:
     at = now(request)
-    me = _viewer(db, session.user_id, at)
+    me = _viewer(db, session, at)
     row = _visible(db, document_id, me)
     if not at.date() <= body.due_on <= at.date() + timedelta(days=MAX_DAYS):
         raise _refused(
@@ -222,7 +230,7 @@ def request_reading(
     document, mine = document_of(db, row), headed(db, session.user_id, at)
     for uid in body.person_ids:
         decision = (
-            policy.may_request_reading(me, mine, document, _viewer(db, uid, at))
+            policy.may_request_reading(me, mine, document, _viewer_for(db, uid, at))
             if uid in known
             else block("Personne inconnue")
         )
@@ -284,7 +292,7 @@ def confirm_read(request: Request, request_id: uuid.UUID, session: Writer, db: D
     )
     if reading is None or target is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    _visible(db, reading.document_id, _viewer(db, session.user_id, at))
+    _visible(db, reading.document_id, _viewer(db, session, at))
     done = db.get(VaultReadingConfirmation, (request_id, session.user_id))
     if done is not None:
         return ReadOut(read_at=done.confirmed_at)
@@ -361,7 +369,7 @@ def follow_up_readings(engine: Engine, sender: MailSender, at: datetime) -> int:
             if (reading.id, who, step) in done:
                 continue
             row = db.get(VaultDocument, reading.document_id)
-            if row is None or not policy.may_see(_viewer(db, uid, at), document_of(db, row)):
+            if row is None or not policy.may_see(_viewer_for(db, uid, at), document_of(db, row)):
                 continue
             db.add(VaultReadingNotice(request_id=reading.id, user_id=who, kind=step, sent_at=at))
             done.add((reading.id, who, step))

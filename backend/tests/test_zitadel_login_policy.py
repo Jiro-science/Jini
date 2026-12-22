@@ -7,7 +7,13 @@ from typing import Any
 
 import httpx2 as httpx
 
-from jini.identity.zitadel_config import ConfigSettings, Zitadel, configure_policies, login_policy
+from jini.identity.zitadel_config import (
+    LOCKOUT_POLICY,
+    ConfigSettings,
+    Zitadel,
+    configure_policies,
+    login_policy,
+)
 
 
 def _settings(tmp_path: Path, app_url: str) -> ConfigSettings:
@@ -50,3 +56,9 @@ def test_configure_policies_sends_the_default_redirect(tmp_path: Path) -> None:
         body for method, path, body in sent if (method, path) == ("PUT", "/admin/v1/policies/login")
     ]
     assert put and put[0]["defaultRedirectUri"] == "http://127.0.0.1:8080/account?passkey=added"
+
+
+def test_wrong_passwords_never_lock_an_account() -> None:
+    """Audit M3 (porteur, 22/12/2026) : 5 mots de passe faux ne bloquent pas le compte (déni
+    de service sur le Président) ; les codes de second facteur restent limités à 5."""
+    assert LOCKOUT_POLICY == {"maxPasswordAttempts": 0, "maxOtpAttempts": 5}

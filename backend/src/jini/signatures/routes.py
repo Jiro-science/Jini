@@ -339,6 +339,33 @@ def _participant(db: Session, request_id: uuid.UUID, user_id: uuid.UUID) -> Sign
     return row
 
 
+def _signature_file_of(db: Session, file_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Le fichier est le document d'une demande, son résultat scellé ou sa preuve, et la
+    personne y est partie (auteur ou signataire), aujourd'hui encore."""
+    requests = set(
+        db.scalars(select(SignatureRequest.id).where(SignatureRequest.file_id == file_id))
+    )
+    requests |= set(
+        db.scalars(
+            select(SignatureResult.request_id).where(
+                (SignatureResult.file_id == file_id)
+                | (SignatureResult.certificate_file_id == file_id)
+            )
+        )
+    )
+    for request_id in requests:
+        row = db.get(SignatureRequest, request_id)
+        if row is None:
+            continue
+        if row.created_by == user_id or db.scalar(
+            select(SignatureSigner.id).where(
+                SignatureSigner.request_id == row.id, SignatureSigner.user_id == user_id
+            )
+        ):
+            return True
+    return False
+
+
 def _lock(db: Session, request_id: uuid.UUID) -> None:
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
@@ -756,7 +783,13 @@ def download(
     ):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored = db.get(StoredFile, link.file_id)
-    if stored is None:
+    if (
+        stored is None
+        or stored.kind != "pdf"
+        or not _signature_file_of(db, stored.id, link.user_id)
+    ):
+        # Seuls les documents et preuves d'une demande où la personne est partie (audit F1) :
+        # un lien émis par un autre module n'ouvre rien ici.
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     link.used_at = at
     data = _store(request).get(stored.storage_key)

@@ -375,3 +375,28 @@ def test_finance_drops_the_month_payslips_at_once(
     for path in ("/api/payroll/payslips/match", "/api/payroll/payslips/batch"):
         assert _call(team, team.employee, "POST", path, {}).status_code == 403
         assert client.post(path, json={}).status_code in (401, 403)
+
+
+def test_sensitive_payroll_actions_need_a_recent_authentication(
+    team: Team, migrator_engine: Engine
+) -> None:
+    """Audit F7 : contrat, classeur complet et import des fiches demandent une authentification
+    de moins de 5 minutes."""
+    client, csrf = team.as_(team.finance)
+    team.clock.advance(minutes=6)
+    body = {
+        "user_id": team.user_id(migrator_engine, team.employee),
+        "job_title": "Poste fictif",
+        "contract_type": "permanent",
+        "hired_on": "2026-01-01",
+        "base_salary_xaf": "400000",
+        "rationale": "Embauche",
+    }
+    for path, payload in (
+        ("/api/payroll/contracts", body),
+        ("/api/payroll/export", {"period": MONTH}),
+        ("/api/payroll/import/commit", {"period": MONTH, "rows": []}),
+    ):
+        refused = client.post(path, json=payload, headers=csrf)
+        assert refused.status_code == 403, path
+        assert refused.json()["detail"]["code"] == "reauthentication_required", path

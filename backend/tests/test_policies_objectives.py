@@ -38,6 +38,9 @@ def _objective(level: str) -> Objective:
         ("founders", MANAGER, False),
         ("founders", FOUNDER, True),
         ("founders", Viewer(OWNER), True),  # le porteur voit toujours le sien
+        # Audit F4 : l'administrateur technique ne voit pas les objectifs des autres.
+        ("all", Viewer(uuid.uuid4(), tech_admin=True), False),
+        ("all", Viewer(OWNER, tech_admin=True), True),
     ],
 )
 def test_may_see(level: str, viewer: Viewer, seen: bool) -> None:

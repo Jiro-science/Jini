@@ -668,21 +668,27 @@ def record_decision(
             # fondateurs sont alertés ; jamais de confirmation automatique.
             logger.warning("Décision inscrite sans personne éligible pour la confirmer")
             _alert_blocked(request, db, instant)
+    if decision_policy.alerts_founders(session.user_id, record):
+        _alert_founders(request, db, instant, NotificationTitle.DECISION_SENSITIVE)
     return _out(db, row, session.user_id, role_holders.presidents)
 
 
 def _alert_blocked(request: Request, db: Session, at: datetime) -> None:
+    _alert_founders(request, db, at, NotificationTitle.DECISION_BLOCKED)
+
+
+def _alert_founders(request: Request, db: Session, at: datetime, title: NotificationTitle) -> None:
     recipients = founder_emails(db, at)
     if not recipients:
-        logger.error("Décision bloquée, aucun fondateur à alerter")
+        logger.error("Aucun fondateur à alerter")
         return
     try:
         request.app.state.mail_sender.send(
             tuple(recipients),
-            NotificationAction(NotificationTitle.DECISION_BLOCKED, DECISIONS_PATH),
+            NotificationAction(title, DECISIONS_PATH),
         )
     except MailSendError:
-        logger.exception("Alerte de blocage d'une décision non envoyée")
+        logger.exception("Alerte aux fondateurs non envoyée")
 
 
 @router.post("/decisions/{decision_id}/confirm", response_model=DecisionOut)

@@ -9,6 +9,7 @@ Les erreurs de Zitadel ne gardent que le statut et l'identifiant d'erreur
 (`ZitadelConfigError`) : jamais le corps de la réponse, qui peut contenir une adresse mail.
 """
 
+import secrets
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -60,6 +61,8 @@ class FactorResetter(Protocol):
     def end_sessions(self, subject: str) -> int: ...
 
     def remove_factors(self, subject: str) -> int: ...
+
+    def lock_password(self, subject: str) -> None: ...
 
     def recovery_code(self, subject: str) -> RecoveryCode: ...
 
@@ -166,6 +169,17 @@ class ZitadelAccounts:
         if FACTOR_METHODS & set(left.get("authMethodTypes", [])):
             raise ZitadelConfigError(f"GET {user}/authentication_methods", 200, "FACTORS_LEFT")
         return removed
+
+    def lock_password(self, subject: str) -> None:
+        """Remplace le mot de passe par un secret aléatoire jeté aussitôt : l'ancien, peut-être
+        connu de celui qui a l'appareil perdu, ne sert plus (audit E3, porteur 22/12/2026). La
+        personne choisit le sien avec le code de récupération."""
+        secret = f"{secrets.token_urlsafe(48)}Aa9!"
+        self._zitadel.call(
+            "POST",
+            f"/v2/users/{subject}/password",
+            {"newPassword": {"password": secret, "changeRequired": False}},
+        )
 
     def recovery_code(self, subject: str) -> RecoveryCode:
         """Code pour choisir un nouveau mot de passe, rendu à Jini qui l'envoie par un mail typé

@@ -24,8 +24,12 @@ l'identité, puis l'administrateur exécutait. Le porteur l'a jugée trop compli
   U2F, TOTP et codes par SMS ou mail retirés, puis relus : s'il en reste un, échec (502), rien
   n'est annoncé comme fait. Ensuite mail à la personne et **mail à tous les fondateurs**, sans nom
   ni code (modèles typés, ADR-0008). Journal de sécurité, ancré pour un rôle sensible.
-- **Le mot de passe reste** ; la personne reçoit un code pour en choisir un nouveau (page de
-  Zitadel), puis ajoute une passkey dans « Mon compte ». Le compte de service (`ORG_USER_MANAGER`,
+- **L'ancien mot de passe ne sert plus** (audit E3, porteur 22/12/2026) : Jini le remplace par
+  un secret aléatoire jeté aussitôt, puis la personne reçoit un code pour en choisir un nouveau
+  (page de Zitadel) et ajoute une passkey dans « Mon compte ». Celui qui a l'appareil perdu, et
+  peut-être le mot de passe enregistré dessus, ne peut donc pas se connecter avant elle.
+- **Un seul déblocage à la fois** : le verrou est tenu jusqu'au bout ; un second déblocage de la
+  même personne dans les 5 minutes est refusé (audit F2), un seul code part. Le compte de service (`ORG_USER_MANAGER`,
   ADR-0020) ne peut pas créer de lien de passkey pour autrui (403 vérifié) : ses droits ne sont pas
   élargis.
 

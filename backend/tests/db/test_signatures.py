@@ -412,3 +412,14 @@ def test_sender_fields_are_written_before_anyone_signs(
     # Chacun signe l'empreinte du document qui contient déjà ces valeurs.
     assert hashlib.sha256(filled).hexdigest() == sent.json()["document_sha256"]
     assert b"Quartier Louis, Libreville" in _texts(filled)
+
+
+def test_a_link_from_another_module_opens_nothing_here(team: Team, store: Any) -> None:
+    """Audit F1 : le téléchargement de la signature ne sert que les documents d'une demande où
+    la personne est partie, jamais un lien émis ailleurs (fichiers, dépenses…)."""
+    file_id = _pdf(team, team.finance)
+    client, csrf = team.as_(team.finance)
+    link = client.post(f"/api/files/{file_id}/link", headers=csrf)
+    assert link.status_code == 200, link.text
+    token = link.json()["url"].rsplit("/", 1)[-1]
+    assert client.get(f"/api/signatures/download/{token}").status_code == 404

@@ -20,6 +20,7 @@ EMPLOYEE = Viewer(roles=frozenset({"employee"}), departments=frozenset({OPS}))
 ASSOCIATE = Viewer(roles=frozenset({"external_shareholder"}))
 FINANCE = Viewer(roles=frozenset({"finance"}))
 FOUNDER = Viewer(roles=frozenset({"founder"}))
+ADMIN = Viewer(roles=frozenset({"tech_admin"}))
 NAMED = Viewer(roles=frozenset({"employee"}))
 ADDER = uuid.uuid4()
 
@@ -57,6 +58,25 @@ def doc(
             False,
         ),
         ("rôle coché", FINANCE, doc(frozenset({"finance"})), True),
+        # Audit F4 : l'administrateur technique n'a aucun accès métier automatique.
+        (
+            "administrateur technique : document courant ouvert à tous",
+            ADMIN,
+            doc(frozenset({"all"}), category="rccm", sensitive=False),
+            False,
+        ),
+        (
+            "administrateur technique nommément dans le public",
+            ADMIN,
+            doc(people=frozenset({ADMIN.id})),
+            False,
+        ),
+        (
+            "administrateur technique qui l'a ajouté",
+            Viewer(id=ADDER, roles=frozenset({"tech_admin"})),
+            doc(frozenset({"all"}), category="rccm", sensitive=False),
+            True,
+        ),
         ("rôle non coché", ASSOCIATE, doc(frozenset({"finance"})), False),
         ("pôle coché", EMPLOYEE, doc(deps=frozenset({OPS})), True),
         ("autre pôle", EMPLOYEE, doc(deps=frozenset({SALES})), False),
