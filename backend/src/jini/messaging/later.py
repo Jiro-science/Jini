@@ -144,10 +144,11 @@ def _open(
     db: Session, me: policy.Person, planned: ScheduledMessage, at: datetime
 ) -> service.Seen | None:
     """La conversation, si l'auteur peut encore y écrire, dans ce fil compris."""
+    # Verrou d'abord : un départ en cours est pris en compte.
+    service.hold(db, planned.conversation_id)
     seen = service.conversation_for(db, me, planned.conversation_id)
     if seen is None or not service.may_write(db, me, seen, at).allowed:
         return None
-    service.hold(db, seen.row.id)
     if planned.thread_id and service.message_for(db, me, planned.thread_id) is None:
         return None
     return seen

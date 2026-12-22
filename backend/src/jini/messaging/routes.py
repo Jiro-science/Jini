@@ -21,7 +21,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -41,6 +41,7 @@ from jini.messaging.access import (
     FORMER,
     Reader,
     Writer,
+    act_limit,
     body_of,
     check,
     cipher,
@@ -50,6 +51,7 @@ from jini.messaging.access import (
     names,
     refused,
     reveal,
+    settled,
     writable,
 )
 from jini.messaging.cipher import Cipher, UnreadableContentError
@@ -89,10 +91,13 @@ HEARTBEAT_SECONDS = 20
 # Compteurs par adresse : larges, tout un bureau peut partager la même.
 send_limit = RateLimit(maximum=300, window_seconds=60)
 # Par personne : un bureau partage la même adresse, et chacun garde sa part.
-person_send_limit = RateLimit(maximum=120, window_seconds=60)
-overview_limit = RateLimit(maximum=180, window_seconds=60)
+overview_limit = RateLimit(maximum=360, window_seconds=60)
 search_limit = RateLimit(maximum=60, window_seconds=60)
 typing_limit = RateLimit(maximum=600, window_seconds=60)
+
+MAX_NAME = 80
+# Lettres et symboles qui ne s'affichent pas : remplissages du coréen, braille vide.
+BLANKS = "\u115f\u1160\u2800\u3164\uffa0"
 
 Priority = Literal["normal", "important", "urgent"]
 
@@ -108,12 +113,15 @@ def _clean(body: str) -> str:
 def _one_line(name: str) -> str:
     """Un nom sert de titre de notification : visible, sur une ligne, sans inversion."""
     name = " ".join(_clean(name).split())
-    if not name:
+    # Après le nettoyage, qui peut allonger le texte.
+    if len(name) > MAX_NAME:
+        raise ValueError("nom trop long")
+    if not any(unicodedata.category(c)[0] in "LNPS" and c not in BLANKS for c in name):
         raise ValueError("nom vide")
     return name
 
 
-Name = Annotated[str, StringConstraints(max_length=80), AfterValidator(_one_line)]
+Name = Annotated[str, StringConstraints(max_length=MAX_NAME), AfterValidator(_one_line)]
 # Numéro d'un message, dans les bornes de la base.
 Seq = Annotated[int, Field(ge=0, le=2**63 - 1)]
 
@@ -364,6 +372,13 @@ class DeviceIn(BaseModel):
     endpoint: str = Field(max_length=1000)
     public_key: str = Field(max_length=200)
     auth_secret: str = Field(max_length=64)
+    # Vrai : reprise par la page à l'ouverture d'une session, sans geste de la personne.
+    resume: bool = False
+
+
+class DeviceOut(BaseModel):
+    # Faux : coupé partout par la personne ou par le déblocage du compte ; il faut le réactiver.
+    active: bool
 
 
 class DeviceRef(BaseModel):
@@ -540,21 +555,31 @@ def _unread(
 def _known_before(
     db: Session,
     me: policy.Person,
-    conversations: Sequence[uuid.UUID],
+    hidden: Mapping[uuid.UUID, int],
     people: Mapping[uuid.UUID, policy.Person],
     at: datetime,
 ) -> set[uuid.UUID]:
     """Anciens comptes dont le nom reste utile : ils ont pris part à ces conversations, ou à un
     signalement que la personne traite."""
-    found = set(
-        db.scalars(
-            select(Message.author_id).where(Message.conversation_id.in_(conversations)).distinct()
-        )
-    ) | set(
-        db.scalars(
-            select(Participant.user_id).where(Participant.conversation_id.in_(conversations))
-        )
+    # Là où l'historique lui est caché, seulement qui était là, ou a écrit, depuis son arrivée.
+    whole = [cid for cid, until in hidden.items() if until == 0]
+    parts = [(cid, until) for cid, until in hidden.items() if until]
+    wrote = or_(
+        Message.conversation_id.in_(whole),
+        *(and_(Message.conversation_id == cid, Message.seq > until) for cid, until in parts),
     )
+    present = or_(
+        Participant.conversation_id.in_(whole),
+        *(
+            and_(
+                Participant.conversation_id == cid,
+                or_(Participant.left_at.is_(None), Participant.left_seq > until),
+            )
+            for cid, until in parts
+        ),
+    )
+    found = set(db.scalars(select(Message.author_id).where(wrote).distinct()))
+    found |= set(db.scalars(select(Participant.user_id).where(present)))
     return found | former.authors(db, me, at) | concerned(db, me.id, people.values())
 
 
@@ -645,7 +670,9 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
     settings: Settings = request.app.state.settings
     profiles = db.scalars(
         select(PersonProfile)
-        .where(PersonProfile.user_id.in_({me.id, *people, *_known_before(db, me, ids, people, at)}))
+        .where(
+            PersonProfile.user_id.in_({me.id, *people, *_known_before(db, me, hidden, people, at)})
+        )
         .order_by(PersonProfile.given_name, PersonProfile.family_name)
     ).all()
     photos = current_photos(db, [p.user_id for p in profiles if p.user_id in people])
@@ -712,7 +739,9 @@ def presence(request: Request, session: Reader, db: DB) -> PresenceOut:
     me = service.person(db, session.user_id, at)
     online = hub(request).online() - {me.id}
     return PresenceOut(
-        online=sorted(uid for uid in online if policy.may_contact(me, service.person(db, uid, at)))
+        online=sorted(
+            uid for uid, p in service.people(db, online, at).items() if policy.may_contact(me, p)
+        )
     )
 
 
@@ -734,9 +763,10 @@ def create_group(request: Request, data: GroupIn, session: Writer, db: DB) -> Co
     at = now(request)
     me = service.person(db, session.user_id, at)
     check(policy.may_create_group(me))
+    act_limit.hit(str(me.id))
     others = set(data.people) - {me.id}
-    for uid in others:
-        check(policy.may_join_group(service.person(db, uid, at)))
+    for person in service.people(db, others, at).values():
+        check(policy.may_join_group(person))
     row = Conversation(kind="group", name=data.name, created_by=me.id, created_at=at)
     db.add(row)
     db.flush()
@@ -751,7 +781,7 @@ def rename(
     request: Request, conversation_id: uuid.UUID, data: NameIn, session: Writer, db: DB
 ) -> Done:
     me = service.person(db, session.user_id, now(request))
-    seen = conversation(db, me, conversation_id)
+    seen = settled(db, me, conversation_id)
     check(policy.may_change_participants(me, seen.rule))
     seen.row.name = data.name
     service.announce(db, "conversation", seen.row.id, by=me.id)
@@ -762,9 +792,9 @@ def rename(
 def add_participant(
     request: Request, conversation_id: uuid.UUID, data: ParticipantIn, session: Writer, db: DB
 ) -> Done:
+    me = service.person(db, session.user_id, now(request))
+    seen = settled(db, me, conversation_id)
     at = now(request)
-    me = service.person(db, session.user_id, at)
-    seen = conversation(db, me, conversation_id)
     check(policy.may_change_participants(me, seen.rule))
     check(policy.may_join_group(service.person(db, data.person_id, at)))
     # Qui n'a pas tout l'historique ne peut pas l'ouvrir à un autre.
@@ -779,9 +809,10 @@ def remove_participant(
     request: Request, conversation_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
 ) -> Done:
     """Quitter un groupe, ou en retirer quelqu'un."""
+    me = service.person(db, session.user_id, now(request))
+    seen = settled(db, me, conversation_id)
+    # Pris après l'attente : une correction déjà enregistrée date d'avant le départ.
     at = now(request)
-    me = service.person(db, session.user_id, at)
-    seen = conversation(db, me, conversation_id)
     if seen.row.kind != "group" or data.person_id != me.id:
         check(policy.may_change_participants(me, seen.rule))
     if service.remove_participant(db, seen.row.id, data.person_id, at):
@@ -889,7 +920,7 @@ def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB
     at = now(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
     service.announce(db, "typing", seen.row.id, by=me.id)
     return Done()
 
@@ -903,6 +934,7 @@ def create_team(request: Request, data: GroupIn, session: Writer, db: DB) -> Con
     at = now(request)
     me = service.person(db, session.user_id, at)
     check(policy.may_create_team(me))
+    act_limit.hit(str(me.id))
     team = Team(kind="shared", name=data.name, created_by=me.id, created_at=at)
     db.add(team)
     db.flush()
@@ -935,6 +967,7 @@ def _add_member(
 
 
 def _team(db: Session, me: policy.Person, team_id: uuid.UUID) -> policy.Team:
+    act_limit.hit(str(me.id))
     found = service.teams(db).get(team_id)
     if found is None or not policy.in_team(me, found[0]):
         raise refused(404, "team_not_found", "Équipe introuvable.")
@@ -1081,7 +1114,7 @@ def send(
     box = cipher(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
     body = _clean(data.body)
     wanted = list(dict.fromkeys(data.attachments))
     if not body and not wanted and data.card is None:
@@ -1144,7 +1177,6 @@ def deliver(
     at: datetime,
 ) -> None:
     """Un message vient d'être écrit : lu par son auteur, annoncé, notifié."""
-    person_send_limit.hit(str(row.author_id))
     notice = delivery.announce(db, seen, row, body)
     background.add_task(
         push.send_message,
@@ -1176,7 +1208,8 @@ def edit(
     box = cipher(request)
     me = service.person(db, session.user_id, at)
     row, seen = _own_message(db, me, message_id)
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
+    at = now(request)
     if row.forwarded_from is not None:
         # Sinon, on ferait dire à l'auteur d'origine ce qu'il n'a pas écrit.
         raise refused(409, "message_forwarded", "Un message transféré ne se modifie pas.")
@@ -1201,6 +1234,7 @@ def delete(request: Request, message_id: uuid.UUID, session: Writer, db: DB) -> 
     """Caché tout de suite ; contenu effacé après 30 jours par le rôle de purge."""
     at = now(request)
     me = service.person(db, session.user_id, at)
+    act_limit.hit(str(me.id))
     row, seen = _own_message(db, me, message_id)
     row.deleted_at = at
     row.pinned_at = row.pinned_by = None
@@ -1215,7 +1249,7 @@ def react(
     at = now(request)
     me = service.person(db, session.user_id, at)
     row, seen = message(db, me, message_id)
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
     if row.deleted_at is not None:
         raise refused(409, "message_deleted", "Ce message est supprimé.")
     db.execute(
@@ -1236,7 +1270,7 @@ def pin(request: Request, message_id: uuid.UUID, data: PinIn, session: Writer, d
     me = service.person(db, session.user_id, at)
     row, seen = message(db, me, message_id, lock=True)
     check(policy.may_pin(me, seen.rule))
-    writable(db, me, seen, at)
+    seen = writable(db, me, seen, at)
     if row.deleted_at is not None:
         raise refused(409, "message_deleted", "Ce message est supprimé.")
     row.pinned_at = at if data.pinned else None
@@ -1420,8 +1454,8 @@ def preferences(data: PreferencesIn, session: Writer, db: DB) -> Done:
     return Done()
 
 
-@router.post("/devices", response_model=Done)
-def add_device(request: Request, data: DeviceIn, session: Writer, db: DB) -> Done:
+@router.post("/devices", response_model=DeviceOut)
+def add_device(request: Request, data: DeviceIn, session: Writer, db: DB) -> DeviceOut:
     if push.public_key(request.app.state.settings) is None:
         raise refused(503, "push_unavailable", "Les notifications ne sont pas configurées.")
     try:
@@ -1430,6 +1464,8 @@ def add_device(request: Request, data: DeviceIn, session: Writer, db: DB) -> Don
         device_key, secret = b"", b""
     if not push.allowed_endpoint(data.endpoint) or not push.valid_device_keys(device_key, secret):
         raise refused(422, "device_refused", "Cet appareil n'est pas pris en charge.")
+    if data.resume and not push.may_resume(db, data.endpoint):
+        return DeviceOut(active=False)
     values = {
         "user_id": session.user_id,
         "public_key": device_key,
@@ -1445,7 +1481,7 @@ def add_device(request: Request, data: DeviceIn, session: Writer, db: DB) -> Don
         .on_conflict_do_update(index_elements=[PushSubscription.endpoint], set_=values)
     )
     push.keep_latest(db, session.user_id, now(request))
-    return Done()
+    return DeviceOut(active=True)
 
 
 @router.post("/devices/silence", response_model=Done)

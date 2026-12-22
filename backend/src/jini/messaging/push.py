@@ -164,9 +164,21 @@ def silence(
     """Coupe les appareils d'une personne : tous, ou ceux d'une session qui se ferme. Un téléphone
     perdu ne montre plus le début des messages."""
     chosen = [PushSubscription.user_id == user_id, PushSubscription.active]
+    values: dict[str, Any] = {"active": False, "updated_at": at}
     if session_id is not None:
         chosen.append(PushSubscription.session_id == session_id)
-    db.execute(update(PushSubscription).where(*chosen).values(active=False, updated_at=at))
+    else:
+        # Coupé partout : sans session, il ne reprend pas tout seul (`may_resume`).
+        chosen.pop()
+        values["session_id"] = None
+    db.execute(update(PushSubscription).where(*chosen).values(**values))
+
+
+def may_resume(db: Session, endpoint: str) -> bool:
+    """Un appareil connu reprend à la connexion suivante, sauf s'il a été coupé partout : une page
+    encore ouverte sur un téléphone volé ne le réactive pas."""
+    row = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
+    return row is not None and (row.active or row.session_id is not None)
 
 
 def keep_latest(db: Session, user_id: uuid.UUID, at: datetime) -> None:

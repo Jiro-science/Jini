@@ -33,7 +33,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from jini.bootstrap.status import confirmed_runs
-from jini.capital.holdings import effective_shares
+from jini.capital.holdings import effective_shares_of
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment, RoleRightChange
@@ -415,9 +415,10 @@ def roles_of_many(
             held[uid][1].add(Capacity(capacity))
     # RG-02 (ADR-0030) : un associé extérieur n'ouvre de droits qu'avec au moins une action
     # effective. Un fondateur a ses droits dès le départ (décision du porteur, 17/11/2026).
-    for uid, (_, owned) in held.items():
-        if Capacity.EXTERNAL_SHAREHOLDER in owned and effective_shares(db, uid) <= 0:
-            owned.discard(Capacity.EXTERNAL_SHAREHOLDER)
+    external = [uid for uid, (_, owned) in held.items() if Capacity.EXTERNAL_SHAREHOLDER in owned]
+    for uid, shares in (effective_shares_of(db, external) if external else {}).items():
+        if shares <= 0:
+            held[uid][1].discard(Capacity.EXTERNAL_SHAREHOLDER)
     return {
         uid: Roles(functions=frozenset(f), capacities=frozenset(c), rights=rights)
         for uid, (f, c) in held.items()

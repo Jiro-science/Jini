@@ -2,6 +2,7 @@
 Un test par faille, du même nom. Noms inventés."""
 
 import asyncio
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -17,10 +18,13 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, event, text
 from sqlalchemy.orm import Session
 
+from jini.capital.holdings import effective_shares_of
 from jini.config import Settings
+from jini.files.storage import MemoryFileStore
+from jini.http.route_check import iter_api_routes
 from jini.identity.roles import Capacity
-from jini.identity.sessions import COOKIE_SESSION
-from jini.messaging import later, push, routes, service
+from jini.identity.sessions import COOKIE_SESSION, require_csrf
+from jini.messaging import access, later, push, routes, service
 from jini.messaging.cipher import Cipher
 from jini.messaging.models import Message
 from jini.messaging.realtime import Hub
@@ -51,7 +55,7 @@ class Phones:
             update={"push_vapid_private_key": SecretStr(push.b64(raw))}
         )
 
-    def add(self, sub: str, name: str) -> Any:
+    def add(self, sub: str, name: str, **more: Any) -> Any:
         point = (
             ec.generate_private_key(ec.SECP256R1())
             .public_key()
@@ -61,6 +65,7 @@ class Phones:
             "endpoint": f"https://fcm.googleapis.com/{name}",
             "public_key": push.b64(point),
             "auth_secret": push.b64(b"0" * 16),
+            **more,
         }
         self.application.state.settings = self.settings
         try:
@@ -203,8 +208,8 @@ def test_m4_the_home_costs_the_same_whatever_the_headcount(
 def test_m4_each_person_has_a_limit(
     chat: Chat, team: Team, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    group = chat.group(team.employee, team.finance)
-    monkeypatch.setattr(routes.person_send_limit, "maximum", 2)
+    group = chat.group(team.president, team.employee, team.finance)
+    monkeypatch.setattr(access.act_limit, "maximum", 2)
     monkeypatch.setattr(routes.overview_limit, "maximum", 2)
     path = f"/conversations/{group}/messages"
     assert [chat.post(team.employee, path, {"body": "x"}).status_code for _ in range(3)] == [
@@ -677,3 +682,233 @@ def test_a_closed_report_loses_its_text_after_a_year(
             )
         ).all()
     assert sorted(tuple(r) for r in rows) == [(False, True, True), (True, True, False)]
+
+
+# --- Second audit (docs/security/2026-12-22-audit-messagerie.md) ---
+
+
+def _remove(chat: Chat, by: str, group: str, who: str) -> None:
+    body = {"person_id": chat.id(who)}
+    done = chat.post(by, f"/conversations/{group}/participants/remove", body)
+    assert done.status_code == 200
+
+
+def _add(chat: Chat, by: str, group: str, who: str, *, share: bool) -> Any:
+    body = {"person_id": chat.id(who), "share_history": share}
+    return chat.post(by, f"/conversations/{group}/participants", body)
+
+
+def _wait_for_lock(engine: Engine) -> None:
+    waiting = text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+    for _ in range(100):
+        with engine.connect() as c:
+            if c.execute(waiting).scalar_one():
+                return
+        time.sleep(0.05)
+    raise AssertionError("la demande n'attend pas le verrou")
+
+
+@pytest.mark.parametrize("action", ["rejoin", "write", "rename", "edit", "react"])
+def test_n1_n2_a_request_started_before_the_removal_is_refused(
+    chat: Chat, team: Team, app_engine: Engine, action: str
+) -> None:
+    group = chat.group(team.finance, team.employee, team.president)
+    mine = chat.say(team.employee, group, "Bonjour")["id"]
+    me = chat.id(team.employee)
+    path, body = {
+        "rejoin": (
+            f"/conversations/{group}/participants",
+            {"person_id": me, "share_history": True},
+        ),
+        "write": (f"/conversations/{group}/messages", {"body": "Trop tard"}),
+        "rename": (f"/conversations/{group}/name", {"name": "Trop tard"}),
+        "edit": (f"/messages/{mine}/edit", {"body": "Trop tard"}),
+        "react": (f"/messages/{mine}/reaction", {"reaction": "like", "active": True}),
+    }[action]
+    with ThreadPoolExecutor(1) as pool:
+        with Session(app_engine) as db, db.begin():
+            service.remove_participant(db, uuid.UUID(group), uuid.UUID(me), team.clock.now)
+            request = pool.submit(chat.post, team.employee, path, body)
+            _wait_for_lock(app_engine)
+        assert request.result(10).status_code == 404
+    assert chat.get(team.employee, f"/conversations/{group}/messages").status_code == 404
+    assert [m["body"] for m in chat.read(team.finance, group)] == ["Bonjour"]
+
+
+def test_n3_a_shared_history_closes_with_the_departure(chat: Chat, team: Team) -> None:
+    group = chat.group(team.finance, team.president)
+    before = chat.say(team.finance, group, "Avant")["id"]
+    assert _add(chat, team.finance, group, team.employee, share=True).status_code == 200
+    assert len(chat.read(team.employee, group)) == 1
+    chat.say(team.finance, group, "Pendant")
+    _remove(chat, team.finance, group, team.employee)
+    (former,) = chat.get(team.employee).json()["former"]
+    page = chat.get(team.employee, f"/former/{former['id']}").json()
+    assert [m["body"] for m in page["messages"]] == ["Pendant"]
+    reason = {"reason": "Menace"}
+    assert chat.post(team.employee, f"/messages/{before}/report", reason).status_code == 404
+
+
+def test_n4_a_correction_waiting_for_the_departure_comes_after_it(
+    chat: Chat, team: Team, app_engine: Engine
+) -> None:
+    group = chat.group(team.finance, team.employee)
+    message = chat.say(team.finance, group, "Texte d'alors")["id"]
+    me = uuid.UUID(chat.id(team.employee))
+    with ThreadPoolExecutor(1) as pool:
+        with Session(app_engine) as db, db.begin():
+            service.hold(db, uuid.UUID(group), alone=True)
+            edit = pool.submit(
+                chat.post, team.finance, f"/messages/{message}/edit", {"body": "Corrigé"}
+            )
+            _wait_for_lock(app_engine)
+            team.clock.now += timedelta(milliseconds=5)
+            service.remove_participant(db, uuid.UUID(group), me, team.clock.now)
+        assert edit.result(10).status_code == 200
+    (former,) = chat.get(team.employee).json()["former"]
+    page = chat.get(team.employee, f"/former/{former['id']}").json()
+    assert [m["body"] for m in page["messages"]] == ["Texte d'alors"]
+
+
+def test_n5_a_hidden_history_names_nobody(chat: Chat, team: Team, migrator_engine: Engine) -> None:
+    _profiles(chat, migrator_engine, team.employee)
+    gone = chat.id(team.employee)
+    group = chat.group(team.founder, team.employee)
+    chat.say(team.employee, group, "Avant")
+    _remove(chat, team.founder, group, team.employee)
+    with migrator_engine.begin() as c:
+        c.execute(text("UPDATE jini.users SET status = 'disabled' WHERE id = :i"), {"i": gone})
+    _add(chat, team.founder, group, team.associate, share=False)
+    assert gone not in {p["id"] for p in chat.get(team.associate).json()["people"]}
+    assert gone in {p["id"] for p in chat.get(team.founder).json()["people"]}
+
+
+def test_n6_a_role_without_the_right_gives_nothing(
+    chat: Chat, team: Team, assign: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assign(team.employee, capacity=Capacity.EXTERNAL_SHAREHOLDER)
+    assert chat.get(team.employee).json()["can_create_group"]
+    monkeypatch.setattr("jini.identity.permissions.role_rights", lambda _db: NO_MESSAGING)
+    home = chat.get(team.employee)
+    assert home.status_code == 200
+    assert not home.json()["can_create_group"] and home.json()["teams"] == []
+
+
+def test_n7_every_announced_action_counts(
+    chat: Chat, team: Team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    group = chat.group(team.employee, team.finance)
+    message = chat.say(team.employee, group, "x")["id"]
+    monkeypatch.setattr(access.act_limit, "maximum", 0)
+    for path, body in (
+        (f"/messages/{message}/edit", {"body": "y"}),
+        (f"/messages/{message}/reaction", {"reaction": "like", "active": True}),
+        (f"/messages/{message}/pin", {"pinned": True}),
+        (f"/messages/{message}/delete", {}),
+        (f"/conversations/{group}/name", {"name": "z"}),
+        (
+            f"/conversations/{group}/participants",
+            {"person_id": chat.id(team.president), "share_history": True},
+        ),
+        ("/groups", {"name": "z", "people": [chat.id(team.finance)]}),
+    ):
+        assert chat.post(team.employee, path, body).status_code == 429, path
+
+
+def test_n8_shareholders_and_presence_cost_the_same(
+    chat: Chat,
+    team: Team,
+    create_user: Any,
+    assign: Any,
+    application: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jini.db.session import engine_for
+
+    monkeypatch.setattr("jini.identity.permissions.effective_shares_of", effective_shares_of)
+    engine = engine_for(application.state.settings, application.state)
+    chat.get(team.finance)
+    counted: list[int] = []
+
+    def count(*_: Any) -> None:
+        counted.append(1)
+
+    def cost(path: str) -> int:
+        counted.clear()
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            assert chat.get(team.finance, path).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        return len(counted)
+
+    center = application.state.messaging_hub = Hub(engine, team.clock)
+    online = {uuid.UUID(chat.id(team.employee)), uuid.UUID(chat.id(team.associate))}
+    monkeypatch.setattr(center, "online", lambda: frozenset(online))
+    before = cost(""), cost("/presence")
+    for _ in range(6):
+        sub = create_user()
+        assign(sub, capacity=Capacity.EXTERNAL_SHAREHOLDER)
+        online.add(uuid.UUID(chat.id(sub)))
+    assert (cost(""), cost("/presence")) == before
+
+
+def test_n9_a_device_cut_everywhere_does_not_resume(chat: Chat, team: Team, phones: Phones) -> None:
+    group = chat.group(team.finance, team.employee)
+
+    def reached() -> list[str]:
+        return phones.reached(chat.say(team.finance, group, "Bonjour")["id"])
+
+    # Inconnu : la page ne l'enregistre pas d'elle-même.
+    assert phones.add(team.employee, "tel", resume=True).json() == {"active": False}
+    phones.add(team.employee, "tel")
+    # Déconnexion, puis reconnexion : il reprend, et suit la nouvelle session.
+    for _ in range(2):
+        client, csrf = team.as_(team.employee)
+        assert client.post("/api/auth/logout", headers=csrf).status_code == 200
+        del team.clients[team.employee]
+        assert reached() == []
+        assert phones.add(team.employee, "tel", resume=True).json() == {"active": True}
+        assert reached() == ["tel"]
+    chat.post(team.employee, "/devices/silence")
+    assert phones.add(team.employee, "tel", resume=True).json() == {"active": False}
+    assert reached() == []
+    # Un geste de la personne le réactive.
+    assert phones.add(team.employee, "tel").json() == {"active": True}
+    assert reached() == ["tel"]
+
+
+@pytest.mark.parametrize(
+    "name", ["\u0958" * 80, "\ufb2c" * 80, "\u200d", "\u3164", "\u2800", "\u0301"]
+)
+def test_n10_a_name_fits_and_shows(chat: Chat, team: Team, name: str) -> None:
+    body = {"name": name, "people": [chat.id(team.finance)]}
+    assert chat.post(team.employee, "/groups", body).status_code == 422
+
+
+def test_n11_a_refused_forward_stores_nothing(
+    chat: Chat, team: Team, store: MemoryFileStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    group = chat.group(team.employee, team.finance)
+    file = chat.attach(team.employee, "photo.png", samples.PNG).json()["id"]
+    message = chat.say(team.employee, group, "Photo", attachments=[file])["id"]
+    put: list[str] = []
+    monkeypatch.setattr(store, "put", lambda key, *_: put.append(key))
+    monkeypatch.setattr(access.act_limit, "maximum", 0)
+    body = {"conversation_id": group}
+    assert chat.post(team.employee, f"/messages/{message}/forward", body).status_code == 429
+    assert put == []
+
+
+def test_every_modifying_route_checks_csrf(application: Any) -> None:
+    """Exceptions : routes publiques, ouvertes par un lien personnel et sans cookie de session."""
+
+    def checks(dependant: Any) -> bool:
+        return any(d.call is require_csrf or checks(d) for d in dependant.dependencies)
+
+    missing = {
+        r.path
+        for r in iter_api_routes(application)
+        if r.methods - {"GET", "HEAD"} and not checks(r.route.dependant)
+    }
+    assert missing and all(p.startswith(("/api/sign/", "/api/signup/")) for p in missing)

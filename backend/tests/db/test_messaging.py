@@ -41,7 +41,9 @@ PRIVATE_TEXT = "Le code du dépôt est mangue-4471"
 @pytest.fixture(autouse=True)
 def shares(monkeypatch: pytest.MonkeyPatch) -> None:
     """L'associé de l'équipe de test a des actions (RG-02)."""
-    monkeypatch.setattr("jini.identity.permissions.effective_shares", lambda *_: 100)
+    monkeypatch.setattr(
+        "jini.identity.permissions.effective_shares_of", lambda _db, ids: dict.fromkeys(ids, 100)
+    )
 
 
 class Chat:

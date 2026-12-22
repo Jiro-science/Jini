@@ -2,9 +2,10 @@
 qu'elle y était, et peut le signaler. Rien d'autre.
 
 Menaces : lire ce qui suit son départ (bornes prises sous le verrou du départ : numéro du dernier
-message, nom du groupe, texte d'alors même corrigé depuis) ; lire ce qui précède son arrivée ;
-écrire, réagir ou voter (aucune autre route ne connaît ces messages) ; y lire l'activité du groupe
-(ni participants, ni réactions, ni votes, ni lectures).
+message, nom du groupe, texte d'alors même corrigé depuis) ; lire ce qui précède son arrivée, même
+si l'historique lui était ouvert quand elle y était ; écrire, réagir ou voter (aucune autre route
+ne connaît ces messages) ; y lire l'activité du groupe (ni participants, ni réactions, ni votes, ni
+lectures).
 """
 
 import uuid
@@ -79,7 +80,7 @@ def authors(db: Session, me: policy.Person, at: datetime) -> set[uuid.UUID]:
                 select(Message.author_id)
                 .where(
                     Message.conversation_id == p.conversation_id,
-                    Message.seq > p.hidden_until,
+                    Message.seq > p.joined_seq,
                     Message.seq <= p.left_seq,
                 )
                 .distinct()
@@ -104,7 +105,7 @@ def read_former(
         raise refused(404, "conversation_not_found", "Conversation introuvable.")
     query = select(Message).where(
         Message.conversation_id == passage.conversation_id,
-        Message.seq > passage.hidden_until,
+        Message.seq > passage.joined_seq,
         Message.seq <= passage.left_seq,
     )
     if before is not None:

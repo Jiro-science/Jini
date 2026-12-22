@@ -96,7 +96,9 @@ GUIDE: tuple[Section, ...] = (
             "Vous avez quitté un groupe, ou on vous en a retiré ? Pendant 30 jours, « Groupes "
             "quittés » vous laisse relire ce qui s'est écrit quand vous y étiez, et le signaler.",
             "Téléphone perdu ou volé ? Dans les réglages, « Couper sur tous mes appareils » arrête "
-            "les notifications partout. Vous déconnecter les arrête sur l'appareil utilisé.",
+            "les notifications partout ; vous les réactivez ensuite sur ceux que vous gardez. "
+            "Demandez aussi au Président de débloquer votre compte : vos sessions se ferment "
+            "partout. Vous déconnecter les arrête sur l'appareil utilisé.",
             "Une dépense ou un document officiel se traite dans sa page, pas dans un message.",
         ),
     ),

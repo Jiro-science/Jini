@@ -23,10 +23,10 @@ export async function deviceState(): Promise<DeviceState> {
   return (await current()) ? 'on' : 'off'
 }
 
-async function register(subscription: PushSubscription) {
+async function register(subscription: PushSubscription, resume = false) {
   const { endpoint, keys } = subscription.toJSON()
   if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error('Appareil non pris en charge')
-  await addDevice({ endpoint, public_key: keys.p256dh, auth_secret: keys.auth })
+  return addDevice({ endpoint, public_key: keys.p256dh, auth_secret: keys.auth, resume })
 }
 
 export async function enableDevice(key: string): Promise<DeviceState> {
@@ -56,10 +56,12 @@ export async function silenceEverywhere(): Promise<void> {
 
 const OWNER = 'jini.device-owner'
 
-/** Appareil partagé : les notifications suivent la personne connectée, plus la précédente. */
-export async function claimDevice(userId: string): Promise<void> {
-  if (sessionStorage.getItem(OWNER) === userId) return
+/** À chaque connexion : les notifications suivent la personne connectée, plus la précédente, et
+ * s'arrêtent avec cette session. Un appareil coupé partout ne se réactive pas ainsi. */
+export async function claimDevice(userId: string, connectedAt: string): Promise<void> {
+  const owner = `${userId} ${connectedAt}`
+  if (sessionStorage.getItem(OWNER) === owner) return
   const subscription = await current()
-  if (subscription) await register(subscription)
-  sessionStorage.setItem(OWNER, userId)
+  if (subscription && !(await register(subscription, true)).active) await subscription.unsubscribe()
+  sessionStorage.setItem(OWNER, owner)
 }

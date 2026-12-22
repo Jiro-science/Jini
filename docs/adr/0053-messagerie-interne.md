@@ -183,10 +183,16 @@ Rapport : `docs/security/2026-12-22-audit-messagerie.md`.
 | Mobile et ordinateur | Phase suivante, même API : **préparés, pas construits** (ci-dessous). |
 
 Comment c'est fait :
-- **Le départ se fige sous un verrou** : numéro du dernier message et nom du groupe à cet instant. Un
-  message corrigé ensuite est montré dans son texte d'alors ; supprimé ensuite, il reste supprimé.
+- **Le départ se fige sous un verrou** : numéro du dernier message et nom du groupe à cet instant.
+  Ce qui précède l'arrivée se referme aussi, même si l'historique avait été partagé. Un message corrigé ensuite est montré dans son texte d'alors ; supprimé ensuite, il reste supprimé.
   Ni participants, ni réactions, ni votes. Vaut pour un départ choisi ou subi, dans un groupe ; un
   canal suit le pôle ou l'équipe et n'est pas concerné.
+- **Toute écriture relit les droits après ce verrou** : une demande partie avant un retrait ne passe
+  pas après lui.
+- **Un rôle qui n'ouvre pas la messagerie n'y donne rien** : un employé à qui on retire ce droit, et
+  qui est aussi associé extérieur, n'y est plus qu'associé extérieur (précise RG-42).
+- **« Couper sur tous mes appareils »** demande ensuite un geste pour réactiver chacun ; après une
+  simple déconnexion, l'appareil reprend à la connexion suivante.
 - **Un signalement effacé n'ouvre plus** les messages qu'il transmettait. Sa ligne et sa trace au
   journal d'audit restent.
 

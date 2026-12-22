@@ -175,7 +175,7 @@ def report_message(
     former = service.former_message(db, me, message_id, at, lock=True)
     if former is not None and service.message_for(db, me, message_id) is None:
         row, passage = former
-        first, last = passage.hidden_until, passage.left_seq
+        first, last = passage.joined_seq or 0, passage.left_seq
     else:
         row, seen = message(db, me, message_id, lock=True)
         first, last = seen.hidden_until, None

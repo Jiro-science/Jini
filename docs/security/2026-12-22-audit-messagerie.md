@@ -188,3 +188,28 @@ Note : un de mes essais avait laissé 5 comptes fictifs dans la base jetable. Je
 | F10 | **Risque accepté par le porteur** (ADR-0053) ; aucun compteur global de messages dans Jini |
 
 Observations non traitées ici : flux abandonné (non reproduit avec un vrai serveur), procédure de changement de clé, limites de débit propres aux corrections et réactions.
+
+---
+
+## Second contrôle (22 décembre 2026)
+
+Mené par un second agent distinct sur les corrections ci-dessus et les décisions du porteur, avant leur fusion : **0 critique, 0 élevée, 1 moyenne, 10 faibles**. Aucun essai n'a permis à une personne étrangère à une conversation de la lire. Tests permanents : même fichier, `test_n1…` à `test_n11…`.
+
+| Faille | Constat | Suite |
+|---|---|---|
+| **N1, moyenne** | Une demande d'ajout partie avant un retrait passait après lui : la personne retirée revenait seule, avec l'historique | **Corrigée** : droits relus après le verrou du groupe |
+| N2 | Même cause : un message pouvait s'écrire juste après le retrait | **Corrigée** : même relecture pour toute écriture, envoi prévu compris |
+| N3 | Un groupe quitté montrait aussi ce qui précède l'arrivée, si l'historique avait été partagé | **Corrigée** : seulement entre l'arrivée et le départ, selon la décision du porteur |
+| N4 | Une correction en attente pendant le départ montrait le nouveau texte | **Corrigée** : heure prise après l'attente |
+| N5 (F6) | Nom d'un ancien compte révélé par un historique caché | **Corrigée** |
+| N6 (M2) | Droit retiré à un rôle, mais ouvert par un autre : la personne gardait les accès du premier | **Corrigée** : un rôle qui n'ouvre pas la messagerie n'y donne rien |
+| N7, N8 (M4) | Réactions et corrections sans limite ; coût lié au nombre d'associés extérieurs et de personnes en ligne | **Corrigées** : 120 actions par minute et par personne ; lectures groupées |
+| N9 (M1) | Un appareil pouvait se réactiver seul après « Couper sur tous mes appareils », ou rester lié à une session expirée | **Corrigée** : il faut un geste pour le réactiver ; rattaché à chaque connexion |
+| N10 (F8) | Nom trop long après nettoyage (erreur 500), nom invisible | **Corrigée** |
+| N11 | Un transfert refusé laissait ses fichiers dans le stockage | **Corrigée** : la limite se compte avant toute écriture |
+
+Observations : le rôle de purge ne lit plus ni l'adresse ni les clés d'un appareil ; un retour arrière puis une remontée de la migration 0048 ne rouvrent plus un signalement effacé ; un test permanent exige le contrôle CSRF sur toute route modifiante. **Restent** : un transfert de gros fichiers fait attendre les ajouts et retraits du groupe pendant la copie ; à mesurer sur le staging.
+
+Ces dernières corrections sont couvertes par leurs tests ; elles n'ont pas fait l'objet d'un troisième contrôle.
+
+Non contrôlé : pile complète et Caddy, vrai téléphone, vrais services de notification, charge réelle (staging).

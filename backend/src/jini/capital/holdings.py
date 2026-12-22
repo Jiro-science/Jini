@@ -6,29 +6,36 @@ le bénéficiaire reçoit ses actions, le cédant d'une cession les perd.
 """
 
 import uuid
+from collections.abc import Collection
 
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from jini.capital.models import CapitalMovement, CapitalMovementEvent, Shareholder
 
 
 def effective_shares(db: Session, user_id: uuid.UUID) -> int:
-    shareholder = db.scalar(select(Shareholder.id).where(Shareholder.user_id == user_id))
-    if shareholder is None:
-        return 0
+    return effective_shares_of(db, [user_id])[user_id]
+
+
+def effective_shares_of(db: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Actions de plusieurs personnes, en un nombre fixe de requêtes ; 0 sans compte d'associé."""
+    totals = dict.fromkeys(user_ids, 0)
+    if not totals:
+        return totals
     effective = select(CapitalMovementEvent.movement_id).where(
         CapitalMovementEvent.kind == "effective"
     )
-    delta = case(
-        (CapitalMovement.shareholder_id == shareholder, CapitalMovement.shares),
-        else_=-CapitalMovement.shares,
-    )
-    total = db.scalar(
-        select(func.coalesce(func.sum(delta), 0)).where(
-            CapitalMovement.id.in_(effective),
-            (CapitalMovement.shareholder_id == shareholder)
-            | (CapitalMovement.from_shareholder_id == shareholder),
-        )
-    )
-    return int(total or 0)
+    # Reçues, puis cédées.
+    for side, sign in (
+        (CapitalMovement.shareholder_id, 1),
+        (CapitalMovement.from_shareholder_id, -1),
+    ):
+        for user_id, shares in db.execute(
+            select(Shareholder.user_id, func.sum(CapitalMovement.shares))
+            .join(CapitalMovement, side == Shareholder.id)
+            .where(Shareholder.user_id.in_(user_ids), CapitalMovement.id.in_(effective))
+            .group_by(Shareholder.user_id)
+        ):
+            totals[user_id] += sign * int(shares)
+    return totals

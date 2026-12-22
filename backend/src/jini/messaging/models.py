@@ -136,7 +136,9 @@ class Participant(Base):
     # Messages jusqu'à ce numéro : cachés à cette personne (historique non partagé). 0 : tout.
     hidden_until: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # À son départ : dernier message et nom du groupe. Rien d'après ne lui est montré.
+    # Dernier message à son arrivée, puis à son départ, et nom du groupe d'alors : une fois partie,
+    # elle ne relit que ce qui s'est écrit entre les deux.
+    joined_seq: Mapped[int | None] = mapped_column(BigInteger)
     left_seq: Mapped[int | None] = mapped_column(BigInteger)
     left_name: Mapped[str | None] = mapped_column(String(80))
 

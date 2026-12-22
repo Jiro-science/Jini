@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.db.session import db_session, engine_for
+from jini.http.rate_limit import RateLimit
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession
 from jini.messaging import service
@@ -24,6 +25,9 @@ Reader = Annotated[CurrentSession, requires(Permission.MESSAGING_USE)]
 Writer = Annotated[CurrentSession, requires(Permission.MESSAGING_USE, csrf=True)]
 
 FORMER = "Ancien compte"
+# Par personne, toute action annoncée aux autres : chacune leur fait relire la messagerie. Comptée
+# avant toute écriture, fichiers compris.
+act_limit = RateLimit(maximum=120, window_seconds=60)
 
 
 def refused(status: int, code: str, message: str) -> HTTPException:
@@ -96,6 +100,20 @@ def message(
     return found
 
 
-def writable(db: Session, me: policy.Person, seen: service.Seen, at: datetime) -> None:
-    check(service.may_write(db, me, seen, at))
+def settled(db: Session, me: policy.Person, conversation_id: uuid.UUID) -> service.Seen:
+    """Avant de changer les participants : seul sur la conversation, et droits relus ensuite.
+    Une demande partie avant un retrait ne passe pas après lui avec un droit périmé."""
+    act_limit.hit(str(me.id))
+    conversation(db, me, conversation_id)
+    service.hold(db, conversation_id, alone=True)
+    return conversation(db, me, conversation_id)
+
+
+def writable(db: Session, me: policy.Person, seen: service.Seen, at: datetime) -> service.Seen:
+    """Peut-elle écrire ici ? Répond après les arrivées et les départs en cours. L'instant d'une
+    écriture se prend ensuite : l'attente a pu durer."""
+    act_limit.hit(str(me.id))
     service.hold(db, seen.row.id)
+    seen = conversation(db, me, seen.row.id)
+    check(service.may_write(db, me, seen, at))
+    return seen

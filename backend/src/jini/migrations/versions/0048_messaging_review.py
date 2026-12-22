@@ -2,7 +2,8 @@
 
 - appareils : session qui les a enregistrés, type (« web », « expo » réservé au mobile), et clés
   facultatives hors du Web Push ; la purge efface un appareil coupé ;
-- départ d'un groupe : dernier message et nom d'alors, pour les 30 jours de relecture ;
+- passage dans un groupe : dernier message à l'arrivée et au départ, nom d'alors, pour les 30
+  jours de relecture ;
 - signalement clos : motif et suite effacés après un an.
 
 Colonnes ajoutées et contraintes assouplies : la version précédente du code continue de marcher.
@@ -43,9 +44,14 @@ def upgrade() -> None:
         "kind <> 'web' OR (public_key IS NOT NULL AND auth_secret IS NOT NULL)",
         schema="jini",
     )
-    op.execute("GRANT SELECT, DELETE ON TABLE jini.push_subscriptions TO jini_purge")
+    # La purge ne lit ni l'adresse ni les clés d'un appareil.
+    op.execute(
+        "GRANT SELECT (id, active, updated_at), DELETE ON TABLE jini.push_subscriptions "
+        "TO jini_purge"
+    )
 
     people = "conversation_participants"
+    op.add_column(people, sa.Column("joined_seq", sa.BigInteger()), schema="jini")
     op.add_column(people, sa.Column("left_seq", sa.BigInteger()), schema="jini")
     op.add_column(people, sa.Column("left_name", sa.String(80)), schema="jini")
     op.execute(
@@ -56,6 +62,11 @@ def upgrade() -> None:
     op.add_column(reports, sa.Column("erased_at", sa.DateTime(timezone=True)), schema="jini")
     op.alter_column(reports, "reason", nullable=True, schema="jini")
     op.drop_constraint(op.f(CLOSED), reports, schema="jini", type_="check")
+    # Textes déjà effacés, vidés par un retour arrière : ils restent effacés.
+    op.execute(
+        "UPDATE jini.message_reports SET erased_at = closed_at, reason = NULL, outcome = NULL "
+        "WHERE closed_at IS NOT NULL AND octet_length(reason) = 0"
+    )
     op.create_check_constraint(
         op.f(CLOSED),
         reports,
@@ -88,6 +99,7 @@ def downgrade() -> None:
     people = "conversation_participants"
     op.drop_column(people, "left_name", schema="jini")
     op.drop_column(people, "left_seq", schema="jini")
+    op.drop_column(people, "joined_seq", schema="jini")
 
     devices = "push_subscriptions"
     op.execute("REVOKE ALL ON TABLE jini.push_subscriptions FROM jini_purge")

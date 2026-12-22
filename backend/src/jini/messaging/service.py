@@ -8,16 +8,17 @@ import json
 import re
 import uuid
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from jini.identity.models import FunctionAssignment, User
-from jini.identity.permissions import Permission, permissions_for, roles_of_many
-from jini.identity.roles import Function
+from jini.identity.permissions import Permission, Roles, permissions_for, roles_of_many
+from jini.identity.roles import Capacity, Function
 from jini.messaging.models import (
     Conversation,
     ConversationState,
@@ -48,12 +49,10 @@ def people(db: Session, ids: Collection[uuid.UUID], at: datetime) -> dict[uuid.U
     """Rôles et pôles en cours, en un nombre fixe de requêtes. Sans rôle, donc hors de la
     messagerie : un compte inactif, ou une personne dont aucun rôle n'ouvre plus la messagerie
     (droit retiré par une décision) ; ni notification, ni envoi prévu ne lui échappent."""
+    # Un rôle qui n'ouvre pas la messagerie n'y donne rien, même si un autre rôle l'ouvre : un
+    # employé privé du droit, aussi associé extérieur, n'y est plus qu'associé extérieur.
     active = set(db.scalars(select(User.id).where(User.id.in_(ids), User.status == "active")))
-    roles = {
-        uid: held
-        for uid, held in roles_of_many(db, active, at).items()
-        if Permission.MESSAGING_USE in permissions_for(held)
-    }
+    roles = {uid: _opening(held) for uid, held in roles_of_many(db, active, at).items()}
     departments: dict[uuid.UUID, set[uuid.UUID]] = {}
     heads: dict[uuid.UUID, set[uuid.UUID]] = {}
     for uid, function, department in db.execute(
@@ -90,6 +89,26 @@ def people(db: Session, ids: Collection[uuid.UUID], at: datetime) -> dict[uuid.U
         )
         for uid in ids
     }
+
+
+def _opening(held: Roles) -> Roles:
+    """Les seuls rôles qui ouvrent eux-mêmes la messagerie, droits réglés par décision compris."""
+
+    none: frozenset[Any] = frozenset()
+
+    def opens(function: Function | None = None, capacity: Capacity | None = None) -> bool:
+        alone = replace(
+            held,
+            functions=frozenset({function}) if function else none,
+            capacities=frozenset({capacity}) if capacity else none,
+        )
+        return Permission.MESSAGING_USE in permissions_for(alone)
+
+    return replace(
+        held,
+        functions=frozenset(f for f in held.functions if opens(function=f)),
+        capacities=frozenset(c for c in held.capacities if opens(capacity=c)),
+    )
 
 
 def everyone(db: Session, at: datetime) -> dict[uuid.UUID, policy.Person]:
@@ -246,6 +265,7 @@ def former_passages(db: Session, me: policy.Person, at: datetime) -> list[Partic
             .where(
                 Participant.user_id == me.id,
                 Participant.left_at > at - policy.FORMER_ACCESS,
+                Participant.joined_seq.is_not(None),
                 Participant.left_seq.is_not(None),
             )
             .order_by(Participant.left_at.desc())
@@ -263,7 +283,7 @@ def former_message(
         return None
     for passage in former_passages(db, me, at):
         if passage.conversation_id == row.conversation_id and (
-            passage.hidden_until < row.seq <= (passage.left_seq or 0)
+            (passage.joined_seq or 0) < row.seq <= (passage.left_seq or 0)
         ):
             return row, passage
     return None
@@ -371,6 +391,7 @@ def add_participant(
             user_id=user_id,
             added_by=by,
             joined_at=at,
+            joined_seq=last,
             hidden_until=0 if share_history else last,
         )
         .on_conflict_do_nothing()

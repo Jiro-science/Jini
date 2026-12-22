@@ -93,7 +93,7 @@ def forward(
     source, origin = message(db, me, message_id)
     target = conversation(db, me, data.conversation_id)
     check(policy.may_forward(origin.rule, same=origin.row.id == target.row.id))
-    writable(db, me, target, at)
+    target = writable(db, me, target, at)
     if source.deleted_at is not None:
         raise refused(409, "message_deleted", "Ce message est supprimé.")
     if db.get(Poll, source.id) is not None:

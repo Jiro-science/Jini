@@ -336,8 +336,12 @@ export const fetchFormer = (id: string, before?: number) =>
 export const fetchReports = () => get<{ reports: ReportLine[] }>('/reports')
 export const fetchReport = (id: string) => get<Report>(`/reports/${id}`)
 export const closeReport = (id: string, reason: string) => send(`/reports/${id}/close`, { reason })
-export const addDevice = (device: { endpoint: string; public_key: string; auth_secret: string }) =>
-  send('/devices', device)
+export const addDevice = (device: {
+  endpoint: string
+  public_key: string
+  auth_secret: string
+  resume: boolean
+}) => send<{ active: boolean }>('/devices', device)
 export const removeDevice = (endpoint: string) => send('/devices/remove', { endpoint })
 /** Tous les appareils de la personne. */
 export const silenceDevices = () => send('/devices/silence')
