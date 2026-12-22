@@ -1,0 +1,326 @@
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+
+import { ApiError, FILE_ACCEPT } from '../api'
+import Icon from '../components/Icon'
+import { matches } from '../search'
+import { uploadAttachment, type Attachment, type Contact, type Message } from './api'
+import { fullName } from './names'
+import { Face } from './people'
+import { decodeMentions, encodeMentions } from './mentions'
+
+const MAX_FILES = 10
+const TYPING_EVERY = 4000
+
+// Texte commencé puis laissé : gardé tant que la page est ouverte, jamais écrit sur l'appareil.
+const drafts = new Map<string, { text: string; called: Map<string, string> }>()
+
+function uploadFailure(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 413) return 'Fichier trop lourd.'
+    if (error.reason) return error.reason
+  }
+  return "Le fichier n'est pas parti. Réessayez."
+}
+
+/** Champ de saisie d'une conversation : texte, mentions, fichiers, réponse et correction. */
+export default function Composer({
+  conversation,
+  mentionable,
+  nameOf,
+  replyTo,
+  editing,
+  onCancel,
+  onSend,
+  onTyping,
+}: {
+  conversation: string
+  mentionable: Contact[]
+  nameOf: (id: string) => string
+  replyTo: Message | null
+  editing: Message | null
+  onCancel: () => void
+  /** Vrai si le message est enregistré : le champ se vide. */
+  onSend: (body: string, files: string[]) => Promise<boolean>
+  onTyping: () => void
+}) {
+  const initial = editing
+    ? decodeMentions(editing.body ?? '', nameOf)
+    : (drafts.get(conversation) ?? { text: '', called: new Map<string, string>() })
+  const [text, setText] = useState(initial.text)
+  const called = useRef(initial.called)
+  const [files, setFiles] = useState<Attachment[]>([])
+  const [uploading, setUploading] = useState(0)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const [caret, setCaret] = useState(0)
+  const [choice, setChoice] = useState(0)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const typedAt = useRef(0)
+
+  useEffect(() => {
+    if (!editing) drafts.set(conversation, { text, called: called.current })
+  }, [conversation, editing, text])
+
+  useEffect(() => {
+    if (replyTo || editing) field.current?.focus()
+  }, [replyTo, editing])
+
+  // Le champ grandit avec le texte.
+  useEffect(() => {
+    const area = field.current
+    if (!area) return
+    area.style.height = 'auto'
+    area.style.height = `${Math.min(area.scrollHeight + 2, 180)}px`
+  }, [text])
+
+  const asked = /(?:^|\s)@([\p{L}\p{M}'’-]*(?: [\p{L}\p{M}'’-]*)?)$/u.exec(
+    text.slice(0, caret),
+  )?.[1]
+  const suggestions =
+    asked === undefined
+      ? []
+      : mentionable
+          .filter((p) => matches(asked, fullName(p)) && !text.includes(`@${fullName(p)}`))
+          .slice(0, 5)
+
+  function mention(person: Contact) {
+    const start = caret - (asked?.length ?? 0)
+    const name = fullName(person)
+    called.current.set(name, person.id)
+    setText(`${text.slice(0, start)}${name} ${text.slice(caret)}`)
+    moveTo(start + name.length + 1)
+  }
+
+  function moveTo(position: number, end = position) {
+    setCaret(end)
+    requestAnimationFrame(() => {
+      field.current?.focus()
+      field.current?.setSelectionRange(position, end)
+    })
+  }
+
+  function wrap(mark: string) {
+    const area = field.current
+    if (!area) return
+    const { selectionStart: from, selectionEnd: to } = area
+    setText(text.slice(0, from) + mark + text.slice(from, to) + mark + text.slice(to))
+    moveTo(from + mark.length, to + mark.length)
+  }
+
+  function list() {
+    const area = field.current
+    if (!area) return
+    const from = text.lastIndexOf('\n', area.selectionStart - 1) + 1
+    const chosen = text.slice(from, area.selectionEnd)
+    const marked = chosen
+      .split('\n')
+      .map((line) => `- ${line}`)
+      .join('\n')
+    setText(text.slice(0, from) + marked + text.slice(area.selectionEnd))
+    moveTo(from + marked.length)
+  }
+
+  async function attach(chosen: File[]) {
+    setFailure(null)
+    const kept = chosen.slice(0, MAX_FILES - files.length)
+    if (kept.length < chosen.length) setFailure(`${MAX_FILES} fichiers au plus par message.`)
+    setUploading((n) => n + kept.length)
+    for (const file of kept) {
+      try {
+        const sent = await uploadAttachment(file)
+        setFiles((before) => [...before, sent])
+      } catch (error) {
+        setFailure(`${file.name} : ${uploadFailure(error)}`)
+      } finally {
+        setUploading((n) => n - 1)
+      }
+    }
+  }
+
+  async function submit() {
+    if (sending || uploading > 0 || (!text.trim() && files.length === 0)) return
+    setSending(true)
+    const ok = await onSend(
+      encodeMentions(text, called.current),
+      files.map((f) => f.id),
+    )
+    setSending(false)
+    if (!ok) return
+    setText('')
+    setFiles([])
+    setFailure(null)
+    called.current = new Map()
+    field.current?.focus()
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing) return
+    if (suggestions.length > 0) {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+      if (step) {
+        event.preventDefault()
+        setChoice((choice + step + suggestions.length) % suggestions.length)
+        return
+      }
+      const person = suggestions[Math.min(choice, suggestions.length - 1)]
+      if ((event.key === 'Enter' || event.key === 'Tab') && person) {
+        event.preventDefault()
+        mention(person)
+        return
+      }
+    }
+    if (event.key === 'Escape' && (replyTo || editing)) onCancel()
+    // Au téléphone, « Entrée » va à la ligne : on envoie avec le bouton.
+    if (event.key === 'Enter' && !event.shiftKey && matchMedia('(pointer: fine)').matches) {
+      event.preventDefault()
+      void submit()
+    }
+  }
+
+  function onPaste(event: ClipboardEvent) {
+    const pasted = [...event.clipboardData.files]
+    if (pasted.length === 0 || editing) return
+    event.preventDefault()
+    void attach(pasted)
+  }
+
+  return (
+    <form
+      className="composer"
+      data-testid="composer"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void submit()
+      }}
+    >
+      {failure && (
+        <p className="composer-failure" role="alert">
+          {failure}
+        </p>
+      )}
+      {(replyTo ?? editing) && (
+        <div className="composer-context">
+          <p>
+            <strong>
+              {editing ? 'Modifier le message' : `Répondre à ${nameOf(replyTo?.author_id ?? '')}`}
+            </strong>
+            {replyTo && <span>{decodeMentions(replyTo.body ?? '', nameOf).text || 'Fichier'}</span>}
+          </p>
+          <button type="button" className="icon-button" aria-label="Annuler" onClick={onCancel}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+      {suggestions.length > 0 && (
+        <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mentionner">
+          {suggestions.map((person, n) => (
+            <li
+              key={person.id}
+              id={`mention-${person.id}`}
+              role="option"
+              aria-selected={n === choice}
+              data-testid="mention-option"
+              onPointerDown={(event) => {
+                event.preventDefault()
+                mention(person)
+              }}
+            >
+              <Face person={person} />
+              {fullName(person)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(files.length > 0 || uploading > 0) && (
+        <ul className="composer-files">
+          {files.map((file) => (
+            <li key={file.id} data-testid="pending-file">
+              <span>{file.name}</span>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Retirer ${file.name}`}
+                onClick={() => setFiles(files.filter((f) => f.id !== file.id))}
+              >
+                <Icon name="close" />
+              </button>
+            </li>
+          ))}
+          {uploading > 0 && <li role="status">Envoi du fichier…</li>}
+        </ul>
+      )}
+      <textarea
+        ref={field}
+        rows={1}
+        maxLength={4000}
+        value={text}
+        aria-label="Votre message"
+        placeholder="Écrire un message"
+        aria-controls={suggestions.length > 0 ? 'mention-list' : undefined}
+        onChange={(event) => {
+          setText(event.target.value)
+          setCaret(event.target.selectionStart)
+          setChoice(0)
+          if (!editing && Date.now() - typedAt.current > TYPING_EVERY) {
+            typedAt.current = Date.now()
+            onTyping()
+          }
+        }}
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+        data-testid="message-field"
+      />
+      <div className="composer-tools">
+        {!editing && (
+          <>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Joindre un fichier"
+              onClick={() => picker.current?.click()}
+            >
+              <Icon name="clip" />
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              accept={FILE_ACCEPT}
+              onChange={(event) => {
+                void attach([...(event.target.files ?? [])])
+                event.target.value = ''
+              }}
+              data-testid="message-files"
+            />
+          </>
+        )}
+        <button type="button" className="icon-button" aria-label="Gras" onClick={() => wrap('**')}>
+          <strong aria-hidden>G</strong>
+        </button>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Italique"
+          onClick={() => wrap('*')}
+        >
+          <em aria-hidden>I</em>
+        </button>
+        <button type="button" className="icon-button" aria-label="Liste" onClick={list}>
+          <Icon name="list" />
+        </button>
+        <button
+          type="submit"
+          className="button"
+          disabled={sending || uploading > 0 || (!text.trim() && files.length === 0)}
+          data-testid="message-send"
+        >
+          <Icon name="send" />
+          {editing ? 'Enregistrer' : 'Envoyer'}
+        </button>
+      </div>
+    </form>
+  )
+}

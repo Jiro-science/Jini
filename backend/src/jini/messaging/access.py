@@ -1,0 +1,100 @@
+"""Ce que les routes de la messagerie partagent : session, droits, clés et refus."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from jini.db.session import db_session, engine_for
+from jini.identity.permissions import Permission, requires
+from jini.identity.sessions import CurrentSession
+from jini.messaging import service
+from jini.messaging.cipher import Cipher, UnreadableContentError
+from jini.messaging.models import Message
+from jini.messaging.realtime import Hub
+from jini.organisation.models import PersonProfile
+from jini.policies import messaging as policy
+from jini.policies.common import PolicyDecision
+
+DB = Annotated[Session, Depends(db_session, scope="function")]
+Reader = Annotated[CurrentSession, requires(Permission.MESSAGING_USE)]
+Writer = Annotated[CurrentSession, requires(Permission.MESSAGING_USE, csrf=True)]
+
+FORMER = "Ancien compte"
+
+
+def refused(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+def check(decision: PolicyDecision) -> None:
+    if not decision.allowed:
+        raise refused(403, "messaging_refused", f"{decision.reason}.")
+
+
+def cipher(request: Request) -> Cipher:
+    state = request.app.state
+    found: Cipher | None = getattr(state, "message_cipher", None)
+    if found is None:
+        keys = state.settings.message_keys
+        if keys is None:
+            raise refused(503, "messaging_unavailable", "La messagerie n'est pas configurée.")
+        found = state.message_cipher = Cipher(keys.get_secret_value())
+    return found
+
+
+def hub(request: Request) -> Hub:
+    state = request.app.state
+    found: Hub | None = getattr(state, "messaging_hub", None)
+    if found is None:
+        found = state.messaging_hub = Hub(engine_for(state.settings, state), state.clock)
+    return found
+
+
+def body_of(box: Cipher, row: Message) -> str | None:
+    """Texte en clair ; None s'il est supprimé, effacé ou illisible."""
+    if row.body is None or row.deleted_at is not None:
+        return None
+    return reveal(box, row.body, row.id)
+
+
+def reveal(box: Cipher, stored: bytes | None, bound_to: uuid.UUID) -> str | None:
+    if stored is None:
+        return None
+    try:
+        return box.decrypt(stored, bound_to).decode()
+    except UnreadableContentError:
+        return None
+
+
+def names(db: Session) -> dict[uuid.UUID, str]:
+    return {
+        uid: f"{given} {family}"
+        for uid, given, family in db.execute(
+            select(PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name)
+        )
+    }
+
+
+def conversation(db: Session, me: policy.Person, conversation_id: uuid.UUID) -> service.Seen:
+    """404 pour une conversation inconnue ou d'autrui : la même réponse."""
+    seen = service.conversation_for(db, me, conversation_id)
+    if seen is None:
+        raise refused(404, "conversation_not_found", "Conversation introuvable.")
+    return seen
+
+
+def message(
+    db: Session, me: policy.Person, message_id: uuid.UUID, *, lock: bool = False
+) -> tuple[Message, service.Seen]:
+    found = service.message_for(db, me, message_id, lock=lock)
+    if found is None:
+        raise refused(404, "message_not_found", "Message introuvable.")
+    return found
+
+
+def writable(db: Session, me: policy.Person, seen: service.Seen, at: datetime) -> None:
+    check(service.may_write(db, me, seen, at))

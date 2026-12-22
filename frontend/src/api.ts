@@ -33,7 +33,7 @@ function isStringList(value: unknown): value is string[] {
 
 export class NotSignedInError extends Error {}
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
@@ -88,7 +88,7 @@ function asAccount(body: unknown): Account {
   }
 }
 
-async function fetchCsrfToken(): Promise<string> {
+export async function fetchCsrfToken(): Promise<string> {
   const response = await fetch('/api/auth/session', { credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
   const body: unknown = await response.json()
@@ -100,6 +100,9 @@ async function fetchCsrfToken(): Promise<string> {
 
 /** Ferme la session Jini, puis renvoie l'adresse de déconnexion de Zitadel. */
 export async function signOut(): Promise<string> {
+  // Plus de notification sur un appareil dont on se déconnecte ; un échec n'empêche pas de partir.
+  const { disableDevice } = await import('./messaging/device')
+  await disableDevice().catch(() => undefined)
   const response = await fetch('/api/auth/logout', {
     method: 'POST',
     credentials: 'same-origin',

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   CHANGE_EVENT,
@@ -9,6 +9,9 @@ import {
 } from './api'
 import Shell from './components/Shell'
 import Welcome from './components/Welcome'
+import { fetchUnread } from './messaging/api'
+import { claimDevice } from './messaging/device'
+import { useLive } from './messaging/live'
 
 import Account from './pages/Account'
 import Assets from './pages/Assets'
@@ -25,6 +28,7 @@ import Files from './pages/Files'
 import Home from './pages/Home'
 import Guide from './pages/Guide'
 import Loans from './pages/Loans'
+import Messaging from './pages/Messaging'
 import MonthlyReportPage from './pages/MonthlyReport'
 import PayrollMassPage from './pages/PayrollMass'
 import Objectives from './pages/Objectives'
@@ -50,9 +54,10 @@ import Verify from './pages/Verify'
 export default function App() {
   const path = window.location.pathname
   const { account, todo } = useSession()
+  const unreadCount = useUnread(account)
   if (path === '/sign-in' || EXTERNAL_PATH.test(path) || SIGNUP_PATH.test(path))
     return (
-      <Shell path={path} account={null} taskCount={0} expenseCount={0}>
+      <Shell path={path} account={null} taskCount={0} expenseCount={0} unreadCount={0}>
         <Page path={path} account={null} todo={null} />
       </Shell>
     )
@@ -62,6 +67,7 @@ export default function App() {
       account={account}
       taskCount={todo?.tasks.length ?? 0}
       expenseCount={todo?.tasks.filter((t) => t.kind.startsWith('expense_')).length ?? 0}
+      unreadCount={unreadCount}
     >
       <Welcome />
       <Page path={path} account={account} todo={todo} />
@@ -104,6 +110,30 @@ function useSession(): { account: AccountData | null | undefined; todo: Todo | n
   return { account, todo }
 }
 
+// Conversations à lire, pour le menu : relues à chaque nouveauté, sur toutes les pages.
+function useUnread(account: AccountData | null | undefined): number {
+  const [count, setCount] = useState(0)
+  const userId = account?.permissions.includes('messaging.use') ? account.user_id : null
+  const wait = useRef<number | undefined>(undefined)
+  const load = () => {
+    window.clearTimeout(wait.current)
+    wait.current = window.setTimeout(() => {
+      fetchUnread()
+        .then(({ conversations }) => setCount(conversations))
+        .catch(() => undefined)
+    }, 300)
+  }
+  useEffect(() => {
+    if (!userId) return
+    load()
+    claimDevice(userId).catch(() => undefined)
+  }, [userId])
+  useLive(userId !== null, (event) => {
+    if (event.kind !== 'presence' && event.kind !== 'typing') load()
+  })
+  return count
+}
+
 function Page({
   path,
   account,
@@ -126,6 +156,8 @@ function Page({
       return <Directory />
     case '/departments':
       return <Departments />
+    case '/messagerie':
+      return <Messaging account={account} />
     case '/capital':
       return <Capital />
     case '/capital/registre':

@@ -1,0 +1,288 @@
+"""Messagerie (SPEC §6.L, ADR-0053) : conversations, messages et réglages de chacun.
+
+- La **conversation** est le centre : privé, groupe et canal sont une même table.
+- Le texte et le nom des fichiers sont **chiffrés** (`cipher.py`). `body` devient NULL à
+  l'effacement : seul le rôle de purge le fait (ADR-0010) ; la ligne reste.
+- Présence et « est en train d'écrire » n'ont aucune table : jamais enregistrés.
+"""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    LargeBinary,
+    String,
+    Text,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from jini.db.base import Base
+from jini.files.models import KINDS as FILE_KINDS
+from jini.identity.models import User
+from jini.organisation.models import Department
+from jini.policies.messaging import REACTIONS
+
+
+def _id() -> Mapped[uuid.UUID]:
+    return mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+
+
+class Team(Base):
+    __tablename__ = "message_teams"
+    __table_args__ = (
+        CheckConstraint("kind IN ('company', 'department', 'shared')", name="kind_known"),
+        CheckConstraint(
+            "(kind = 'department') = (department_id IS NOT NULL)", name="department_when_needed"
+        ),
+        CheckConstraint("(kind = 'shared') = (name IS NOT NULL)", name="name_when_shared"),
+        # Une seule équipe de l'entreprise, une seule par pôle.
+        Index(
+            "uq_message_teams_company",
+            "kind",
+            unique=True,
+            postgresql_where=text("kind = 'company'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    kind: Mapped[str] = mapped_column(String(16))
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Department.id), unique=True)
+    # Équipe commune seulement : le nom d'un pôle se lit dans `departments`.
+    name: Mapped[str | None] = mapped_column(String(80))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TeamMember(Base):
+    """Membre d'une équipe commune ; les autres équipes se déduisent des fonctions en cours."""
+
+    __tablename__ = "message_team_members"
+    __table_args__ = (
+        Index(
+            "uq_message_team_members_present",
+            "team_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("removed_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Team.id))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    __table_args__ = (
+        CheckConstraint("kind IN ('direct', 'group', 'channel')", name="kind_known"),
+        CheckConstraint("(kind = 'channel') = (team_id IS NOT NULL)", name="team_of_a_channel"),
+        CheckConstraint("(kind = 'direct') = (direct_key IS NOT NULL)", name="key_of_a_direct"),
+        CheckConstraint("(kind = 'direct') = (name IS NULL)", name="name_unless_direct"),
+        Index(
+            "uq_conversations_general",
+            "team_id",
+            unique=True,
+            postgresql_where=text("general"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    kind: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str | None] = mapped_column(String(80))
+    team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Team.id), index=True)
+    # Canal « Général » d'une équipe : créé avec elle.
+    general: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Les deux personnes, triées : une seule conversation privée par paire.
+    direct_key: Mapped[str | None] = mapped_column(String(73), unique=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Participant(Base):
+    """Passage d'une personne dans une conversation privée ou un groupe. Un retour crée une
+    nouvelle ligne."""
+
+    __tablename__ = "conversation_participants"
+    __table_args__ = (
+        Index(
+            "uq_conversation_participants_present",
+            "conversation_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("left_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Conversation.id))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Messages jusqu'à ce numéro : cachés à cette personne (historique non partagé). 0 : tout.
+    hidden_until: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (
+        CheckConstraint("kind IN ('text', 'file')", name="kind_known"),
+        CheckConstraint("(pinned_at IS NULL) = (pinned_by IS NULL)", name="pinned_by_someone"),
+        CheckConstraint("(body IS NULL) = (erased_at IS NOT NULL)", name="erased_without_body"),
+        Index("ix_messages_conversation_seq", "conversation_id", "seq"),
+    )
+
+    # Identifiant choisi par l'API : le texte chiffré lui est lié.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Conversation.id))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    kind: Mapped[str] = mapped_column(String(16))
+    body: Mapped[bytes | None] = mapped_column(LargeBinary)
+    reply_to: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.messages.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pinned_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+
+
+class MessageVersion(Base):
+    """Texte remplacé par une correction : montré à personne, effacé après 30 jours."""
+
+    __tablename__ = "message_versions"
+
+    id: Mapped[uuid.UUID] = _id()
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), index=True)
+    body: Mapped[bytes | None] = mapped_column(LargeBinary)
+    replaced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Attachment(Base):
+    """Image ou fichier d'un message, chiffré dans le bucket privé. Hors de `files` : un fichier
+    de message s'efface, un justificatif jamais."""
+
+    __tablename__ = "message_attachments"
+    __table_args__ = (
+        CheckConstraint(f"kind IN {FILE_KINDS}", name="kind_known"),
+        CheckConstraint("size_bytes > 0", name="size_positive"),
+        CheckConstraint(
+            "(erased_at IS NULL) = (file_key IS NOT NULL) "
+            "AND (erased_at IS NULL) = (name IS NOT NULL)",
+            name="erased_without_key",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    # NULL tant que le message n'est pas envoyé : visible de la seule personne qui l'a déposé.
+    message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Message.id), index=True)
+    storage_key: Mapped[str] = mapped_column(String(128), unique=True)
+    # Clé du fichier et nom d'origine, chiffrés.
+    file_key: Mapped[bytes | None] = mapped_column(LargeBinary)
+    name: Mapped[bytes | None] = mapped_column(LargeBinary)
+    kind: Mapped[str] = mapped_column(String(8))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Mention(Base):
+    __tablename__ = "message_mentions"
+
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+
+
+class Reaction(Base):
+    """Une réaction retirée garde sa ligne (`active` à faux) : le rôle applicatif n'efface rien."""
+
+    __tablename__ = "message_reactions"
+    __table_args__ = (CheckConstraint(f"reaction IN {REACTIONS}", name="reaction_known"),)
+
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    reaction: Mapped[str] = mapped_column(String(16), primary_key=True)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
+
+class ConversationState(Base):
+    """Ce qu'une personne a lu, et comment elle range la conversation."""
+
+    __tablename__ = "conversation_states"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(Conversation.id), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    read_until: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    muted: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pinned: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    unread: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+
+class MessagingPreference(Base):
+    __tablename__ = "messaging_preferences"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    read_receipts: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
+
+class PushSubscription(Base):
+    """Appareil qui reçoit les notifications (Web Push). Une adresse n'appartient qu'à la
+    dernière personne qui l'a enregistrée."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary)
+    auth_secret: Mapped[bytes] = mapped_column(LargeBinary)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MessageReport(Base):
+    """Message signalé (RG-41). La raison est chiffrée comme un message."""
+
+    __tablename__ = "message_reports"
+    __table_args__ = (
+        CheckConstraint("(closed_at IS NULL) = (closed_by IS NULL)", name="closed_by_someone"),
+        CheckConstraint("(closed_at IS NULL) = (outcome IS NULL)", name="closed_with_outcome"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), index=True)
+    reporter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    reason: Mapped[bytes] = mapped_column(LargeBinary)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    # Suite donnée, chiffrée.
+    outcome: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+class ReportedMessage(Base):
+    """Messages transmis avec le signalement : figés à cet instant, jamais plus."""
+
+    __tablename__ = "message_report_items"
+
+    report_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(MessageReport.id), primary_key=True)
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(Message.id), primary_key=True, index=True
+    )

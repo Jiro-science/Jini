@@ -1,0 +1,1300 @@
+"""Messagerie : routes (SPEC §6.L, ADR-0053, #191).
+
+Menaces : lire une conversation dont on n'est pas participant, par son identifiant, un message,
+un fichier, une citation, la recherche ou le temps réel (404 partout, vérifié à chaque requête) ;
+garder l'accès après un retrait ou la perte d'une fonction (droits recalculés à chaque requête et
+à chaque événement) ; associé extérieur qui écrit à tous (policies.messaging) ; lien ou HTML piégé
+(texte brut renvoyé tel quel, mis en forme par l'interface sans HTML) ; texte dans les journaux
+(jamais, la recherche passe par le corps d'un POST) ; surveillance (présence sans historique,
+« Vu » réciproque).
+"""
+
+import asyncio
+import unicodedata
+import uuid
+from collections.abc import AsyncIterator, Sequence
+from datetime import datetime, timedelta
+from typing import Annotated, Literal
+from urllib.parse import quote
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from jini.audit.journal import Category, Context, record_event
+from jini.config import Settings
+from jini.db.session import engine_for
+from jini.files.routes import _read_body, _store, clean_name, upload_rate_limit
+from jini.files.types import MEDIA_TYPES, FileKind, detect
+from jini.http.file_response import EventStreamResponse, VerifiedFileResponse
+from jini.http.rate_limit import RateLimit
+from jini.identity.models import User, UserSession
+from jini.identity.permissions import Permission, effective_permissions, roles_of
+from jini.identity.sessions import now
+from jini.messaging import push, service
+from jini.messaging.access import (
+    DB,
+    FORMER,
+    Reader,
+    Writer,
+    body_of,
+    check,
+    cipher,
+    conversation,
+    hub,
+    message,
+    names,
+    refused,
+    reveal,
+    writable,
+)
+from jini.messaging.cipher import Cipher, UnreadableContentError
+from jini.messaging.models import (
+    Attachment,
+    Conversation,
+    ConversationState,
+    Mention,
+    Message,
+    MessageVersion,
+    MessagingPreference,
+    PushSubscription,
+    Reaction,
+    Team,
+    TeamMember,
+)
+from jini.messaging.reports import handles, waiting_reports
+from jini.organisation.models import PersonProfile
+from jini.organisation.photos import current_photos
+from jini.policies import messaging as policy
+
+router = APIRouter(prefix="/messaging", tags=["messaging"])
+
+MAX_BODY = 4000
+MAX_FILES = 10
+PAGE = 50
+EXCERPT = 140
+# Recherche : messages les plus récents parcourus, et résultats rendus.
+SEARCHED, FOUND = 20_000, 50
+IMAGES = {FileKind.JPEG, FileKind.PNG}
+HEARTBEAT_SECONDS = 20
+# Compteurs par adresse : larges, tout un bureau peut partager la même.
+send_limit = RateLimit(maximum=300, window_seconds=60)
+search_limit = RateLimit(maximum=60, window_seconds=60)
+typing_limit = RateLimit(maximum=600, window_seconds=60)
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+# --- Modèles ---
+
+
+class PersonOut(BaseModel):
+    id: uuid.UUID
+    given_name: str
+    family_name: str
+    photo: uuid.UUID | None
+    # Peut-on lui écrire en privé, et l'ajouter à un groupe ?
+    contact: bool
+    member: bool
+
+
+class LastMessage(BaseModel):
+    author_id: uuid.UUID
+    excerpt: str | None
+    has_files: bool
+    at: datetime
+
+
+class ConversationLine(BaseModel):
+    id: uuid.UUID
+    kind: Literal["direct", "group", "channel"]
+    name: str
+    team_id: uuid.UUID | None
+    general: bool
+    # Conversation privée : l'autre personne.
+    person_id: uuid.UUID | None
+    last: LastMessage | None
+    unread: int
+    mentions: int
+    marked_unread: bool
+    muted: bool
+    pinned: bool
+
+
+class TeamOut(BaseModel):
+    id: uuid.UUID
+    kind: Literal["company", "department", "shared"]
+    name: str
+    can_add_channel: bool
+    can_manage: bool
+    members: list[uuid.UUID]
+
+
+class Overview(BaseModel):
+    me: uuid.UUID
+    can_create_group: bool
+    can_create_team: bool
+    read_receipts: bool
+    push_key: str | None
+    people: list[PersonOut]
+    teams: list[TeamOut]
+    conversations: list[ConversationLine]
+    reports_to_handle: int
+
+
+class UnreadOut(BaseModel):
+    conversations: int
+
+
+class AttachmentOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str
+    size_bytes: int
+    image: bool
+
+
+class ReactionOut(BaseModel):
+    reaction: str
+    people: list[uuid.UUID]
+
+
+class ReplyOut(BaseModel):
+    id: uuid.UUID
+    author_id: uuid.UUID
+    excerpt: str | None
+
+
+class MessageOut(BaseModel):
+    id: uuid.UUID
+    seq: int
+    author_id: uuid.UUID
+    body: str | None
+    deleted: bool
+    edited: bool
+    pinned: bool
+    at: datetime
+    reply_to: ReplyOut | None
+    attachments: list[AttachmentOut]
+    reactions: list[ReactionOut]
+
+
+class MessagePage(BaseModel):
+    messages: list[MessageOut]
+    has_older: bool
+    has_newer: bool
+
+
+class ReadUntil(BaseModel):
+    person_id: uuid.UUID
+    seq: int
+
+
+class ConversationOut(BaseModel):
+    id: uuid.UUID
+    participants: list[uuid.UUID]
+    can_write: bool
+    why_not: str | None
+    can_change: bool
+    can_pin: bool
+    pinned: list[MessageOut]
+    # « Vu » : vide si la personne l'a désactivé pour elle-même (réciproque), et dans un canal.
+    read_until: list[ReadUntil]
+
+
+class ConversationRef(BaseModel):
+    id: uuid.UUID
+
+
+class PresenceOut(BaseModel):
+    online: list[uuid.UUID]
+
+
+class Hit(BaseModel):
+    conversation_id: uuid.UUID
+    message_id: uuid.UUID
+    author_id: uuid.UUID
+    excerpt: str
+    at: datetime
+
+
+class SearchOut(BaseModel):
+    hits: list[Hit]
+    # Faux : les messages les plus anciens n'ont pas été parcourus.
+    complete: bool
+
+
+class Done(BaseModel):
+    done: bool = True
+
+
+class DirectIn(BaseModel):
+    person_id: uuid.UUID
+
+
+class GroupIn(BaseModel):
+    name: Name
+    people: list[uuid.UUID] = Field(min_length=1, max_length=100)
+
+
+class NameIn(BaseModel):
+    name: Name
+
+
+class ParticipantIn(BaseModel):
+    person_id: uuid.UUID
+    share_history: bool
+
+
+class PersonIn(BaseModel):
+    person_id: uuid.UUID
+
+
+class MessageIn(BaseModel):
+    body: str = Field(default="", max_length=MAX_BODY)
+    reply_to: uuid.UUID | None = None
+    attachments: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_FILES)
+
+
+class EditIn(BaseModel):
+    body: str = Field(min_length=1, max_length=MAX_BODY)
+
+
+class ReactionIn(BaseModel):
+    reaction: Literal["like", "heart", "laugh", "surprise", "sad", "thanks", "done", "seen"]
+    active: bool
+
+
+class PinIn(BaseModel):
+    pinned: bool
+
+
+class ReadIn(BaseModel):
+    seq: int = Field(ge=0)
+
+
+class StateIn(BaseModel):
+    muted: bool | None = None
+    pinned: bool | None = None
+    unread: bool | None = None
+
+
+class PreferencesIn(BaseModel):
+    read_receipts: bool
+
+
+class SearchIn(BaseModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+    conversation_id: uuid.UUID | None = None
+
+
+class DeviceIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    public_key: str = Field(max_length=200)
+    auth_secret: str = Field(max_length=64)
+
+
+class DeviceRef(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
+# --- Aides ---
+
+
+def _clean(body: str) -> str:
+    """Texte brut, sans caractère de contrôle ni d'inversion du sens de lecture."""
+    text = unicodedata.normalize("NFC", body.replace("\r\n", "\n"))
+    return "".join(
+        c for c in text if c == "\n" or c == "\u200d" or unicodedata.category(c) not in ("Cc", "Cf")
+    ).strip()
+
+
+def _fold(text: str) -> str:
+    """Pour chercher sans tenir compte des accents ni des majuscules."""
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text.casefold()) if not unicodedata.combining(c)
+    )
+
+
+def _excerpt(text: str | None) -> str | None:
+    if text is None:
+        return None
+    line = " ".join(text.split())
+    return line if len(line) <= EXCERPT else line[: EXCERPT - 1] + "…"
+
+
+def _receipts_on(db: Session, user_id: uuid.UUID) -> bool:
+    found = db.get(MessagingPreference, user_id)
+    return found is None or found.read_receipts
+
+
+def _messages_out(
+    db: Session, box: Cipher, rows: Sequence[Message], hidden_until: int
+) -> list[MessageOut]:
+    ids = [r.id for r in rows if r.deleted_at is None]
+    files: dict[uuid.UUID, list[AttachmentOut]] = {}
+    for f in db.scalars(
+        select(Attachment)
+        .where(Attachment.message_id.in_(ids), Attachment.erased_at.is_(None))
+        .order_by(Attachment.uploaded_at, Attachment.id)
+    ):
+        if f.message_id is not None:
+            files.setdefault(f.message_id, []).append(_attachment_out(box, f))
+    reactions: dict[uuid.UUID, dict[str, list[uuid.UUID]]] = {}
+    for r in db.scalars(
+        select(Reaction)
+        .where(Reaction.message_id.in_(ids), Reaction.active)
+        .order_by(Reaction.user_id)
+    ):
+        reactions.setdefault(r.message_id, {}).setdefault(r.reaction, []).append(r.user_id)
+    cited = {
+        m.id: m
+        for m in db.scalars(
+            select(Message).where(Message.id.in_([r.reply_to for r in rows if r.reply_to]))
+        )
+    }
+
+    def reply(row: Message) -> ReplyOut | None:
+        source = cited.get(row.reply_to) if row.reply_to and row.deleted_at is None else None
+        if source is None:
+            return None
+        # Citation d'un message d'avant l'arrivée de la personne : son texte reste caché.
+        shown = body_of(box, source) if source.seq > hidden_until else None
+        return ReplyOut(id=source.id, author_id=source.author_id, excerpt=_excerpt(shown))
+
+    return [
+        MessageOut(
+            id=row.id,
+            seq=row.seq,
+            author_id=row.author_id,
+            body=body_of(box, row),
+            deleted=row.deleted_at is not None,
+            edited=row.edited_at is not None and row.deleted_at is None,
+            pinned=row.pinned_at is not None,
+            at=row.created_at,
+            reply_to=reply(row),
+            attachments=files.get(row.id, []),
+            reactions=[
+                ReactionOut(reaction=code, people=reactions[row.id][code])
+                for code in policy.REACTIONS
+                if code in reactions.get(row.id, {})
+            ],
+        )
+        for row in rows
+    ]
+
+
+def _attachment_out(box: Cipher, row: Attachment) -> AttachmentOut:
+    return AttachmentOut(
+        id=row.id,
+        name=reveal(box, row.name, row.id) or "Fichier",
+        kind=row.kind,
+        size_bytes=row.size_bytes,
+        image=FileKind(row.kind) in IMAGES,
+    )
+
+
+def _unread(
+    db: Session, me: uuid.UUID, ids: Sequence[uuid.UUID]
+) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, int]]:
+    """Messages non lus, et ceux qui mentionnent la personne, par conversation."""
+    new = (
+        select(Message.conversation_id, func.count())
+        .join(
+            ConversationState,
+            (ConversationState.conversation_id == Message.conversation_id)
+            & (ConversationState.user_id == me),
+        )
+        .where(
+            Message.conversation_id.in_(ids),
+            Message.seq > ConversationState.read_until,
+            Message.author_id != me,
+            Message.deleted_at.is_(None),
+        )
+        .group_by(Message.conversation_id)
+    )
+    called = new.join(Mention, (Mention.message_id == Message.id) & (Mention.user_id == me))
+    return (
+        {cid: count for cid, count in db.execute(new)},
+        {cid: count for cid, count in db.execute(called)},
+    )
+
+
+# --- Liste et présence ---
+
+
+@router.get("", response_model=Overview)
+def overview(request: Request, session: Reader, db: DB) -> Overview:
+    at = now(request)
+    box = cipher(request)
+    service.ensure_teams(db, at)
+    me = service.person(db, session.user_id, at)
+    known, people = names(db), service.everyone(db, at)
+    seen = service.visible_conversations(db, me)
+    states = service.states(db, me.id, seen)
+    ids = [s.row.id for s in seen]
+    hidden = {s.row.id: s.hidden_until for s in seen}
+
+    last: dict[uuid.UUID, Message] = {}
+    newest = (
+        select(func.max(Message.seq))
+        .where(Message.conversation_id.in_(ids))
+        .group_by(Message.conversation_id)
+    )
+    for m in db.scalars(select(Message).where(Message.seq.in_(newest))):
+        if m.seq > hidden[m.conversation_id]:
+            last[m.conversation_id] = m
+    with_files = set(
+        db.scalars(
+            select(Attachment.message_id).where(
+                Attachment.message_id.in_([m.id for m in last.values() if m.deleted_at is None])
+            )
+        )
+    )
+    unread, called = _unread(db, me.id, ids)
+
+    def title(row: Conversation, other: uuid.UUID | None) -> str:
+        return known.get(other, FORMER) if other else row.name or ""
+
+    def last_of(row: Conversation) -> LastMessage | None:
+        m = last.get(row.id)
+        if m is None:
+            return None
+        return LastMessage(
+            author_id=m.author_id,
+            excerpt=_excerpt(push.plain(body_of(box, m) or "", known)) or None,
+            has_files=m.id in with_files,
+            at=m.created_at,
+        )
+
+    lines = []
+    for s in seen:
+        other = service.counterpart(s, me.id)
+        state = states[s.row.id]
+        lines.append(
+            ConversationLine(
+                id=s.row.id,
+                kind=s.row.kind,  # type: ignore[arg-type]
+                name=title(s.row, other),
+                team_id=s.row.team_id,
+                general=s.row.general,
+                person_id=other,
+                last=last_of(s.row),
+                unread=unread.get(s.row.id, 0),
+                mentions=called.get(s.row.id, 0),
+                marked_unread=state.unread,
+                muted=state.muted,
+                pinned=state.pinned,
+            )
+        )
+    everyone_inside = [uid for uid, p in people.items() if p.internal]
+    team_lines = [
+        TeamOut(
+            id=tid,
+            kind=team.kind,  # type: ignore[arg-type]
+            name=name,
+            can_add_channel=policy.may_create_channel(me, team).allowed,
+            can_manage=policy.may_change_team(me, team).allowed,
+            members=[uid for uid in everyone_inside if policy.in_team(people[uid], team)],
+        )
+        for tid, (team, name) in service.teams(db).items()
+        if policy.in_team(me, team)
+    ]
+    settings: Settings = request.app.state.settings
+    profiles = db.scalars(
+        select(PersonProfile).order_by(PersonProfile.given_name, PersonProfile.family_name)
+    ).all()
+    photos = current_photos(db, [p.user_id for p in profiles])
+    # L'annuaire est ouvert à tous (SPEC §6.A) : les noms ne révèlent rien de plus.
+    return Overview(
+        me=me.id,
+        can_create_group=policy.may_create_group(me).allowed,
+        can_create_team=policy.may_create_team(me).allowed,
+        read_receipts=_receipts_on(db, me.id),
+        push_key=push.public_key(settings),
+        people=[
+            PersonOut(
+                id=profile.user_id,
+                given_name=profile.given_name,
+                family_name=profile.family_name,
+                photo=photos[profile.user_id].id if profile.user_id in photos else None,
+                contact=profile.user_id in people
+                and policy.may_contact(me, people[profile.user_id]),
+                member=profile.user_id in people,
+            )
+            for profile in profiles
+        ],
+        teams=team_lines,
+        conversations=lines,
+        reports_to_handle=len(waiting_reports(db, me.id, people.values())),
+    )
+
+
+@router.get("/unread", response_model=UnreadOut)
+def unread_count(request: Request, session: Reader, db: DB) -> UnreadOut:
+    """Compteur du menu : conversations qui attendent une lecture. En sourdine, seule une mention
+    compte."""
+    me = service.person(db, session.user_id, now(request))
+    seen = service.visible_conversations(db, me)
+    states = service.states(db, me.id, seen)
+    unread, called = _unread(db, me.id, [s.row.id for s in seen])
+    return UnreadOut(
+        conversations=sum(
+            1
+            for cid, state in states.items()
+            if state.unread or cid in called or (cid in unread and not state.muted)
+        )
+    )
+
+
+@router.get("/presence", response_model=PresenceOut)
+def presence(request: Request, session: Reader, db: DB) -> PresenceOut:
+    """Qui est en ligne, parmi les personnes à qui l'on peut écrire. Jamais enregistré."""
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    online = hub(request).online() - {me.id}
+    return PresenceOut(
+        online=sorted(uid for uid in online if policy.may_contact(me, service.person(db, uid, at)))
+    )
+
+
+# --- Conversations ---
+
+
+@router.post("/direct", response_model=ConversationRef)
+def direct(request: Request, data: DirectIn, session: Writer, db: DB) -> ConversationRef:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    if not policy.may_contact(me, service.person(db, data.person_id, at)):
+        # Même réponse pour une personne inconnue.
+        raise refused(403, "messaging_refused", "Vous ne pouvez pas écrire à cette personne.")
+    return ConversationRef(id=service.open_direct(db, me.id, data.person_id, at))
+
+
+@router.post("/groups", response_model=ConversationRef, status_code=201)
+def create_group(request: Request, data: GroupIn, session: Writer, db: DB) -> ConversationRef:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    check(policy.may_create_group(me))
+    others = set(data.people) - {me.id}
+    for uid in others:
+        check(policy.may_join_group(service.person(db, uid, at)))
+    row = Conversation(kind="group", name=data.name, created_by=me.id, created_at=at)
+    db.add(row)
+    db.flush()
+    for uid in [me.id, *others]:
+        service.add_participant(db, row.id, uid, by=me.id, at=at)
+    service.announce(db, "conversation", row.id, by=me.id)
+    return ConversationRef(id=row.id)
+
+
+@router.post("/conversations/{conversation_id}/name", response_model=Done)
+def rename(
+    request: Request, conversation_id: uuid.UUID, data: NameIn, session: Writer, db: DB
+) -> Done:
+    me = service.person(db, session.user_id, now(request))
+    seen = conversation(db, me, conversation_id)
+    check(policy.may_change_participants(me, seen.rule))
+    seen.row.name = data.name
+    service.announce(db, "conversation", seen.row.id, by=me.id)
+    return Done()
+
+
+@router.post("/conversations/{conversation_id}/participants", response_model=Done)
+def add_participant(
+    request: Request, conversation_id: uuid.UUID, data: ParticipantIn, session: Writer, db: DB
+) -> Done:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    seen = conversation(db, me, conversation_id)
+    check(policy.may_change_participants(me, seen.rule))
+    check(policy.may_join_group(service.person(db, data.person_id, at)))
+    # Qui n'a pas tout l'historique ne peut pas l'ouvrir à un autre.
+    share = data.share_history and seen.hidden_until == 0
+    service.add_participant(db, seen.row.id, data.person_id, by=me.id, at=at, share_history=share)
+    service.announce(db, "conversation", seen.row.id, by=me.id)
+    return Done()
+
+
+@router.post("/conversations/{conversation_id}/participants/remove", response_model=Done)
+def remove_participant(
+    request: Request, conversation_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
+) -> Done:
+    """Quitter un groupe, ou en retirer quelqu'un."""
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    seen = conversation(db, me, conversation_id)
+    if seen.row.kind != "group" or data.person_id != me.id:
+        check(policy.may_change_participants(me, seen.rule))
+    if service.remove_participant(db, seen.row.id, data.person_id, at):
+        service.announce(db, "conversation", seen.row.id, by=me.id, removed=str(data.person_id))
+    return Done()
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConversationOut)
+def detail(
+    request: Request, conversation_id: uuid.UUID, session: Reader, db: DB
+) -> ConversationOut:
+    at = now(request)
+    box = cipher(request)
+    me = service.person(db, session.user_id, at)
+    seen = conversation(db, me, conversation_id)
+    if seen.row.kind == "channel":
+        participants = service.readers(db, seen.row.id, at)
+    else:
+        participants = set(seen.rule.participants)
+    write = service.may_write(db, me, seen, at)
+    pinned = db.scalars(
+        select(Message)
+        .where(
+            Message.conversation_id == seen.row.id,
+            Message.pinned_at.is_not(None),
+            Message.deleted_at.is_(None),
+            Message.seq > seen.hidden_until,
+        )
+        .order_by(Message.pinned_at.desc())
+        .limit(PAGE)
+    ).all()
+    read_until: list[ReadUntil] = []
+    if seen.row.kind != "channel" and _receipts_on(db, me.id):
+        silent = set(
+            db.scalars(
+                select(MessagingPreference.user_id).where(~MessagingPreference.read_receipts)
+            )
+        )
+        read_until = [
+            ReadUntil(person_id=s.user_id, seq=s.read_until)
+            for s in db.scalars(
+                select(ConversationState).where(
+                    ConversationState.conversation_id == seen.row.id,
+                    ConversationState.user_id.in_(participants - silent - {me.id}),
+                )
+            )
+        ]
+    return ConversationOut(
+        id=seen.row.id,
+        participants=sorted(participants),
+        can_write=write.allowed,
+        why_not=None if write.allowed else write.reason,
+        can_change=policy.may_change_participants(me, seen.rule).allowed,
+        can_pin=policy.may_pin(me, seen.rule).allowed,
+        pinned=_messages_out(db, box, pinned, seen.hidden_until),
+        read_until=read_until,
+    )
+
+
+@router.post("/conversations/{conversation_id}/state", response_model=Done)
+def change_state(
+    request: Request, conversation_id: uuid.UUID, data: StateIn, session: Writer, db: DB
+) -> Done:
+    """Sourdine, épinglée en haut, marquée comme non lue : pour soi seulement."""
+    me = service.person(db, session.user_id, now(request))
+    seen = conversation(db, me, conversation_id)
+    values = data.model_dump(exclude_none=True)
+    if values:
+        service.states(db, me.id, [seen])
+        service.set_state(db, seen.row.id, me.id, **values)
+    return Done()
+
+
+@router.post("/conversations/{conversation_id}/read", response_model=Done)
+def mark_read(
+    request: Request, conversation_id: uuid.UUID, data: ReadIn, session: Writer, db: DB
+) -> Done:
+    me = service.person(db, session.user_id, now(request))
+    seen = conversation(db, me, conversation_id)
+    until = min(data.seq, service.last_seq(db, seen.row.id))
+    service.set_state(db, seen.row.id, me.id, read_until=until, unread=False)
+    if seen.row.kind != "channel" and _receipts_on(db, me.id):
+        service.announce(db, "read", seen.row.id, by=me.id)
+    return Done()
+
+
+@router.post(
+    "/conversations/{conversation_id}/typing",
+    response_model=Done,
+    dependencies=[Depends(typing_limit)],
+)
+def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB) -> Done:
+    """« … est en train d'écrire » : un événement, rien en base."""
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    seen = conversation(db, me, conversation_id)
+    writable(db, me, seen, at)
+    service.announce(db, "typing", seen.row.id, by=me.id)
+    return Done()
+
+
+# --- Équipes ---
+
+
+@router.post("/teams", response_model=ConversationRef, status_code=201)
+def create_team(request: Request, data: GroupIn, session: Writer, db: DB) -> ConversationRef:
+    """Équipe commune à plusieurs pôles ; renvoie son canal « Général »."""
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    check(policy.may_create_team(me))
+    team = Team(kind="shared", name=data.name, created_by=me.id, created_at=at)
+    db.add(team)
+    db.flush()
+    for uid in {me.id, *data.people}:
+        _add_member(db, team.id, uid, me.id, at)
+    row = Conversation(
+        kind="channel",
+        name=service.GENERAL,
+        team_id=team.id,
+        general=True,
+        created_by=me.id,
+        created_at=at,
+    )
+    db.add(row)
+    db.flush()
+    service.announce(db, "conversation", row.id, by=me.id)
+    return ConversationRef(id=row.id)
+
+
+def _add_member(
+    db: Session, team_id: uuid.UUID, user_id: uuid.UUID, by: uuid.UUID, at: datetime
+) -> None:
+    if not service.person(db, user_id, at).internal:
+        raise refused(403, "messaging_refused", "Un associé extérieur n'entre pas dans une équipe.")
+    db.execute(
+        insert(TeamMember)
+        .values(team_id=team_id, user_id=user_id, added_by=by, added_at=at)
+        .on_conflict_do_nothing()
+    )
+
+
+def _team(db: Session, me: policy.Person, team_id: uuid.UUID) -> policy.Team:
+    found = service.teams(db).get(team_id)
+    if found is None or not policy.in_team(me, found[0]):
+        raise refused(404, "team_not_found", "Équipe introuvable.")
+    return found[0]
+
+
+def _announce_team(db: Session, team_id: uuid.UUID, by: uuid.UUID, removed: str = "") -> None:
+    general = db.scalar(
+        select(Conversation.id).where(Conversation.team_id == team_id, Conversation.general)
+    )
+    if general is not None:
+        extra = {"removed": removed} if removed else {}
+        service.announce(db, "conversation", general, by=by, **extra)
+
+
+@router.post("/teams/{team_id}/members", response_model=Done)
+def add_member(
+    request: Request, team_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
+) -> Done:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    check(policy.may_change_team(me, _team(db, me, team_id)))
+    _add_member(db, team_id, data.person_id, me.id, at)
+    _announce_team(db, team_id, me.id)
+    return Done()
+
+
+@router.post("/teams/{team_id}/members/remove", response_model=Done)
+def remove_member(
+    request: Request, team_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
+) -> Done:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    check(policy.may_change_team(me, _team(db, me, team_id)))
+    row = db.scalar(
+        select(TeamMember)
+        .where(
+            TeamMember.team_id == team_id,
+            TeamMember.user_id == data.person_id,
+            TeamMember.removed_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if row is not None:
+        row.removed_at = at
+        db.flush()
+        _announce_team(db, team_id, me.id, str(data.person_id))
+    return Done()
+
+
+@router.post("/teams/{team_id}/channels", response_model=ConversationRef, status_code=201)
+def create_channel(
+    request: Request, team_id: uuid.UUID, data: NameIn, session: Writer, db: DB
+) -> ConversationRef:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    check(policy.may_create_channel(me, _team(db, me, team_id)))
+    row = Conversation(
+        kind="channel", name=data.name, team_id=team_id, created_by=me.id, created_at=at
+    )
+    db.add(row)
+    db.flush()
+    service.announce(db, "conversation", row.id, by=me.id)
+    return ConversationRef(id=row.id)
+
+
+# --- Messages ---
+
+
+@router.get("/conversations/{conversation_id}/messages", response_model=MessagePage)
+def messages(
+    request: Request,
+    conversation_id: uuid.UUID,
+    session: Reader,
+    db: DB,
+    before: int | None = None,
+    after: int | None = None,
+    around: uuid.UUID | None = None,
+) -> MessagePage:
+    """Les plus récents ; ou ceux d'avant, d'après, ou autour d'un message."""
+    me = service.person(db, session.user_id, now(request))
+    seen = conversation(db, me, conversation_id)
+    base = select(Message).where(
+        Message.conversation_id == seen.row.id, Message.seq > seen.hidden_until
+    )
+    if around is not None:
+        target, _ = message(db, me, around)
+        if target.conversation_id != seen.row.id:
+            raise refused(404, "message_not_found", "Message introuvable.")
+        older = db.scalars(
+            base.where(Message.seq <= target.seq).order_by(Message.seq.desc()).limit(PAGE // 2)
+        ).all()
+        newer = db.scalars(
+            base.where(Message.seq > target.seq).order_by(Message.seq).limit(PAGE // 2)
+        ).all()
+        rows = [*reversed(older), *newer]
+    elif after is not None:
+        rows = list(db.scalars(base.where(Message.seq > after).order_by(Message.seq).limit(PAGE)))
+    else:
+        older_only = base.where(Message.seq < before) if before is not None else base
+        rows = list(reversed(db.scalars(older_only.order_by(Message.seq.desc()).limit(PAGE)).all()))
+
+    def exists(condition: object) -> bool:
+        return db.scalar(base.where(condition).limit(1)) is not None  # type: ignore[arg-type]
+
+    return MessagePage(
+        messages=_messages_out(db, cipher(request), rows, seen.hidden_until),
+        has_older=bool(rows) and exists(Message.seq < rows[0].seq),
+        has_newer=bool(rows) and exists(Message.seq > rows[-1].seq),
+    )
+
+
+def _mention(db: Session, seen: service.Seen, row: Message, body: str, at: datetime) -> None:
+    """Seuls les participants sont mentionnés : une mention ne révèle rien à un tiers."""
+    called = service.mentioned(body)
+    if called:
+        for uid in called & service.readers(db, seen.row.id, at):
+            db.execute(
+                insert(Mention).values(message_id=row.id, user_id=uid).on_conflict_do_nothing()
+            )
+
+
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    response_model=MessageOut,
+    status_code=201,
+    dependencies=[Depends(send_limit)],
+)
+def send(
+    request: Request,
+    conversation_id: uuid.UUID,
+    data: MessageIn,
+    session: Writer,
+    db: DB,
+    background: BackgroundTasks,
+) -> MessageOut:
+    at = now(request)
+    box = cipher(request)
+    me = service.person(db, session.user_id, at)
+    seen = conversation(db, me, conversation_id)
+    writable(db, me, seen, at)
+    body = _clean(data.body)
+    wanted = list(dict.fromkeys(data.attachments))
+    if not body and not wanted:
+        raise refused(422, "message_empty", "Écrivez un message ou joignez un fichier.")
+    if data.reply_to is not None:
+        cited, _ = message(db, me, data.reply_to)
+        if cited.conversation_id != seen.row.id or cited.deleted_at is not None:
+            raise refused(404, "message_not_found", "Message introuvable.")
+    files = db.scalars(
+        select(Attachment)
+        .where(
+            Attachment.id.in_(wanted),
+            Attachment.uploaded_by == me.id,
+            Attachment.message_id.is_(None),
+            Attachment.erased_at.is_(None),
+        )
+        .with_for_update()
+    ).all()
+    if len(files) != len(wanted):
+        raise refused(404, "attachment_not_found", "Fichier introuvable.")
+    identifier = uuid.uuid4()
+    row = Message(
+        id=identifier,
+        conversation_id=seen.row.id,
+        author_id=me.id,
+        kind="text" if body else "file",
+        body=box.encrypt(body.encode(), identifier),
+        reply_to=data.reply_to,
+        created_at=at,
+    )
+    db.add(row)
+    db.flush()
+    for f in files:
+        f.message_id = row.id
+    _mention(db, seen, row, body, at)
+    # Écrire, c'est avoir lu.
+    service.set_state(db, seen.row.id, me.id, read_until=row.seq, unread=False)
+    service.announce(db, "message", seen.row.id, by=me.id)
+    db.flush()
+    known = names(db)
+    author = known.get(me.id, FORMER)
+    title = author if seen.row.kind == "direct" else f"{author} · {seen.row.name}"
+    background.add_task(
+        push.send_message,
+        engine_for(request.app.state.settings, request.app.state),
+        request.app.state.settings,
+        row.id,
+        title=title,
+        preview=push.plain(body, known) or "Fichier joint",
+        at=at,
+    )
+    return _messages_out(db, box, [row], seen.hidden_until)[0]
+
+
+def _own_message(
+    db: Session, me: policy.Person, message_id: uuid.UUID
+) -> tuple[Message, service.Seen]:
+    row, seen = message(db, me, message_id, lock=True)
+    if row.author_id != me.id:
+        raise refused(403, "messaging_refused", "Seul l'auteur change son message.")
+    if row.deleted_at is not None or row.body is None:
+        raise refused(409, "message_deleted", "Ce message est supprimé.")
+    return row, seen
+
+
+@router.post("/messages/{message_id}/edit", response_model=MessageOut)
+def edit(
+    request: Request, message_id: uuid.UUID, data: EditIn, session: Writer, db: DB
+) -> MessageOut:
+    at = now(request)
+    box = cipher(request)
+    me = service.person(db, session.user_id, at)
+    row, seen = _own_message(db, me, message_id)
+    writable(db, me, seen, at)
+    body = _clean(data.body)
+    if not body:
+        raise refused(422, "message_empty", "Écrivez un message, ou supprimez-le.")
+    if body != body_of(box, row):
+        db.add(MessageVersion(message_id=row.id, body=row.body, replaced_at=at))
+        row.body = box.encrypt(body.encode(), row.id)
+        row.edited_at = at
+        _mention(db, seen, row, body, at)
+        service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
+        db.flush()
+    return _messages_out(db, box, [row], seen.hidden_until)[0]
+
+
+@router.post("/messages/{message_id}/delete", response_model=Done)
+def delete(request: Request, message_id: uuid.UUID, session: Writer, db: DB) -> Done:
+    """Caché tout de suite ; contenu effacé après 30 jours par le rôle de purge."""
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    row, seen = _own_message(db, me, message_id)
+    row.deleted_at = at
+    row.pinned_at = row.pinned_by = None
+    service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
+    return Done()
+
+
+@router.post("/messages/{message_id}/reaction", response_model=Done)
+def react(
+    request: Request, message_id: uuid.UUID, data: ReactionIn, session: Writer, db: DB
+) -> Done:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    row, seen = message(db, me, message_id)
+    writable(db, me, seen, at)
+    if row.deleted_at is not None:
+        raise refused(409, "message_deleted", "Ce message est supprimé.")
+    db.execute(
+        insert(Reaction)
+        .values(message_id=row.id, user_id=me.id, reaction=data.reaction, active=data.active)
+        .on_conflict_do_update(
+            index_elements=[Reaction.message_id, Reaction.user_id, Reaction.reaction],
+            set_={"active": data.active},
+        )
+    )
+    service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
+    return Done()
+
+
+@router.post("/messages/{message_id}/pin", response_model=Done)
+def pin(request: Request, message_id: uuid.UUID, data: PinIn, session: Writer, db: DB) -> Done:
+    at = now(request)
+    me = service.person(db, session.user_id, at)
+    row, seen = message(db, me, message_id, lock=True)
+    check(policy.may_pin(me, seen.rule))
+    if row.deleted_at is not None:
+        raise refused(409, "message_deleted", "Ce message est supprimé.")
+    row.pinned_at = at if data.pinned else None
+    row.pinned_by = me.id if data.pinned else None
+    service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
+    return Done()
+
+
+# --- Fichiers ---
+
+
+@router.post(
+    "/attachments",
+    response_model=AttachmentOut,
+    status_code=201,
+    dependencies=[Depends(upload_rate_limit)],
+)
+async def upload(request: Request, session: Writer, db: DB) -> AttachmentOut:
+    """Contenu brut et `X-File-Name`, comme `POST /api/files` : mêmes contrôles (SPEC §4.7)."""
+    from jini.company_settings.service import current
+
+    box = cipher(request)
+    settings: Settings = current(request, db)
+    name, announced = clean_name(request.headers.get("x-file-name"))
+    data = await _read_body(request, settings.file_max_mb * 1024 * 1024)
+    if not data:
+        raise refused(422, "file_empty", "Fichier vide.")
+    kind = detect(data)
+    if kind is None:
+        raise refused(415, "file_type_refused", "Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX.")
+    if kind is not announced:
+        raise refused(415, "file_type_mismatch", "Le contenu ne correspond pas à l'extension.")
+    at = now(request)
+    identifier = uuid.uuid4()
+    sealed, file_key = box.encrypt_file(data, identifier)
+    key = f"messages/{at:%Y/%m}/{uuid.uuid4()}"
+    await run_in_threadpool(_store(request).put, key, sealed, "application/octet-stream")
+    row = Attachment(
+        id=identifier,
+        storage_key=key,
+        file_key=file_key,
+        name=box.encrypt(name.encode(), identifier),
+        kind=kind.value,
+        size_bytes=len(data),
+        uploaded_by=session.user_id,
+        uploaded_at=at,
+    )
+    db.add(row)
+    db.flush()
+    return _attachment_out(box, row)
+
+
+@router.get("/attachments/{attachment_id}", response_class=VerifiedFileResponse)
+def read_attachment(
+    request: Request, attachment_id: uuid.UUID, session: Reader, db: DB
+) -> VerifiedFileResponse:
+    """L'appartenance à la conversation est vérifiée à chaque lecture : pas de lien à partager.
+    L'ouverture d'un document est auditée (RG-19) ; l'aperçu d'une image ne l'est pas."""
+    at = now(request)
+    box = cipher(request)
+    not_found = refused(404, "attachment_not_found", "Fichier introuvable.")
+    row = db.get(Attachment, attachment_id)
+    if row is None or row.file_key is None:
+        raise not_found
+    if row.message_id is None:
+        if row.uploaded_by != session.user_id:
+            raise not_found
+    else:
+        me = service.person(db, session.user_id, at)
+        found = service.message_for(db, me, row.message_id)
+        if (found is None or found[0].deleted_at is not None) and not handles(
+            db, me.id, row.message_id, at
+        ):
+            raise not_found
+    try:
+        data = box.decrypt_file(_store(request).get(row.storage_key), row.file_key, row.id)
+    except UnreadableContentError as exc:
+        raise refused(409, "file_integrity_error", "Fichier indisponible.") from exc
+    kind = FileKind(row.kind)
+    image = kind in IMAGES
+    if not image:
+        record_event(
+            db,
+            category=Category.SECURITY,
+            action="message_attachment.opened",
+            actor_id=session.user_id,
+            resource_type="message_attachment",
+            resource_id=row.id,
+            occurred_at=at,
+            context=Context(
+                ip_address=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent"),
+            ),
+        )
+    name = reveal(box, row.name, row.id) or "fichier"
+    return VerifiedFileResponse(
+        content=data,
+        media_type=MEDIA_TYPES[kind],
+        headers={
+            "content-disposition": f"{'inline' if image else 'attachment'}; "
+            f"filename*=UTF-8''{quote(name)}"
+        },
+    )
+
+
+# --- Recherche ---
+
+
+@router.post("/search", response_model=SearchOut, dependencies=[Depends(search_limit)])
+def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchOut:
+    """Déchiffre et parcourt les seules conversations de la personne, des plus récents aux plus
+    anciens. Un POST : les mots cherchés ne vont ni dans l'adresse ni dans les journaux."""
+    me = service.person(db, session.user_id, now(request))
+    box = cipher(request)
+    if data.conversation_id is not None:
+        seen = [conversation(db, me, data.conversation_id)]
+    else:
+        seen = service.visible_conversations(db, me)
+    hidden = {s.row.id: s.hidden_until for s in seen}
+    known = names(db)
+    wanted = _fold(data.query)
+    hits: list[Hit] = []
+    rows = db.execute(
+        select(
+            Message.id,
+            Message.seq,
+            Message.conversation_id,
+            Message.author_id,
+            Message.created_at,
+            Message.body,
+        )
+        .where(Message.conversation_id.in_(list(hidden)), Message.deleted_at.is_(None))
+        .order_by(Message.seq.desc())
+        .limit(SEARCHED + 1)
+    ).all()
+    for row in rows[:SEARCHED]:
+        if row.seq <= hidden[row.conversation_id]:
+            continue
+        body = reveal(box, row.body, row.id)
+        if not body:
+            continue
+        shown = service.MENTION.sub(lambda m: "@" + known.get(uuid.UUID(m.group(1)), FORMER), body)
+        position = _fold(shown).find(wanted)
+        if position < 0:
+            continue
+        start = max(0, position - 40)
+        excerpt = ("…" if start else "") + shown[start:]
+        hits.append(
+            Hit(
+                conversation_id=row.conversation_id,
+                message_id=row.id,
+                author_id=row.author_id,
+                excerpt=_excerpt(excerpt) or "",
+                at=row.created_at,
+            )
+        )
+        if len(hits) == FOUND:
+            break
+    return SearchOut(hits=hits, complete=len(rows) <= SEARCHED and len(hits) < FOUND)
+
+
+# --- Réglages de chacun ---
+
+
+@router.post("/preferences", response_model=Done)
+def preferences(data: PreferencesIn, session: Writer, db: DB) -> Done:
+    """« Vu » : réciproque. Qui le désactive ne voit plus celui des autres."""
+    db.execute(
+        insert(MessagingPreference)
+        .values(user_id=session.user_id, read_receipts=data.read_receipts)
+        .on_conflict_do_update(
+            index_elements=[MessagingPreference.user_id],
+            set_={"read_receipts": data.read_receipts},
+        )
+    )
+    return Done()
+
+
+@router.post("/devices", response_model=Done)
+def add_device(request: Request, data: DeviceIn, session: Writer, db: DB) -> Done:
+    if push.public_key(request.app.state.settings) is None:
+        raise refused(503, "push_unavailable", "Les notifications ne sont pas configurées.")
+    try:
+        device_key, secret = push.unb64(data.public_key), push.unb64(data.auth_secret)
+    except ValueError:
+        device_key, secret = b"", b""
+    if not push.allowed_endpoint(data.endpoint) or not push.valid_device_keys(device_key, secret):
+        raise refused(422, "device_refused", "Cet appareil n'est pas pris en charge.")
+    values = {
+        "user_id": session.user_id,
+        "public_key": device_key,
+        "auth_secret": secret,
+        "active": True,
+        "updated_at": now(request),
+    }
+    db.execute(
+        insert(PushSubscription)
+        .values(endpoint=data.endpoint, **values)
+        .on_conflict_do_update(index_elements=[PushSubscription.endpoint], set_=values)
+    )
+    return Done()
+
+
+@router.post("/devices/remove", response_model=Done)
+def remove_device(request: Request, data: DeviceRef, session: Writer, db: DB) -> Done:
+    row = db.scalar(
+        select(PushSubscription).where(
+            PushSubscription.endpoint == data.endpoint,
+            PushSubscription.user_id == session.user_id,
+        )
+    )
+    if row is not None:
+        row.active = False
+        row.updated_at = now(request)
+    return Done()
+
+
+# --- Flux ---
+
+
+def _still_allowed(request: Request, session_id: uuid.UUID) -> bool:
+    """La session et les droits, revérifiés pendant la connexion, sans prolonger la session."""
+    settings: Settings = request.app.state.settings
+    at = now(request)
+    with Session(engine_for(settings, request.app.state)) as db:
+        row = db.get(UserSession, session_id)
+        if row is None or row.ended_at is not None or at >= row.expires_at:
+            return False
+        if at - row.last_seen_at > timedelta(minutes=settings.session_idle_minutes):
+            return False
+        user = db.get(User, row.user_id)
+        if user is None or user.status != "active":
+            return False
+        granted = effective_permissions(
+            roles_of(db, row.user_id, at), tuple(row.amr), row.passkey_count
+        )
+        return Permission.MESSAGING_USE in granted
+
+
+@router.get("/stream", response_class=EventStreamResponse)
+async def stream(request: Request, session: Reader) -> EventStreamResponse:
+    center = hub(request)
+    opened = await run_in_threadpool(center.open, session.user_id, asyncio.get_running_loop())
+    if opened is None:
+        raise HTTPException(status_code=429, detail="Trop de fenêtres ouvertes.")
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            yield "retry: 3000\n\n"
+            while True:
+                try:
+                    event = await asyncio.wait_for(opened.events.get(), HEARTBEAT_SECONDS)
+                    yield f"data: {event}\n\n"
+                except TimeoutError:
+                    if not await run_in_threadpool(_still_allowed, request, session.id):
+                        return
+                    yield ": en vie\n\n"
+        finally:
+            center.close(opened)
+
+    return EventStreamResponse(events(), headers={"x-accel-buffering": "no"})

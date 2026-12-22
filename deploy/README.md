@@ -53,6 +53,15 @@ Pas à pas pour le porteur : [`STAGING.md`](STAGING.md). Durcissement du VPS : `
   sans accès public ; un jeton R2 propre (lecture et écriture d'objets de ce bucket) dans le
   `.env` : `JINI_FILES_S3_ENDPOINT` (https), `JINI_FILES_S3_BUCKET`, `JINI_FILES_S3_ACCESS_KEY_ID`,
   `JINI_FILES_S3_SECRET_ACCESS_KEY`. Sans eux, l'API refuse de démarrer.
+- **Clés de la messagerie (ADR-0053)** : `JINI_MESSAGE_KEYS=1:<secret>` (`openssl rand -hex 32`), au
+  coffre de secours **avant** le premier démarrage : la perdre rend tous les messages illisibles.
+  Sans elle, l'API refuse de démarrer. Changer de clé : ajouter `,2:<nouveau secret>` et garder la
+  première, qui lit les anciens messages.
+- **Notifications sur l'appareil** : `JINI_PUSH_VAPID_PRIVATE_KEY`, une clé P-256 en base64url
+  (`openssl ecparam -name prime256v1 -genkey -noout -outform DER | dd bs=1 skip=7 count=32
+  2>/dev/null | basenc --base64url | tr -d '='`). Vide : aucune notification. La changer désabonne
+  tous les appareils. Le serveur doit pouvoir joindre `fcm.googleapis.com`,
+  `updates.push.services.mozilla.com`, `*.push.apple.com` et `*.notify.windows.com` en HTTPS.
 - **Bucket des ancrages (ADR-0025), avant la première mise en service** : un bucket R2 par
   environnement, en **juridiction UE**, avec un **verrou de bucket** (règle sans préfixe, rétention
   de 10 ans) posé chez Cloudflare (`wrangler r2 bucket lock` ou l'API). Jini ne pose ni ne vérifie

@@ -4,7 +4,6 @@ import { expect, type Page } from '@playwright/test'
 
 import { freshCode, readSecret, saveSecret } from './totp.ts'
 
-const USERNAME = 'e2e'
 const PASSWORD = process.env.JINI_DEMO_PASSWORD ?? 'Demo-Jini-local-1'
 
 // La page de Zitadel est une application React : une saisie faite avant qu'elle soit prête est
@@ -18,9 +17,9 @@ async function fillAndSubmit(page: Page, field: string, value: string) {
   await submit.click()
 }
 
-export async function signInAtZitadel(page: Page) {
+export async function signInAtZitadel(page: Page, user = 'e2e') {
   await expect(page).toHaveURL(/^http:\/\/auth\.localhost:8080\/ui\/v2\/login\//)
-  await fillAndSubmit(page, 'loginName', USERNAME)
+  await fillAndSubmit(page, 'loginName', user)
   await fillAndSubmit(page, 'password', PASSWORD)
   await page.waitForURL(/\/(mfa\/set|otp\/time-based)/)
 
@@ -31,9 +30,9 @@ export async function signInAtZitadel(page: Page) {
     const link = await page.locator('a[href^="otpauth://"]').getAttribute('href')
     const secret = new URL(link ?? '').searchParams.get('secret')
     if (!secret) throw new Error('TOTP secret not found')
-    saveSecret(secret)
+    saveSecret(secret, user)
   }
-  const secret = readSecret()
+  const secret = readSecret(user)
   if (!secret) throw new Error('Unknown TOTP secret for the demo account')
   // Retour dans Jini : la notice et la visite de première connexion (#23) s'affichent tant que
   // le compte n'a pas lu la version en vigueur ; on les parcourt jusqu'au bout.
@@ -42,7 +41,7 @@ export async function signInAtZitadel(page: Page) {
   // sert qu'une fois, freshCode attend donc la période suivante.
   for (let attempt = 0; attempt < 2 && page.url().includes('/otp/time-based'); attempt++) {
     const otpPage = page.url()
-    await fillAndSubmit(page, 'code', await freshCode(secret))
+    await fillAndSubmit(page, 'code', await freshCode(secret, user))
     await page.waitForURL((url) => url.href !== otpPage)
   }
   const body: unknown = await (await guide).json()

@@ -4,6 +4,8 @@ import { defineConfig, devices } from '@playwright/test'
 // JINI_BASE_URL permet de viser une autre adresse (par exemple le serveur de développement Vite).
 export default defineConfig({
   testDir: './e2e',
+  // Parcours sur le jeu de démonstration : playwright.live.config.ts.
+  testIgnore: '**/live/**',
   forbidOnly: !!process.env.CI,
   // Un seul navigateur à la fois : les parcours partagent le compte de démonstration de Zitadel
   // (son second facteur, un code TOTP utilisable une seule fois).

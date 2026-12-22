@@ -1,0 +1,237 @@
+import { ApiError, fetchCsrfToken, isObject, NotSignedInError } from '../api'
+
+// Appels de la messagerie (SPEC §6.L). Une relecture déclenchée par la page elle-même porte
+// `X-Jini-Passive` : elle ne prolonge pas la session.
+
+const BASE = '/api/messaging'
+
+export type Contact = {
+  id: string
+  given_name: string
+  family_name: string
+  photo: string | null
+  contact: boolean
+  member: boolean
+}
+export type Line = {
+  id: string
+  kind: 'direct' | 'group' | 'channel'
+  name: string
+  team_id: string | null
+  general: boolean
+  person_id: string | null
+  last: { author_id: string; excerpt: string | null; has_files: boolean; at: string } | null
+  unread: number
+  mentions: number
+  marked_unread: boolean
+  muted: boolean
+  pinned: boolean
+}
+export type Team = {
+  id: string
+  kind: 'company' | 'department' | 'shared'
+  name: string
+  can_add_channel: boolean
+  can_manage: boolean
+  members: string[]
+}
+export type Overview = {
+  me: string
+  can_create_group: boolean
+  can_create_team: boolean
+  read_receipts: boolean
+  push_key: string | null
+  people: Contact[]
+  teams: Team[]
+  conversations: Line[]
+  reports_to_handle: number
+}
+export type Attachment = {
+  id: string
+  name: string
+  kind: string
+  size_bytes: number
+  image: boolean
+}
+export type ReactionCode =
+  'like' | 'heart' | 'laugh' | 'surprise' | 'sad' | 'thanks' | 'done' | 'seen'
+export type Message = {
+  id: string
+  seq: number
+  author_id: string
+  body: string | null
+  deleted: boolean
+  edited: boolean
+  pinned: boolean
+  at: string
+  reply_to: { id: string; author_id: string; excerpt: string | null } | null
+  attachments: Attachment[]
+  reactions: { reaction: ReactionCode; people: string[] }[]
+}
+export type MessagePage = { messages: Message[]; has_older: boolean; has_newer: boolean }
+export type Detail = {
+  id: string
+  participants: string[]
+  can_write: boolean
+  why_not: string | null
+  can_change: boolean
+  can_pin: boolean
+  pinned: Message[]
+  read_until: { person_id: string; seq: number }[]
+}
+export type Hit = {
+  conversation_id: string
+  message_id: string
+  author_id: string
+  excerpt: string
+  at: string
+}
+export type ReportLine = { id: string; reported_at: string; closed_at: string | null }
+export type Report = ReportLine & {
+  reporter_id: string
+  reason: string | null
+  outcome: string | null
+  messages: {
+    author_id: string
+    body: string | null
+    at: string
+    reported: boolean
+    attachments: { id: string; name: string }[]
+  }[]
+}
+
+async function answer(response: Response): Promise<unknown> {
+  if (response.status === 401) throw new NotSignedInError()
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = isObject(body) ? body.detail : null
+    throw new ApiError(
+      response.status,
+      isObject(detail) && typeof detail.code === 'string' ? detail.code : null,
+      isObject(detail) && typeof detail.message === 'string' ? detail.message : null,
+    )
+  }
+  if (!isObject(body)) throw new Error('Réponse inattendue')
+  return body
+}
+
+// La réponse vient de notre API, dans les formes déclarées par ses modèles.
+async function get<T>(path: string, passive = false, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = passive ? { 'X-Jini-Passive': '1' } : {}
+  return (await answer(
+    await fetch(`${BASE}${path}`, { signal, credentials: 'same-origin', headers }),
+  )) as T
+}
+
+// Le jeton CSRF ne change pas pendant la session : une seule lecture, pour écrire sans attendre.
+let csrf: Promise<string> | null = null
+
+async function post<T>(
+  path: string,
+  body: BodyInit | null,
+  headers: Record<string, string>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    csrf ??= fetchCsrfToken()
+    let token: string
+    try {
+      token = await csrf
+    } catch (error) {
+      csrf = null
+      throw error
+    }
+    const response = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { ...headers, 'X-CSRF-Token': token },
+      body,
+    })
+    // Autre session ouverte entre-temps (nouvelle connexion) : le jeton se relit une fois.
+    if (response.status === 403 && attempt === 0) {
+      const fresh = await fetchCsrfToken()
+      csrf = Promise.resolve(fresh)
+      if (fresh !== token) continue
+    }
+    return (await answer(response)) as T
+  }
+}
+
+function send<T = unknown>(path: string, body: unknown = {}, passive = false): Promise<T> {
+  return post<T>(path, JSON.stringify(body), {
+    'Content-Type': 'application/json',
+    ...(passive ? { 'X-Jini-Passive': '1' } : {}),
+  })
+}
+
+type Ref = { id: string }
+
+export const fetchOverview = (passive = false, signal?: AbortSignal) =>
+  get<Overview>('', passive, signal)
+export const fetchUnread = () => get<{ conversations: number }>('/unread', true)
+export const fetchPresence = () => get<{ online: string[] }>('/presence', true)
+export const fetchDetail = (id: string, passive = false) =>
+  get<Detail>(`/conversations/${id}`, passive)
+export const fetchMessages = (
+  id: string,
+  where: { before?: number; after?: number; around?: string } = {},
+  passive = false,
+) => {
+  const query = new URLSearchParams(
+    Object.entries(where).map(([key, value]) => [key, String(value)]),
+  )
+  return get<MessagePage>(`/conversations/${id}/messages?${query.toString()}`, passive)
+}
+
+export const openDirect = (person: string) => send<Ref>('/direct', { person_id: person })
+export const createGroup = (name: string, people: string[]) =>
+  send<Ref>('/groups', { name, people })
+export const createTeam = (name: string, people: string[]) => send<Ref>('/teams', { name, people })
+export const createChannel = (team: string, name: string) =>
+  send<Ref>(`/teams/${team}/channels`, { name })
+export const addMember = (team: string, person: string) =>
+  send(`/teams/${team}/members`, { person_id: person })
+export const removeMember = (team: string, person: string) =>
+  send(`/teams/${team}/members/remove`, { person_id: person })
+export const renameGroup = (id: string, name: string) => send(`/conversations/${id}/name`, { name })
+export const addParticipant = (id: string, person: string, shareHistory: boolean) =>
+  send(`/conversations/${id}/participants`, { person_id: person, share_history: shareHistory })
+export const removeParticipant = (id: string, person: string) =>
+  send(`/conversations/${id}/participants/remove`, { person_id: person })
+export const changeState = (
+  id: string,
+  state: { muted?: boolean; pinned?: boolean; unread?: boolean },
+) => send(`/conversations/${id}/state`, state)
+// Lu parce que la conversation est affichée : pas une action qui prolonge la session.
+export const markRead = (id: string, seq: number) =>
+  send(`/conversations/${id}/read`, { seq }, true)
+export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
+export const sendMessage = (
+  id: string,
+  body: string,
+  replyTo: string | null,
+  attachments: string[],
+) => send<Message>(`/conversations/${id}/messages`, { body, reply_to: replyTo, attachments })
+export const editMessage = (id: string, body: string) =>
+  send<Message>(`/messages/${id}/edit`, { body })
+export const deleteMessage = (id: string) => send(`/messages/${id}/delete`)
+export const react = (id: string, reaction: ReactionCode, active: boolean) =>
+  send(`/messages/${id}/reaction`, { reaction, active })
+export const pinMessage = (id: string, pinned: boolean) => send(`/messages/${id}/pin`, { pinned })
+export const reportMessage = (id: string, reason: string) =>
+  send<{ handled: boolean }>(`/messages/${id}/report`, { reason })
+export const searchMessages = (query: string) =>
+  send<{ hits: Hit[]; complete: boolean }>('/search', { query })
+export const setReceipts = (on: boolean) => send('/preferences', { read_receipts: on })
+export const fetchReports = () => get<{ reports: ReportLine[] }>('/reports')
+export const fetchReport = (id: string) => get<Report>(`/reports/${id}`)
+export const closeReport = (id: string, reason: string) => send(`/reports/${id}/close`, { reason })
+export const addDevice = (device: { endpoint: string; public_key: string; auth_secret: string }) =>
+  send('/devices', device)
+export const removeDevice = (endpoint: string) => send('/devices/remove', { endpoint })
+
+export const attachmentUrl = (id: string) => `${BASE}/attachments/${id}`
+export const uploadAttachment = (file: File) =>
+  post<Attachment>('/attachments', file, {
+    'Content-Type': 'application/octet-stream',
+    'X-File-Name': encodeURIComponent(file.name),
+  })

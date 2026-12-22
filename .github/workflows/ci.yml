@@ -261,6 +261,10 @@ jobs:
       - name: Jeu de démonstration (vrais comptes Zitadel, vraie conversion Word)
         if: success() || failure()
         run: docker compose --env-file .env.example --profile demo run --rm demo-seed
+      - name: Messagerie à deux personnes, en direct (comptes de démonstration)
+        if: success() || failure()
+        working-directory: frontend
+        run: npm run test:e2e:live
       - name: Sauvegarde et restauration (#25, ADR-0027)
         if: success() || failure()
         # Clé jetable, sauvegarde chiffrée, restauration dans des bases d'essai, contrôle des

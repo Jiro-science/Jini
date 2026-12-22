@@ -92,6 +92,24 @@ Contrepartie assumée : Jini construit et entretient sa propre messagerie, plus 
 - **Hors des chaînes d'intégrité** : un message n'est pas une preuve. Le journal d'audit reçoit les
   signalements, leur lecture et les changements de réglage, avec des identifiants seulement.
 
+## Choix faits à l'étape A (#191)
+
+- **SSE plutôt que WebSocket.** Le navigateur n'a besoin que d'écouter ; il écrit par les routes
+  ordinaires. Un flux SSE est lui-même une route ordinaire : permission déclarée, contrôle au
+  démarrage, cookie, reconnexion par le navigateur. Un WebSocket échapperait au contrôle « route sans
+  permission bloquée ». Vérifié à travers Caddy, à deux personnes.
+- **Droits recalculés à chaque événement**, et session revérifiée toutes les 20 secondes. Un flux
+  ouvert ne garde aucune connexion à la base et ne prolonge pas la session.
+- **Un seul processus de l'API** : la présence est dans sa mémoire. Avec plusieurs processus, les
+  messages arriveraient toujours (`NOTIFY`), mais « En ligne » serait incomplet.
+- **Fichiers hors de `files/`** : mêmes contrôles à l'entrée, mais chacun chiffré avec sa propre clé.
+  Effacer un fichier, c'est oublier sa clé : il devient illisible jusque dans le bucket.
+- **Notifications sans `pywebpush`** : `http-ece` (chiffrement, RFC 8291) avec `joserfc` et `httpx2`,
+  déjà présents. Seuls les services de Google, Apple, Mozilla et Microsoft sont joints.
+- **Recherche mesurée** : 20 000 messages déchiffrés et parcourus en 0,5 à 0,8 seconde sur le poste de
+  développement. C'est la limite d'une recherche ; au-delà, l'interface dit que les plus anciens n'ont
+  pas été parcourus.
+
 ## Conséquences
 
 - La première mise en service réelle attend la messagerie, sauf décision du porteur de la faire après
