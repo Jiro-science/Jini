@@ -36,7 +36,6 @@ from jini.expenses.service import as_policy as expense_as_policy
 from jini.expenses.service import circuit_for
 from jini.expenses.service import events_of as expense_events_of
 from jini.expenses.service import threshold as expense_threshold
-from jini.factor_resets.routes import pending_for as pending_resets
 from jini.identity.permissions import (
     Permission,
     effective_permissions,
@@ -184,12 +183,6 @@ def todo(
     tasks += [
         Task(kind="vault_reading", path="/coffre-fort", resource_id=doc, due_at=due_at(due))
         for _request, doc, due in pending_for(db, me)
-    ]
-
-    # Réinitialisation des facteurs (#70) : une identité à confirmer, avant son échéance.
-    tasks += [
-        Task(kind="factor_reset_confirm", path="/reinitialisations", resource_id=reset, due_at=due)
-        for reset, due in pending_resets(db, me, instant)
     ]
 
     # Le capital n'est montré qu'à qui peut le lire (SPEC §3.2) : jamais à un employé.

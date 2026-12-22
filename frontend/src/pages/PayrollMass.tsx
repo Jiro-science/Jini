@@ -5,9 +5,9 @@ import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { formatMonth, formatXaf } from '../format'
 
-// Masse salariale (SPEC §3.3, porteur 20/12/2026) : fondateurs, associés, Président et finance.
-// Totaux seulement, jamais une personne : un pôle de moins de deux personnes rejoint « Autres
-// pôles », et sous deux personnes rien n'est montré.
+// Masse salariale (porteur, 22/12/2026) : la direction, la finance et les fondateurs. Le total
+// et chaque pôle, même d'une personne ; jamais de nom ni de poste. « Autres pôles » : les
+// personnes sans pôle.
 
 function thisMonth(): string {
   const now = new Date()
@@ -44,7 +44,7 @@ export default function PayrollMassPage() {
       <PageHeader
         title="Masse salariale"
         help={<Help section="masse-salariale" />}
-        lead="Les salaires de base du mois, par pôle. Jamais le salaire d'une personne."
+        lead="Les salaires de base du mois, au total et par pôle."
         action={
           <label className="month">
             <span className="sr-only">Mois</span>
@@ -75,11 +75,7 @@ export default function PayrollMassPage() {
             )}
           </div>
           {mass.total_xaf === null && (
-            <p data-testid="mass-hidden">
-              {mass.headcount === 0
-                ? 'Aucun contrat en vigueur ce mois-ci.'
-                : 'Moins de deux personnes sous contrat : la masse salariale n’est pas montrée, elle ferait connaître un salaire.'}
-            </p>
+            <p data-testid="mass-hidden">Aucun contrat en vigueur ce mois-ci.</p>
           )}
           {mass.groups.length > 0 && (
             <div className="table-wrap">
@@ -107,8 +103,7 @@ export default function PayrollMassPage() {
           )}
           {mass.groups.some((g) => g.department_id === null) && (
             <p className="notice info">
-              « Autres pôles » réunit les pôles de moins de deux personnes et les personnes sans
-              pôle, pour qu'aucun salaire ne soit reconnaissable.
+              « Autres pôles » réunit les personnes rattachées à aucun pôle.
             </p>
           )}
         </section>

@@ -145,7 +145,7 @@ class Permission(StrEnum):
     # Partenaires (§6.I) : direction, fondateurs et employés ; `policies.partners` filtre par
     # pôle et décide qui crée, qui change le statut. Pas l'associé extérieur.
     PARTNERS_USE = "partners.use"
-    # Réinitialisation des facteurs (ADR-0052) : qui ouvre, confirme ou exécute, c'est `policies`.
+    # Débloquer une personne qui a perdu ses facteurs (ADR-0052) : Président et fondateurs.
     FACTOR_RESETS_USE = "factor_resets.use"
 
 
@@ -273,6 +273,7 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     Function.GENERAL_MANAGER: frozenset(
         {
             Permission.PARTNERS_USE,
+            Permission.PAYROLL_MASS_READ,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
@@ -291,9 +292,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.COMMITMENTS_LIST,
         }
     ),
-    # Aucun accès métier (SPEC §3.2) : inscrire les employés, réinitialiser des facteurs après
-    # la confirmation de l'identité par d'autres (ADR-0052).
-    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER, Permission.FACTOR_RESETS_USE}),
+    # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
+    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
     Capacity.FOUNDER: frozenset(
         {
@@ -331,7 +331,6 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.CAPITAL_READ_OWN,
             Permission.EXPENSES_SUMMARY,
             Permission.MONTHLY_REPORT_READ,
-            Permission.PAYROLL_MASS_READ,
         }
     ),
 }

@@ -150,13 +150,13 @@ test('the payroll mass shows departments, never a person', async ({ page }) => {
   await expect(page.getByTestId('mass-total')).toContainText('5 personnes')
   await expect(page.getByTestId('mass-line')).toHaveCount(2)
   await expect(page.getByTestId('mass-line').first()).toContainText('Opérations')
-  await expect(page.getByText('« Autres pôles » réunit')).toBeVisible()
+  await expect(page.getByText('« Autres pôles » réunit les personnes rattachées')).toBeVisible()
 })
 
-test('under two people the payroll mass stays hidden', async ({ page }) => {
+test('without any contract the payroll mass says so', async ({ page }) => {
   await signIn(page, ['payroll.mass_read'])
   await page.route('**/api/payroll/mass?*', (route) =>
-    json(route, 200, { period: '2026-12', headcount: 1, total_xaf: null, groups: [] }),
+    json(route, 200, { period: '2026-12', headcount: 0, total_xaf: null, groups: [] }),
   )
   await page.goto('/masse-salariale')
   await expect(page.getByTestId('mass-hidden')).toBeVisible()

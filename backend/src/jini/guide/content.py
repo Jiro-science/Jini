@@ -369,24 +369,20 @@ GUIDE: tuple[Section, ...] = (
         "Débloquer une personne qui a perdu ses passkeys",
         "/reinitialisations",
         (
-            "L'administrateur technique ouvre « Réinitialisations » et clique sur"
-            " « Nouvelle demande » : la personne et ce qu'elle a perdu.",
-            "Le Président vérifie l'identité de la personne en face à face ou en visio,"
-            " puis clique sur « Je confirme son identité ». Pour un rôle sensible ou pour"
-            " le Président, ce sont deux fondateurs qui confirment.",
-            "Ensuite, l'administrateur technique clique sur « Réinitialiser ».",
+            "Vérifiez vous-même que c'est bien elle, en face à face ou en visio.",
+            "Ouvrez « Débloquer un compte », cliquez sur « Débloquer quelqu'un » : la"
+            " personne, ce qu'elle a perdu et comment vous l'avez vérifiée.",
             "La personne reçoit un mail pour choisir un nouveau mot de passe, puis"
             " enregistre une nouvelle passkey dans « Mon compte ».",
         ),
         theme="work",
         summary=(
-            "Une personne qui a perdu tous ses moyens de connexion est débloquée, jamais par une"
-            " seule personne."
+            "Le Président ou un fondateur débloque une personne qui a perdu tous ses moyens de"
+            " connexion."
         ),
         tips=(
             "Ses sessions sont fermées avant ; tous les fondateurs sont prévenus après.",
-            "Une demande vaut 24 heures. Passé ce délai, ouvrez-en une nouvelle.",
-            "Personne ne réinitialise ses propres moyens de connexion.",
+            "Personne ne se débloque soi-même.",
         ),
     ),
     Section(
@@ -399,10 +395,10 @@ GUIDE: tuple[Section, ...] = (
             "Choisissez le mois : le total, puis une ligne par pôle.",
         ),
         theme="money",
-        summary=("Ce que coûtent les salaires de base, sans jamais montrer celui d'une personne."),
+        summary=("Ce que coûtent les salaires de base, au total et par pôle."),
         tips=(
-            "Un pôle de moins de deux personnes rejoint « Autres pôles ».",
-            "Sous deux personnes, rien n'est montré.",
+            "Chaque pôle est montré, même avec une seule personne.",
+            "Seules la direction, la finance et les fondateurs voient cette page.",
         ),
     ),
     Section(

@@ -222,7 +222,7 @@ export const MENU: readonly MenuEntry[] = [
   },
   {
     path: '/reinitialisations',
-    label: 'Réinitialisations',
+    label: 'Débloquer un compte',
     group: 'directory',
     permission: 'factor_resets.use',
     testId: 'menu-factor-resets',
