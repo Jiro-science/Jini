@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from jini.budgets.service import alert_budgets
+from jini.dates import local_day
 from jini.mail import MemorySender
 
 from .test_expenses import Office, office  # noqa: F401 (décor partagé)
@@ -15,7 +16,7 @@ from .test_expenses import Office, office  # noqa: F401 (décor partagé)
 
 def _set(office: Office, sub: str, amount: str, department: str | None = None) -> Any:  # noqa: F811
     client, csrf = office.team.as_(sub)
-    month = office.team.clock.now.date().replace(day=1).isoformat()
+    month = local_day(office.team.clock.now).replace(day=1).isoformat()
     body = {
         "department_id": department or office.ops,
         "month": month,
@@ -63,7 +64,7 @@ def test_spending_counts_approved_expenses_and_alerts_once(
     migrator_engine: Engine,
 ) -> None:
     team = office.team
-    spent_on = team.clock.now.date().isoformat()
+    spent_on = local_day(team.clock.now).isoformat()
     _set(office, team.finance, "100000")
     pending = office.submit(team.employee, amount="90000", spent_on=spent_on).json()["id"]
     assert _line(office, team.finance)["spent_xaf"] == "0"  # pas encore approuvée
@@ -103,7 +104,7 @@ def test_budgets_are_append_only(office: Office, app_engine: Engine) -> None:  #
 
 def test_days_and_history_stay_in_the_scope_of_the_reader(office: Office) -> None:  # noqa: F811
     team = office.team
-    today = team.clock.now.date()
+    today = local_day(team.clock.now)
     _set(office, team.finance, "100000")
     _set(office, team.finance, "50000", office.tech)
     for amount in ("30000", "20000"):

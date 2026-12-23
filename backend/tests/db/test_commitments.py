@@ -11,6 +11,7 @@ from sqlalchemy import Engine, text
 from jini.commitments.models import KINDS
 from jini.commitments.routes import Kind
 from jini.commitments.service import ask_still_useful, generate_expenses
+from jini.dates import local_day
 from jini.identity.roles import Function
 from jini.mail import MemorySender
 
@@ -20,7 +21,7 @@ from .test_expenses import Office, office  # noqa: F401 (décor partagé)
 
 def _body(office: Office, engine: Engine, **extra: Any) -> dict[str, Any]:  # noqa: F811
     team = office.team
-    first = team.clock.now.date() + timedelta(days=5)
+    first = local_day(team.clock.now) + timedelta(days=5)
     return {
         "name": "Loyer du bureau",
         "kind": "rent",
@@ -195,7 +196,7 @@ def test_a_paid_expense_is_flagged_until_its_correction_is_approved(
                 "(SELECT id FROM jini.users WHERE idp_subject = :s), :at "
                 "FROM jini.commitment_occurrences o"
             ),
-            {"d": team.clock.now.date(), "s": team.finance, "at": team.clock.now},
+            {"d": local_day(team.clock.now), "s": team.finance, "at": team.clock.now},
         )
     fix = {
         "amount": "350000",
@@ -294,11 +295,11 @@ def test_the_referent_answers_still_useful(
     migrator_engine: Engine,
 ) -> None:
     team = office.team
-    deadline = team.clock.now.date() + timedelta(days=10)
+    deadline = local_day(team.clock.now) + timedelta(days=10)
     body = _body(
         office,
         app_engine,
-        first_due_on=team.clock.now.date().isoformat(),
+        first_due_on=local_day(team.clock.now).isoformat(),
         termination_deadline=deadline.isoformat(),
         reminder_days=30,
     )

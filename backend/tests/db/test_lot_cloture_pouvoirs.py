@@ -10,13 +10,14 @@ from sqlalchemy import Engine, text
 
 from jini.capital.circuit import make_effective as circuit_effective
 from jini.capital.service import make_effective, objection_period
+from jini.dates import local_day
 from jini.identity.roles import Capacity, Function
 from jini.policies import closing
 from jini.statutes.service import CIRCUIT as STATUTES
 
 from .capital_support import Team, _act, _code, _propose, _register, _subscription
 
-TODAY = datetime.now(UTC).date()
+TODAY = local_day(datetime.now(UTC))
 
 
 def _post(team: Team, sub: str, path: str, body: Any = None) -> Any:

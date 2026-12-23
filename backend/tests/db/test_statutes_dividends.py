@@ -19,6 +19,7 @@ from sqlalchemy import Engine, text
 
 from jini.capital.circuit import make_effective as circuit_effective
 from jini.capital.service import make_effective, objection_period
+from jini.dates import local_day
 from jini.dividends.service import CIRCUIT as DIVIDENDS
 from jini.statutes.service import CIRCUIT as STATUTES
 
@@ -183,7 +184,7 @@ def test_dividends_follow_the_statutory_rule(team: Team, app_engine: Engine, set
     ):
         _set(team, statutes, key, value)
     _later(team, app_engine, settings)
-    decision = _decision(team, team.president, team.clock.now.date().isoformat())
+    decision = _decision(team, team.president, local_day(team.clock.now).isoformat())
     body = {**PROPOSAL, "decision_id": decision}
 
     low = _post(

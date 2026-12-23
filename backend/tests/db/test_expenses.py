@@ -13,6 +13,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from jini.capital.service import make_effective, objection_period
+from jini.dates import local_day
 from jini.expenses.service import remind_missing_receipts
 from jini.files.storage import MemoryFileStore
 from jini.identity.roles import Function
@@ -691,7 +692,7 @@ def test_a_correction_after_closing_counts_in_the_open_month(
     with Session(app_engine) as db:
         found = months(db, team.clock.now, settings, 1)
     assert int(found[date(2026, 11, 1)].expenses_xaf) == 25000  # figé
-    opened = closing.first_open(team.clock.now.date(), 1)
+    opened = closing.first_open(local_day(team.clock.now), 1)
     assert int(found[opened].expenses_xaf) == 1000
     # Chaque montant compte un jour du mois où il est rattaché.
     for month in (date(2026, 11, 1), opened):

@@ -2,7 +2,7 @@
 réglages courants en données (§7.2), méthode d'intérêts des prêts, valorisation des apports en
 nature et délai d'opposition statutaire. Noms inventés."""
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy import Engine, text
 
 from jini.capital.circuit import make_effective as circuit_effective
 from jini.capital.service import objection_period
+from jini.dates import local_day
 from jini.statutes.service import CIRCUIT as STATUTES
 
 from .capital_support import Team, _code, _propose, _register
@@ -123,7 +124,7 @@ THIRD = {
     "lender_kind": "third_party",
     "lender_name": "Eve Supposée",
     "amount": "1000000",
-    "granted_on": (date.today() - timedelta(days=95)).isoformat(),
+    "granted_on": (local_day(datetime.now(UTC)) - timedelta(days=95)).isoformat(),
     "monthly_interest_rate": "1",
     "rationale": "Trésorerie du lancement",
 }

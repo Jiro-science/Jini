@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 
 from jini.audit.verify import verify_chain
 from jini.capital.service import make_effective, objection_period
+from jini.dates import local_day
 from jini.identity.roles import Capacity, Function
 
 from .capital_support import Team, _act, _code, _propose, _register, _subscription, _view
@@ -231,7 +232,7 @@ def test_transfer_cannot_exceed_the_sellers_effective_shares(
 
 def test_a_future_date_and_a_wrong_amount_are_refused(team: Team, app_engine: Engine) -> None:
     associate = _register(team, app_engine, team.associate, "external_shareholder")
-    today = team.clock.now.date()
+    today = local_day(team.clock.now)
     body = {**_subscription(associate, 10, "100000"), "occurred_on": today.isoformat()}
     tomorrow = (today + timedelta(days=1)).isoformat()
     assert _code(_propose(team, {**body, "occurred_on": tomorrow})) == "movement_in_future"
