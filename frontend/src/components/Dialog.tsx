@@ -23,7 +23,16 @@ export default function Dialog({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
+    if (!dialog) return
+    if (!dialog.open) dialog.showModal()
+    // Une erreur s'affiche en haut : dans un long formulaire, on ne la verrait pas.
+    const watch = new MutationObserver((changes) => {
+      const added = changes.flatMap((change) => [...change.addedNodes])
+      const alert = added.find((node) => node instanceof Element && node.matches('[role=alert]'))
+      if (alert) (alert as Element).scrollIntoView({ block: 'center' })
+    })
+    watch.observe(dialog, { childList: true, subtree: true })
+    return () => watch.disconnect()
   }, [])
   return (
     <dialog

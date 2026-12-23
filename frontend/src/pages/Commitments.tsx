@@ -60,7 +60,8 @@ function message(error: unknown): string {
     if (error.code === 'commitment_stopped') return 'Engagement arrêté.'
     if (error.code === 'renewal_not_due') return 'Aucune question de renouvellement en cours.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
-    if (error.status === 422) return 'Vérifiez les champs : un pourquoi ou un montant manque.'
+    if (error.status === 422)
+      return 'Vérifiez les champs : un montant, une date ou un pourquoi est refusé.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -282,6 +283,8 @@ function Commitment({
                   <input
                     required
                     inputMode="decimal"
+                    pattern="[0-9 ]+([.,][0-9]{1,2})?"
+                    title="Un nombre, par exemple 25 000"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     name="amount"
@@ -496,6 +499,8 @@ function CreateForm({
         <input
           required
           inputMode="decimal"
+          pattern="[0-9 ]+([.,][0-9]{1,2})?"
+          title="Un nombre, par exemple 25 000"
           value={form.amount}
           onChange={(e) => set('amount')(e.target.value)}
           name="amount"

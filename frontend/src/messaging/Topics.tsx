@@ -93,7 +93,7 @@ export function AllTopics({
             <p>Aucun sujet. « Ajouter un titre », sous votre message, en ouvre un.</p>
           )}
           {found && found.topics.length > 0 && (
-            <label>
+            <label className="topic-search">
               Chercher un sujet
               <input
                 type="search"

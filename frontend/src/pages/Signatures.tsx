@@ -39,7 +39,7 @@ const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Signer est une action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Signer est une action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'partner_signature_refused')
       return 'Seul le référent envoie un partenariat en discussion à la signature.'
     if (error.code === 'partner_not_found') return 'Ce partenaire est introuvable.'

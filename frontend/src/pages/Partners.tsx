@@ -310,6 +310,7 @@ function CreateForm({
 
   return (
     <form className="card form" data-testid="partner-create" onSubmit={(e) => void submit(e)}>
+      <h2>Nouveau partenaire</h2>
       <label>
         Nom
         <input name="name" required minLength={2} maxLength={160} />

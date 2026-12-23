@@ -453,6 +453,7 @@ function SubmitForm({
           required
           inputMode="decimal"
           pattern="[0-9 ]+([.,][0-9]{1,2})?"
+          title="Un nombre, par exemple 25 000"
           value={form.amount}
           onChange={(e) => set('amount')(e.target.value)}
           name="amount"

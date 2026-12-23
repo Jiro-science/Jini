@@ -1408,6 +1408,20 @@ label.check > span > small {
   font-weight: 400;
 }
 
+.topic-search {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+/* Clavier du téléphone ouvert : la place va aux messages. */
+@media (max-height: 26rem) {
+  .topic-band {
+    display: none;
+  }
+}
+
 input.topic-title {
   width: 100%;
   min-height: 2.75rem;
