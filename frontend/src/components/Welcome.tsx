@@ -2,7 +2,16 @@ import { useEffect, useState } from 'react'
 
 import { acknowledgeNotice, fetchGuide, type GuideView } from '../api'
 
-// Première connexion (SPEC §4.9, §11.2) : la notice d'information, puis une visite guidée de
+function NoticeText({ parts }: { parts: GuideView['notice']['parts'] }) {
+  return parts.map((part) => (
+    <p key={part.title}>
+      <strong>{part.title}.</strong> {part.text}
+    </p>
+  ))
+}
+
+// Première connexion (SPEC §4.9, §11.2) : l'essentiel de la notice d'information (le texte
+// complet se déplie, et reste dans le mode d'emploi), puis une visite guidée de
 // quatre étapes adaptée au rôle. « J'ai lu » est enregistré par version de la notice : une
 // nouvelle version la fait relire. Hors session, rien ne s'affiche.
 export default function Welcome() {
@@ -49,12 +58,12 @@ export default function Welcome() {
               {view.notice.provisional && <span className="pill attente">Provisoire</span>}
             </h2>
             <div data-testid="notice">
-              {view.notice.parts.map((part) => (
-                <p key={part.title}>
-                  <strong>{part.title}.</strong> {part.text}
-                </p>
-              ))}
+              <NoticeText parts={view.notice.summary} />
             </div>
+            <details className="welcome-full" data-testid="notice-full">
+              <summary>Lire la notice complète</summary>
+              <NoticeText parts={view.notice.parts} />
+            </details>
           </>
         ) : (
           <>

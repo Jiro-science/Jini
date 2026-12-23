@@ -39,7 +39,8 @@ const GUIDE = {
   notice: {
     version: '2026-11-18',
     provisional: true,
-    parts: [{ title: 'Qui traite vos données', text: 'TaxiPay SAS.' }],
+    summary: [{ title: 'Qui traite vos données', text: 'En bref.' }],
+    parts: [{ title: 'Qui traite vos données', text: 'Texte complet.' }],
     acknowledged: false,
   },
 }
@@ -63,7 +64,12 @@ test('the notice then the tour are shown once, then acknowledged', async ({ page
   const posts = await mock(page, false)
   await page.goto('/guide')
   const welcome = page.getByTestId('welcome')
-  await expect(welcome.getByTestId('notice')).toBeVisible()
+  // L'essentiel d'abord ; le texte complet se déplie.
+  await expect(welcome.getByTestId('notice')).toContainText('En bref.')
+  const full = welcome.getByText('Texte complet.')
+  await expect(full).toBeHidden()
+  await welcome.getByTestId('notice-full').locator('summary').click()
+  await expect(full).toBeVisible()
   await page.getByTestId('welcome-next').click()
   await expect(page.getByTestId('tour-step')).toHaveText('Commencez ici.')
   await page.getByTestId('welcome-next').click()
