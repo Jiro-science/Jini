@@ -10,11 +10,12 @@ métadonnées, servi aux seuls membres).
 """
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from jini.audit.journal import Context
@@ -100,10 +101,29 @@ def _team(db: DB, me: policy.Person, team_id: uuid.UUID, *, alone: bool = False)
     act_limit.hit(str(me.id))
     if alone:
         ownership.hold_team(db, team_id)
-    found = service.teams(db).get(team_id)
+    found = service.teams(db, {team_id}).get(team_id)
     if found is None or not policy.in_team(me, found[0]):
         raise refused(404, "team_not_found", "Équipe introuvable.")
     return found[0]
+
+
+def _room(
+    db: DB,
+    me: policy.Person,
+    at: datetime,
+    model: type[Team] | type[Conversation],
+    limit: int,
+    *only: ColumnElement[bool],
+) -> None:
+    """Fermées comprises : fermer puis recréer ne contourne pas la limite. Une création à la fois
+    par personne."""
+    service.hold(db, me.id, alone=True)
+    recent = db.scalar(
+        select(func.count())
+        .select_from(model)
+        .where(model.created_by == me.id, model.created_at > at - policy.CREATION_WINDOW, *only)
+    )
+    check(policy.may_create_more(recent or 0, limit))
 
 
 def _managed(db: DB, me: policy.Person, team_id: uuid.UUID) -> policy.Team:
@@ -122,6 +142,7 @@ def create_team(request: Request, data: TeamIn, session: Writer, db: DB) -> Conv
     me = service.person(db, session.user_id, at)
     check(policy.may_create_team(me))
     act_limit.hit(str(me.id))
+    _room(db, me, at, Team, policy.TEAMS_CREATED)
     team = Team(kind="shared", name=data.name, color=data.color, created_by=me.id, created_at=at)
     db.add(team)
     db.flush()
@@ -191,7 +212,7 @@ def set_logo(request: Request, team_id: uuid.UUID, data: LogoIn, session: Writer
 def logo(request: Request, team_id: uuid.UUID, session: Reader, db: DB) -> VerifiedFileResponse:
     """Aux membres seulement, vérifié à chaque lecture : pas de lien à partager."""
     me = service.person(db, session.user_id, now(request))
-    found = service.teams(db).get(team_id)
+    found = service.teams(db, {team_id}).get(team_id)
     row = db.get(Team, team_id)
     if found is None or row is None or not policy.in_team(me, found[0]) or not row.logo_file_id:
         raise refused(404, "team_not_found", "Équipe introuvable.")
@@ -363,6 +384,15 @@ def create_channel(
     team = _team(db, me, team_id, alone=True)
     check(policy.may_create_channel(me, team, private=data.private))
     at = now(request)
+    _room(
+        db,
+        me,
+        at,
+        Conversation,
+        policy.CHANNELS_CREATED,
+        Conversation.team_id.is_not(None),
+        ~Conversation.general,
+    )
     row = Conversation(
         kind="private" if data.private else "channel",
         name=data.name,
@@ -411,7 +441,7 @@ def close_channel(
     if row is None or row.team_id is None:
         raise unknown
     present = service.participants_of(db, [row.id]).get(row.id, {})
-    rule = service.rule_of(row, present, service.teams(db))
+    rule = service.rule_of(row, present, service.teams(db, {row.team_id}))
     decision = policy.may_close_channel(me, rule)
     if (
         not decision.allowed

@@ -100,6 +100,16 @@ def message(
     return found
 
 
+def locked_message(
+    db: Session, me: policy.Person, message_id: uuid.UUID, at: datetime
+) -> tuple[Message, service.Seen]:
+    """Avant de changer un message : le verrou de la conversation d'abord, le sien ensuite, dans le
+    même ordre qu'un envoi. À l'envers, une correction et une réponse se bloquent l'une l'autre."""
+    _, seen = message(db, me, message_id)
+    ownership.before_writing(db, seen.row.id, at)
+    return message(db, me, message_id, lock=True)
+
+
 def settled(db: Session, me: policy.Person, conversation_id: uuid.UUID) -> service.Seen:
     """Avant de changer les participants : seul sur la conversation, et droits relus ensuite.
     Une demande partie avant un retrait ne passe pas après lui avec un droit périmé."""

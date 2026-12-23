@@ -27,6 +27,12 @@ Le retour arrière relance l'ancienne version **sans** ses migrations. Chaque mi
 rester compatible avec la version précédente du code : ajouter d'abord (colonne, table), ne
 retirer ou renommer que dans une livraison ultérieure, une fois la précédente stabilisée.
 
+**Messagerie** : revenir à une version d'avant les équipes (migrations 0049 à 0052) demande de couper
+la messagerie tant que l'ancienne version tourne. Elle ne connaît ni les canaux privés, ni les
+fermetures : accueil en erreur, personne retirée d'une équipe qui lit encore un canal privé (audit du
+23/12/2026, G4). Un nouveau genre de conversation se livre en deux fois : d'abord le code qui le
+connaît, ensuite celui qui le crée.
+
 ## Serveur (à préparer au ticket #26)
 
 Pas à pas pour le porteur : [`STAGING.md`](STAGING.md). Durcissement du VPS : `server-setup.sh`.

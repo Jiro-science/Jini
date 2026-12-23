@@ -12,7 +12,7 @@ Interface pure ; tests/test_policies_messaging.py en est la spécification.
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -44,6 +44,12 @@ REPORT_NEIGHBOURS = 5
 NAMES_SHOWN = 3
 # Réactions possibles (codes stockés ; l'interface affiche le dessin).
 REACTIONS = ("like", "heart", "laugh", "surprise", "sad", "thanks", "done", "seen")
+
+
+# Créations par personne sur 30 jours, fermées comprises.
+CREATION_WINDOW = timedelta(days=30)
+TEAMS_CREATED = 20
+CHANNELS_CREATED = 100
 
 
 @dataclass(frozen=True)
@@ -113,6 +119,34 @@ def in_team(person: Person, team: Team) -> bool:
     if team.kind == "company":
         return True
     return team.department is not None and team.department in person.departments
+
+
+def keeps_place(person: Person, team: Team) -> bool:
+    """Encore de l'équipe, même sans pouvoir agir pour l'instant (compte bloqué, droit retiré) ?
+    `person` porte ici ses rôles en cours, sans regarder s'ils ouvrent la messagerie."""
+    if team.kind == "shared":
+        return person.id in team.members
+    if team.kind == "company":
+        return person.internal
+    return team.department is not None and team.department in person.departments
+
+
+def may_open_shared(person: Person, pair: Collection[uuid.UUID]) -> PolicyDecision:
+    """L'historique d'une conversation à deux ne s'ouvre à quelqu'un que par l'une des deux
+    personnes (RG-39) : qui l'a reçu ne le donne pas plus loin."""
+    if person.id in pair:
+        return allow()
+    return block(
+        "Seules les deux personnes de la conversation d'origine partagent son historique. "
+        "Ajoutez la personne sans l'historique"
+    )
+
+
+def may_create_more(recent: int, limit: int) -> PolicyDecision:
+    """Une équipe ou un canal ne se supprime jamais : leur nombre se borne à la création."""
+    if recent < limit:
+        return allow()
+    return block(f"Vous en avez déjà créé {limit} en 30 jours : réessayez plus tard")
 
 
 def owns_team(person: Person, team: Team) -> bool:

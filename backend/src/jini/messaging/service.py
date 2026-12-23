@@ -49,14 +49,22 @@ def person(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Person:
     return people(db, [user_id], at)[user_id]
 
 
-def people(db: Session, ids: Collection[uuid.UUID], at: datetime) -> dict[uuid.UUID, policy.Person]:
+def people(
+    db: Session, ids: Collection[uuid.UUID], at: datetime, *, acting: bool = True
+) -> dict[uuid.UUID, policy.Person]:
     """Rôles et pôles en cours, en un nombre fixe de requêtes. Sans rôle, donc hors de la
     messagerie : un compte inactif, ou une personne dont aucun rôle n'ouvre plus la messagerie
-    (droit retiré par une décision) ; ni notification, ni envoi prévu ne lui échappent."""
+    (droit retiré par une décision) ; ni notification, ni envoi prévu ne lui échappent.
+    `acting=False` : rôles en cours sans ces deux filtres, seulement pour savoir qui est encore
+    d'une équipe (`policy.keeps_place`), jamais pour donner un accès."""
     # Un rôle qui n'ouvre pas la messagerie n'y donne rien, même si un autre rôle l'ouvre : un
     # employé privé du droit, aussi associé extérieur, n'y est plus qu'associé extérieur.
-    active = set(db.scalars(select(User.id).where(User.id.in_(ids), User.status == "active")))
-    roles = {uid: _opening(held) for uid, held in roles_of_many(db, active, at).items()}
+    known = select(User.id).where(User.id.in_(ids))
+    counted = set(db.scalars(known.where(User.status == "active") if acting else known))
+    roles = {
+        uid: _opening(held) if acting else held
+        for uid, held in roles_of_many(db, counted, at).items()
+    }
     departments: dict[uuid.UUID, set[uuid.UUID]] = {}
     heads: dict[uuid.UUID, set[uuid.UUID]] = {}
     for uid, function, department in db.execute(
@@ -160,14 +168,17 @@ def ensure_teams(db: Session, at: datetime) -> None:
         )
 
 
-def teams(db: Session) -> dict[uuid.UUID, tuple[policy.Team, str]]:
-    """Chaque équipe vue par la règle, et son nom affiché."""
+def teams(
+    db: Session, ids: Collection[uuid.UUID] | None = None
+) -> dict[uuid.UUID, tuple[policy.Team, str]]:
+    """Chaque équipe vue par la règle, et son nom affiché. `ids` : celles-là seulement."""
     departments = {d.id: d for d in db.scalars(select(Department))}
     members: dict[uuid.UUID, set[uuid.UUID]] = {}
     owners: dict[uuid.UUID, set[uuid.UUID]] = {}
     for team_id, user_id, owner in db.execute(
         select(TeamMember.team_id, TeamMember.user_id, TeamMember.owner).where(
-            TeamMember.removed_at.is_(None)
+            TeamMember.removed_at.is_(None),
+            *([] if ids is None else [TeamMember.team_id.in_(ids)]),
         )
     ):
         members.setdefault(team_id, set()).add(user_id)
@@ -175,7 +186,8 @@ def teams(db: Session) -> dict[uuid.UUID, tuple[policy.Team, str]]:
             owners.setdefault(team_id, set()).add(user_id)
     found = {}
     # Relu en base à chaque appel : une fermeture décidée pendant une attente compte.
-    for row in db.scalars(select(Team).execution_options(populate_existing=True)):
+    wanted = select(Team) if ids is None else select(Team).where(Team.id.in_(ids))
+    for row in db.scalars(wanted.execution_options(populate_existing=True)):
         department = departments.get(row.department_id) if row.department_id else None
         name = row.name or (department.name if department else "Toute l'entreprise")
         found[row.id] = (
@@ -192,6 +204,15 @@ def teams(db: Session) -> dict[uuid.UUID, tuple[policy.Team, str]]:
             name,
         )
     return found
+
+
+def teams_of(db: Session, me: policy.Person) -> dict[uuid.UUID, tuple[policy.Team, str]]:
+    """Celles qui peuvent concerner la personne : le coût ne dépend pas des équipes des autres."""
+    mine = select(TeamMember.team_id).where(
+        TeamMember.user_id == me.id, TeamMember.removed_at.is_(None)
+    )
+    ids = db.scalars(select(Team.id).where(or_(Team.kind != "shared", Team.id.in_(mine)))).all()
+    return teams(db, ids)
 
 
 @dataclass(frozen=True)
@@ -249,7 +270,7 @@ def _seen(
 def visible_conversations(db: Session, me: policy.Person) -> list[Seen]:
     if not me.member:
         return []
-    known = teams(db)
+    known = teams_of(db, me)
     mine = select(Participant.conversation_id).where(
         Participant.user_id == me.id, Participant.left_at.is_(None)
     )
@@ -262,6 +283,8 @@ def visible_conversations(db: Session, me: policy.Person) -> list[Seen]:
             )
         )
     ).all()
+    # Canal privé d'une équipe quittée, dont la sortie n'est pas encore datée.
+    known |= teams(db, {r.team_id for r in rows if r.team_id} - set(known))
     present = participants_of(db, [r.id for r in rows if r.kind != "channel"])
     found = [_seen(me, r, present.get(r.id, {}), known) for r in rows]
     return [s for s in found if s is not None]
@@ -280,7 +303,8 @@ def conversation_for(db: Session, me: policy.Person, conversation_id: uuid.UUID)
     row = fresh(db, conversation_id)
     if row is None:
         return None
-    return _seen(me, row, participants_of(db, [row.id]).get(row.id, {}), teams(db))
+    known = teams(db, {row.team_id} if row.team_id else set())
+    return _seen(me, row, participants_of(db, [row.id]).get(row.id, {}), known)
 
 
 def message_for(
@@ -398,11 +422,11 @@ def readers(
         return set()
     if row.kind == "channel":
         candidates = everyone(db, at) if among is None else people(db, among, at)
-        team = teams(db)[row.team_id][0] if row.team_id else None
+        team = teams(db, {row.team_id})[row.team_id][0] if row.team_id else None
         return {uid for uid, p in candidates.items() if team and policy.in_team(p, team)}
     present = participants_of(db, [row.id]).get(row.id, {})
     kept = set(present) if among is None else set(present) & among
-    rule = rule_of(row, present, teams(db) if row.team_id else {})
+    rule = rule_of(row, present, teams(db, {row.team_id}) if row.team_id else {})
     return {uid for uid, p in people(db, kept, at).items() if policy.may_read(p, rule)}
 
 
@@ -411,8 +435,13 @@ def counterpart(seen: Seen, me: uuid.UUID) -> uuid.UUID | None:
     return direct_other(seen.row, me) if seen.row.kind == "direct" else None
 
 
+def pair_of(row: Conversation) -> list[uuid.UUID]:
+    """Les deux personnes d'une conversation à deux."""
+    return [uuid.UUID(part) for part in (row.direct_key or "").split(":")]
+
+
 def direct_other(row: Conversation, one: uuid.UUID) -> uuid.UUID:
-    pair = [uuid.UUID(part) for part in (row.direct_key or "").split(":")]
+    pair = pair_of(row)
     return pair[1] if pair[0] == one else pair[0]
 
 

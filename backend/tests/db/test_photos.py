@@ -79,7 +79,18 @@ def test_nobody_uses_the_file_of_someone_else(office: Office) -> None:
 
 @pytest.mark.parametrize(
     ("data", "name"),
-    [(EXIF, "moi.jpg"), (b"%PDF-1.7", "moi.pdf"), (JPEG + b"0" * 700_000, "a.jpg")],
+    [
+        (EXIF, "moi.jpg"),
+        # Audit G8 : octet de remplissage, IPTC, commentaire, bloc après l'image ou entre deux.
+        (JPEG[:2] + b"\xff" + EXIF[2:], "a.jpg"),
+        (JPEG[:2] + b"\xff\xed\x00\x0ePhotoshop 3" + JPEG[2:], "a.jpg"),
+        (JPEG[:2] + b"\xff\xfe\x00\x06lieu" + JPEG[2:], "a.jpg"),
+        (JPEG + EXIF[2:14], "a.jpg"),
+        (JPEG[:-2] + EXIF[2:14] + b"\xff\xd9", "a.jpg"),
+        (JPEG[:-2], "a.jpg"),
+        (b"%PDF-1.7", "moi.pdf"),
+        (JPEG + b"0" * 700_000, "a.jpg"),
+    ],
 )
 def test_metadata_other_types_and_heavy_photos_are_refused(
     office: Office, data: bytes, name: str
