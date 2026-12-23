@@ -22,6 +22,7 @@ from jini.capital.importer import ImportRow, normalize, parse
 from jini.capital.models import CapitalMovement, Shareholder
 from jini.capital.routes import MovementIn, alert_blocked, create_movement
 from jini.capital.service import CHAIN
+from jini.dates import local_day
 from jini.db.session import db_session
 from jini.files.routes import read_own_file
 from jini.identity.permissions import Permission, requires
@@ -58,7 +59,7 @@ def _read(
     if row.kind != "xlsx":
         raise _refused(415, "import_type_refused", "Un fichier Excel (XLSX) est attendu.")
     try:
-        return parse(data, _shareholder_keys(db), now(request).date())
+        return parse(data, _shareholder_keys(db), local_day(now(request)))
     except Exception as exc:  # fichier XLSX valide mais illisible comme registre
         raise _refused(422, "import_unreadable", "Fichier Excel illisible.") from exc
 

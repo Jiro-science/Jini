@@ -130,6 +130,8 @@ export type Overview = {
   /** Règles et pôles que la personne peut choisir. */
   team_rules: RuleKind[]
   rule_departments: { id: string; name: string }[]
+  /** Personnes déjà placées par une règle, ou par un pôle (son identifiant). */
+  rule_covers: Record<string, string[]>
   read_receipts: boolean
   preferences: ReadingPreferences
   push_key: string | null

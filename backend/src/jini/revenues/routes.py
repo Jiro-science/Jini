@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
 from jini.company_settings.service import current
+from jini.dates import local_day
 from jini.db.session import db_session
 from jini.files.models import StoredFile
 from jini.identity.permissions import Permission, requires
@@ -143,7 +144,7 @@ def record(
     instant = now(request)
     year, month = (int(part) for part in body.period.split("-"))
     period = date(year, month, 1)
-    if period > instant.date():
+    if period > local_day(instant):
         raise _refused(
             422, "revenue_in_future", "Une recette ne peut pas porter sur un mois futur."
         )
@@ -161,8 +162,8 @@ def record(
         if not decision.allowed:
             raise _refused(422, "revenue_below_zero", decision.reason or "Refusé.")
         # §4.5 : un mois figé ne bouge plus ; la correction porte sur le mois ouvert.
-        period = closing.correction_month(original.period, instant.date(), lag)
-    elif closing.entry_month(period, instant.date(), lag) is None:
+        period = closing.correction_month(original.period, local_day(instant), lag)
+    elif closing.entry_month(period, local_day(instant), lag) is None:
         raise _refused(
             422, "month_closed", "Ce mois est clôturé : seule une correction est possible."
         )

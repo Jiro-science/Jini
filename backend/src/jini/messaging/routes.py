@@ -255,6 +255,8 @@ class Overview(BaseModel):
     # Règles et pôles que la personne peut choisir pour une équipe automatique.
     team_rules: list[Literal["everyone", "employees", "shareholders", "departments"]]
     rule_departments: list[DepartmentOut]
+    # Qui la règle placerait déjà (clé : la règle, ou un pôle), pour les seules règles offertes.
+    rule_covers: dict[str, list[uuid.UUID]]
     read_receipts: bool
     preferences: "PreferencesOut"
     push_key: str | None
@@ -880,6 +882,20 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
     allowed_departments = [
         d for d in departments if policy.may_set_rule(me, "departments", {d.id}).allowed
     ]
+    team_rules = [
+        rule
+        for rule in policy.RULES
+        if (rule == "departments" and allowed_departments)
+        or policy.may_set_rule(me, rule, ()).allowed
+    ]
+    rule_covers = {
+        rule: [uid for uid, p in people.items() if policy.covers(rule, p)]
+        for rule in team_rules
+        if rule != "departments"
+    } | {
+        str(d.id): [uid for uid, p in people.items() if policy.covers("departments", p, {d.id})]
+        for d in allowed_departments
+    }
     settings: Settings = request.app.state.settings
     profiles = db.scalars(
         select(PersonProfile)
@@ -896,12 +912,8 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         me=me.id,
         can_create_group=policy.may_create_group(me).allowed,
         can_create_team=policy.may_create_team(me).allowed,
-        team_rules=[
-            rule  # type: ignore[misc]
-            for rule in policy.RULES
-            if (rule == "departments" and allowed_departments)
-            or policy.may_set_rule(me, rule, ()).allowed
-        ],
+        team_rules=team_rules,  # type: ignore[arg-type]
+        rule_covers=rule_covers,
         rule_departments=allowed_departments,
         read_receipts=_receipts_on(db, me.id),
         preferences=_preferences(db, me.id),

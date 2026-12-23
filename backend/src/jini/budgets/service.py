@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from jini.budgets.models import BudgetAlert, DepartmentBudget
 from jini.capital.notify import notify
 from jini.capital.service import holders
+from jini.dates import local_day
 from jini.expenses.models import Expense
 from jini.expenses.service import (
     as_policy,
@@ -155,7 +156,7 @@ def history(db: Session, until: date, at: datetime, settings: object) -> list[Pa
 def alert_budgets(engine: Engine, sender: MailSender, at: datetime, settings: object) -> int:
     """Worker : alerte au responsable du pôle et à la finance, une fois par niveau et par mois."""
     sent = 0
-    month = first_day(at.date())
+    month = first_day(local_day(at))
     with Session(engine) as db, db.begin():
         done = {
             (a.department_id, a.level)

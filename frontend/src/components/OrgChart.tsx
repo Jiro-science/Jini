@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import type { Department, Person } from '../api'
 import { functionLabel } from '../labels'
 import Avatar from './Avatar'
+import { useWidth } from './useWidth'
 
 type Seat = { person: Person; fn: string }
 type Branch = { id: string; code: string; name: string; head: Seat[]; members: Seat[] }
@@ -23,7 +24,8 @@ function holding(people: Person[], fn: string): Seat[] {
 /**
  * Organigramme : le Président en haut, le directeur général en dessous s'il y en a un, puis une
  * branche par pôle (et la finance), du responsable jusqu'à chaque membre. Sur téléphone, les
- * branches descendent les unes sous les autres. Une seule teinte par ligne.
+ * branches descendent les unes sous les autres, comme dès qu'il n'y a plus la place de les mettre côte à
+ * côte. Une seule teinte par ligne.
  */
 export default function OrgChart({
   people,
@@ -32,6 +34,7 @@ export default function OrgChart({
   people: Person[]
   departments: Department[]
 }) {
+  const { ref, width } = useWidth<HTMLDivElement>(900)
   const levels = [holding(people, 'president'), holding(people, 'general_manager')].filter(
     (level) => level.length > 0,
   )
@@ -60,8 +63,10 @@ export default function OrgChart({
       }
     })
 
+  // 12,5 rem par branche : en dessous, un nom se couperait.
+  const wide = width >= 760 && width >= (branches.length + (finance.length > 0 ? 1 : 0)) * 200
   return (
-    <div className="org" data-testid="org-chart">
+    <div ref={ref} className={wide ? 'org wide' : 'org tall'} data-testid="org-chart">
       {levels.length === 0 && <p>Aucune fonction de direction en cours.</p>}
       {levels.map((level) => (
         <div key={level[0]?.fn} className="org-level">

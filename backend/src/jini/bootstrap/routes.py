@@ -24,9 +24,9 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
-from jini.bootstrap.execute import LIBREVILLE
 from jini.bootstrap.models import MAX_REASON, BootstrapReview, BootstrapRun
 from jini.bootstrap.status import blocking_run, run_members, run_reviews
+from jini.dates import local_day
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment
 from jini.identity.permissions import PASSKEY_AMR, Permission, requires
@@ -154,7 +154,7 @@ def _people(db: Session, run_id: uuid.UUID) -> list[ReviewedPerson]:
 
 
 def _day(instant: datetime) -> date:
-    return instant.astimezone(LIBREVILLE).date()
+    return local_day(instant)
 
 
 def _out(db: Session, run_id: uuid.UUID, user_id: uuid.UUID) -> BootstrapReviewOut:

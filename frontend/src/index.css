@@ -253,6 +253,20 @@ a:hover {
   font-weight: 500;
 }
 
+/* Les droits arrivent : la place du menu est montrée, au lieu d'un vide. */
+.nav-wait span {
+  display: block;
+  width: 70%;
+  height: 1rem;
+  margin: 1.2rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--ligne);
+}
+
+.nav-wait span:nth-child(even) {
+  width: 50%;
+}
+
 /* Les parties du menu : « Au quotidien », « Argent et capital »… */
 .sidebar h2 {
   margin: 0.9rem 0 0.2rem;
@@ -2752,6 +2766,27 @@ figure.charts {
   margin-top: -0.5rem;
 }
 
+/* Entre téléphone et ordinateur : l'icône au-dessus du texte dans chaque carte, et la place du
+   montant. */
+@media (max-width: 47.99rem) {
+  .key-figure,
+  button.key-figure:not(.button, .nav-link) {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+}
+
+@media (min-width: 30.01rem) and (max-width: 47.99rem) {
+  .key-figures {
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  }
+
+  /* Quatre cartes : deux et deux, pas trois et une. */
+  .key-figures:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 /* Téléphone : « 10 000 000 XAF » tient dans sa carte, et le graphique large défile. */
 @media (max-width: 30rem) {
   .key-figure strong {
@@ -3480,6 +3515,7 @@ i.swatch {
   color: var(--texte);
   font-weight: 600;
   text-decoration: none;
+  text-align: left;
 }
 
 .watch a:hover,

@@ -165,7 +165,11 @@ def test_a_head_only_rules_the_own_department(
     view = chat.get(head).json()
     assert view["team_rules"] == ["departments"]
     assert [d["id"] for d in view["rule_departments"]] == [own]
-    assert chat.get(team.employee).json()["team_rules"] == []
+    # Qui la règle placerait déjà : pour son seul pôle, et rien pour qui ne choisit pas de règle.
+    assert set(view["rule_covers"]) == {own}
+    assert set(view["rule_covers"][own]) == {chat.id(team.employee), chat.id(head)}
+    simple = chat.get(team.employee).json()
+    assert simple["team_rules"] == [] and simple["rule_covers"] == {}
 
     def create(sub: str, kind: str, *departments: str) -> Any:
         rule = {"kind": kind, "departments": list(departments)}

@@ -337,6 +337,13 @@ function Sidebar({
                 </section>
               )
             })}
+            {account === undefined && (
+              <div className="nav-wait" role="status" aria-label="Chargement du menu">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <span key={i} />
+                ))}
+              </div>
+            )}
           </div>
           <section className="nav-personal" aria-labelledby="part-me">
             <h2 id="part-me">Moi</h2>

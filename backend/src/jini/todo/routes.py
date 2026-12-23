@@ -31,6 +31,7 @@ from jini.capital.service import (
 )
 from jini.commitments.service import outdated_expenses
 from jini.commitments.service import states as commitment_states
+from jini.dates import local_day
 from jini.db.session import db_session
 from jini.expenses.models import (
     Expense,
@@ -180,7 +181,7 @@ def todo(
     # Engagements (§6.D) : « Toujours utile ? » en attente du référent.
     commitments = commitment_states(db)
     for state in commitments:
-        if state.commitment.referent_id == me and state.pending_deadline(instant.date()):
+        if state.commitment.referent_id == me and state.pending_deadline(local_day(instant)):
             tasks.append(
                 Task(
                     kind="commitment_renewal",

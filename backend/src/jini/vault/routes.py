@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.company_settings.service import current
 from jini.config import Settings
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.entries import EntryModel
 from jini.files.models import FileLink, StoredFile
@@ -316,7 +316,7 @@ def vault(
     """`department` réduit la liste aux documents partagés avec un pôle."""
     instant = now(request)
     alert_days = int(current(request, db).vault_expiry_alert_days)
-    return _view(db, _viewer(db, session, instant), instant.date(), alert_days, department)
+    return _view(db, _viewer(db, session, instant), local_day(instant), alert_days, department)
 
 
 @router.post("/vault", response_model=DocumentOut, status_code=201)
@@ -407,7 +407,7 @@ def add_document(
         context=_context(request),
     )
     alert_days = int(current(request, db).vault_expiry_alert_days)
-    expiry = policy.expiry_status(row.expires_on, instant.date(), alert_days)
+    expiry = policy.expiry_status(row.expires_on, local_day(instant), alert_days)
     return _out(row, audience, expiry, [], True, _names(db))
 
 

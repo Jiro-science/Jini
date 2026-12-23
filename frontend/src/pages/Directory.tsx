@@ -53,6 +53,11 @@ export default function Directory() {
     return () => controller.abort()
   }, [])
 
+  async function refresh() {
+    const people = await fetchDirectory().catch(() => null)
+    if (people) setState((now) => (now.type === 'ready' ? { ...now, people } : now))
+  }
+
   return (
     <main className="page">
       <PageHeader
@@ -64,7 +69,7 @@ export default function Directory() {
             <div className="actions">
               {state.may.includes('people.offboard') && (
                 <NewItem label="Départ d'un collaborateur" testId="departure-new" secondary>
-                  {() => <DepartureForm people={state.people} />}
+                  {() => <DepartureForm people={state.people} onDone={() => void refresh()} />}
                 </NewItem>
               )}
               {state.may.includes('shareholders.register') && (
@@ -75,14 +80,7 @@ export default function Directory() {
               {state.may.includes('employees.register') && (
                 <NewItem label="Inscrire un employé" testId="employee-new">
                   {() => (
-                    <EmployeeForm
-                      departments={state.departments}
-                      onDone={() =>
-                        void fetchDirectory()
-                          .then((people) => setState({ ...state, people }))
-                          .catch(() => undefined)
-                      }
-                    />
+                    <EmployeeForm departments={state.departments} onDone={() => void refresh()} />
                   )}
                 </NewItem>
               )}

@@ -7,6 +7,7 @@ import { ME, OTHER, OVERVIEW, signIn, TEAM } from './messaging.ts'
 const POLE = '00000000-0000-4000-8000-0000000000d1'
 const GENERAL = '00000000-0000-4000-8000-0000000000aa'
 const DIRECTION = {
+  rule_covers: {},
   team_rules: ['everyone', 'employees', 'shareholders', 'departments'],
   rule_departments: [
     { id: POLE, name: 'Opérations' },
@@ -87,6 +88,25 @@ test('the direction creates a team that follows a rule', async ({ page }) => {
         },
       },
     ])
+})
+
+test('people the rule already places are not offered again', async ({ page }) => {
+  const sent = await open(page, {
+    ...DIRECTION,
+    rule_covers: { everyone: [ME, OTHER], employees: [ME], shareholders: [], [POLE]: [OTHER] },
+  })
+  await newTeam(page)
+  await page.locator('input[name="conversation-name"]').fill('Toute la maison')
+  const form = page.getByTestId('new-conversation')
+  await form.getByText('Marc Ndong').click()
+  await page.getByTestId('team-mode').getByText('Automatique', { exact: true }).click()
+  await expect(page.getByTestId('person-picked')).toHaveCount(1)
+  // La règle le place : il quitte le choix, sans être envoyé deux fois.
+  await page.getByTestId('team-rule').getByLabel('Tout le monde dans Jini').check()
+  await expect(page.getByTestId('person-picked')).toHaveCount(0)
+  await expect(form.getByText('Marc Ndong')).toHaveCount(0)
+  await page.getByTestId('new-conversation-send').click()
+  await expect.poll(() => sent.map((s) => (s.body as { people: string[] }).people)).toEqual([[]])
 })
 
 test('a person without this right only adds people', async ({ page }) => {

@@ -27,7 +27,7 @@ from jini.capital.models import CapitalMovement
 from jini.capital.service import current_status, holders
 from jini.capital.service import events_of as movement_events
 from jini.company_settings.service import current
-from jini.dates import EntryDate
+from jini.dates import AcquiredDate, local_day
 from jini.db.session import db_session
 from jini.expenses.models import Expense, ExpenseCategory
 from jini.expenses.routes import ExpenseIn, after_submit, create_expense
@@ -330,7 +330,7 @@ class AssetIn(BaseModel):
     category: str = Field(max_length=60)
     department_id: uuid.UUID | None = None
     origin: Literal["purchase", "donation", "in_kind_contribution"]
-    acquired_on: EntryDate
+    acquired_on: AcquiredDate
     rationale: str = Field(max_length=500)
     state: Literal["new", "good", "needs_repair"] = "new"
     assignee_id: uuid.UUID | None = None
@@ -379,7 +379,7 @@ def declare(
     allowed = policy.may_declare(mode, actor, body.department_id)
     if not allowed.allowed:
         raise _refused(403, "asset_declare_refused", allowed.reason or "Refusé.")
-    if body.acquired_on > instant.date():
+    if body.acquired_on > local_day(instant):
         raise _refused(422, "asset_in_future", "Un bien ne peut pas être daté du futur.")
     if body.department_id is not None and db.get(Department, body.department_id) is None:
         raise _refused(422, "department_not_found", "Pôle introuvable.")

@@ -119,5 +119,23 @@ test('names are never cut inside a word with six departments', async ({ page }) 
     }),
   )
   expect(cut).toEqual([])
+  // Aucun pôle hors du cadre.
+  expect(
+    await page.getByTestId('org-chart').evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(0)
   await photo(page, 'organigramme')
+})
+
+test('the menu keeps its place while the rights are loading', async ({ page }) => {
+  await signIn(page, ['directory.read'])
+  let answer: () => void = () => undefined
+  const wait = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/me', async (route) => {
+    await wait
+    await route.fallback()
+  })
+  await page.goto('/')
+  await expect(page.locator('.nav-wait')).toHaveCount(1)
+  answer()
+  await expect(page.locator('.nav-wait')).toHaveCount(0)
 })

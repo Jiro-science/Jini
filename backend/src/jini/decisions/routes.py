@@ -34,7 +34,7 @@ from jini.capital.service import (
     record,
     shareholder_users,
 )
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.decisions.models import (
     Decision,
@@ -562,7 +562,7 @@ def record_decision(
     for link in body.links:
         if _link_label(db, link.target_type, link.target_id) is None:
             raise _refused(422, "link_not_found", "Élément lié introuvable.")
-    if body.decided_on > instant.date():
+    if body.decided_on > local_day(instant):
         raise _refused(422, "decision_in_future", "Une décision ne peut pas être datée du futur.")
     if body.file_id is not None:
         owner = db.scalar(select(StoredFile.uploaded_by).where(StoredFile.id == body.file_id))

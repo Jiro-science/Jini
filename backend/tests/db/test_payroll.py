@@ -101,6 +101,10 @@ def test_payroll_from_the_contract_to_the_payslip(
     item = {"user_id": user, "period": MONTH, "kind": "bonus", "quantity": "50000"}
     path = "/api/payroll/items"
     assert _call(team, team.finance, "POST", path, item).status_code == 422  # pourquoi obligatoire
+    # Un mois à plus d'un an est une faute de frappe.
+    far = {**item, "period": "2099-01", "rationale": "Prime de lancement"}
+    refused = _call(team, team.finance, "POST", path, far)
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "period_too_far"
     for _ in range(2):
         added = _call(team, team.finance, "POST", path, {**item, "rationale": "Prime de lancement"})
         assert added.status_code == 201, added.text

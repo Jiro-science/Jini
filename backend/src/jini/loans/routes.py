@@ -20,7 +20,7 @@ from jini.capital.amounts import Currency, to_xaf
 from jini.capital.models import Shareholder
 from jini.capital.service import CHAIN, holders
 from jini.company_settings.service import current
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
@@ -298,7 +298,7 @@ def list_loans(
             db,
             list(db.scalars(query)),
             session.user_id,
-            instant.date(),
+            local_day(instant),
             can_review=session.user_id in presidents,
         ),
         can_manage=manage,
@@ -319,7 +319,7 @@ def record_loan(
     instant = now(request)
     if body.shareholder_id is not None and db.get(Shareholder, body.shareholder_id) is None:
         raise _refused(422, "shareholder_not_found", "Associé introuvable.")
-    if body.granted_on > instant.date():
+    if body.granted_on > local_day(instant):
         raise _refused(422, "loan_in_future", "Un prêt ne peut pas être daté du futur.")
     row = CompanyLoan(
         lender_kind=body.lender_kind,
@@ -352,7 +352,7 @@ def record_loan(
         chain=CHAIN,
     )
     db.commit()
-    return _out(db, [row], session.user_id, instant.date())[0]
+    return _out(db, [row], session.user_id, local_day(instant))[0]
 
 
 @router.post("/loans/{loan_id}/repayments", response_model=LoanOut, status_code=201)
@@ -371,7 +371,7 @@ def record_repayment(
     loan = db.get(CompanyLoan, loan_id)
     if loan is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    if body.paid_on > instant.date() or body.paid_on < loan.granted_on:
+    if body.paid_on > local_day(instant) or body.paid_on < loan.granted_on:
         raise _refused(422, "repayment_date_refused", "Date de remboursement impossible.")
     made = [
         policy.Repayment(r.kind, r.amount_xaf)
@@ -407,7 +407,7 @@ def record_repayment(
         chain=CHAIN,
     )
     db.commit()
-    return _out(db, [loan], session.user_id, instant.date())[0]
+    return _out(db, [loan], session.user_id, local_day(instant))[0]
 
 
 class TermsIn(BaseModel):

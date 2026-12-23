@@ -135,6 +135,12 @@ def follows_rule(person: Person, team: Team) -> bool:
     """Correspond à la règle de l'équipe, exclusion mise à part. Une personne seulement associée
     extérieure n'entre jamais par « employés » ni par un pôle."""
     rule = {"company": "employees", "department": "departments"}.get(team.kind, team.rule)
+    wanted = team.departments | ({team.department} if team.department else set())
+    return rule is not None and covers(rule, person, wanted)
+
+
+def covers(rule: str, person: Person, wanted: Collection[uuid.UUID] = ()) -> bool:
+    """La règle seule, sans équipe : sert aussi à dire, à la création, qui y est déjà."""
     if rule == "everyone":
         return person.member
     if rule == "employees":
@@ -142,8 +148,7 @@ def follows_rule(person: Person, team: Team) -> bool:
     if rule == "shareholders":
         return bool(person.roles & {FOUNDER, SHAREHOLDER})
     if rule == "departments":
-        wanted = team.departments | ({team.department} if team.department else set())
-        return person.internal and bool(person.departments & wanted)
+        return person.internal and not person.departments.isdisjoint(wanted)
     return False
 
 
