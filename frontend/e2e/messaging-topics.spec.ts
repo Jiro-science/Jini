@@ -86,6 +86,10 @@ async function open(page: Page, options: Options = {}) {
     members_call: true,
     members: [ME, OTHER],
     owners: [OTHER],
+    rule: null,
+    by_rule: [],
+    can_change_rule: false,
+    can_exclude: false,
   }
   const line = { ...LINE, kind: options.kind ?? 'channel' }
   await signIn(page, { ...OVERVIEW, teams: [team], conversations: [line] })

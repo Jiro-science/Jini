@@ -21,6 +21,8 @@ export const OVERVIEW = {
   me: ME,
   can_create_group: true,
   can_create_team: true,
+  team_rules: [],
+  rule_departments: [],
   read_receipts: true,
   preferences: {
     enter_sends: true,

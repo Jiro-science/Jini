@@ -191,6 +191,10 @@ test('the pencil offers a message, a channel or a team', async ({ page }) => {
     members_call: true,
     members: [ME, OTHER],
     owners: [ME],
+    rule: null,
+    by_rule: [],
+    can_change_rule: true,
+    can_exclude: false,
   }
   await page.route('**/api/messaging', (route) =>
     route.fulfill({ json: { ...OVERVIEW, teams: [team] } }),

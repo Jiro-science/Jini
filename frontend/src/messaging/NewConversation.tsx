@@ -13,6 +13,7 @@ import {
   openDirect,
   setTeamLogo,
   type Overview,
+  type Rule,
   type TeamColor,
 } from './api'
 import ColorChoice from './ColorChoice'
@@ -20,6 +21,8 @@ import { failureOf } from './failure'
 import { initials } from './names'
 import { PeopleField } from './people'
 import { creatable, type Mode, type Start } from './start'
+import { ruleReady } from './rule'
+import { RuleField } from './TeamRule'
 
 const MODES: Record<Mode, { label: string; icon: IconName; title: string; help: string }> = {
   people: {
@@ -62,6 +65,7 @@ export default function NewConversation({
   const [secret, setSecret] = useState(false)
   const [color, setColor] = useState<TeamColor>('green')
   const [logo, setLogo] = useState<File | null>(null)
+  const [rule, setRule] = useState<Rule | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -77,13 +81,16 @@ export default function NewConversation({
   )
   const only = chosen.length === 1 ? others.find((p) => p.id === chosen[0]) : undefined
   const blocked = mode === 'people' && only !== undefined && !only.contact
-  const ready = mode === 'people' ? chosen.length > 0 && !blocked : name.trim() !== ''
+  const ready =
+    mode === 'people'
+      ? chosen.length > 0 && !blocked
+      : name.trim() !== '' && (mode !== 'team' || ruleReady(rule))
 
   async function create() {
     if (mode === 'channel')
       return createChannel(team, { name, private: secret, people: secret ? chosen : [] })
     if (mode === 'team') {
-      const made = await createTeam(name, chosen, color)
+      const made = await createTeam(name, chosen, color, rule)
       // L'équipe existe déjà : sans son image, elle garde son initiale.
       if (logo) await saveLogo(made.id, logo).catch(() => undefined)
       return made
@@ -116,8 +123,9 @@ export default function NewConversation({
           ? 'Une conversation à deux.'
           : 'Choisissez au moins une personne.',
     channel: 'Ce choix ne pourra plus changer.',
-    team:
-      chosen.length > 0
+    team: rule
+      ? 'Vous en serez propriétaire. Qui entre par la règle lit tout l’historique des canaux ouverts.'
+      : chosen.length > 0
         ? `Vous en serez propriétaire, avec ${chosen.length} membre${plural}.`
         : 'Vous en serez propriétaire.',
   }[mode]
@@ -216,12 +224,23 @@ export default function NewConversation({
               </label>
             </div>
             {!logo && <ColorChoice color={color} onChange={setColor} />}
+            {overview.team_rules.length > 0 && (
+              <RuleField overview={overview} rule={rule} onChange={setRule} />
+            )}
           </>
         )}
         {(mode !== 'channel' || secret) && (
           <PeopleField
             key={`${mode}:${team}`}
-            label={mode === 'people' ? 'À' : mode === 'team' ? 'Membres' : 'Personnes'}
+            label={
+              mode === 'people'
+                ? 'À'
+                : mode === 'team'
+                  ? rule
+                    ? 'En plus de la règle, facultatif'
+                    : 'Membres'
+                  : 'Personnes'
+            }
             people={candidates}
             all={others}
             chosen={chosen}
