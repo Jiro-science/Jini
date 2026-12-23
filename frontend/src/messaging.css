@@ -2776,6 +2776,15 @@ a.message-card:hover {
   flex: 1;
 }
 
+/* Deux boutons ne tiennent pas à côté d'un nom : le nom garde sa ligne, les boutons la leur. */
+.sheet .participants li:has(> span ~ button ~ button) > span:nth-child(2) {
+  flex: 1 1 calc(100% - 3.5rem);
+}
+
+.sheet .participants li:has(> span ~ button ~ button) > span:nth-child(2) + button {
+  margin-left: 2.95rem;
+}
+
 .pinned-list button:not(.button, .nav-link) {
   width: 100%;
   margin-bottom: 0.4rem;

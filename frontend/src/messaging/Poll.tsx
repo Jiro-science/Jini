@@ -37,16 +37,29 @@ export default function Poll({
   mine: boolean
   nameOf: (id: string) => string
   canAnswer: boolean
-  onVote: (option: string) => void
+  onVote: (option: string) => Promise<unknown>
   onClose: () => void
 }) {
   const [closing, setClosing] = useState(false)
   const [detailed, setDetailed] = useState(false)
+  // Le choix touché se montre tout de suite ; un seul envoi à la fois, sinon deux votes rapides
+  // pourraient arriver dans le désordre.
+  const [sending, setSending] = useState<string | null>(null)
   const total = poll.options.reduce((sum, o) => sum + o.people.length, 0)
   const most = Math.max(1, ...poll.options.map((o) => o.people.length))
   const open = poll.closed_at === null
   const answered = poll.options.find((o) => o.people.includes(me))
   const leaders = open ? [] : poll.options.filter((o) => o.people.length === most)
+
+  async function vote(option: string, chosen: boolean) {
+    if (chosen || sending) return
+    setSending(option)
+    try {
+      await onVote(option)
+    } finally {
+      setSending(null)
+    }
+  }
 
   let hint: string
   if (!open)
@@ -83,7 +96,7 @@ export default function Poll({
       <ul>
         {poll.options.map((option) => {
           const count = option.people.length
-          const chosen = open && option === answered
+          const chosen = open && (sending ? option.id === sending : option === answered)
           const leads = leaders.includes(option)
           const share = total ? Math.round((count / total) * 100) : 0
           const line = (
@@ -111,7 +124,8 @@ export default function Poll({
                   type="button"
                   className="poll-option"
                   aria-pressed={chosen}
-                  onClick={() => !chosen && onVote(option.id)}
+                  aria-disabled={sending !== null}
+                  onClick={() => void vote(option.id, chosen)}
                   data-testid="poll-option"
                 >
                   {line}

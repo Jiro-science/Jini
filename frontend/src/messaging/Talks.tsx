@@ -142,7 +142,7 @@ export default function Talks({
       <div className="conversations-search">
         <SearchBox
           label="Chercher une personne, une discussion, un message"
-          placeholder="Personne, discussion, message"
+          placeholder="Chercher"
           value={query}
           onChange={setQuery}
           testId="message-search"

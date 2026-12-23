@@ -10,7 +10,7 @@ import {
   type CapitalReport,
   type CapitalView,
 } from '../api'
-import { formatDay, formatMoment, formatXaf } from '../format'
+import { formatDay, formatMoment, formatOriginal, formatXaf } from '../format'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 import CircuitActions from './CircuitActions'
 import DeedButton from './DeedButton'
@@ -156,7 +156,9 @@ export function Movements({
             [
               'Montant',
               formatXaf(open.amount_xaf) +
-                (open.currency === 'EUR' ? ` (${open.amount_original} EUR)` : ''),
+                (open.currency === 'EUR'
+                  ? ` (${formatOriginal(open.amount_original, 'EUR')})`
+                  : ''),
             ],
             ['Prix par action', open.unit_price && formatXaf(open.unit_price)],
             ['Date', formatDay(open.occurred_on)],

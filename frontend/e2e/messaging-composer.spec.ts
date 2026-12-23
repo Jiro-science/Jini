@@ -515,3 +515,25 @@ test('a message that did not leave comes back, before what was typed since', asy
   // La mention vise toujours la personne, pas seulement son nom.
   expect(bodyOf(sent)).toMatch(/^Rendez-vous @\S*[0-9a-f-]{36}\S*\s*\nà midi$/)
 })
+
+test('a poll shows my choice at once and sends one vote at a time', async ({ page }) => {
+  await open(page, message(POLL, 1, 'Quel jour ?', { poll: poll([OTHER], []) }))
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  let votes = 0
+  await page.route(`**/api/messaging/messages/${POLL}/vote`, async (route) => {
+    votes += 1
+    await held
+    await route.fulfill({
+      json: message(POLL, 1, 'Quel jour ?', { poll: poll([OTHER], [ME]) }),
+    })
+  })
+  const options = page.getByTestId('poll-option')
+  await options.nth(1).click()
+  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await options.nth(0).click({ force: true })
+  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true')
+  answer()
+  await expect(options.nth(1)).not.toHaveAttribute('aria-disabled', 'true')
+  expect(votes).toBe(1)
+})

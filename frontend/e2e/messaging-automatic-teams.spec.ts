@@ -153,3 +153,14 @@ test('an owner outside the direction does not see the exclusion', async ({ page 
   await expect(page.getByTestId('member-exclude')).toHaveCount(0)
   await expect(page.getByTestId('exclusions')).toHaveCount(0)
 })
+
+test('two actions on a member never squeeze the name', async ({ page }) => {
+  await settings(page, AUTOMATIC)
+  const row = page.getByTestId('member').filter({ has: page.getByTestId('member-exclude') })
+  const name = await row.locator('.person-name').boundingBox()
+  const button = await row.getByRole('button').last().boundingBox()
+  if (!name || !button) throw new Error('membre absent')
+  // Les boutons passent sous le nom, qui tient sur une seule ligne.
+  expect(button.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
+  expect(name.height).toBeLessThan(30)
+})
