@@ -4,6 +4,8 @@
   voient tout ; un référent voit les siens et répond à « Toujours utile ? ».
 - Rien ne se modifie : un nouveau montant s'ajoute avec sa date d'effet (RG-15) ; suspension,
   reprise et arrêt sont des événements avec leur pourquoi ; un arrêt est définitif.
+- Un montant corrigé après coup ne change aucune dépense : celles qui portent l'ancien montant sont
+  signalées à la finance (#213), qui les refuse ou les annule par le circuit habituel.
 """
 
 import uuid
@@ -18,14 +20,17 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
 from jini.capital.amounts import Currency, to_xaf
+from jini.capital.notify import notify
+from jini.capital.service import holders
 from jini.commitments.models import Commitment, CommitmentAmount, CommitmentEvent
-from jini.commitments.service import State, states
+from jini.commitments.service import State, outdated_expenses, states
 from jini.db.session import db_session
 from jini.expenses.models import ExpenseCategory
 from jini.expenses.service import CHAIN
 from jini.identity.models import User
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
+from jini.mail import JiniPath, NotificationTitle
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import commitments as policy
 
@@ -124,6 +129,24 @@ class RenewalIn(BaseModel):
         return self
 
 
+class AmountOut(BaseModel):
+    """Historique : un montant remplacé reste, avec son pourquoi."""
+
+    valid_from: date
+    amount_xaf: Decimal
+    rationale: str
+    recorded_at: datetime
+    # Un autre montant a été enregistré ensuite pour la même date de début.
+    replaced: bool
+
+
+class OutdatedOut(BaseModel):
+    due_on: date
+    amount_xaf: Decimal
+    expected_xaf: Decimal
+    paid: bool
+
+
 class CommitmentOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -141,6 +164,11 @@ class CommitmentOut(BaseModel):
     status: str
     current_amount_xaf: Decimal | None
     next_due_on: date | None
+    # Montant prévu à la prochaine échéance (avant la première, il n'y a pas de montant en cours).
+    next_amount_xaf: Decimal | None
+    amounts: list[AmountOut]
+    # Dépenses créées avec un ancien montant : pour qui gère les engagements seulement.
+    outdated_expenses: list[OutdatedOut]
     # « Toujours utile ? » à poser au référent : la date limite concernée.
     renewal_deadline: date | None
     can_answer: bool
@@ -174,15 +202,25 @@ def _names(db: Session) -> dict[uuid.UUID, str]:
     }
 
 
-def _out(db: Session, items: list[State], viewer: uuid.UUID, at: datetime) -> list[CommitmentOut]:
+def _out(
+    db: Session,
+    items: list[State],
+    viewer: uuid.UUID,
+    rights: frozenset[Permission],
+    at: datetime,
+) -> list[CommitmentOut]:
     names = _names(db)
     departments = {d.id: d.name for d in db.scalars(select(Department))}
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
     today = at.date()
+    manages = Permission.COMMITMENTS_MANAGE in rights
+    outdated = outdated_expenses(db, items) if manages else {}
     result = []
     for state in items:
         c = state.commitment
         deadline = state.pending_deadline(today)
+        next_due = state.next_due(today)
+        following = [*state.amounts[1:], None]
         result.append(
             CommitmentOut(
                 id=c.id,
@@ -200,12 +238,39 @@ def _out(db: Session, items: list[State], viewer: uuid.UUID, at: datetime) -> li
                 reminder_days=c.reminder_days,
                 status=state.status.value,
                 current_amount_xaf=state.amount_at(today),
-                next_due_on=state.next_due(today),
+                next_due_on=next_due,
+                next_amount_xaf=state.amount_at(next_due) if next_due else None,
+                amounts=[
+                    AmountOut(
+                        valid_from=a.valid_from,
+                        amount_xaf=a.amount_xaf,
+                        rationale=a.rationale,
+                        recorded_at=a.recorded_at,
+                        replaced=later is not None and later.valid_from == a.valid_from,
+                    )
+                    for a, later in zip(state.amounts, following, strict=True)
+                ],
+                outdated_expenses=[
+                    OutdatedOut(
+                        due_on=o.due_on,
+                        amount_xaf=o.amount_xaf,
+                        expected_xaf=o.expected_xaf,
+                        paid=o.paid,
+                    )
+                    for o in outdated.get(c.id, [])
+                ],
                 renewal_deadline=deadline,
                 can_answer=deadline is not None and c.referent_id == viewer,
             )
         )
     return result
+
+
+def _view(
+    db: Session, session: CurrentSession, commitment_id: uuid.UUID, at: datetime
+) -> CommitmentOut:
+    rights = _permissions(db, session, at)
+    return _out(db, states(db, [commitment_id]), session.user_id, rights, at)[0]
 
 
 @router.get("/commitments", response_model=CommitmentView)
@@ -225,7 +290,7 @@ def list_commitments(
         {u for u in db.scalars(select(User.id).where(User.status == "active"))} if manage else set()
     )
     return CommitmentView(
-        commitments=_out(db, items, session.user_id, instant),
+        commitments=_out(db, items, session.user_id, permissions, instant),
         can_manage=manage,
         departments=[
             Choice(id=d.id, name=d.name)
@@ -317,7 +382,7 @@ def create(
         chain=CHAIN,
     )
     db.commit()
-    return _out(db, states(db, [row.id]), session.user_id, instant)[0]
+    return _view(db, session, row.id, instant)
 
 
 @router.post("/commitments/{commitment_id}/amounts", response_model=CommitmentOut)
@@ -328,10 +393,12 @@ def add_amount(
     session: Annotated[CurrentSession, requires(Permission.COMMITMENTS_MANAGE, csrf=True)],
     db: DB,
 ) -> CommitmentOut:
-    """Nouveau montant à partir d'une date (RG-15) ; les échéances déjà générées ne changent
-    pas : leur dépense suit son propre circuit."""
-    instant = now(request)
+    """Nouveau montant à partir d'une date (RG-15) ; à la même date de début, il remplace le
+    précédent. Les dépenses déjà générées ne changent pas : la finance est prévenue."""
     state = _lock(db, commitment_id)
+    instant = policy.recording_time(
+        now(request), max((a.recorded_at for a in state.amounts), default=None)
+    )
     if state.status is policy.CommitmentStatus.STOPPED:
         raise _refused(409, "commitment_stopped", "Engagement arrêté.")
     entry = CommitmentAmount(
@@ -359,7 +426,18 @@ def add_amount(
         chain=CHAIN,
     )
     db.commit()
-    return _out(db, states(db, [commitment_id]), session.user_id, instant)[0]
+    changed = states(db, [commitment_id])
+    if outdated_expenses(db, changed):
+        # Qui vient de saisir le voit à l'écran ; les autres reçoivent un lien, sans montant.
+        role_holders = holders(db, instant)
+        notify(
+            db,
+            request.app.state.mail_sender,
+            (role_holders.finance or role_holders.presidents) - {session.user_id},
+            NotificationTitle.COMMITMENT_EXPENSES_OUTDATED,
+            path=JiniPath("/engagements"),
+        )
+    return _view(db, session, commitment_id, instant)
 
 
 TRANSITIONS = {
@@ -419,7 +497,7 @@ def change_status(
         )
     _event(db, session, commitment_id, kind, body.reason, instant)
     db.commit()
-    return _out(db, states(db, [commitment_id]), session.user_id, instant)[0]
+    return _view(db, session, commitment_id, instant)
 
 
 @router.post("/commitments/{commitment_id}/renewal", response_model=CommitmentOut)
@@ -444,4 +522,4 @@ def answer_renewal(
     kind = "renewal_yes" if body.answer == "yes" else "renewal_no"
     _event(db, session, commitment_id, kind, body.reason, instant, deadline)
     db.commit()
-    return _out(db, states(db, [commitment_id]), session.user_id, instant)[0]
+    return _view(db, session, commitment_id, instant)

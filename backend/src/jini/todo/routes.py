@@ -29,6 +29,7 @@ from jini.capital.service import (
     positions,
     shareholder_users,
 )
+from jini.commitments.service import outdated_expenses
 from jini.commitments.service import states as commitment_states
 from jini.db.session import db_session
 from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpensePayment
@@ -169,7 +170,8 @@ def todo(
                 )
     tasks += _expense_tasks(db, me, instant, request.app.state.settings)
     # Engagements (§6.D) : « Toujours utile ? » en attente du référent.
-    for state in commitment_states(db):
+    commitments = commitment_states(db)
+    for state in commitments:
         if state.commitment.referent_id == me and state.pending_deadline(instant.date()):
             tasks.append(
                 Task(
@@ -179,6 +181,20 @@ def todo(
                     due_at=None,
                 )
             )
+
+    # Dépenses créées avec un montant remplacé depuis (#213) : la finance les refuse ou les annule.
+    # Déjà payée, une dépense se lit dans la fiche : rien ne s'y règle encore dans Jini.
+    if me in (role_holders.finance or role_holders.presidents):
+        tasks += [
+            Task(
+                kind="commitment_expense_outdated",
+                path="/engagements",
+                resource_id=commitment_id,
+                due_at=None,
+            )
+            for commitment_id, expenses in outdated_expenses(db, commitments).items()
+            if any(not e.paid for e in expenses)
+        ]
 
     # Coffre-fort (#169) : documents à lire, échéance la plus proche d'abord.
     tasks += [

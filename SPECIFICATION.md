@@ -373,7 +373,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 ### D. Engagements récurrents [VALIDÉ]
 - Tout ce qui revient ou a une échéance : loyer, salaires, assurances, téléphonie, logiciels, hébergement, nom de domaine, contrats de service, location de matériel, adhésions.
 - Champs : nom, type, référent, pôle, **pourquoi** (saisi une fois), périodicité, prochaine échéance, renouvellement automatique ou non, date limite de résiliation, délai de rappel, statut (`active`, `suspended`, `stopped`).
-- **Montants datés** ; une occurrence utilise le montant en vigueur à sa date (RG-15).
+- **Montants datés** ; une occurrence utilise le montant en vigueur à sa date (RG-15). Une **correction** à la même date de début remplace le montant précédent, qui reste dans l'historique avec son pourquoi ; Jini l'annonce à la saisie. Les dépenses déjà créées avec l'ancien montant ne changent pas : Jini les **signale à la finance**, qui les corrige par le circuit habituel (porteur, 23/12/2026, ADR-0055).
 - Génère automatiquement les dépenses `to_pay` (qui suivent le circuit 5.3) et alimente la trésorerie prévisionnelle.
 - **Avant chaque renouvellement**, le référent reçoit « Toujours utile ? » : oui → renouvelé ; non → arrêté avant la date limite de résiliation.
 
@@ -663,7 +663,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-12 | Le mois M est clôturé à la fin du mois M+1 ; ensuite seule une correction par le circuit de l'objet est possible. | D17, D32 |
 | RG-13 | Un signalement ne modifie jamais la donnée ; il est traité par une personne qui n'a ni proposé ni validé l'opération. | D39 |
 | RG-14 | Un achat de bien crée la dépense et la fiche du bien dans une seule transaction. | D5 |
-| RG-15 | Les montants d'un engagement récurrent sont datés ; une occurrence utilise le montant en vigueur à sa date. | D5 |
+| RG-15 | Les montants d'un engagement récurrent sont datés ; une occurrence utilise le montant en vigueur à sa date ; à la même date de début, le dernier enregistré gagne. Une dépense déjà créée n'est jamais modifiée : elle est signalée à la finance. | D5, ADR-0055 |
 | RG-16 | Le détail des salaires par poste n'est visible que par le Président et la fonction finance. | D5 |
 | RG-17 | Un associé extérieur ne voit que des totaux, et le détail des dépenses au-dessus du seuil fixé (5 000 000 XAF, ADR-0032) ; seuil non fixé → totaux seulement. | D28 |
 | RG-18 | Toute modification d'un réglage courant est tracée avec auteur et pourquoi ; toute modification d'un paramètre statutaire suit le circuit 5.5. | D37 |

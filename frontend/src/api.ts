@@ -484,6 +484,10 @@ export type CapitalMovement = {
   can_validate: boolean
   can_oppose: boolean
   blocked: boolean
+  /** Validé : dernier moment pour s'opposer. */
+  objection_until: string | null
+  /** Suspendu ou refusé : par qui, et pourquoi. */
+  refusal: { by: string; reason: string; at: string } | null
   mine: boolean
   verified_by_me: boolean
   contested: boolean
@@ -964,6 +968,17 @@ export type CommitmentItem = {
   status: 'active' | 'suspended' | 'stopped'
   current_amount_xaf: string | null
   next_due_on: string | null
+  next_amount_xaf: string | null
+  /** Du plus ancien au plus récent ; un montant remplacé reste dans l'historique. */
+  amounts: {
+    valid_from: string
+    amount_xaf: string
+    rationale: string
+    recorded_at: string
+    replaced: boolean
+  }[]
+  /** Dépenses créées avec un ancien montant (finance et Président). */
+  outdated_expenses: { due_on: string; amount_xaf: string; expected_xaf: string; paid: boolean }[]
   renewal_deadline: string | null
   can_answer: boolean
 }

@@ -24,6 +24,17 @@ const RENT = {
   status: 'active',
   current_amount_xaf: '300000',
   next_due_on: '2026-12-05',
+  next_amount_xaf: '300000',
+  amounts: [
+    {
+      valid_from: '2026-12-05',
+      amount_xaf: '300000',
+      rationale: "Bureau de l'équipe",
+      recorded_at: '2026-11-17T09:00:00Z',
+      replaced: false,
+    },
+  ],
+  outdated_expenses: [],
   renewal_deadline: null,
   can_answer: false,
 }
@@ -106,4 +117,59 @@ test('the referent answers still useful, without management buttons', async ({ p
   await page.getByTestId('commitment-confirm').click()
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/commitments/c-1/renewal')
   expect(calls.at(-1)?.body).toEqual({ answer: 'no', reason: 'Nous changeons de bureau' })
+})
+
+test('a correction says what it replaces, and flags the expense already created', async ({
+  page,
+}) => {
+  const corrected = {
+    ...RENT,
+    id: 'c-2',
+    name: 'Internet',
+    current_amount_xaf: null,
+    next_amount_xaf: '350000',
+    amounts: [
+      { ...RENT.amounts[0], replaced: true },
+      {
+        ...RENT.amounts[0],
+        amount_xaf: '350000',
+        rationale: 'Erreur de saisie',
+        recorded_at: '2026-11-18T09:00:00Z',
+      },
+    ],
+    outdated_expenses: [
+      { due_on: '2026-12-05', amount_xaf: '300000', expected_xaf: '350000', paid: false },
+    ],
+  }
+  const calls = await mock(page, [RENT, corrected], true)
+  await page.goto('/engagements')
+  const rows = page.getByTestId('commitment')
+  // Avant la première échéance, le montant prévu se lit déjà.
+  await expect(rows.nth(1)).toContainText(/350\s000/)
+  await rows.nth(1).getByRole('button').click()
+  await expect(page.getByTestId('commitment-outdated')).toContainText(/300\s000.*350\s000/)
+  await page.getByTestId('commitment-history').locator('summary').click()
+  await expect(page.getByTestId('commitment-history').locator('li')).toHaveCount(2)
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/commitment-outdated-${test.info().project.name}.png`,
+    })
+  await page.getByTestId('dialog-close').click()
+
+  await rows.nth(0).getByRole('button').click()
+  await expect(page.getByTestId('commitment-outdated')).toHaveCount(0)
+  await page.getByTestId('commitment-amount').click()
+  await page.locator('input[name=amount]').fill('360 000')
+  await page.locator('input[name=valid_from]').fill('2027-01-05')
+  await expect(page.getByTestId('commitment-replaces')).toHaveCount(0)
+  await page.locator('input[name=valid_from]').fill('2026-12-05')
+  await expect(page.getByTestId('commitment-replaces')).toContainText(/300\s000/)
+  await page.locator('input[name=reason]').fill('Erreur de saisie')
+  await page.getByTestId('commitment-amount-confirm').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/commitments/c-1/amounts')
+  expect(calls.at(-1)?.body).toEqual({
+    amount: '360000',
+    valid_from: '2026-12-05',
+    rationale: 'Erreur de saisie',
+  })
 })

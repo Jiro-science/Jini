@@ -408,6 +408,10 @@ GUIDE: tuple[Section, ...] = (
         ),
         theme="money",
         summary=("Jini crée tout seul la dépense à chaque échéance."),
+        tips=(
+            "Un montant corrigé remplace l'ancien, qui reste dans l'historique.",
+            "Une dépense déjà créée ne change pas : la finance est prévenue.",
+        ),
     ),
     Section(
         "paie",

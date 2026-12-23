@@ -89,6 +89,13 @@ const LABELS: Record<
     icon: 'clock',
     tone: 'info',
   },
+  commitment_expense_outdated: {
+    one: "Un engagement a des dépenses à l'ancien montant",
+    many: (n) => `${n} engagements ont des dépenses à l'ancien montant`,
+    action: 'Voir',
+    icon: 'alert',
+    tone: 'attente',
+  },
   report_escalated: {
     one: 'Un signalement sans réponse est à trancher au registre des décisions',
     many: (n) => `${n} signalements sans réponse sont à trancher au registre des décisions`,

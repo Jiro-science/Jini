@@ -56,6 +56,8 @@ class NotificationTitle(StrEnum):
     PAYOUT_CHANGED = "Un moyen de remboursement a été modifié dans Jini"
     # Engagement récurrent (§6.D) : le référent confirme avant la date limite de résiliation.
     COMMITMENT_STILL_USEFUL = "Un engagement arrive à renouvellement : toujours utile ?"
+    # Montant corrigé après coup (RG-15, #213) : ni le montant ni l'engagement dans le mail.
+    COMMITMENT_EXPENSES_OUTDATED = "Des dépenses portent l'ancien montant d'un engagement"
     # Budget mensuel d'un pôle (§6.C) : 80 % atteints, puis dépassé.
     BUDGET_WARNING = "Un pôle approche de son budget du mois"
     BUDGET_OVER = "Un pôle a dépassé son budget du mois"

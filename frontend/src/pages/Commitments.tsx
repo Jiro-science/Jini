@@ -150,9 +150,11 @@ export default function Commitments() {
                     status={
                       c.can_answer
                         ? { label: 'Toujours utile ?', tone: 'attente' }
-                        : { label: STATUS[c.status], tone: TONE[c.status] }
+                        : c.outdated_expenses.some((e) => !e.paid)
+                          ? { label: 'Dépense à revoir', tone: 'attente' }
+                          : { label: STATUS[c.status], tone: TONE[c.status] }
                     }
-                    amount={c.current_amount_xaf && formatXaf(c.current_amount_xaf)}
+                    amount={amountOf(c)}
                     onOpen={() => setOpenId(c.id)}
                   />
                 ))}
@@ -177,6 +179,12 @@ export default function Commitments() {
   )
 }
 
+/** Montant en cours ou, avant la première échéance, celui qui est prévu. */
+function amountOf(c: CommitmentItem): string | undefined {
+  const amount = c.current_amount_xaf ?? c.next_amount_xaf
+  return amount ? formatXaf(amount) : undefined
+}
+
 function Commitment({
   item: c,
   canManage,
@@ -195,11 +203,15 @@ function Commitment({
   const [amount, setAmount] = useState('')
   const [validFrom, setValidFrom] = useState('')
 
+  // Même date de début : la nouvelle saisie remplace ce montant, qui reste dans l'historique.
+  const replaced = c.amounts.find((a) => a.valid_from === validFrom && !a.replaced)
+
   function done(ok: boolean) {
     if (ok) {
       setMode('idle')
       setReason('')
       setAmount('')
+      setValidFrom('')
     }
   }
 
@@ -207,14 +219,23 @@ function Commitment({
     <RecordSheet
       testId="commitment-sheet"
       title={c.name}
-      amount={c.current_amount_xaf ? formatXaf(c.current_amount_xaf) : 'Montant à venir'}
+      amount={amountOf(c) ?? 'Montant à venir'}
       status={{ label: STATUS[c.status], tone: TONE[c.status] }}
       failure={failure}
       onClose={onClose}
       facts={[
         ['Pourquoi', c.rationale],
         ['Rythme', PERIOD[c.periodicity]],
-        ['Prochaine échéance', c.next_due_on && formatLongDay(c.next_due_on)],
+        [
+          'Prochaine échéance',
+          c.next_due_on &&
+            formatLongDay(c.next_due_on) +
+              (c.next_amount_xaf &&
+              c.current_amount_xaf &&
+              c.next_amount_xaf !== c.current_amount_xaf
+                ? `, ${formatXaf(c.next_amount_xaf)}`
+                : ''),
+        ],
         ['Résilier avant', c.termination_deadline && formatLongDay(c.termination_deadline)],
         ['Type', KIND[c.kind] ?? c.kind],
         ['Pôle', c.department],
@@ -300,6 +321,12 @@ function Commitment({
                     name="valid_from"
                   />
                 </label>
+                {replaced && (
+                  <p className="discreet" role="status" data-testid="commitment-replaces">
+                    Ce montant remplace {formatXaf(replaced.amount_xaf)} à partir du{' '}
+                    {formatLongDay(replaced.valid_from)}.
+                  </p>
+                )}
                 <Reason value={reason} onChange={setReason} />
                 <button type="submit" className="button" data-testid="commitment-amount-confirm">
                   Enregistrer le montant
@@ -357,6 +384,42 @@ function Commitment({
             </button>
           </div>
         </div>
+      )}
+      {c.outdated_expenses.length > 0 && (
+        <div className="notice" data-testid="commitment-outdated">
+          <p>Dépenses créées avec l'ancien montant. Jini ne les modifie pas.</p>
+          <ul className="history">
+            {c.outdated_expenses.map((e) => (
+              <li key={e.due_on}>
+                <strong>
+                  {formatLongDay(e.due_on)} : {formatXaf(e.amount_xaf)} au lieu de{' '}
+                  {formatXaf(e.expected_xaf)}
+                </strong>
+                <small>
+                  {e.paid
+                    ? 'Déjà payée.'
+                    : 'À refuser ou à annuler dans « Dépenses », puis à saisir au bon montant.'}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {c.amounts.length > 1 && (
+        <details data-testid="commitment-history">
+          <summary>Historique des montants</summary>
+          <ul className="history">
+            {c.amounts.toReversed().map((a) => (
+              <li key={a.recorded_at}>
+                <strong>
+                  {formatXaf(a.amount_xaf)} à partir du {formatLongDay(a.valid_from)}
+                  {a.replaced && ' (remplacé)'}
+                </strong>
+                <small>{a.rationale}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </RecordSheet>
   )
