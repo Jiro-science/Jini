@@ -10,6 +10,7 @@ import {
 } from '../api'
 import ExpenseStatus from '../components/ExpenseStatus'
 import FlowChart from '../components/FlowChart'
+import Gate from '../components/Gate'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
 import { Variation } from '../components/Totals'
@@ -66,16 +67,14 @@ export default function Home({
       </main>
     )
   return (
-    <main className="gate">
-      <h1>Jini</h1>
-      <p className="subtitle">L'outil de gestion interne de TaxiPay.</p>
+    <Gate title="Jini" lead="L'outil de gestion interne de TaxiPay.">
       {account === null && (
         <a className="button" href="/api/auth/login">
           Se connecter
         </a>
       )}
       <ApiState />
-    </main>
+    </Gate>
   )
 }
 

@@ -22,10 +22,13 @@ const VIEW = {
       corrects_id: null,
     },
   ],
-  months: [{ period: '2026-10-01', sales_xaf: '4500000', funding_round_xaf: '0', other_xaf: '0' }],
+  months: [
+    { period: '2026-10-01', sales_xaf: '4500000', funding_round_xaf: '0', other_xaf: '0' },
+    { period: '2026-09-01', sales_xaf: '3000000', funding_round_xaf: '0', other_xaf: '0' },
+  ],
 }
 
-async function mock(page: Page, permissions: string[]) {
+async function mock(page: Page, permissions: string[], view: object = VIEW) {
   const posted: unknown[] = []
   await page.route('**/api/auth/session', (route) =>
     json(route, 200, { csrf_token: 'csrf', expires_at: '2026-11-17T17:00:00Z' }),
@@ -49,7 +52,7 @@ async function mock(page: Page, permissions: string[]) {
       posted.push(route.request().postDataJSON())
       return json(route, 201, {})
     }
-    return json(route, 200, VIEW)
+    return json(route, 200, view)
   })
   return posted
 }
@@ -91,4 +94,45 @@ test('one month shows the split by type, not a day curve', async ({ page }) => {
   await expect(split).toContainText('4 500 000')
   await expect(page.getByText('Les recettes sont saisies une fois par mois.')).toBeVisible()
   await expect(page.getByTestId('revenue-days')).toHaveCount(0)
+})
+
+test('the form offers the month on screen, and amounts keep the French comma', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-15T10:00:00'))
+  const euros = { ...VIEW.revenues[0], amount_original: '100.55', currency: 'EUR' }
+  const posted = await mock(page, ['revenues.read', 'revenues.record'], {
+    ...VIEW,
+    revenues: [euros],
+  })
+  await page.goto('/revenues')
+  await expect(page.getByTestId('revenue')).toContainText('100,55 EUR')
+  await page.getByText('Un seul mois', { exact: true }).click()
+  await page.getByTestId('revenue-new').click()
+  const form = page.getByTestId('revenue-record')
+  await form.locator('input[name=amount]').fill('1000')
+  await form.locator('input[name=description]').fill('Vente')
+  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect.poll(() => posted.length).toBe(1)
+  expect(posted[0]).toMatchObject({ period: '2026-10' })
+})
+
+test('a single month of data shows its total once, without a chart', async ({ page }) => {
+  await mock(page, ['revenues.read'], { ...VIEW, months: VIEW.months.slice(0, 1) })
+  await page.goto('/revenues')
+  await expect(page.getByTestId('revenue-all').locator('dt')).toHaveCount(1)
+  await expect(page.getByTestId('revenue-columns')).toHaveCount(0)
+})
+
+test('the last month label stays inside the chart', async ({ page }) => {
+  const months = Array.from({ length: 14 }, (_, i) => ({
+    period: new Date(Date.UTC(2026, 11 - i, 1)).toISOString().slice(0, 10),
+    sales_xaf: '1000',
+    funding_round_xaf: '0',
+    other_xaf: '0',
+  }))
+  await mock(page, ['revenues.read'], { ...VIEW, months })
+  await page.goto('/revenues')
+  const chart = await page.getByTestId('revenue-columns').boundingBox()
+  const label = await page.getByTestId('revenue-columns').locator('text').last().boundingBox()
+  if (!chart || !label) throw new Error('graphique absent')
+  expect(label.x + label.width).toBeLessThanOrEqual(chart.x + chart.width + 0.5)
 })

@@ -42,6 +42,8 @@
   --forme-mer: #c3def4;
   --forme-terre: #b5e0c6;
   --voile: rgb(22 38 59 / 45%);
+  /* Le fond vu à travers le voile. */
+  --fond-voile: color-mix(in srgb, rgb(22 38 59) 45%, var(--fond));
   --rayon: 0.6rem;
   --rayon-panneau: 1rem;
   /* Graphiques : dépenses et souscrit en bleu profond, recettes et libéré en vert. */
@@ -90,6 +92,7 @@
     --forme-mer: #1f4364;
     --forme-terre: #1d5039;
     --voile: rgb(0 0 0 / 60%);
+    --fond-voile: color-mix(in srgb, black 60%, var(--fond));
     --serie-1: #6ea9e0;
     --serie-2: #2fb27a;
     color-scheme: dark;
@@ -2565,7 +2568,16 @@ figure.charts {
 
 @media (min-width: 60rem) {
   .exchange {
-    grid-template-columns: 1fr auto minmax(16rem, auto);
+    grid-template-columns: repeat(3, 1fr);
+    align-items: stretch;
+  }
+
+  .exchange > .button {
+    margin: 0;
+  }
+
+  .exchange > div:first-child {
+    grid-column: 1 / -1;
   }
 }
 

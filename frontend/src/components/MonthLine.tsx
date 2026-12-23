@@ -176,7 +176,13 @@ export default function MonthLine({
           {bounds.length > 0 && <path className="limit" d={limitPath} />}
           {points.map((p, i) =>
             i % every === 0 || i === points.length - 1 ? (
-              <text key={p.month} x={x(i)} y={HEIGHT - 8} textAnchor="middle">
+              <text
+                key={p.month}
+                // Centrée sous le dernier point, l'étiquette sortirait du graphique.
+                x={x(i) + (i > 0 && i === points.length - 1 ? RIGHT : 0)}
+                y={HEIGHT - 8}
+                textAnchor={i > 0 && i === points.length - 1 ? 'end' : 'middle'}
+              >
                 {MONTH.format(new Date(`${p.month}-01T00:00:00Z`))}
                 {points.length > 12 && ` ${p.month.slice(2, 4)}`}
               </text>

@@ -73,16 +73,21 @@ export function AllMonths({ rows, testId }: { rows: Amount[]; testId: string }) 
           value: formatXaf(total),
           note: ongoing ? `${count}, ${monthName(last.month)} en cours` : count,
         },
-        {
-          label: 'Moyenne par mois',
-          value: formatXaf(total / months.length),
-          note: `sur ${months.length === 1 ? 'le mois' : `les ${count}`}`,
-        },
-        {
-          label: 'Mois le plus élevé',
-          value: formatXaf(highest.total),
-          note: formatMonth(highest.month).toLowerCase(),
-        },
+        // Un seul mois : la moyenne et le plus haut répéteraient le total.
+        ...(months.length === 1
+          ? []
+          : [
+              {
+                label: 'Moyenne par mois',
+                value: formatXaf(total / months.length),
+                note: `sur les ${count}`,
+              },
+              {
+                label: 'Mois le plus élevé',
+                value: formatXaf(highest.total),
+                note: formatMonth(highest.month).toLowerCase(),
+              },
+            ]),
       ]}
     />
   )

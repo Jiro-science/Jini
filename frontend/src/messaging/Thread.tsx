@@ -651,7 +651,7 @@ export default function Thread({
       onReply={() => answer(message)}
       onMore={() => act(message)}
       onJump={(id) => jump(id, message.thread_id)}
-      onVote={(option) => void run(async () => replace(await votePoll(message.id, option)))}
+      onVote={(option) => run(async () => replace(await votePoll(message.id, option)))}
       onClosePoll={() => void run(async () => replace(await closePoll(message.id)))}
     />
   )
