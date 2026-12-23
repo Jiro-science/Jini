@@ -28,6 +28,7 @@ from jini.company_settings.service import current
 from jini.config import Settings
 from jini.dates import EntryDate
 from jini.db.session import db_session
+from jini.entries import EntryModel
 from jini.files.models import FileLink, StoredFile
 from jini.files.routes import _store
 from jini.files.types import MEDIA_TYPES, PREVIEWABLE, FileKind
@@ -178,7 +179,7 @@ class VaultView(BaseModel):
     alert_days: int
 
 
-class DocumentIn(BaseModel):
+class DocumentIn(EntryModel):
     title: str = Field(min_length=2, max_length=160)
     category: str = Field(max_length=32)
     roles: list[str] = Field(default_factory=list, max_length=len(policy.ROLES))

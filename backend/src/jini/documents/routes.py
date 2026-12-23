@@ -36,6 +36,7 @@ from jini.db.session import db_session
 from jini.documents import engine, registers
 from jini.documents.builtin import BUILTINS, BY_CODE, PAYSLIP, build
 from jini.documents.models import GeneratedDocument, TemplateVersion
+from jini.entries import EntryModel
 from jini.files.models import StoredFile
 from jini.files.routes import FileOut, file_out, read_own_file, read_stored, upload_rate_limit
 from jini.files.types import MEDIA_TYPES, FileKind
@@ -92,7 +93,7 @@ class TemplateList(BaseModel):
     people: list[PersonHint]
 
 
-class TemplateIn(BaseModel):
+class TemplateIn(EntryModel):
     file_id: uuid.UUID
     # Modèle existant dont c'est la version suivante ; vide : un nouveau modèle.
     code: str | None = Field(default=None, max_length=40)
@@ -100,7 +101,7 @@ class TemplateIn(BaseModel):
     rationale: str = Field(min_length=3, max_length=500)
 
 
-class ValidateIn(BaseModel):
+class ValidateIn(EntryModel):
     version: int
     rationale: str = Field(min_length=3, max_length=500)
 
@@ -109,7 +110,7 @@ class SourceIn(BaseModel):
     source_id: uuid.UUID
 
 
-class DocumentIn(BaseModel):
+class DocumentIn(EntryModel):
     title: str = Field(min_length=2, max_length=160)
     values: dict[str, str] = Field(max_length=engine.MAX_FIELDS)
 

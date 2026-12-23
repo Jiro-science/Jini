@@ -26,6 +26,7 @@ from jini.capital.service import CHAIN, holders
 from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.decisions.models import Decision, DecisionConfirmation
+from jini.entries import EntryModel
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
 
@@ -57,7 +58,7 @@ def decision_effective(db: Session, decision: Decision, at: datetime) -> bool:
     )
 
 
-class PhaseIn(BaseModel):
+class PhaseIn(EntryModel):
     name: str = Field(min_length=2, max_length=120)
     rationale: str = Field(max_length=500)
 
@@ -67,7 +68,7 @@ class PhaseIn(BaseModel):
         return _why(value)
 
 
-class ProgramIn(BaseModel):
+class ProgramIn(EntryModel):
     name: str = Field(min_length=3, max_length=120)
     rationale: str = Field(max_length=500)
     phases: list[PhaseIn] = Field(default_factory=list, max_length=50)
@@ -78,7 +79,7 @@ class ProgramIn(BaseModel):
         return _why(value)
 
 
-class RoundIn(BaseModel):
+class RoundIn(EntryModel):
     name: str = Field(min_length=3, max_length=120)
     decision_id: uuid.UUID
     program_id: uuid.UUID | None = None

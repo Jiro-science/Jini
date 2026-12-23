@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.db.session import db_session
+from jini.entries import EntryModel
 from jini.identity.models import User
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
@@ -123,7 +124,7 @@ class PartnerOut(BaseModel):
     signature_requests: int
 
 
-class PartnerIn(BaseModel):
+class PartnerIn(EntryModel):
     name: str = Field(min_length=2, max_length=160)
     contact: str | None = Field(default=None, max_length=300)
     reason: str = Field(min_length=3, max_length=2000)
@@ -132,12 +133,12 @@ class PartnerIn(BaseModel):
     status: Literal["targeted", "in_discussion"] = "targeted"
 
 
-class StatusIn(BaseModel):
+class StatusIn(EntryModel):
     status: Status
     reason: str = Field(min_length=3, max_length=1000)
 
 
-class CommentIn(BaseModel):
+class CommentIn(EntryModel):
     body: str = Field(min_length=1, max_length=2000)
 
 

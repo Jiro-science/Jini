@@ -82,6 +82,33 @@ def test_a_setting_applies_to_the_routes(team: Team) -> None:
     assert _setting(team, "expense_double_validation_xaf")["value"] == "0"
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("company_name", "TaxiPay Gabon SAS"),
+        ("company_address", "Bd du Bord de mer, B.P. 100, Libreville"),
+        ("company_rccm", "GA-LBV-01-2025-B12-00001"),
+        ("privacy_contact_email", "contact@example.org"),
+    ],
+)
+def test_a_text_setting_is_saved_without_its_text_in_the_journal(
+    team: Team, app_engine: Engine, key: str, value: str
+) -> None:
+    body = {"key": key, "value": value, "rationale": "Identité de la société"}
+    saved = _post(team, team.president, "/api/settings", body)
+    assert saved.status_code == 200, saved.text
+    assert _setting(team, key)["value"] == value
+    with app_engine.connect() as c:
+        after = c.execute(
+            text(
+                "SELECT after::text FROM jini.audit_events WHERE action = 'setting.changed' "
+                "ORDER BY occurred_at DESC LIMIT 1"
+            )
+        ).scalar_one()
+    assert key in after
+    assert value not in after
+
+
 def test_settings_are_append_only(app_engine: Engine, migrated_db: None) -> None:
     for statement in (
         "UPDATE jini.setting_changes SET value = '1'",

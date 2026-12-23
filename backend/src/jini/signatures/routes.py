@@ -36,6 +36,7 @@ from jini.audit.journal import Category, record_event
 from jini.company_settings.service import current
 from jini.config import Settings
 from jini.db.session import db_session
+from jini.entries import EntryModel
 from jini.files.models import FileLink, StoredFile
 from jini.files.routes import _store
 from jini.http.file_response import VerifiedFileResponse
@@ -150,7 +151,7 @@ class SenderFieldIn(BaseModel):
     place: PlaceModel
 
 
-class RequestIn(BaseModel):
+class RequestIn(EntryModel):
     title: str = Field(min_length=2, max_length=160)
     message: str | None = Field(default=None, max_length=2000)
     file_id: uuid.UUID
@@ -196,7 +197,7 @@ class RequestList(BaseModel):
     can_send: bool
 
 
-class ReasonIn(BaseModel):
+class ReasonIn(EntryModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
@@ -236,7 +237,7 @@ class ExternalSignIn(BaseModel):
     values: dict[str, str] = Field(default_factory=dict, max_length=policy.MAX_FIELDS)
 
 
-class ExternalDeclineIn(BaseModel):
+class ExternalDeclineIn(EntryModel):
     code: str = Field(max_length=6)
     reason: str = Field(min_length=3, max_length=500)
 
