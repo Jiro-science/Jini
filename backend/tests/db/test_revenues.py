@@ -69,6 +69,7 @@ def test_rules(clean_revenues: Team) -> None:
     team = clean_revenues
     assert _code(_record(team, team.finance, period="2099-01")) == "revenue_in_future"
     assert _code(_record(team, team.finance, amount="-10")) == "amount_invalid"
+    assert _code(_record(team, team.finance, amount="0.4")) == "amount_invalid"
     assert _record(team, team.finance, period="2026-13").status_code == 422
     assert _record(team, team.finance, description=" ").status_code == 422
 

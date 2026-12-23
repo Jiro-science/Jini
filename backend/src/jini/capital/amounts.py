@@ -12,6 +12,13 @@ class Currency(StrEnum):
     EUR = "EUR"
 
 
+class AmountTooSmallError(ValueError):
+    """Montant saisi qui vaut zéro franc une fois arrondi : 0,4 XAF, par exemple."""
+
+
 def to_xaf(amount: Decimal, currency: Currency) -> Decimal:
     rate = EUR_TO_XAF if currency is Currency.EUR else Decimal(1)
-    return (amount * rate).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    rounded = (amount * rate).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    if rounded == 0 and amount != 0:
+        raise AmountTooSmallError
+    return rounded

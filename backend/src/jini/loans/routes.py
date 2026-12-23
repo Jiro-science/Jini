@@ -20,6 +20,7 @@ from jini.capital.amounts import Currency, to_xaf
 from jini.capital.models import Shareholder
 from jini.capital.service import CHAIN, holders
 from jini.company_settings.service import current
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
@@ -55,8 +56,8 @@ class LoanIn(BaseModel):
     lender_name: str | None = Field(default=None, max_length=140)
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     currency: Literal["XAF", "EUR"] = "XAF"
-    granted_on: date
-    maturity_on: date | None = None
+    granted_on: EntryDate
+    maturity_on: EntryDate | None = None
     monthly_interest_rate: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=4)
     conditions: str | None = Field(default=None, max_length=1000)
     rationale: str = Field(max_length=500)
@@ -85,7 +86,7 @@ class RepaymentIn(BaseModel):
     kind: Literal["principal", "interest"]
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     currency: Literal["XAF", "EUR"] = "XAF"
-    paid_on: date
+    paid_on: EntryDate
     rationale: str = Field(max_length=500)
 
     @field_validator("rationale")

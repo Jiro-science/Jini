@@ -24,6 +24,7 @@ from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.commitments.models import Commitment, CommitmentAmount, CommitmentEvent
 from jini.commitments.service import State, outdated_expenses, states
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.expenses.models import ExpenseCategory
 from jini.expenses.service import CHAIN
@@ -67,7 +68,7 @@ def _why(value: str) -> str:
 class AmountIn(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     currency: Literal["XAF", "EUR"] = "XAF"
-    valid_from: date
+    valid_from: EntryDate
     rationale: str = Field(max_length=500)
 
     @field_validator("rationale")
@@ -84,9 +85,9 @@ class CommitmentIn(BaseModel):
     category_id: uuid.UUID
     rationale: str = Field(max_length=500)
     periodicity: Literal["monthly", "quarterly", "yearly"]
-    first_due_on: date
+    first_due_on: EntryDate
     auto_renew: bool = True
-    termination_deadline: date | None = None
+    termination_deadline: EntryDate | None = None
     reminder_days: int = Field(default=30, ge=1, le=365)
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     currency: Literal["XAF", "EUR"] = "XAF"

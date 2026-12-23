@@ -27,6 +27,7 @@ from jini.capital.models import CapitalMovement
 from jini.capital.service import current_status, holders
 from jini.capital.service import events_of as movement_events
 from jini.company_settings.service import current
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.expenses.models import Expense, ExpenseCategory
 from jini.expenses.routes import ExpenseIn, after_submit, create_expense
@@ -329,7 +330,7 @@ class AssetIn(BaseModel):
     category: str = Field(max_length=60)
     department_id: uuid.UUID | None = None
     origin: Literal["purchase", "donation", "in_kind_contribution"]
-    acquired_on: date
+    acquired_on: EntryDate
     rationale: str = Field(max_length=500)
     state: Literal["new", "good", "needs_repair"] = "new"
     assignee_id: uuid.UUID | None = None
