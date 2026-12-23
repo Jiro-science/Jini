@@ -143,6 +143,48 @@ class ExpensePayment(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ExpenseCorrection(Base):
+    """Correction d'une dépense payée (ADR-0055) : la différence, jamais la dépense elle-même."""
+
+    __tablename__ = "expense_corrections"
+    __table_args__ = (
+        CheckConstraint("difference_xaf <> 0", name="difference_not_zero"),
+        CheckConstraint("char_length(rationale) BETWEEN 3 AND 500", name="rationale_length"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    expense_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Expense.id), index=True)
+    difference_xaf: Mapped[Decimal] = mapped_column(Numeric(20, 0))
+    rationale: Mapped[str] = mapped_column(Text)
+    proposed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ExpenseCorrectionDecision(Base):
+    """Décision du Président sur une correction : une seule, définitive."""
+
+    __tablename__ = "expense_correction_decisions"
+    __table_args__ = (
+        CheckConstraint("kind IN ('approved', 'rejected')", name="kind_known"),
+        CheckConstraint("kind = 'approved' OR char_length(reason) >= 3", name="reason_required"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    # Nom écrit : le nom calculé dépasse les 63 caractères de PostgreSQL.
+    correction_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(ExpenseCorrection.id, name="fk_expense_correction_decisions_correction"),
+        unique=True,
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(Text)
+    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PayoutMethod(Base):
     """Moyen de remboursement des notes de frais, saisi par l'employé (décision du porteur,
     17 novembre 2026) : virement sur RIB, ou mobile money (Airtel Money, Moov Money).

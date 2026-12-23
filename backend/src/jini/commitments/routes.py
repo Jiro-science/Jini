@@ -5,7 +5,7 @@
 - Rien ne se modifie : un nouveau montant s'ajoute avec sa date d'effet (RG-15) ; suspension,
   reprise et arrêt sont des événements avec leur pourquoi ; un arrêt est définitif.
 - Un montant corrigé après coup ne change aucune dépense : celles qui portent l'ancien montant sont
-  signalées à la finance (#213), qui les refuse ou les annule par le circuit habituel.
+  signalées à la finance (#213), qui les refuse, les annule ou les corrige (circuit habituel).
 """
 
 import uuid
@@ -145,6 +145,7 @@ class OutdatedOut(BaseModel):
     amount_xaf: Decimal
     expected_xaf: Decimal
     paid: bool
+    correcting: bool
 
 
 class CommitmentOut(BaseModel):
@@ -256,6 +257,7 @@ def _out(
                         amount_xaf=o.amount_xaf,
                         expected_xaf=o.expected_xaf,
                         paid=o.paid,
+                        correcting=o.correcting,
                     )
                     for o in outdated.get(c.id, [])
                 ],

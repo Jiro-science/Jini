@@ -357,6 +357,10 @@ GUIDE: tuple[Section, ...] = (
                 "Vous seul voyez les coordonnées de remboursement en entier. Chaque "
                 "consultation est notée."
             ),
+            (
+                "Payée au mauvais montant ? Ouvrez-la, puis « Corriger le montant ». Le "
+                "Président valide, et l'ancien montant reste dans l'historique."
+            ),
         ),
     ),
     Section(

@@ -25,7 +25,15 @@ from jini.commitments.models import (
     CommitmentReminder,
 )
 from jini.expenses.models import Expense, ExpenseEvent, ExpensePayment
-from jini.expenses.service import CHAIN, as_policy, circuit_for, events_of, threshold
+from jini.expenses.service import (
+    CHAIN,
+    as_policy,
+    circuit_for,
+    corrected,
+    corrections_of,
+    events_of,
+    threshold,
+)
 from jini.mail import MailSender, NotificationTitle
 from jini.policies import commitments as policy
 from jini.policies import expenses as expense_policy
@@ -119,6 +127,8 @@ class Outdated:
     amount_xaf: Decimal
     expected_xaf: Decimal
     paid: bool
+    # Une correction attend déjà le Président : la finance n'a plus rien à faire.
+    correcting: bool
 
 
 def outdated_expenses(db: Session, items: list[State]) -> dict[uuid.UUID, list[Outdated]]:
@@ -127,8 +137,9 @@ def outdated_expenses(db: Session, items: list[State]) -> dict[uuid.UUID, list[O
     found: dict[uuid.UUID, list[Outdated]] = defaultdict(list)
     if not ids:
         return found
+    corrections = corrections_of(db, ids)
     charged = {
-        row_id: amount
+        row_id: corrected(amount, corrections[row_id])
         for row_id, amount in db.execute(
             select(Expense.id, Expense.amount_xaf).where(Expense.id.in_(ids))
         )
@@ -156,7 +167,13 @@ def outdated_expenses(db: Session, items: list[State]) -> dict[uuid.UUID, list[O
             expected = state.amount_at(o.due_on)
             if expected is not None and policy.is_outdated(amount, state.dated, o.due_on, closed):
                 found[state.commitment.id].append(
-                    Outdated(o.due_on, amount, expected, payment == "paid")
+                    Outdated(
+                        o.due_on,
+                        amount,
+                        expected,
+                        paid=payment == "paid",
+                        correcting=any(c.decision is None for c in corrections[o.expense_id]),
+                    )
                 )
     return found
 

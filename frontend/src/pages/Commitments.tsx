@@ -150,7 +150,7 @@ export default function Commitments() {
                     status={
                       c.can_answer
                         ? { label: 'Toujours utile ?', tone: 'attente' }
-                        : c.outdated_expenses.some((e) => !e.paid)
+                        : c.outdated_expenses.some((e) => !e.correcting)
                           ? { label: 'Dépense à revoir', tone: 'attente' }
                           : { label: STATUS[c.status], tone: TONE[c.status] }
                     }
@@ -396,9 +396,11 @@ function Commitment({
                   {formatXaf(e.expected_xaf)}
                 </strong>
                 <small>
-                  {e.paid
-                    ? 'Déjà payée.'
-                    : 'À refuser ou à annuler dans « Dépenses », puis à saisir au bon montant.'}
+                  {e.correcting
+                    ? 'Payée. La correction attend le Président.'
+                    : e.paid
+                      ? 'Payée : « Corriger le montant » dans « Dépenses ».'
+                      : 'À refuser ou à annuler dans « Dépenses », puis à saisir au bon montant.'}
                 </small>
               </li>
             ))}

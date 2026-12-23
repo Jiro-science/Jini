@@ -30,6 +30,8 @@ from jini.db.session import db_session
 from jini.expenses.models import (
     Expense,
     ExpenseCategory,
+    ExpenseCorrection,
+    ExpenseCorrectionDecision,
     ExpenseEvent,
     ExpenseFile,
     ExpensePayment,
@@ -38,6 +40,8 @@ from jini.expenses.service import (
     CHAIN,
     as_policy,
     circuit_for,
+    corrected,
+    corrections_of,
     departments_of,
     events_of,
     heads_of,
@@ -51,6 +55,7 @@ from jini.identity.permissions import Permission, effective_permissions, require
 from jini.identity.sessions import CurrentSession, now
 from jini.mail import NotificationTitle
 from jini.organisation.models import Department, PersonProfile
+from jini.policies import expense_corrections as correction_policy
 from jini.policies import expenses as policy
 
 router = APIRouter(tags=["expenses"])
@@ -127,13 +132,28 @@ class ReasonIn(BaseModel):
         return _clean(value)
 
 
+class CorrectionOut(BaseModel):
+    """Écriture liée à une dépense payée au mauvais montant (ADR-0055)."""
+
+    id: uuid.UUID
+    difference_xaf: Decimal
+    rationale: str
+    by: str
+    at: datetime
+    status: str
+    rejection_reason: str | None
+    can_decide: bool
+
+
 class ExpenseOut(BaseModel):
     id: uuid.UUID
     department: str
     category: str
     amount_original: Decimal
     currency: str
+    # Montant qui compte, corrections validées comprises ; `initial_xaf` : celui d'avant.
     amount_xaf: Decimal
+    initial_xaf: Decimal | None
     spent_on: date
     due_on: date | None
     description: str
@@ -151,6 +171,8 @@ class ExpenseOut(BaseModel):
     paid_on: date | None
     cancel_reason: str | None
     can_settle: bool
+    corrections: list[CorrectionOut]
+    can_correct: bool
 
 
 class ExpenseView(BaseModel):
@@ -216,7 +238,12 @@ def _out(
 ) -> list[ExpenseOut]:
     events = events_of(db, [r.id for r in rows])
     payments = payments_of(db, [r.id for r in rows])
-    names = _names(db, {r.author_id for r in rows})
+    corrections = corrections_of(db, [r.id for r in rows])
+    names = _names(
+        db,
+        {r.author_id for r in rows}
+        | {c.row.proposed_by for found in corrections.values() for c in found},
+    )
     departments = {d.id: d.name for d in db.scalars(select(Department))}
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
     files: dict[uuid.UUID, int] = {}
@@ -233,6 +260,8 @@ def _out(
         rejection = next((e.reason for e in events[row.id] if e.kind == "rejected"), None)
         payment = payments.get(row.id)
         settled = payment.kind if payment else None
+        linked = corrections[row.id]
+        amount = corrected(row.amount_xaf, linked)
         paying = policy.payment_status(current, circuit, limit, settled, row.due_on, at.date())
         result.append(
             ExpenseOut(
@@ -241,7 +270,8 @@ def _out(
                 category=categories.get(row.category_id, ""),
                 amount_original=row.amount_original,
                 currency=row.currency,
-                amount_xaf=row.amount_xaf,
+                amount_xaf=amount,
+                initial_xaf=row.amount_xaf if amount != row.amount_xaf else None,
                 spent_on=row.spent_on,
                 due_on=row.due_on,
                 description=row.description,
@@ -258,6 +288,26 @@ def _out(
                 paid_on=payment.paid_on if payment else None,
                 cancel_reason=payment.reason if payment else None,
                 can_settle=policy.may_settle(viewer, current, circuit, limit, settled).allowed,
+                corrections=[
+                    CorrectionOut(
+                        id=c.row.id,
+                        difference_xaf=c.row.difference_xaf,
+                        rationale=c.row.rationale,
+                        by=names.get(c.row.proposed_by, ""),
+                        at=c.row.proposed_at,
+                        status=correction_policy.status(
+                            c.policy, row.author_id, circuit.presidents
+                        ).value,
+                        rejection_reason=c.decision.reason if c.decision else None,
+                        can_decide=correction_policy.may_decide(
+                            viewer, c.policy, row.author_id, circuit.presidents
+                        ).allowed,
+                    )
+                    for c in linked
+                ],
+                can_correct=correction_policy.may_propose(
+                    viewer, row.author_id, circuit.finance, settled, [c.policy for c in linked]
+                ).allowed,
             )
         )
     return result
@@ -715,6 +765,185 @@ def cancel(
     return _settle(request, db, session, expense_id, "cancelled", None, None, body.reason)
 
 
+# --- Correction d'une dépense payée (ADR-0055) ---
+
+
+class CorrectionIn(BaseModel):
+    # Le montant exact ; Jini calcule la différence. Zéro : rien n'aurait dû être payé.
+    amount_xaf: Decimal = Field(ge=0, max_digits=18, decimal_places=0)
+    rationale: str = Field(max_length=500)
+
+    @field_validator("rationale")
+    @classmethod
+    def _rationale(cls, value: str) -> str:
+        return _clean(value)
+
+
+def _locked(
+    db: Session, session: CurrentSession, expense_id: uuid.UUID, at: datetime
+) -> tuple[Expense, policy.Circuit]:
+    """La dépense, si la personne la voit, sous le verrou de ses paiements."""
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"jini.expense.{expense_id}"},
+    )
+    query = select(Expense).where(Expense.id == expense_id)
+    scope = _visible(db, session, at)
+    row = db.scalar(query if scope is None else query.where(scope))
+    if row is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return row, circuit_for(db, row.department_id, at)
+
+
+@router.post("/expenses/{expense_id}/corrections", response_model=ExpenseOut, status_code=201)
+def propose_correction(
+    request: Request,
+    expense_id: uuid.UUID,
+    body: CorrectionIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.EXPENSES_PAY, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ExpenseOut:
+    """La finance propose ; la dépense payée reste telle quelle."""
+    instant = now(request)
+    row, circuit = _locked(db, session, expense_id, instant)
+    payment = payments_of(db, [row.id]).get(row.id)
+    linked = corrections_of(db, [row.id])[row.id]
+    decision = correction_policy.may_propose(
+        session.user_id,
+        row.author_id,
+        circuit.finance,
+        payment.kind if payment else None,
+        [c.policy for c in linked],
+    )
+    if not decision.allowed:
+        raise _refused(409, "expense_correction_refused", decision.reason or "Refusé.")
+    difference = correction_policy.difference(corrected(row.amount_xaf, linked), body.amount_xaf)
+    if difference is None:
+        raise _refused(422, "expense_correction_same", "Ce montant est déjà celui de la dépense.")
+    entry = ExpenseCorrection(
+        expense_id=row.id,
+        difference_xaf=difference,
+        rationale=body.rationale,
+        proposed_by=session.user_id,
+        proposed_at=instant,
+    )
+    db.add(entry)
+    db.flush()
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="expense.correction_proposed",
+        actor_id=session.user_id,
+        resource_type="expense",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"correction_id": entry.id},
+        rationale=body.rationale,
+        context=_context(request),
+        chain=CHAIN,
+    )
+    db.commit()
+    proposed = correction_policy.Correction(session.user_id, difference)
+    waiting = correction_policy.validators(proposed, row.author_id, circuit.presidents)
+    if not waiting:
+        logger.warning("Correction bloquée : aucun valideur éligible")
+    notify(
+        db,
+        request.app.state.mail_sender,
+        waiting or circuit.presidents | circuit.finance,
+        NotificationTitle.EXPENSE_CORRECTION_TO_VALIDATE
+        if waiting
+        else NotificationTitle.EXPENSE_BLOCKED,
+    )
+    limit = threshold(current_settings(request, db))
+    return _out(db, [row], session.user_id, instant, limit)[0]
+
+
+def _decide_correction(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    expense_id: uuid.UUID,
+    correction_id: uuid.UUID,
+    kind: Literal["approved", "rejected"],
+    reason: str | None,
+) -> ExpenseOut:
+    instant = now(request)
+    row, circuit = _locked(db, session, expense_id, instant)
+    # Cherchée parmi celles de cette dépense : jamais celle d'une autre.
+    linked = corrections_of(db, [row.id])[row.id]
+    found = next((c for c in linked if c.row.id == correction_id), None)
+    if found is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    decision = correction_policy.may_decide(
+        session.user_id, found.policy, row.author_id, circuit.presidents
+    )
+    if not decision.allowed:
+        raise _refused(
+            409 if found.decision else 403,
+            "expense_correction_refused",
+            decision.reason or "Refusé.",
+        )
+    db.add(
+        ExpenseCorrectionDecision(
+            correction_id=correction_id,
+            kind=kind,
+            reason=reason,
+            actor_id=session.user_id,
+            occurred_at=instant,
+        )
+    )
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action=f"expense.correction_{kind}",
+        actor_id=session.user_id,
+        resource_type="expense",
+        resource_id=row.id,
+        occurred_at=instant,
+        after={"correction_id": correction_id},
+        rationale=reason,
+        context=_context(request),
+        chain=CHAIN,
+    )
+    db.commit()
+    limit = threshold(current_settings(request, db))
+    return _out(db, [row], session.user_id, instant, limit)[0]
+
+
+@router.post(
+    "/expenses/{expense_id}/corrections/{correction_id}/approve", response_model=ExpenseOut
+)
+def approve_correction(
+    request: Request,
+    expense_id: uuid.UUID,
+    correction_id: uuid.UUID,
+    session: Annotated[
+        CurrentSession, requires(Permission.EXPENSES_VALIDATE, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ExpenseOut:
+    return _decide_correction(request, db, session, expense_id, correction_id, "approved", None)
+
+
+@router.post("/expenses/{expense_id}/corrections/{correction_id}/reject", response_model=ExpenseOut)
+def reject_correction(
+    request: Request,
+    expense_id: uuid.UUID,
+    correction_id: uuid.UUID,
+    body: ReasonIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.EXPENSES_VALIDATE, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> ExpenseOut:
+    return _decide_correction(
+        request, db, session, expense_id, correction_id, "rejected", body.reason
+    )
+
+
 class SummaryLine(BaseModel):
     period: date
     department: str
@@ -753,6 +982,7 @@ def summary(
     detail_from: Decimal = settings.expense_shareholder_detail_xaf
     rows = list(db.scalars(select(Expense).order_by(Expense.spent_on.desc())))
     events = events_of(db, [r.id for r in rows])
+    corrections = corrections_of(db, [r.id for r in rows])
     departments = {d.id: d.name for d in db.scalars(select(Department))}
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
     circuits: dict[uuid.UUID, policy.Circuit] = {}
@@ -769,14 +999,15 @@ def summary(
         department = departments.get(row.department_id, "")
         category = categories.get(row.category_id, "")
         key = (row.spent_on.replace(day=1), department, category)
-        totals[key] = totals.get(key, Decimal(0)) + row.amount_xaf
-        if row.amount_xaf > detail_from:
+        amount = corrected(row.amount_xaf, corrections[row.id])
+        totals[key] = totals.get(key, Decimal(0)) + amount
+        if amount > detail_from:
             large.append(
                 LargeExpense(
                     spent_on=row.spent_on,
                     department=department,
                     category=category,
-                    amount_xaf=row.amount_xaf,
+                    amount_xaf=amount,
                     description=row.description,
                     rationale=row.rationale,
                 )

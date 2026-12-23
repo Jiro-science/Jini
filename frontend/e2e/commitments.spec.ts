@@ -138,7 +138,13 @@ test('a correction says what it replaces, and flags the expense already created'
       },
     ],
     outdated_expenses: [
-      { due_on: '2026-12-05', amount_xaf: '300000', expected_xaf: '350000', paid: false },
+      {
+        due_on: '2026-12-05',
+        amount_xaf: '300000',
+        expected_xaf: '350000',
+        paid: false,
+        correcting: false,
+      },
     ],
   }
   const calls = await mock(page, [RENT, corrected], true)

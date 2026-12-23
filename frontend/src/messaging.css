@@ -461,6 +461,10 @@
   animation: pop 0.22s ease-out;
 }
 
+.conversation-main > .conversation-typing {
+  color: var(--primaire);
+}
+
 .typing-dots {
   display: inline-flex;
   gap: 0.18rem;

@@ -12,7 +12,15 @@ from jini.budgets.models import BudgetAlert, DepartmentBudget
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.expenses.models import Expense
-from jini.expenses.service import as_policy, circuit_for, events_of, heads_of, threshold
+from jini.expenses.service import (
+    as_policy,
+    circuit_for,
+    corrected,
+    corrections_of,
+    events_of,
+    heads_of,
+    threshold,
+)
 from jini.mail import MailSender, NotificationTitle
 from jini.organisation.models import Department
 from jini.policies import budgets as policy
@@ -49,13 +57,14 @@ def budgets_of(db: Session, month: date) -> dict[uuid.UUID, Decimal]:
 
 
 def spent_of(db: Session, month: date, at: datetime, settings: object) -> dict[uuid.UUID, Decimal]:
-    """Dépenses approuvées du mois (date de la dépense), par pôle."""
+    """Dépenses approuvées du mois (date de la dépense), corrections comprises, par pôle."""
     rows = list(
         db.scalars(
             select(Expense).where(Expense.spent_on >= month, Expense.spent_on < next_month(month))
         )
     )
     events = events_of(db, [r.id for r in rows])
+    corrections = corrections_of(db, [r.id for r in rows])
     limit = threshold(settings)
     circuits: dict[uuid.UUID, expense_policy.Circuit] = {}
     totals: dict[uuid.UUID, Decimal] = {}
@@ -66,7 +75,8 @@ def spent_of(db: Session, month: date, at: datetime, settings: object) -> dict[u
             as_policy(row, events[row.id]), circuits[row.department_id], limit
         )
         if state is expense_policy.ExpenseStatus.APPROVED:
-            totals[row.department_id] = totals.get(row.department_id, Decimal(0)) + row.amount_xaf
+            amount = corrected(row.amount_xaf, corrections[row.id])
+            totals[row.department_id] = totals.get(row.department_id, Decimal(0)) + amount
     return totals
 
 

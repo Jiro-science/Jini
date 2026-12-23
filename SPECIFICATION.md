@@ -252,7 +252,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 - **Pas de fondateur** dans le circuit des dépenses.
 - Refus : **motif obligatoire**.
 - Seuil de double validation : réglage courant, 1 000 000 XAF (ADR-0031).
-- **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2.
+- **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2. Une dépense **déjà payée** au mauvais montant se corrige de la même façon, mois clos ou non : une écriture liée porte la différence et son pourquoi, et ne compte qu'une fois validée, dans le mois de la dépense ou, s'il est clos, dans le premier mois ouvert (porteur, 23/12/2026, ADR-0055).
 
 ### 5.4 Pouvoirs et qualités (D33, D52, ADR-0017)
 
@@ -532,7 +532,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Sondage** : résultats toujours visibles, une réponse par personne, modifiable jusqu'à la fermeture. Seules apparaissent et comptent les personnes qui lisent encore la conversation.
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
-- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré.
+- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré, à deux ou en groupe seulement, pas dans les canaux des équipes (porteur, 23/12/2026).
 - Notifications sur l'appareil (§4.10), réglées par conversation : tout, mentions et réponses (défaut d'un canal), ou rien. Chacun peut masquer un canal pour soi, épingler une conversation en haut ou la marquer comme non lue.
 - Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
 

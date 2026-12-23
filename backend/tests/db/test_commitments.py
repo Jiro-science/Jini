@@ -147,7 +147,13 @@ def test_a_corrected_amount_replaces_and_flags_the_expense(
     assert history == [("300000", True), ("350000", False)]
     assert corrected["amounts"][0]["rationale"] == "Bureau de l'équipe opérations"
     assert corrected["outdated_expenses"] == [
-        {"due_on": first, "amount_xaf": "300000", "expected_xaf": "350000", "paid": False}
+        {
+            "due_on": first,
+            "amount_xaf": "300000",
+            "expected_xaf": "350000",
+            "paid": False,
+            "correcting": False,
+        }
     ]
     # La finance seule est avertie ; le référent ne voit pas ce signalement.
     assert flagged(team.finance)
@@ -169,7 +175,7 @@ def test_a_corrected_amount_replaces_and_flags_the_expense(
     assert not flagged(team.finance)
 
 
-def test_a_paid_expense_stays_visible_without_a_task(
+def test_a_paid_expense_is_flagged_until_its_correction_is_approved(
     office: Office,  # noqa: F811
     app_engine: Engine,
     settings: Any,
@@ -199,9 +205,27 @@ def test_a_paid_expense_stays_visible_without_a_task(
     path = f"/api/commitments/{commitment['id']}/amounts"
     corrected = _post(office, team.finance, path, fix).json()
     assert [e["paid"] for e in corrected["outdated_expenses"]] == [True]
-    client, _ = team.as_(team.finance)
-    tasks = [t["kind"] for t in client.get("/api/todo").json()["tasks"]]
-    assert "commitment_expense_outdated" not in tasks
+
+    def flagged() -> bool:
+        client, _ = team.as_(team.finance)
+        tasks = client.get("/api/todo").json()["tasks"]
+        return "commitment_expense_outdated" in [t["kind"] for t in tasks]
+
+    def outdated() -> list[Any]:
+        listed = _list(office, team.finance).json()["commitments"][0]
+        return [e["correcting"] for e in listed["outdated_expenses"]]
+
+    assert flagged() and outdated() == [False]
+    with migrator_engine.begin() as c:
+        expense = c.execute(text("SELECT expense_id FROM jini.commitment_occurrences")).scalar_one()
+    exact = {"amount_xaf": "350000", "rationale": "Loyer corrigé"}
+    proposed = _post(office, team.finance, f"/api/expenses/{expense}/corrections", exact)
+    assert proposed.status_code == 201, proposed.text
+    assert not flagged() and outdated() == [True]  # au Président de décider
+    correction = proposed.json()["corrections"][0]["id"]
+    approved = office.act(team.president, str(expense), f"corrections/{correction}/approve")
+    assert approved.status_code == 200, approved.text
+    assert not flagged() and outdated() == []
 
 
 def test_other_finance_members_are_told_by_mail(

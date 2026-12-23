@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -10,11 +10,14 @@ import file_samples as samples
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
 
 from jini.expenses.service import remind_missing_receipts
 from jini.files.storage import MemoryFileStore
 from jini.identity.roles import Function
 from jini.mail import MemorySender
+from jini.monthly.service import months
+from jini.policies import closing
 
 from .capital_support import MESSAGING_TABLES, Team, _code
 
@@ -106,6 +109,8 @@ def office(team: Team, migrator_engine: Engine, create_user: Any, assign: Any) -
                 "commitment_events",
                 "commitment_amounts",
                 "commitments",
+                "expense_correction_decisions",
+                "expense_corrections",
                 "expense_payments",
                 "payout_methods",
                 "expense_reminders",
@@ -518,6 +523,173 @@ def test_payment_routes_require_a_session(client: TestClient) -> None:
     some = uuid.uuid4()
     assert client.post(f"/api/expenses/{some}/pay", json={}).status_code in (401, 403)
     assert client.post(f"/api/expenses/{some}/cancel", json={}).status_code in (401, 403)
+
+
+# --- Correction d'une dépense payée (ADR-0055) ---
+
+
+def _paid(office: Office, author: str, **extra: Any) -> str:
+    expense = str(office.submit(author, **extra).json()["id"])
+    office.act(office.head, expense, "approve")
+    paid = _pay(office, office.team.finance, expense)
+    assert paid.status_code == 200, paid.text
+    return expense
+
+
+def _correct(office: Office, sub: str, expense: str, amount: str, why: str = "Reçu relu") -> Any:
+    client, csrf = office.team.as_(sub)
+    body = {"amount_xaf": amount, "rationale": why}
+    return client.post(f"/api/expenses/{expense}/corrections", json=body, headers=csrf)
+
+
+def test_finance_corrects_a_paid_expense_and_the_president_decides(
+    office: Office, app_engine: Engine
+) -> None:
+    team = office.team
+    expense = _paid(office, team.employee)
+    # La finance propose ; ni l'employé, ni le responsable, ni le Président.
+    for sub in (team.employee, office.head, team.president):
+        assert _correct(office, sub, expense, "30000").status_code == 403
+    assert _correct(office, team.finance, expense, "30000", " ").status_code == 422
+    assert _correct(office, team.finance, expense, "-1").status_code == 422
+    same = _correct(office, team.finance, expense, "25000")
+    assert same.status_code == 422 and _code(same) == "expense_correction_same"
+    proposed = _correct(office, team.finance, expense, "30000")
+    assert proposed.status_code == 201, proposed.text
+    body = proposed.json()
+    # Rien ne compte avant la validation.
+    assert (body["amount_xaf"], body["initial_xaf"]) == ("25000", None)
+    assert body["corrections"][0]["difference_xaf"] == "5000"
+    assert body["can_correct"] is False
+    assert _code(_correct(office, team.finance, expense, "31000")) == "expense_correction_refused"
+    path = f"corrections/{body['corrections'][0]['id']}"
+    for sub in (team.finance, office.head, team.employee, team.founder):
+        assert office.act(sub, expense, f"{path}/approve").status_code == 403
+    assert "expense_correction" in _todo(office, team.president)
+    assert "expense_correction" not in _todo(office, team.finance)
+    approved = office.act(team.president, expense, f"{path}/approve")
+    assert approved.status_code == 200, approved.text
+    assert (approved.json()["amount_xaf"], approved.json()["initial_xaf"]) == ("30000", "25000")
+    assert office.act(team.president, expense, f"{path}/reject", "Trop tard").status_code == 409
+    assert "expense_correction" not in _todo(office, team.president)
+    # La dépense et son paiement n'ont pas bougé ; les trois écritures sont dans la chaîne.
+    with app_engine.connect() as c:
+        kept = c.execute(
+            text("SELECT amount_xaf FROM jini.expenses WHERE id = :e"), {"e": expense}
+        ).scalar_one()
+        actions = list(
+            c.execute(
+                text(
+                    "SELECT action FROM jini.audit_events WHERE resource_id = :e "
+                    "AND action LIKE 'expense.correction%' ORDER BY occurred_at, action"
+                ),
+                {"e": expense},
+            ).scalars()
+        )
+    assert int(kept) == 25000
+    assert sorted(actions) == ["expense.correction_approved", "expense.correction_proposed"]
+
+
+def test_a_refused_correction_needs_a_reason_and_changes_nothing(office: Office) -> None:
+    team = office.team
+    expense = _paid(office, team.employee)
+    first = _correct(office, team.finance, expense, "0").json()["corrections"][0]["id"]
+    path = f"corrections/{first}/reject"
+    assert office.act(team.president, expense, path, "x").status_code == 422
+    refused = office.act(team.president, expense, path, "Le reçu dit bien 25 000").json()
+    assert refused["amount_xaf"] == "25000" and refused["corrections"][0]["status"] == "rejected"
+    # Une autre peut être proposée ensuite.
+    assert _correct(office, team.finance, expense, "20000").status_code == 201
+
+
+def test_a_correction_belongs_to_its_expense(office: Office) -> None:
+    team = office.team
+    first, second = _paid(office, team.employee), _paid(office, team.employee)
+    mine = _correct(office, team.finance, first, "30000").json()["corrections"][0]["id"]
+    wrong = office.act(team.president, second, f"corrections/{mine}/approve")
+    assert wrong.status_code == 404
+    unknown = office.act(team.president, str(uuid.uuid4()), f"corrections/{mine}/approve")
+    assert unknown.status_code == 404
+
+
+def test_only_a_paid_expense_is_corrected_with_a_recent_sign_in(office: Office) -> None:
+    team = office.team
+    unpaid = office.submit(team.employee).json()["id"]
+    office.act(office.head, unpaid, "approve")
+    assert _correct(office, team.finance, unpaid, "30000").status_code == 409
+    expense = _paid(office, team.employee)
+    correction = _correct(office, team.finance, expense, "30000").json()["corrections"][0]["id"]
+    team.as_(team.president)
+    team.clock.advance(minutes=6)
+    late = office.act(team.president, expense, f"corrections/{correction}/approve")
+    assert late.status_code == 403 and _code(late) == "reauthentication_required"
+
+
+def test_the_president_never_validates_a_correction_of_their_own_expense(office: Office) -> None:
+    team = office.team
+    expense = _paid(office, team.president)
+    blocked = _correct(office, team.finance, expense, "30000").json()["corrections"][0]
+    assert blocked["status"] == "blocked"
+    refused = office.act(team.president, expense, f"corrections/{blocked['id']}/approve")
+    assert refused.status_code == 403
+    assert "expense_correction" not in _todo(office, team.president)
+
+
+def test_totals_follow_an_approved_correction(office: Office, settings: Any) -> None:
+    team = office.team
+    expense = _paid(office, team.employee)
+
+    def spent() -> dict[str, int]:
+        client, _ = team.as_(team.finance)
+        budgets = client.get("/api/budgets?month=2026-11-01").json()["lines"]
+        report = client.get("/api/monthly-report?month=2026-11").json()
+        return {
+            "budget": sum(int(line["spent_xaf"]) for line in budgets),
+            "report": int(report["expenses_xaf"]),
+        }
+
+    before = spent()
+    correction = _correct(office, team.finance, expense, "20000").json()["corrections"][0]["id"]
+    assert spent() == before  # proposée : rien ne bouge
+    office.act(team.president, expense, f"corrections/{correction}/approve")
+    assert spent() == {k: v - 5000 for k, v in before.items()}
+
+
+def test_a_correction_after_closing_counts_in_the_open_month(
+    office: Office, app_engine: Engine, settings: Any
+) -> None:
+    team = office.team
+    expense = _paid(office, team.employee)
+    team.clock.advance(minutes=60 * 24 * 100)  # le mois de la dépense est clos
+    team.clients.clear()  # chacun se reconnecte
+    correction = _correct(office, team.finance, expense, "26000").json()["corrections"][0]["id"]
+    office.act(team.president, expense, f"corrections/{correction}/approve")
+    with Session(app_engine) as db:
+        found = months(db, team.clock.now, settings, 1)
+    assert int(found[date(2026, 11, 1)].expenses_xaf) == 25000  # figé
+    opened = closing.first_open(team.clock.now.date(), 1)
+    assert int(found[opened].expenses_xaf) == 1000
+
+
+def test_corrections_are_append_only(office: Office, app_engine: Engine) -> None:
+    expense = _paid(office, office.team.employee)
+    _correct(office, office.team.finance, expense, "30000")
+    with app_engine.connect() as c:
+        for statement in (
+            "UPDATE jini.expense_corrections SET difference_xaf = 1",
+            "DELETE FROM jini.expense_corrections",
+            "UPDATE jini.expense_correction_decisions SET kind = 'approved'",
+            "DELETE FROM jini.expense_correction_decisions",
+        ):
+            with pytest.raises(Exception, match="permission denied"):
+                c.execute(text(statement))
+            c.rollback()
+
+
+def test_correction_routes_require_a_session(client: TestClient) -> None:
+    base = f"/api/expenses/{uuid.uuid4()}/corrections"
+    for path in (base, f"{base}/{uuid.uuid4()}/approve", f"{base}/{uuid.uuid4()}/reject"):
+        assert client.post(path, json={}).status_code in (401, 403)
 
 
 # --- Moyen de remboursement : RIB ou mobile money, saisi par l'employé (ADR-0034) ---

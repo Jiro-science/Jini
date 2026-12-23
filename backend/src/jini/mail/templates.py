@@ -52,6 +52,8 @@ class NotificationTitle(StrEnum):
     # Paiement par la finance (§6.C) : à payer, ou bloqué faute de payeur éligible.
     EXPENSE_TO_PAY = "Une dépense approuvée attend son paiement"
     EXPENSE_PAYMENT_BLOCKED = "Une dépense approuvée est bloquée : personne ne peut la payer"
+    # Dépense payée au mauvais montant (ADR-0055) : le Président valide la correction.
+    EXPENSE_CORRECTION_TO_VALIDATE = "Une correction de dépense attend votre validation"
     # Moyen de remboursement modifié : l'employé et la finance sont prévenus (fraude au RIB).
     PAYOUT_CHANGED = "Un moyen de remboursement a été modifié dans Jini"
     # Engagement récurrent (§6.D) : le référent confirme avant la date limite de résiliation.

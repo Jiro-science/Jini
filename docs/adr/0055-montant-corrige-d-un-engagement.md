@@ -26,7 +26,20 @@ RG-15 ne disait pas lequel compte, et Jini gardait en pratique l'ancien, sans pr
 - Il apparaît dans « À faire pour moi » de la finance (du Président sans finance), dans la fiche de
   l'engagement pour qui la gère, et par un mail sans montant aux autres membres de la finance.
 
-## Reste ouvert
+## Dépense déjà payée
 
-Une dépense **déjà payée** au mauvais montant est montrée dans la fiche, sans tâche : Jini n'a pas
-encore d'écriture de correction pour une dépense payée. À décider par le porteur.
+Décidé par le porteur le 23 décembre 2026, selon le circuit déjà écrit en SPEC §5.3.
+
+- **La finance propose** le montant exact et son pourquoi, **le Président valide** ou refuse avec un
+  motif. L'auteur de la dépense n'agit jamais ; personne d'éligible → blocage et alerte.
+- La dépense et son paiement ne changent pas. Une écriture liée (`expense_corrections`) porte la
+  différence, une autre (`expense_correction_decisions`) la décision ; les deux sont en ajout seul
+  et inscrites dans la chaîne « validations ». Une correction à la fois.
+- Seule une correction **validée** compte : dans la fiche, le budget du pôle, les totaux des associés
+  et le rapport mensuel. Mois clos : elle compte dans le premier mois ouvert.
+- Le signalement d'un engagement quitte la liste de la finance dès que la correction est proposée,
+  et disparaît une fois validée.
+- Jini n'enregistre pas le versement ou le remboursement de la différence : le pourquoi le dit
+  (choix prudent, la trésorerie #168 étant reportée).
+- Un bien déjà inscrit au patrimoine à partir de cette dépense garde sa valeur d'achat : la
+  correction ne la change pas. À revoir avec le porteur si le cas se présente.
