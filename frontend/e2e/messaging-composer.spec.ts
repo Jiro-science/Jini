@@ -318,6 +318,26 @@ test('keyboard alone: format, priority, send', async ({ page }) => {
   await expect(page.getByTestId('priority-banner')).toHaveCount(0)
 })
 
+test('a format applies to the words selected just before', async ({ page }) => {
+  const sent = await open(page)
+  await field(page).click()
+  await page.keyboard.type('Pneu crevé')
+  await page.getByTestId('open-format').click()
+  // Tout dans la même tâche : le navigateur n'a pas encore annoncé la nouvelle sélection.
+  await page.evaluate(() => {
+    const text = document.querySelector<HTMLElement>('[data-testid=message-field]')
+    const bold = document.querySelector<HTMLElement>('[data-testid=format-bold]')
+    if (!text) return
+    text.focus()
+    getSelection()?.selectAllChildren(text)
+    bold?.focus()
+    bold?.click()
+  })
+  await expect(field(page).locator('b')).toHaveText('Pneu crevé')
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('**Pneu crevé**')
+})
+
 test('the plus menu and the priority are written out', async ({ page }) => {
   await open(page)
   const plus = page.getByTestId('message-plus')
