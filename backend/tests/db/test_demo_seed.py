@@ -6,11 +6,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from jini.demo import seed
+from jini.demo import reset, seed
 from jini.identity.sessions import COOKIE_SESSION
 from jini.mail import MemorySender
 from jini.signatures import certificate
@@ -79,7 +81,9 @@ def check_roles(settings: Any, ids: dict[str, Any]) -> None:
 
 
 @pytest.mark.usefixtures("leave_no_trace", "store")
-def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch: Any) -> None:
+def test_every_step_of_the_demo_data_goes_through(
+    application: Any, monkeypatch: Any, alembic_config: Config, migrator_engine: Engine
+) -> None:
     # Les sessions du jeu s'ouvrent à l'heure réelle : celle de l'API doit avancer aussi.
     monkeypatch.setattr(Clock, "__call__", lambda _self: datetime.now(UTC))
     settings = application.state.settings
@@ -103,6 +107,17 @@ def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch:
     check_roles(settings, result.ids)
     # Une seconde exécution ne recrée rien.
     assert seed.seed(subjects, settings, "").done == []
+
+    # Remise à zéro de la démo Render sur une base pleine (échec du 23/12/2026) : annuler les
+    # migrations remet d'anciennes contraintes, que ces données ne respectent pas.
+    with pytest.raises(IntegrityError):
+        command.downgrade(alembic_config, "base")
+    with migrator_engine.begin() as c:
+        reset.empty(c)
+    command.downgrade(alembic_config, "base")
+    command.upgrade(alembic_config, "head")
+    with migrator_engine.connect() as c:
+        assert c.scalar(text("SELECT count(*) FROM jini.users")) == 0
 
 
 def test_demo_seed_refuses_server_environment_before_zitadel(

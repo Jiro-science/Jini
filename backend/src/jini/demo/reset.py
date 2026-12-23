@@ -3,9 +3,11 @@
 `start-render.sh` la lance avant les migrations quand `JINI_DEMO_RESET` porte un jeton :
 1. `python -m jini.demo.reset check` : code 0 si la remise à zéro doit avoir lieu ; refus en
    production, hors d'une base « demo », sans secret du migrateur, ou si ce jeton a déjà servi ;
-2. `alembic downgrade base` puis `alembic upgrade head` (rôle des migrations) : toutes les
+2. `python -m jini.demo.reset empty` : toutes les tables sont vidées, mêmes garde-fous que `check`.
+   Annuler une migration remet d'anciennes contraintes, que des lignes récentes ne respectent pas ;
+3. `alembic downgrade base` puis `alembic upgrade head` (rôle des migrations) : toutes les
    tables de Jini sont supprimées puis recréées vides ;
-3. `python -m jini.demo.reset mark` : trace `demo.reset` avec l'empreinte du jeton, pour qu'un
+4. `python -m jini.demo.reset mark` : trace `demo.reset` avec l'empreinte du jeton, pour qu'un
    redémarrage de l'instance n'efface pas une seconde fois.
 
 Les comptes Zitadel ne sont pas touchés : l'import des comptes les retrouve par identifiant.
@@ -16,7 +18,7 @@ import logging
 import sys
 from datetime import UTC, datetime
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import Connection, create_engine, inspect, select, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
@@ -62,6 +64,18 @@ def already_done(settings: ResetSettings) -> bool:
         engine.dispose()
 
 
+def empty(connection: Connection) -> None:
+    """Vide toutes les tables de Jini, sauf le numéro de migration."""
+    quote = connection.dialect.identifier_preparer.quote
+    tables = [
+        f"jini.{quote(name)}"
+        for name in inspect(connection).get_table_names(schema="jini")
+        if name != "alembic_version"
+    ]
+    if tables:
+        connection.execute(text(f"TRUNCATE {', '.join(tables)}"))
+
+
 def mark(settings: ResetSettings) -> None:
     engine = create_engine(settings.migrator_database_url())
     try:
@@ -95,6 +109,15 @@ def main(argv: list[str]) -> int:
     if already_done(settings):
         logger.info("Démo : remise à zéro déjà faite pour ce jeton")
         return 1
+    if argv[:1] == ["empty"]:
+        engine = create_engine(settings.migrator_database_url())
+        try:
+            with engine.begin() as connection:
+                empty(connection)
+        finally:
+            engine.dispose()
+        logger.warning("Démo : tables vidées")
+        return 0
     logger.warning("Démo : remise à zéro de la base")
     return 0
 
