@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Dialog from '../components/Dialog'
 import { fetchSaved, saveMessage, type Hit } from './api'
 import { formatWhen } from './dates'
+import { withoutMarks } from './markup'
 
 /** Messages gardés pour plus tard : pour soi seul. */
 export default function Saved({
@@ -57,7 +58,7 @@ export default function Saved({
                   <small>
                     {titleOf(hit.conversation_id)}, {formatWhen(hit.at)}
                   </small>
-                  <span>{hit.excerpt}</span>
+                  <span>{withoutMarks(hit.excerpt)}</span>
                 </button>
                 <button type="button" onClick={() => letGo(hit)} data-testid="saved-remove">
                   Retirer

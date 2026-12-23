@@ -328,7 +328,7 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
     # Avec les droits de la personne qui traite : un signalement n'ouvre aucune fiche (RG-40).
     refs = {m.id: (m.card_kind, m.card_id) for m in rows if m.card_kind and m.card_id}
     contents = cards.visible(request, db, session, refs.values())
-    asked = polls.polls_of(db, box, ids)
+    asked = polls.polls_of(db, box, ids, now(request))
     return ReportOut(
         id=row.id,
         reporter_id=row.reporter_id,

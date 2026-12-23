@@ -502,7 +502,7 @@ def messages_out(
         )
     }
     opened = threads.summaries(db, session.user_id, [r.id for r in rows if r.thread_id is None])
-    asked = polls.polls_of(db, box, ids)
+    asked = polls.polls_of(db, box, ids, now(request))
     saved = set(
         db.scalars(
             select(SavedMessage.message_id).where(

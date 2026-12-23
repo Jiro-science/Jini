@@ -178,7 +178,7 @@ def _page(
         m.id: (m.card_kind, m.card_id) for m in rows if m.id in shown and m.card_kind and m.card_id
     }
     contents = cards.visible(request, db, session, refs.values())
-    asked = polls.polls_of(db, box, list(shown))
+    asked = polls.polls_of(db, box, list(shown), now(request))
     return FormerPage(
         messages=[
             FormerMessage(

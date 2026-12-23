@@ -6,7 +6,8 @@ import { matches } from '../search'
 import { openDirect, searchMessages, type Contact, type Hit, type Line, type Overview } from './api'
 import { formatWhen } from './dates'
 import { failureOf } from './failure'
-import { decodeMentions } from './mentions'
+import { withoutMarks } from './markup'
+import { excerptOf } from './mentions'
 import { fullName, statusOf, unreadOf } from './names'
 import { Face, PersonFace, PersonName } from './people'
 
@@ -225,7 +226,7 @@ export default function Talks({
                           <span className="conversation-main">
                             <strong>{line && titleOf(line)}</strong>
                             <span>
-                              {nameOf(hit.author_id)} : {hit.excerpt}
+                              {nameOf(hit.author_id)} : {withoutMarks(hit.excerpt)}
                             </span>
                           </span>
                           <small>{formatWhen(hit.at)}</small>
@@ -291,7 +292,7 @@ function Entry({
   const waiting = unreadOf(line) > 0 || line.marked_unread
   const text = last
     ? last.excerpt
-      ? decodeMentions(last.excerpt, nameOf).text
+      ? excerptOf(last.excerpt, nameOf)
       : last.has_files
         ? 'Fichier joint'
         : last.has_card

@@ -99,18 +99,22 @@ GUIDE: tuple[Section, ...] = (
             "responsable, le budget du mois et les dépenses à valider.",
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
-            "L'horloge, à côté d'« Envoyer », prévoit l'envoi d'un texte. Il se change ou s'annule "
-            "dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : vous décidez.",
+            "« Aa » ouvre la mise en forme : gras, italique, liste, citation. Ctrl+B et Ctrl+I "
+            "marchent aussi. Entrée envoie ; Maj+Entrée va à la ligne.",
+            "« + », puis « Envoyer plus tard », prévoit l'envoi d'un texte. Il se change ou "
+            "s'annule dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : "
+            "vous décidez.",
             "« Me le rappeler », dans les actions d'un message, vous prévient à l'heure choisie.",
             "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "
             "conversation.",
-            "Le triangle marque un message important, puis urgent. Une conversation réglée sur "
-            "« Rien » reste silencieuse.",
+            "Le bouton « ! Normal » marque un message Important ou Urgent. Une conversation réglée "
+            "sur « Rien » reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
             "« Répondre à ce message », sous un message d'un canal, garde les réponses avec lui. "
             "Vous êtes prévenu là où vous avez écrit ou été mentionné.",
-            "Un sondage demande un avis rapide : une réponse par personne, visible de tous et "
-            "modifiable jusqu'à la clôture. Il ne vaut ni vote, ni décision.",
+            "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de tous "
+            "et modifiable jusqu'à sa fermeture. Seules comptent les personnes qui lisent encore "
+            "la conversation. Il ne vaut ni vote, ni décision.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
             "Une correction garde l'ancien texte 30 jours. Personne ne le voit, sauf la personne "
             "qui traite un signalement de ce message ou d'un message voisin.",
