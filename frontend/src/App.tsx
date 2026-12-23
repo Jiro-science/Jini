@@ -10,6 +10,7 @@ import {
 import Shell from './components/Shell'
 import Welcome from './components/Welcome'
 import { fetchUnread } from './messaging/api'
+import { onRecount } from './messaging/unread'
 import { claimDevice } from './messaging/device'
 import { FULL_PATH, usePanel, WINDOW_PATH } from './messaging/display'
 import { useLive } from './messaging/live'
@@ -147,6 +148,7 @@ function useUnread(account: AccountData | null | undefined): number {
   useLive(userId !== null, (event) => {
     if (event.kind !== 'presence' && event.kind !== 'typing') load()
   })
+  useEffect(() => (userId ? onRecount(load) : undefined), [userId])
   return count
 }
 

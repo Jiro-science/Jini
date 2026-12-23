@@ -66,6 +66,20 @@ export const message = (id: string, seq: number, body: string, more: object = {}
   ...more,
 })
 
+export const ACCOUNT = {
+  given_name: 'Awa',
+  connected_at: '2026-12-18T08:00:00Z',
+  session_expires_at: '2099-01-01T00:00:00Z',
+  previous_login_at: null,
+  functions: ['employee'],
+  capacities: [],
+  permissions: ['own_account.read', 'messaging.use'],
+  passkey_required: false,
+  passkey_count: 1,
+  second_passkey_required: false,
+  bootstrap_review_pending: false,
+}
+
 export async function signIn(page: Page, overview: object) {
   await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }))
   await page.route('**/api/auth/session', (route) =>
@@ -73,19 +87,7 @@ export async function signIn(page: Page, overview: object) {
   )
   await page.route('**/api/me', (route) =>
     route.fulfill({
-      json: {
-        given_name: 'Awa',
-        connected_at: '2026-12-18T08:00:00Z',
-        session_expires_at: '2099-01-01T00:00:00Z',
-        previous_login_at: null,
-        functions: ['employee'],
-        capacities: [],
-        permissions: ['own_account.read', 'messaging.use'],
-        passkey_required: false,
-        passkey_count: 1,
-        second_passkey_required: false,
-        bootstrap_review_pending: false,
-      },
+      json: ACCOUNT,
     }),
   )
   await page.route('**/api/messaging', (route) => route.fulfill({ json: overview }))

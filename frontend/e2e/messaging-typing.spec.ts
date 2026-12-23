@@ -2,7 +2,7 @@
 // dans la liste, à deux ou en groupe, jamais envoyé depuis un canal. Le serveur : test_messaging_*.
 import { expect, test, type Page } from '@playwright/test'
 
-import { ME, message, OTHER, OVERVIEW, signIn, TEAM } from './messaging.ts'
+import { ACCOUNT, ME, message, OTHER, OVERVIEW, signIn, TEAM } from './messaging.ts'
 
 const DIRECT = '00000000-0000-4000-8000-0000000000d1'
 const GROUP = '00000000-0000-4000-8000-0000000000d2'
@@ -29,7 +29,7 @@ const line = (id: string, kind: string, more: object) => ({
   ...more,
 })
 
-async function open(page: Page, id: string) {
+async function open(page: Page, id: string, onRead?: () => Promise<void>) {
   const told: string[] = []
   // Le flux du serveur, remplacé : le test dit lui-même ce qui arrive.
   await page.addInitScript(() => {
@@ -58,9 +58,10 @@ async function open(page: Page, id: string) {
       line(CHANNEL, 'channel', { name: 'Général', team_id: TEAM, general: true }),
     ],
   })
-  await page.route('**/api/messaging/conversations/**', (route) => {
+  await page.route('**/api/messaging/conversations/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/typing')) told.push(path)
+    if (path.endsWith('/read')) await onRead?.()
     if (path.endsWith('/messages'))
       return route.fulfill({
         json: {
@@ -144,4 +145,27 @@ test('writing tells the discussion, never a channel', async ({ page }) => {
   await page.waitForTimeout(500)
   expect(silent).toEqual([])
   expect(told).toHaveLength(1)
+})
+
+test('reading an open channel lowers the count in the menu', async ({ page }) => {
+  // Un canal ne dit à personne qui l'a lu : la page doit relire le nombre d'elle-même.
+  let waiting = 1
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await open(page, CHANNEL, async () => {
+    await held
+    waiting = 0
+  })
+  await page.route('**/api/me', async (route) => {
+    const me = { ...ACCOUNT, user_id: ME }
+    await route.fulfill({ json: me })
+  })
+  await page.route('**/api/messaging/unread', (route) =>
+    route.fulfill({ json: { conversations: waiting } }),
+  )
+  await page.reload()
+  const menu = page.locator('nav a[href="/messagerie"]').first()
+  await expect(menu).toContainText('1')
+  release()
+  await expect(menu).not.toContainText('1')
 })
