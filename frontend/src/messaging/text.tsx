@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react'
 
 import type { Call } from './api'
+import { BULLET, MARKS, QUOTE } from './markup'
 import { CALLS } from './mentions'
 
-// Mise en forme d'un message : gras, italique, listes, liens http(s) et mentions. Le texte reste
+// Mise en forme d'un message : gras, italique, listes, citations, liens http(s) et mentions. Le texte reste
 // du texte : aucun HTML n'est interprété, React échappe tout.
 
-const INLINE =
-  /(\*\*(?=\S)(?:.+?)(?<=\S)\*\*)|(\*(?=\S)(?:[^*]+?)(?<=\S)\*)|(https?:\/\/[^\s<>"]+)|(@\{(?:[0-9a-f-]{36}|all|channel|team)\})/g
+const INLINE = new RegExp(
+  String.raw`${MARKS}|(https?:\/\/[^\s<>"]+)|(@\{(?:[0-9a-f-]{36}|all|channel|team)\})`,
+  'g',
+)
 
 function inline(text: string, nameOf: (id: string) => string, me: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -42,8 +45,8 @@ function inline(text: string, nameOf: (id: string) => string, me: string): React
   return out
 }
 
-const BULLET = /^\s*[-•]\s+/
 const NUMBER = /^\s*\d{1,3}[.)]\s+/
+const MARKED = [BULLET, NUMBER, QUOTE]
 
 export function MessageText({
   body,
@@ -58,12 +61,18 @@ export function MessageText({
   const lines = body.split('\n')
   for (let i = 0; i < lines.length;) {
     const start = i
-    const mark = [BULLET, NUMBER].find((m) => m.test(lines[i] ?? ''))
+    const mark = MARKED.find((m) => m.test(lines[i] ?? ''))
     const same = (line: string | undefined) =>
-      line !== undefined && (mark ? mark.test(line) : !BULLET.test(line) && !NUMBER.test(line))
+      line !== undefined && (mark ? mark.test(line) : !MARKED.some((m) => m.test(line)))
     while (i < lines.length && same(lines[i])) i++
     const part = lines.slice(start, i)
-    if (mark) {
+    if (mark === QUOTE)
+      blocks.push(
+        <blockquote key={start}>
+          {inline(part.map((line) => line.replace(QUOTE, '')).join('\n'), nameOf, me)}
+        </blockquote>,
+      )
+    else if (mark) {
       const items = part.map((line, n) => (
         <li key={start + n}>{inline(line.replace(mark, ''), nameOf, me)}</li>
       ))

@@ -1,0 +1,466 @@
+// Zone d'écriture et sondages (SPEC §6.L, étape F4), API simulée : ce que la personne voit pendant
+// qu'elle écrit, et le texte exact qui part. Les droits sont vérifiés par test_messaging_*.py.
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+import { ME, message, OTHER, OVERVIEW, signIn } from './messaging.ts'
+
+const TALK = '00000000-0000-4000-8000-0000000000aa'
+const POLL = '00000000-0000-4000-8000-0000000000bb'
+const GROUP = {
+  id: TALK,
+  kind: 'group',
+  name: 'Dépôt',
+  named: true,
+  team_id: null,
+  general: false,
+  person_id: null,
+  last: null,
+  unread: 0,
+  mentions: 0,
+  threads_unread: 0,
+  marked_unread: false,
+  pinned: false,
+  private: false,
+  closed: false,
+  hidden: false,
+  notify: 'all',
+}
+
+const poll = (first: string[], second: string[], closed_at: string | null = null) => ({
+  options: [
+    { id: 'jeudi', label: 'Jeudi midi', people: first },
+    { id: 'vendredi', label: 'Vendredi midi', people: second },
+  ],
+  readers: 9,
+  closed_at,
+})
+
+type Sent = { path: string; body: Record<string, unknown> }
+
+async function open(page: Page, first: object = message('m-1', 1, 'Bonjour')) {
+  const sent: Sent[] = []
+  await signIn(page, { ...OVERVIEW, conversations: [GROUP] })
+  await page.route(`**/api/messaging/conversations/${TALK}`, (route) =>
+    route.fulfill({
+      json: {
+        participants: [ME, OTHER],
+        can_write: true,
+        why_not: null,
+        can_change: true,
+        can_pin: true,
+        can_close: false,
+        owners: [],
+        calls: ['all'],
+        pinned: [],
+        threads: [],
+        topics: [],
+        department_id: null,
+        tabs: [],
+        read_until: [],
+        shared: null,
+      },
+    }),
+  )
+  await page.route(`**/api/messaging/conversations/${TALK}/**`, (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.split(`${TALK}/`)[1] ?? ''
+    if (request.method() === 'GET')
+      return route.fulfill({
+        json: { messages: [first], replies: [], notices: [], has_older: false, has_newer: false },
+      })
+    const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
+    if (path === 'messages') {
+      sent.push({ path, body })
+      return route.fulfill({
+        status: 201,
+        json: message(`m-${sent.length + 1}`, sent.length + 1, String(body.body), {
+          priority: body.priority,
+          at: new Date().toISOString(),
+        }),
+      })
+    }
+    return route.fulfill({ json: { done: true } })
+  })
+  await page.goto(`/messagerie#${TALK}`)
+  await expect(page.getByTestId('message-field')).toBeVisible()
+  return sent
+}
+
+const field = (page: Page) => page.getByTestId('message-field')
+const bodyOf = (sent: Sent[]) => sent.at(-1)?.body.body
+
+async function send(page: Page, sent: Sent[]) {
+  const before = sent.length
+  await page.getByTestId('message-send').click()
+  await expect.poll(() => sent.length).toBe(before + 1)
+  await expect(field(page)).toHaveText('')
+}
+
+/** Colle comme un autre site le ferait : du HTML et du texte. */
+async function paste(target: Locator, html: string, text: string) {
+  await target.evaluate(
+    (element, data) => {
+      const transfer = new DataTransfer()
+      transfer.setData('text/html', data.html)
+      transfer.setData('text/plain', data.text)
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      // Firefox remplace par un presse-papiers vide celui qu'on donne au constructeur.
+      Object.defineProperty(event, 'clipboardData', { value: transfer })
+      element.dispatchEvent(event)
+    },
+    { html, text },
+  )
+}
+
+async function photo(page: Page, name: string) {
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/${name}-${test.info().project.name}.png`,
+    })
+}
+
+test('formatting shows as you write, and leaves as the same markup', async ({ page }) => {
+  const sent = await open(page)
+  await expect(page.getByTestId('format-bold')).toHaveCount(0)
+  await field(page).click()
+  await page.getByTestId('open-format').click()
+  // Cliquer puis écrire.
+  await page.getByTestId('format-bold').click()
+  await expect(page.getByTestId('format-bold')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.type('Rappel :')
+  await page.getByTestId('format-bold').click()
+  await page.keyboard.type(' contrôle ')
+  await page.keyboard.press('ControlOrMeta+i')
+  await page.keyboard.type('vendredi')
+  await page.keyboard.press('ControlOrMeta+i')
+  await page.keyboard.press('Shift+Enter')
+  await page.getByTestId('format-list').click()
+  await page.keyboard.type('gilets')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('papiers')
+  await expect(field(page).locator('b')).toHaveText('Rappel :')
+  await expect(field(page).locator('i')).toHaveText('vendredi')
+  await expect(field(page).locator('li')).toHaveText(['gilets', 'papiers'])
+  await expect(field(page)).not.toContainText('*')
+  await photo(page, 'mise-en-forme')
+  // Une puce vide termine la liste, puis une citation.
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.press('Shift+Enter')
+  await page.getByTestId('format-quote').click()
+  await page.keyboard.type('Vu au dépôt')
+  await expect(field(page).locator('blockquote')).toHaveText('Vu au dépôt')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('Merci')
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe(
+    '**Rappel :** contrôle *vendredi*\n- gilets\n- papiers\n> Vu au dépôt\nMerci',
+  )
+  const shown = page.getByTestId('message').last()
+  await expect(shown.locator('strong', { hasText: 'Rappel' })).toBeVisible()
+  await expect(shown.locator('em')).toHaveText('vendredi')
+  await expect(shown.locator('li li, .message-text li')).toHaveText(['gilets', 'papiers'])
+  await expect(shown.locator('blockquote')).toHaveText('Vu au dépôt')
+  await expect(shown.locator('.message-text')).not.toContainText('*')
+})
+
+test('selected words take and lose a format, together too', async ({ page }) => {
+  const sent = await open(page)
+  await field(page).click()
+  await page.keyboard.type('urgent')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+b')
+  await page.keyboard.press('ControlOrMeta+i')
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('***urgent***')
+  await expect(page.getByTestId('message').last().locator('strong em')).toHaveText('urgent')
+
+  await page.getByTestId('open-format').click()
+  await page.keyboard.type('calme')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.getByTestId('format-bold').click()
+  await page.getByTestId('format-bold').click()
+  await page.getByTestId('format-quote').click()
+  await expect(field(page).locator('blockquote')).toHaveText('calme')
+  await page.getByTestId('format-quote').click()
+  await expect(field(page).locator('blockquote')).toHaveCount(0)
+  await page.getByTestId('format-quote').click()
+  await page.getByTestId('format-list').click()
+  await expect(field(page).locator('blockquote')).toHaveCount(0)
+  await expect(field(page).locator('li')).toHaveText('calme')
+  await page.getByTestId('format-list').click()
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('calme')
+})
+
+test('pasting keeps only plain text', async ({ page }) => {
+  const sent = await open(page)
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(request.url()))
+  await field(page).click()
+  await page.keyboard.type('Vu : ')
+  await paste(
+    field(page),
+    '<h1 style="color:red">Titre</h1><img src="/piege.png" onerror="window.pwned=1"><script>window.pwned=1</script><a href="javascript:alert(1)">lien</a>',
+    'Titre <b>brut</b>\r\nligne deux',
+  )
+  await expect(field(page).locator('h1, img, script, a, b, [style]')).toHaveCount(0)
+  await expect(field(page)).toContainText('Titre <b>brut</b>')
+  // Le soulignement n'existe pas dans notre balisage.
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+u')
+  await expect(field(page).locator('u, [style]')).toHaveCount(0)
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('Vu : Titre <b>brut</b>\nligne deux')
+  await expect(page.getByTestId('message').last().locator('b')).toHaveCount(0)
+  expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
+  expect(asked.filter((url) => url.includes('piege'))).toEqual([])
+})
+
+test('a real copy of a formatted message pastes as plain text', async ({ page, browserName }) => {
+  // WebKit sans écran écrit dans le presse-papiers de la machine : on ne le touche pas.
+  test.skip(browserName === 'webkit')
+  const sent = await open(page, message('m-1', 1, '**Rendez-vous** à *8 h*'))
+  await page.getByTestId('message').locator('.message-text').selectText()
+  await page.keyboard.press('ControlOrMeta+c')
+  await field(page).click()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(field(page)).toHaveText('Rendez-vous à 8 h')
+  await expect(field(page).locator('b, strong, i, em, p, [style], [class]')).toHaveCount(0)
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('Rendez-vous à 8 h')
+})
+
+test('undo works, then a mention is chosen with the keyboard', async ({ page }) => {
+  const sent = await open(page)
+  await field(page).click()
+  await page.keyboard.type('Bonjour')
+  await paste(field(page), '', ' à tous')
+  await expect(field(page)).toHaveText('Bonjour à tous')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(field(page)).toHaveText('Bonjour')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+b')
+  await expect(field(page).locator('b')).toHaveCount(1)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(field(page).locator('b')).toHaveCount(0)
+  await page.keyboard.press('End')
+
+  await page.keyboard.type(' @nd')
+  const option = page.getByTestId('mention-option')
+  await expect(option).toHaveCount(1)
+  // Le lecteur d'écran suit la proposition choisie.
+  await expect(field(page)).toHaveAttribute('aria-activedescendant', `mention-${OTHER}`)
+  await page.keyboard.press('Tab')
+  await expect(field(page)).toContainText('Bonjour @Marc Ndong')
+  await expect(option).toHaveCount(0)
+  await page.getByTestId('open-mentions').click()
+  await page.getByRole('option', { name: '@tous' }).click()
+  await page.keyboard.type('merci')
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe(`Bonjour @{${OTHER}} @{all} merci`)
+})
+
+test('keyboard alone: format, priority, send', async ({ page }) => {
+  const sent = await open(page)
+  await field(page).focus()
+  await page.keyboard.type('Pneu crevé')
+  await page.getByTestId('open-format').focus()
+  await page.keyboard.press('Enter')
+  await field(page).focus()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.getByTestId('format-bold').focus()
+  await page.keyboard.press('Enter')
+  // Le bouton rend la main au texte.
+  await expect(field(page)).toBeFocused()
+  await expect(field(page).locator('b')).toHaveText('Pneu crevé')
+
+  const priority = page.getByTestId('message-priority-choice')
+  await expect(priority).toHaveAccessibleName('Priorité du message : Normal')
+  await priority.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: /Normal/ })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('menuitemradio', { name: /Urgent/ })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('message-priority-choice-menu')).toBeHidden()
+  await expect(priority).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('priority-banner')).toContainText('sera marqué Important')
+  await page.getByTestId('message-send').focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]?.body).toMatchObject({ body: '**Pneu crevé**', priority: 'important' })
+  // Le message suivant redevient normal.
+  await expect(page.getByTestId('priority-banner')).toHaveCount(0)
+})
+
+test('a format applies to the words selected just before', async ({ page }) => {
+  const sent = await open(page)
+  await field(page).click()
+  await page.keyboard.type('Pneu crevé')
+  await page.getByTestId('open-format').click()
+  // Tout dans la même tâche : le navigateur n'a pas encore annoncé la nouvelle sélection.
+  await page.evaluate(() => {
+    const text = document.querySelector<HTMLElement>('[data-testid=message-field]')
+    const bold = document.querySelector<HTMLElement>('[data-testid=format-bold]')
+    if (!text) return
+    text.focus()
+    getSelection()?.selectAllChildren(text)
+    bold?.focus()
+    bold?.click()
+  })
+  await expect(field(page).locator('b')).toHaveText('Pneu crevé')
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('**Pneu crevé**')
+})
+
+test('the plus menu and the priority are written out', async ({ page }) => {
+  await open(page)
+  const plus = page.getByTestId('message-plus')
+  await plus.click()
+  await expect(page.getByTestId('message-plus-later')).toHaveAttribute('aria-disabled', 'true')
+  await plus.click()
+  await expect(page.getByTestId('message-plus-menu')).toBeHidden()
+  await field(page).click()
+  await page.keyboard.type('Le véhicule 12 est bloqué à Owendo.')
+  await plus.click()
+  await photo(page, 'menu-plus')
+  const box = await page.getByTestId('message-plus-menu').boundingBox()
+  const view = page.viewportSize()
+  expect(box && view && box.x >= 0 && box.y >= 0).toBe(true)
+  expect(box && view && box.x + box.width <= view.width).toBe(true)
+  await page.getByTestId('message-plus-later').click()
+  await expect(page.getByTestId('schedule')).toBeVisible()
+  await page.getByTestId('dialog-close').click()
+  await plus.click()
+  await page.getByTestId('message-plus-poll').click()
+  await expect(page.getByTestId('new-poll')).toBeVisible()
+  await page.getByTestId('dialog-close').click()
+
+  await page.getByTestId('message-priority-choice').click()
+  await photo(page, 'priorite')
+  await page.getByTestId('message-priority-choice-urgent').click()
+  await expect(page.getByTestId('message-priority-choice')).toHaveText(/Urgent/)
+  await photo(page, 'urgent')
+  await page.getByTestId('priority-remove').click()
+  await expect(page.getByTestId('message-priority-choice')).toHaveText(/Normal/)
+  const wide = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(wide).toBeLessThanOrEqual(0)
+})
+
+test('a message too long is not sent', async ({ page }) => {
+  const sent = await open(page)
+  await field(page).click()
+  await paste(field(page), '', 'a'.repeat(4001))
+  await expect(page.getByTestId('composer')).toContainText('1 caractère de trop')
+  await expect(page.getByTestId('message-send')).toBeDisabled()
+  await page.keyboard.press('Backspace')
+  await send(page, sent)
+  expect(String(bodyOf(sent))).toHaveLength(4000)
+})
+
+test('a poll shows its results before and after my answer, then closes', async ({ page }) => {
+  await open(page, message(POLL, 1, 'Quel jour ?', { poll: poll([OTHER], []) }))
+  const votes: unknown[] = []
+  await page.route(`**/api/messaging/messages/${POLL}/vote`, (route) => {
+    votes.push(route.request().postDataJSON())
+    return route.fulfill({
+      json: message(POLL, 1, 'Quel jour ?', { poll: poll([OTHER], [ME]) }),
+    })
+  })
+  await page.route(`**/api/messaging/messages/${POLL}/close-poll`, (route) =>
+    route.fulfill({
+      json: message(POLL, 1, 'Quel jour ?', {
+        poll: poll([OTHER], [ME], '2026-12-23T17:00:00Z'),
+      }),
+    }),
+  )
+  const options = page.getByTestId('poll-option')
+  await expect(options.nth(0)).toContainText('100 %')
+  await expect(options.nth(1)).toContainText('0 %')
+  await expect(page.getByTestId('poll-turnout')).toHaveText('1 personne a voté sur 9')
+  await photo(page, 'sondage-avant')
+
+  await options.nth(1).click()
+  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(options.nth(0)).toHaveAttribute('aria-pressed', 'false')
+  await expect(options.nth(1)).toContainText('50 %')
+  await expect(page.getByTestId('poll-hint')).toContainText('Vendredi midi')
+  expect(votes).toEqual([{ option_id: 'vendredi' }])
+  // Le score finit de glisser avant la capture.
+  await page.mouse.move(0, 0)
+  await expect
+    .poll(() =>
+      page.locator('.poll-fill').evaluateAll((all) => new Set(all.map((e) => e.clientWidth)).size),
+    )
+    .toBe(1)
+  await photo(page, 'sondage-apres')
+  // Le nom des votants : à la demande seulement.
+  await expect(page.getByTestId('poll')).not.toContainText('Marc Ndong')
+  await page.getByTestId('poll-voters').click()
+  await expect(page.getByTestId('poll-voters-list')).toContainText('Marc Ndong')
+  await page.getByTestId('dialog-close').click()
+
+  await page.getByTestId('poll-close').click()
+  await page.getByTestId('poll-close-confirm').click()
+  await expect(page.getByTestId('poll-closed')).toBeVisible()
+  await expect(page.getByTestId('poll').getByRole('button', { pressed: true })).toHaveCount(0)
+  await expect(page.getByTestId('poll-hint')).toContainText('Égalité')
+  await photo(page, 'sondage-ferme')
+})
+
+test('a sent or planned message is corrected with its formatting', async ({ page }) => {
+  const body = `**Rendez-vous** @{${OTHER}}\n- gilets`
+  await open(page, message('m-1', 1, body))
+  const edits: unknown[] = []
+  await page.route('**/api/messaging/messages/m-1/edit', (route) => {
+    edits.push(route.request().postDataJSON())
+    return route.fulfill({ json: message('m-1', 1, body, { edited: true }) })
+  })
+  await page.getByTestId('message').hover()
+  await page.getByTestId('message-more').click()
+  await page.getByTestId('message-edit').click()
+  await expect(field(page).locator('b')).toHaveText('Rendez-vous')
+  await expect(field(page).locator('li')).toHaveText('gilets')
+  await expect(field(page)).toContainText('@Marc Ndong')
+  await expect(field(page)).not.toContainText('*')
+  await field(page).focus()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' jaunes')
+  await page.getByTestId('message-send').click()
+  await expect.poll(() => edits).toEqual([{ body: `${body} jaunes`, title: '' }])
+
+  const planned = {
+    id: 'p-1',
+    conversation_id: TALK,
+    thread_id: null,
+    body,
+    priority: 'normal',
+    send_at: '2099-01-01T08:00:00Z',
+    state: 'waiting',
+  }
+  await page.route('**/api/messaging/later', (route) =>
+    route.fulfill({ json: { scheduled: [planned], reminders: [] } }),
+  )
+  await page.route('**/api/messaging/scheduled/p-1/edit', (route) => {
+    edits.push(route.request().postDataJSON())
+    return route.fulfill({ json: planned })
+  })
+  const back = page.getByTestId('thread-back')
+  if (await back.isVisible()) await back.click()
+  await page.getByTestId('own-menu').click()
+  await page.getByTestId('open-later').click()
+  await expect(page.getByTestId('scheduled').locator('strong', { hasText: 'Rendez' })).toBeVisible()
+  await page.getByTestId('scheduled-edit').click()
+  await expect(page.getByTestId('scheduled-body').locator('b')).toHaveText('Rendez-vous')
+  await photo(page, 'modifier-prevu')
+  await page.getByTestId('scheduled-next').click()
+  await page.getByTestId('when-tomorrow').click()
+  await expect.poll(() => edits.length).toBe(2)
+  expect(edits[1]).toMatchObject({ body })
+})

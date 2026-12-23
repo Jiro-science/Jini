@@ -268,6 +268,27 @@ def test_only_a_participant_answers(chat: Chat, team: Team) -> None:
     assert _refusal(response) == (404, "poll_not_found")
 
 
+def test_only_current_readers_count_in_a_poll(chat: Chat, team: Team) -> None:
+    group = chat.group(team.employee, team.finance, team.president)
+    poll = _ask(chat, team.employee, group)
+    assert poll["poll"]["readers"] == 3
+    first = poll["poll"]["options"][0]["id"]
+    vote = f"/messages/{poll['id']}/vote"
+    for sub in (team.finance, team.president):
+        assert chat.post(sub, vote, {"option_id": first}).status_code == 200
+    president, finance = chat.id(team.president), chat.id(team.finance)
+    shown = _shown(chat, team.employee, group, poll["id"])
+    assert set(_answers(shown)[0]) == {president, finance}
+
+    # Une personne partie : ni son nom, ni sa réponse.
+    chat.post(team.employee, f"/conversations/{group}/participants/remove", {"person_id": finance})
+    shown = _shown(chat, team.employee, group, poll["id"])
+    assert (_answers(shown), shown["poll"]["readers"]) == ([[president], []], 2)
+    # Un sondage fermé suit la même règle.
+    closed = chat.post(team.employee, f"/messages/{poll['id']}/close-poll").json()
+    assert (_answers(closed), closed["poll"]["readers"]) == ([[president], []], 2)
+
+
 def test_simultaneous_answers_leave_one(chat: Chat, team: Team, app_engine: Engine) -> None:
     group = chat.group(team.employee, team.finance)
     poll = _ask(chat, team.employee, group)

@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from jini.identity.sessions import CurrentSession, now
 from jini.messaging import cards, polls, service
-from jini.messaging.access import DB, Reader, cipher, conversation, refused, reveal
+from jini.messaging.access import DB, Reader, cipher, conversation, refused, reveal, reveal_title
 from jini.messaging.models import Attachment, Conversation, Message
 from jini.policies import messaging as policy
 
@@ -52,6 +52,7 @@ class FormerMessage(BaseModel):
     seq: int
     author_id: uuid.UUID
     forwarded_author: uuid.UUID | None
+    title: str | None
     body: str | None
     deleted: bool
     at: datetime
@@ -178,7 +179,7 @@ def _page(
         m.id: (m.card_kind, m.card_id) for m in rows if m.id in shown and m.card_kind and m.card_id
     }
     contents = cards.visible(request, db, session, refs.values())
-    asked = polls.polls_of(db, box, list(shown))
+    asked = polls.polls_of(db, box, list(shown), now(request))
     return FormerPage(
         messages=[
             FormerMessage(
@@ -188,7 +189,8 @@ def _page(
                 forwarded_author=origins.get(m.forwarded_from)
                 if m.forwarded_from and m.id in shown
                 else None,
-                body=reveal(box, then.get(m.id, m.body), m.id) if m.id in shown else None,
+                title=reveal_title(box, then.get(m.id, m).title, m.id) if m.id in shown else None,
+                body=reveal(box, then.get(m.id, m).body, m.id) if m.id in shown else None,
                 deleted=m.id not in shown,
                 at=m.created_at,
                 attachments=files.get(m.id, []),

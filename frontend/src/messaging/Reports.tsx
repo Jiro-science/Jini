@@ -84,6 +84,7 @@ export default function Reports({
                     data-testid="reported-message"
                   >
                     <strong>{nameOf(m.author_id)}</strong> <small>{formatDate(m.at)}</small>
+                    {m.title && <h3 className="message-title">{m.title}</h3>}
                     {m.body === null ? (
                       <p className="message-deleted">Message effacé</p>
                     ) : (
@@ -96,6 +97,7 @@ export default function Reports({
                           {m.replaced.map((old, n) => (
                             <li key={n}>
                               <small>Remplacé le {formatDate(old.replaced_at)}</small>
+                              {old.title && <h3 className="message-title">{old.title}</h3>}
                               {old.body === null ? (
                                 <p className="message-deleted">Texte effacé</p>
                               ) : (

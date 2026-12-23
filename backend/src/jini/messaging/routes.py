@@ -47,6 +47,7 @@ from jini.messaging import (
     service,
     tabs,
     threads,
+    topics,
 )
 from jini.messaging.access import (
     DB,
@@ -58,13 +59,17 @@ from jini.messaging.access import (
     check,
     cipher,
     conversation,
+    headed,
     hub,
     locked_message,
     message,
     names,
     refused,
     reveal,
+    reveal_title,
+    seal_title,
     settled,
+    title_of,
     writable,
 )
 from jini.messaging.cipher import Cipher, UnreadableContentError
@@ -92,12 +97,15 @@ router = APIRouter(prefix="/messaging", tags=["messaging"])
 
 MAX_BODY = 4000
 MAX_FILES = 10
-# Réponses montrées sous une publication, avant de demander les autres.
+# Réponses montrées sous un message de canal, avant de demander les autres.
 REPLIES = 3
 PAGE = 50
 # Fils suivis montrés dans les détails d'un canal.
 FOLLOWED = 20
 EXCERPT = 140
+MAX_TITLE = 120
+# Photos montrées à côté du nombre de réponses.
+REPLIERS = 3
 # Recherche : messages les plus récents parcourus, et résultats rendus.
 SEARCHED, FOUND = 20_000, 50
 IMAGES = {FileKind.JPEG, FileKind.PNG}
@@ -127,16 +135,26 @@ def _clean(body: str) -> str:
 
 def _one_line(name: str) -> str:
     """Un nom sert de titre de notification : visible, sur une ligne, sans inversion."""
-    name = " ".join(_clean(name).split())
+    return _visible(" ".join(_clean(name).split()), MAX_NAME)
+
+
+def _visible(line: str, longest: int) -> str:
     # Après le nettoyage, qui peut allonger le texte.
-    if len(name) > MAX_NAME:
+    if len(line) > longest:
         raise ValueError("nom trop long")
-    if not any(unicodedata.category(c)[0] in "LNPS" and c not in BLANKS for c in name):
+    if not any(unicodedata.category(c)[0] in "LNPS" and c not in BLANKS for c in line):
         raise ValueError("nom vide")
-    return name
+    return line
+
+
+def _topic(title: str) -> str:
+    """Titre d'un sujet, sous les mêmes règles qu'un nom ; vide : pas de titre."""
+    line = " ".join(_clean(title).split())
+    return _visible(line, MAX_TITLE) if line else ""
 
 
 Name = Annotated[str, StringConstraints(max_length=MAX_NAME), AfterValidator(_one_line)]
+Title = Annotated[str, StringConstraints(max_length=MAX_TITLE), AfterValidator(_topic)]
 # Numéro d'un message, dans les bornes de la base.
 Seq = Annotated[int, Field(ge=0, le=2**63 - 1)]
 
@@ -257,12 +275,16 @@ class ThreadOut(BaseModel):
     replies: int
     unread: int
     last_at: datetime
+    # Les dernières personnes qui ont répondu.
+    people: list[uuid.UUID]
 
 
 class MessageOut(BaseModel):
     id: uuid.UUID
     seq: int
     author_id: uuid.UUID
+    # Sujet d'un canal.
+    title: str | None
     body: str | None
     deleted: bool
     edited: bool
@@ -284,8 +306,10 @@ class MessageOut(BaseModel):
 
 class MessagePage(BaseModel):
     messages: list[MessageOut]
-    # Canal : les dernières réponses de chaque publication de la page.
+    # Canal : les dernières réponses à chaque message de la page.
     replies: list[MessageOut] = []
+    # Canal : lignes de rappel dont la place est dans la page.
+    notices: list[topics.ReplyNotice] = []
     has_older: bool
     has_newer: bool
 
@@ -319,6 +343,8 @@ class ConversationOut(BaseModel):
     pinned: list[MessageOut]
     # Fils que la personne suit : les nouveautés d'abord.
     threads: list[MessageOut]
+    # Sujets actifs depuis 30 jours, le plus récent d'abord.
+    topics: list[topics.TopicOut]
     # Canal d'un pôle : le pôle, et les onglets de Jini ouverts à cette personne.
     department_id: uuid.UUID | None
     tabs: list[tabs.Tab]
@@ -341,6 +367,7 @@ class Hit(BaseModel):
     message_id: uuid.UUID
     thread_id: uuid.UUID | None
     author_id: uuid.UUID
+    title: str | None
     excerpt: str
     at: datetime
 
@@ -383,6 +410,7 @@ class PersonIn(BaseModel):
 
 
 class MessageIn(BaseModel):
+    title: Title = ""
     body: str = Field(default="", max_length=MAX_BODY)
     reply_to: uuid.UUID | None = None
     attachments: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_FILES)
@@ -392,6 +420,8 @@ class MessageIn(BaseModel):
 
 
 class EditIn(BaseModel):
+    # Absent : le titre ne change pas ; vide : il est retiré.
+    title: Title | None = None
     body: str = Field(min_length=1, max_length=MAX_BODY)
 
 
@@ -502,7 +532,8 @@ def messages_out(
         )
     }
     opened = threads.summaries(db, session.user_id, [r.id for r in rows if r.thread_id is None])
-    asked = polls.polls_of(db, box, ids)
+    said = threads.repliers(db, list(opened), REPLIERS)
+    asked = polls.polls_of(db, box, ids, now(request))
     saved = set(
         db.scalars(
             select(SavedMessage.message_id).where(
@@ -539,7 +570,10 @@ def messages_out(
         if source is None:
             return None
         # Citation d'un message d'avant l'arrivée de la personne : son texte reste caché.
-        shown = body_of(box, source) if source.seq > hidden_until else None
+        hidden = source.seq <= hidden_until
+        shown = None if hidden else body_of(box, source)
+        if shown is not None:
+            shown = headed(title_of(box, source), shown)
         return ReplyOut(id=source.id, author_id=source.author_id, excerpt=_excerpt(shown))
 
     return [
@@ -547,6 +581,7 @@ def messages_out(
             id=row.id,
             seq=row.seq,
             author_id=row.author_id,
+            title=title_of(box, row),
             body=body_of(box, row),
             deleted=row.deleted_at is not None,
             edited=row.edited_at is not None and row.deleted_at is None,
@@ -567,7 +602,9 @@ def messages_out(
             saved=row.id in saved,
             poll=asked.get(row.id),
             thread_id=row.thread_id,
-            thread=ThreadOut(replies=t.replies, unread=t.unread, last_at=t.last_at)
+            thread=ThreadOut(
+                replies=t.replies, unread=t.unread, last_at=t.last_at, people=said.get(row.id, [])
+            )
             if (t := opened.get(row.id))
             else None,
         )
@@ -729,7 +766,8 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
             return None
         return LastMessage(
             author_id=m.author_id,
-            excerpt=_excerpt(push.plain(body_of(box, m) or "", known)) or None,
+            excerpt=_excerpt(push.plain(headed(title_of(box, m), body_of(box, m) or ""), known))
+            or None,
             has_files=m.id in with_files,
             has_card=m.card_kind is not None and m.deleted_at is None,
             at=m.created_at,
@@ -1071,6 +1109,11 @@ def detail(
         calls=[word for word in policy.CALLS if policy.may_call(me, seen.rule, word).allowed],  # type: ignore[misc]
         pinned=messages_out(request, db, session, pinned, seen.hidden_until),
         threads=followed,
+        topics=topics.topics(
+            db, cipher(request), me.id, seen, topics.ACTIVE, at - policy.TOPIC_ACTIVE
+        )[0]
+        if channel
+        else [],
         department_id=department,
         tabs=tabs.tabs_of(db, session, department, at),
         read_until=read_until,
@@ -1185,11 +1228,24 @@ def messages(
         if thread is None and seen.rule.is_channel
         else []
     )
+    has_older = bool(rows) and exists(Message.seq < rows[0].seq)
+    has_newer = bool(rows) and exists(Message.seq > rows[-1].seq)
+    notices = []
+    if thread is None and seen.rule.is_channel:
+        # Pages bout à bout : chaque ligne de rappel est dans une seule.
+        start = rows[0].seq if has_older else 0
+        end = rows[-1].seq if has_newer else None
+        if around is None and after is not None:
+            start = after
+        elif around is None and before is not None:
+            end = before
+        notices = topics.notices(db, cipher(request), seen, start, end)
     return MessagePage(
         messages=messages_out(request, db, session, rows, seen.hidden_until),
         replies=messages_out(request, db, session, replies, seen.hidden_until),
-        has_older=bool(rows) and exists(Message.seq < rows[0].seq),
-        has_newer=bool(rows) and exists(Message.seq > rows[-1].seq),
+        notices=notices,
+        has_older=has_older,
+        has_newer=has_newer,
     )
 
 
@@ -1227,6 +1283,8 @@ def send(
         raise refused(422, "message_empty", "Écrivez un message ou joignez un fichier.")
     check(service.may_call(me, seen, body))
     root = _root(db, me, seen, data.thread_id) if data.thread_id else None
+    if data.title:
+        check(policy.may_have_title(seen.rule, reply=root is not None))
     if data.reply_to is not None:
         cited, _ = message(db, me, data.reply_to)
         elsewhere = cited.conversation_id != seen.row.id or (
@@ -1258,6 +1316,7 @@ def send(
         author_id=me.id,
         kind="file" if wanted and not body else "text",
         body=box.encrypt(body.encode(), identifier),
+        title=seal_title(box, data.title, identifier),
         reply_to=data.reply_to,
         priority=data.priority,
         card_kind=data.card.kind if data.card else None,
@@ -1284,7 +1343,7 @@ def deliver(
     at: datetime,
 ) -> None:
     """Un message vient d'être écrit : lu par son auteur, annoncé, notifié."""
-    notice = delivery.announce(db, seen, row, body)
+    notice = delivery.announce(db, cipher(request), seen, row, body)
     background.add_task(
         push.send_message,
         engine_for(request.app.state.settings, request.app.state),
@@ -1327,10 +1386,15 @@ def edit(
     if not body:
         raise refused(422, "message_empty", "Écrivez un message, ou supprimez-le.")
     before = body_of(box, row) or ""
-    if body != before:
+    title_before = title_of(box, row) or ""
+    title = title_before if data.title is None else data.title
+    if title and title != title_before:
+        check(policy.may_have_title(seen.rule, reply=row.thread_id is not None))
+    if (body, title) != (before, title_before):
         check(service.may_call(me, seen, body, before))
-        db.add(MessageVersion(message_id=row.id, body=row.body, replaced_at=at))
+        db.add(MessageVersion(message_id=row.id, body=row.body, title=row.title, replaced_at=at))
         row.body = box.encrypt(body.encode(), row.id)
+        row.title = seal_title(box, title, row.id)
         row.edited_at = at
         delivery.mention(db, seen, row, body, at)
         service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
@@ -1525,6 +1589,7 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
             Message.author_id,
             Message.created_at,
             Message.body,
+            Message.title,
         )
         .where(Message.conversation_id.in_(list(hidden)), Message.deleted_at.is_(None))
         .order_by(Message.seq.desc())
@@ -1534,11 +1599,12 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
         if row.seq <= hidden[row.conversation_id]:
             continue
         body = reveal(box, row.body, row.id)
-        if not body:
+        title = reveal_title(box, row.title, row.id)
+        if not body and not title:
             continue
-        shown = service.with_names(body, known, FORMER)
+        shown = service.with_names(body or "", known, FORMER)
         position = _fold(shown).find(wanted)
-        if position < 0:
+        if position < 0 and (title is None or wanted not in _fold(title)):
             continue
         start = max(0, position - 40)
         excerpt = ("…" if start else "") + shown[start:]
@@ -1548,6 +1614,7 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
                 message_id=row.id,
                 thread_id=row.thread_id,
                 author_id=row.author_id,
+                title=title,
                 excerpt=_excerpt(excerpt) or "",
                 at=row.created_at,
             )

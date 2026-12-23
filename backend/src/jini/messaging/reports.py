@@ -27,7 +27,7 @@ from jini.http.rate_limit import RateLimit
 from jini.identity.sessions import now
 from jini.mail import JiniPath, NotificationTitle
 from jini.messaging import cards, polls, service
-from jini.messaging.access import DB, Reader, Writer, cipher, message, refused, reveal
+from jini.messaging.access import DB, Reader, Writer, cipher, message, refused, reveal, reveal_title
 from jini.messaging.models import (
     Attachment,
     Message,
@@ -70,6 +70,7 @@ class ReportedFile(BaseModel):
 class ReplacedText(BaseModel):
     """Texte d'avant une correction ; `body` nul s'il est déjà effacé."""
 
+    title: str | None
     body: str | None
     replaced_at: datetime
 
@@ -79,6 +80,7 @@ class ReportedOut(BaseModel):
     # Textes remplacés dans les 30 jours d'avant le signalement, du plus ancien au plus récent.
     replaced: list[ReplacedText]
     attachments: list[ReportedFile]
+    title: str | None
     body: str | None
     card: cards.CardOut | None
     # Choix d'un sondage.
@@ -314,7 +316,9 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
     ):
         replaced.setdefault(version.message_id, []).append(
             ReplacedText(
-                body=reveal(box, version.body, version.message_id), replaced_at=version.replaced_at
+                title=reveal_title(box, version.title, version.message_id),
+                body=reveal(box, version.body, version.message_id),
+                replaced_at=version.replaced_at,
             )
         )
     files: dict[uuid.UUID, list[ReportedFile]] = {}
@@ -328,7 +332,7 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
     # Avec les droits de la personne qui traite : un signalement n'ouvre aucune fiche (RG-40).
     refs = {m.id: (m.card_kind, m.card_id) for m in rows if m.card_kind and m.card_id}
     contents = cards.visible(request, db, session, refs.values())
-    asked = polls.polls_of(db, box, ids)
+    asked = polls.polls_of(db, box, ids, now(request))
     return ReportOut(
         id=row.id,
         reporter_id=row.reporter_id,
@@ -340,7 +344,8 @@ def read_report(request: Request, report_id: uuid.UUID, session: Reader, db: DB)
         messages=[
             ReportedOut(
                 author_id=m.author_id,
-                body=reveal(box, reported_text.get(m.id, m.body), m.id),
+                title=reveal_title(box, reported_text.get(m.id, m).title, m.id),
+                body=reveal(box, reported_text.get(m.id, m).body, m.id),
                 replaced=replaced.get(m.id, []),
                 attachments=files.get(m.id, []),
                 options=[o.label for o in asked[m.id].options] if m.id in asked else [],

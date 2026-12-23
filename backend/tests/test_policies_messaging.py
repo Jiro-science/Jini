@@ -20,6 +20,7 @@ from jini.policies.messaging import (
     may_create_group,
     may_create_team,
     may_forward,
+    may_have_title,
     may_join_group,
     may_open_thread,
     may_pin,
@@ -282,6 +283,19 @@ def test_what_may_be_forwarded(kind: str, same: bool, allowed: bool) -> None:
 )
 def test_threads_belong_to_channels(kind: str, allowed: bool) -> None:
     assert may_open_thread(Conversation(kind=kind)).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("kind", "reply", "allowed"),
+    [
+        ("channel", False, True),
+        ("channel", True, False),
+        ("direct", False, False),
+        ("group", False, False),
+    ],
+)
+def test_a_topic_opens_in_a_channel_only(kind: str, reply: bool, allowed: bool) -> None:
+    assert may_have_title(Conversation(kind=kind), reply=reply).allowed is allowed
 
 
 def test_a_poll_is_closed_by_its_author_alone() -> None:

@@ -195,6 +195,8 @@ class Message(Base):
         CheckConstraint("kind IN ('text', 'file')", name="kind_known"),
         CheckConstraint("(pinned_at IS NULL) = (pinned_by IS NULL)", name="pinned_by_someone"),
         CheckConstraint("(body IS NULL) = (erased_at IS NOT NULL)", name="erased_without_body"),
+        CheckConstraint("title IS NULL OR body IS NOT NULL", name="title_with_body"),
+        CheckConstraint("title IS NULL OR thread_id IS NULL", name="title_on_topic"),
         CheckConstraint("priority IN ('normal', 'important', 'urgent')", name="priority_known"),
         CheckConstraint("card_kind IN ('expense', 'document', 'objective')", name="card_known"),
         CheckConstraint("(card_kind IS NULL) = (card_id IS NULL)", name="card_complete"),
@@ -214,6 +216,8 @@ class Message(Base):
     author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     kind: Mapped[str] = mapped_column(String(16))
     body: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # Sujet d'un canal. La base l'efface avec le texte (déclencheur de la migration 0053).
+    title: Mapped[bytes | None] = mapped_column(LargeBinary)
     reply_to: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.messages.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -235,10 +239,12 @@ class MessageVersion(Base):
     """Texte remplacé par une correction : montré à personne, effacé après 30 jours."""
 
     __tablename__ = "message_versions"
+    __table_args__ = (CheckConstraint("title IS NULL OR body IS NOT NULL", name="title_with_body"),)
 
     id: Mapped[uuid.UUID] = _id()
     message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), index=True)
     body: Mapped[bytes | None] = mapped_column(LargeBinary)
+    title: Mapped[bytes | None] = mapped_column(LargeBinary)
     replaced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

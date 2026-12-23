@@ -28,6 +28,7 @@ from jini.messaging.access import (
     message,
     names,
     refused,
+    title_of,
     writable,
 )
 from jini.messaging.models import Reminder, ScheduledMessage
@@ -175,6 +176,7 @@ def upcoming(request: Request, session: Reader, db: DB) -> LaterOut:
                     message_id=m.id,
                     thread_id=m.thread_id,
                     author_id=m.author_id,
+                    title=title_of(box, m),
                     excerpt=_excerpt(push.plain(body_of(box, m) or "", known))
                     or ("Élément de Jini" if m.card_kind else "Fichier joint"),
                     at=m.created_at,

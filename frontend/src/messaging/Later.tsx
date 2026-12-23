@@ -12,7 +12,10 @@ import {
   type Scheduled,
 } from './api'
 import { formatDate } from './dates'
+import Editor from './Editor'
+import { withoutMarks } from './markup'
 import { decodeMentions, encodeMentions } from './mentions'
+import { MessageText } from './text'
 import When from './When'
 
 const STATE: Record<Scheduled['state'], string | null> = {
@@ -97,7 +100,7 @@ export default function Later({
             <>
               <h3>Messages prévus</h3>
               {found.scheduled.length === 0 && (
-                <p>Aucun. L'horloge, à côté du bouton « Envoyer », en prévoit un.</p>
+                <p>Aucun. « Envoyer plus tard », dans le « + » d'un message, en prévoit un.</p>
               )}
               <ul className="later-list">
                 {found.scheduled.map((planned) => (
@@ -111,7 +114,9 @@ export default function Later({
                     {STATE[planned.state] && (
                       <span className="pill ko">{STATE[planned.state]}</span>
                     )}
-                    <p className="later-text">{decodeMentions(planned.body, nameOf).text}</p>
+                    <div className="later-text">
+                      <MessageText body={planned.body} nameOf={nameOf} me="" />
+                    </div>
                     <div className="later-actions">
                       {planned.state !== 'refused' && (
                         <>
@@ -156,7 +161,10 @@ export default function Later({
                       <small>{formatDate(remind_at)}</small>
                     </p>
                     {due && <span className="pill attente">C'est l'heure</span>}
-                    <p className="later-text">{message.excerpt}</p>
+                    <p className="later-text">
+                      {message.title && <b>{message.title} : </b>}
+                      {withoutMarks(message.excerpt)}
+                    </p>
                     <div className="later-actions">
                       <button
                         type="button"
@@ -199,6 +207,7 @@ function Change({
   const [initial] = useState(() => decodeMentions(planned.body, nameOf))
   const [text, setText] = useState(initial.text)
   const [timing, setTiming] = useState(false)
+  const ready = text.trim() !== '' && text.length <= 4000
 
   if (timing)
     return (
@@ -221,23 +230,21 @@ function Change({
         className="form"
         onSubmit={(event) => {
           event.preventDefault()
-          setTiming(true)
+          if (ready) setTiming(true)
         }}
       >
         <h2>Modifier le message prévu</h2>
-        <label>
-          Message
-          <textarea
-            required
-            rows={5}
-            maxLength={4000}
-            name="scheduled-body"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
+        <div className="planned-editor">
+          <Editor
+            initial={initial.text}
+            label="Message"
+            formatting
+            testId="scheduled-body"
+            onChange={setText}
           />
-        </label>
+        </div>
         <div className="actions">
-          <button type="submit" className="button" data-testid="scheduled-next">
+          <button type="submit" className="button" disabled={!ready} data-testid="scheduled-next">
             Choisir le moment
           </button>
         </div>

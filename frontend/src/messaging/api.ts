@@ -92,6 +92,7 @@ export type FormerMessage = {
   seq: number
   author_id: string
   forwarded_author: string | null
+  title: string | null
   body: string | null
   deleted: boolean
   at: string
@@ -125,13 +126,17 @@ export type Attachment = {
 export type ReactionCode =
   'like' | 'heart' | 'laugh' | 'surprise' | 'sad' | 'thanks' | 'done' | 'seen'
 export type Poll = {
+  /** Votes des seules personnes qui lisent encore la conversation, comptées dans `readers`. */
   options: { id: string; label: string; people: string[] }[]
+  readers: number
   closed_at: string | null
 }
 export type Message = {
   id: string
   seq: number
   author_id: string
+  /** Sujet d'un canal. */
+  title: string | null
   body: string | null
   deleted: boolean
   edited: boolean
@@ -149,12 +154,46 @@ export type Message = {
   /** Fil dont ce message est une réponse. */
   thread_id: string | null
   /** Fil ouvert sous ce message. */
-  thread: { replies: number; unread: number; last_at: string } | null
+  thread: {
+    replies: number
+    unread: number
+    last_at: string
+    /** Les dernières personnes qui ont répondu. */
+    people: string[]
+  } | null
+}
+/** Sujet avec titre d'un canal, et ce qui s'y passe. */
+export type Topic = {
+  message_id: string
+  title: string
+  author_id: string
+  at: string
+  last_at: string
+  replies: number
+  unread: number
+}
+export type TopicList = { topics: Topic[]; complete: boolean }
+/** Ligne de rappel : les réponses à un même message dans une même heure. */
+export type ReplyNotice = {
+  key: string
+  /** La dernière de ces réponses. */
+  message_id: string
+  seq: number
+  at: string
+  author_id: string
+  excerpt: string
+  replies: number
+  thread_id: string
+  title: string | null
+  /** Début du message sans titre ; vide s'il est supprimé. */
+  about: string | null
 }
 export type MessagePage = {
   messages: Message[]
-  /** Dernières réponses des publications de la page. */
+  /** Dernières réponses des messages de la page. */
   replies: Message[]
+  /** Lignes de rappel dont la place est dans la page. */
+  notices: ReplyNotice[]
   has_older: boolean
   has_newer: boolean
 }
@@ -174,6 +213,8 @@ export type Detail = {
   calls: Call[]
   pinned: Message[]
   threads: Message[]
+  /** Sujets actifs depuis 30 jours. */
+  topics: Topic[]
   /** Canal d'un pôle : le pôle, et les onglets ouverts à la personne. */
   department_id: string | null
   tabs: Tab[]
@@ -186,6 +227,7 @@ export type Hit = {
   message_id: string
   thread_id: string | null
   author_id: string
+  title: string | null
   excerpt: string
   at: string
 }
@@ -196,9 +238,10 @@ export type Report = ReportLine & {
   outcome: string | null
   messages: {
     author_id: string
+    title: string | null
     body: string | null
     /** Textes d'avant une correction, dans les 30 jours d'avant le signalement. */
-    replaced: { body: string | null; replaced_at: string }[]
+    replaced: { title: string | null; body: string | null; replaced_at: string }[]
     at: string
     reported: boolean
     attachments: { id: string; name: string }[]
@@ -290,6 +333,8 @@ export const fetchMessages = (
   return get<MessagePage>(`/conversations/${id}/messages?${query.toString()}`, passive)
 }
 
+export const fetchTopics = (id: string) => get<TopicList>(`/conversations/${id}/topics`)
+
 export const openDirect = (person: string) => send<Ref>('/direct', { person_id: person })
 export const createGroup = (name: string, people: string[]) =>
   send<Ref>('/groups', { name: name.trim() || null, people })
@@ -340,6 +385,7 @@ export const sendMessage = (
   id: string,
   message: {
     body: string
+    title?: string
     reply_to?: string | null
     attachments?: string[]
     priority?: Priority
@@ -388,8 +434,9 @@ export const remindMessage = (id: string, at: Date | null) =>
   send(`/messages/${id}/remind`, { remind_at: at?.toISOString() ?? null })
 export const setStatus = (text: string, until: string) => send('/status', { text, until })
 export const clearStatus = () => send('/status/clear')
-export const editMessage = (id: string, body: string) =>
-  send<Message>(`/messages/${id}/edit`, { body })
+/** `title` vide : pas de titre, ou plus. */
+export const editMessage = (id: string, body: string, title: string) =>
+  send<Message>(`/messages/${id}/edit`, { body, title })
 export const deleteMessage = (id: string) => send(`/messages/${id}/delete`)
 export const react = (id: string, reaction: ReactionCode, active: boolean) =>
   send(`/messages/${id}/reaction`, { reaction, active })
@@ -407,6 +454,8 @@ export type ActivityItem = {
   message_id: string | null
   thread_id: string | null
   excerpt: string | null
+  /** Sujet du message, ou sujet sous lequel on a répondu. */
+  title: string | null
   reaction: ReactionCode | null
   /** Arrivée dans une équipe. */
   team_id: string | null

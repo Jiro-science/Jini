@@ -1,4 +1,5 @@
 import type { Call } from './api'
+import { withoutMarks } from './markup'
 
 // Dans le champ de saisie, une mention s'écrit « @Awa Ndong » ou « @canal » ; elle part avec
 // l'identifiant de la personne, ou le mot du serveur.
@@ -43,14 +44,17 @@ export function decodeMentions(
   return { text: shown, called }
 }
 
+/** Un extrait tel qu'on le lit : les noms, sans les marques de mise en forme. */
+export const excerptOf = (text: string, nameOf: (id: string) => string) =>
+  withoutMarks(decodeMentions(text, nameOf).text)
+
 /** Un message en une ligne. */
 export function summary(
-  message: { body: string | null; card: unknown; deleted: boolean },
+  message: { title: string | null; body: string | null; card: unknown; deleted: boolean },
   nameOf: (id: string) => string,
 ): string {
   if (message.deleted) return 'Message supprimé'
-  return (
-    decodeMentions(message.body ?? '', nameOf).text ||
-    (message.card ? 'Élément de Jini' : 'Fichier')
-  )
+  const text = excerptOf(message.body ?? '', nameOf)
+  const shown = text || (message.card ? 'Élément de Jini' : 'Fichier')
+  return message.title ? `${message.title} : ${shown}` : shown
 }

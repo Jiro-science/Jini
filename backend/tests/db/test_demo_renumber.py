@@ -25,12 +25,16 @@ def test_a_demo_database_from_before_catches_up(
             assert c.scalar(VERSION) == "0040"
         command.upgrade(alembic_config, "head")
         with migrator_engine.begin() as c:
-            assert c.scalar(VERSION) == "0053"
+            assert c.scalar(VERSION) == "0054"
             assert c.scalar(text("SELECT count(*) FROM jini.demo_fixture_runs")) == 1
             assert c.scalar(text("SELECT to_regclass('jini.message_teams')")) is not None
             # À jour : un redémarrage ne change plus rien.
             assert not renumber(c)
     finally:
+        with migrator_engine.begin() as c:
+            late = c.scalar(VERSION) == "0054"
+        if late:
+            command.downgrade(alembic_config, "0053")
         with migrator_engine.begin() as c:
             c.execute(text("DROP TABLE IF EXISTS jini.demo_fixture_runs"))
             if c.scalar(VERSION) == "0053":

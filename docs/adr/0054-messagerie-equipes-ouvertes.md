@@ -23,7 +23,7 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
 | Mentions de tous | @tous dans un groupe ; @canal et @équipe dans un canal. Réservées aux propriétaires dans Toute l'entreprise et les équipes de pôle ; réglables dans une équipe commune. |
 | Notifications | Par conversation : tout, mentions et réponses, ou rien. Un canal se masque pour soi. |
 | Activité | Un fil sur **30 jours**, déduit, séparé de la cloche de Jini. |
-| Publications | Dans un canal, les réponses s'affichent sous le message, dans son cadre. |
+| Canaux mixtes | Une discussion, et des **sujets avec titre** en carte. Les réponses restent sous leur message, repliées. Remplace les publications de l'étape F3 (porteur, 23/12/2026). |
 | Affichages | Plein écran, panneau ou fenêtre à part ; le choix reste sur l'appareil. |
 
 ## Choix faits à l'étape F0 (#207)
@@ -85,6 +85,7 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
 - « Discussions » ne montre pas les canaux vides, masqués ou fermés ; la recherche les trouve.
 - Un canal se présente en publications : les trois dernières réponses arrivent avec la page, les autres
   à la demande. L'ancienne vue séparée du fil disparaît, ses adresses ouvrent la publication.
+  **Présentation remplacée à l'étape F5.**
 - La recherche de personnes se fait dans l'annuaire déjà reçu, sans nouvelle route.
 
 ## Précisions après le contrôle de sécurité (23/12/2026)
@@ -96,6 +97,33 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
 - **Bornes techniques** : 20 équipes et 100 canaux créés par personne sur 30 jours, fermés compris,
   parce qu'ils ne se suppriment pas.
 - Rapport : `docs/security/2026-12-23-audit-messagerie-etape-f.md`.
+
+## Choix faits à l'étape F4 (#218, 23/12/2026)
+
+- **Champ de saisie sans bibliothèque** : un `contenteditable` que le navigateur gère (curseur, Ctrl+Z,
+  clavier du téléphone). Il n'y entre que du texte brut ; à l'envoi, seul le balisage connu en ressort.
+  Il repose sur `document.execCommand`, ancien mais seul à garder l'annulation.
+- **Citation** : une ligne qui commence par « > ». Le serveur et le format stocké ne changent pas ; seul
+  l'affichage reconnaît cette ligne. Un ancien message qui commençait ainsi s'affiche en citation.
+- **Sondage** : la réponse d'une personne qui ne lit plus la conversation n'est ni montrée ni comptée,
+  même après la fermeture. Elle reste en base. À égalité, toutes les réponses en tête sont marquées.
+- Entrée envoie, Maj+Entrée va à la ligne, y compris dans une liste. Une ligne vide termine la liste ou
+  la citation.
+
+## Choix faits à l'étape F5 (#222, 23/12/2026)
+
+- **Un sujet est un message avec un titre**, pas un nouvel objet : ses réponses restent un fil au sens de
+  l'ADR-0053, sans règle de lecture propre.
+- **Titre** : chiffré comme le texte et lié à son message, gardé dans les versions, montré avec un
+  signalement. La base l'efface avec le texte, même si l'ancien code tourne encore (migration 0053). Un
+  titre ne remplace pas le texte ou le fichier.
+- Le titre se corrige avec le message ; vidé, le message redevient simple. Transféré hors d'un canal, il
+  devient la première ligne du texte. Un sujet ne se prévoit pas pour plus tard.
+- **Ligne de rappel** : calculée par message et par heure pleine, placée à la dernière réponse du groupe.
+  Une réponse supprimée n'y compte plus.
+- **« Nouvelles » et réponses non lues** : pour qui suit le fil (auteur, participant ou personne
+  mentionnée), comme avant. Les autres voient le nombre de réponses et la ligne de rappel.
+- **Bornes** : 20 sujets dans le bandeau ; 500 dans la liste, la recherche trouvant les plus anciens.
 
 ## Conséquences
 

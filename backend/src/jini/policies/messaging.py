@@ -32,6 +32,8 @@ FORMER_ACCESS = timedelta(days=30)
 REPORT_KEPT_MONTHS = 12
 # Fil d'activité : au-delà, rien n'y apparaît (porteur, 22/12/2026).
 ACTIVITY_KEPT = timedelta(days=30)
+# Sans activité depuis, un sujet sort du bandeau « Sujets en cours ».
+TOPIC_ACTIVE = timedelta(days=30)
 # Appareil qui ne reçoit plus de notification.
 DEVICE_KEPT = timedelta(days=30)
 # Envoi prévu : une heure de retard (serveur arrêté), et c'est l'auteur qui décide.
@@ -214,6 +216,15 @@ def may_open_thread(conversation: Conversation) -> PolicyDecision:
     """Un fil range les réponses d'un canal ; ailleurs, on répond dans la conversation."""
     if not conversation.is_channel:
         return block("Les fils n'existent que dans les canaux")
+    return allow()
+
+
+def may_have_title(conversation: Conversation, *, reply: bool) -> PolicyDecision:
+    """Un sujet avec titre s'ouvre dans un canal, par quiconque peut y écrire."""
+    if not conversation.is_channel:
+        return block("Les sujets avec titre n'existent que dans les canaux")
+    if reply:
+        return block("Une réponse n'a pas de titre")
     return allow()
 
 
