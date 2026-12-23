@@ -52,6 +52,10 @@ export default function DetailsPanel({
   const [leaving, setLeaving] = useState(false)
   const team = overview.teams.find((t) => t.id === line.team_id)
   const canChange = detail.can_change
+  // L'historique d'une conversation à deux ne s'ouvre que par l'une des deux personnes.
+  const mayShare =
+    !line.private &&
+    (!detail.shared || [detail.shared.by, detail.shared.other].includes(overview.me))
   // Un canal privé réunit des membres de son équipe.
   const others = overview.people.filter(
     (p) =>
@@ -145,9 +149,9 @@ export default function DetailsPanel({
                 className="add-person"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void run(() => addParticipant(line.id, adding, share || line.private)).then(
-                    (ok) => ok && setAdding(''),
-                  )
+                  void run(() =>
+                    addParticipant(line.id, adding, (mayShare && share) || line.private),
+                  ).then((ok) => ok && setAdding(''))
                 }}
               >
                 <label>
@@ -166,7 +170,7 @@ export default function DetailsPanel({
                     ))}
                   </select>
                 </label>
-                {!line.private && (
+                {mayShare && (
                   <label className="check">
                     <input
                       type="checkbox"

@@ -265,7 +265,9 @@ def activity(request: Request, session: Reader, db: DB) -> ActivityOut:
 @router.post("/activity/read", response_model=Done)
 def read_activity(request: Request, data: ReadIn, session: Writer, db: DB) -> Done:
     """Tout ce qui date d'avant `until` est lu ; le repère ne recule pas."""
-    until = min(data.until, now(request))
+    at = now(request)
+    # Borné des deux côtés : une date de l'an 1 s'enregistre, mais ne se relit plus.
+    until = max(min(data.until, at), at - policy.ACTIVITY_KEPT)
     statement = insert(MessagingPreference).values(user_id=session.user_id, activity_read_at=until)
     db.execute(
         statement.on_conflict_do_update(

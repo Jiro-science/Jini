@@ -87,6 +87,16 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
   à la demande. L'ancienne vue séparée du fil disparaît, ses adresses ouvrent la publication.
 - La recherche de personnes se fait dans l'annuaire déjà reçu, sans nouvelle route.
 
+## Précisions après le contrôle de sécurité (23/12/2026)
+
+- **Historique partagé** : seules les deux personnes d'origine peuvent ajouter quelqu'un avec cet
+  historique (RG-39). Un autre membre du groupe ajoute sans lui.
+- **Sortie d'un canal privé** : elle suit l'appartenance réelle à l'équipe, même pour un compte bloqué
+  ou sans rôle. Un compte seulement bloqué garde sa place.
+- **Bornes techniques** : 20 équipes et 100 canaux créés par personne sur 30 jours, fermés compris,
+  parce qu'ils ne se suppriment pas.
+- Rapport : `docs/security/2026-12-23-audit-messagerie-etape-f.md`.
+
 ## Conséquences
 
 - La règle de lecture des canaux change à l'étape F2 : un **nouveau contrôle de sécurité par un agent

@@ -90,7 +90,7 @@ def _team_change(team: policy.Team, everyone: People) -> TeamChange | None:
 
 def settle_team(db: Session, team_id: uuid.UUID, at: datetime) -> None:
     hold_team(db, team_id)
-    known = service.teams(db).get(team_id)
+    known = service.teams(db, {team_id}).get(team_id)
     change = _team_change(known[0], service.everyone(db, at)) if known else None
     if change is None:
         return
@@ -141,11 +141,22 @@ class ChannelChange:
 
 
 def _channel_change(
-    row: Conversation, present: Mapping[uuid.UUID, Participant], team: policy.Team, people: People
+    row: Conversation,
+    present: Mapping[uuid.UUID, Participant],
+    team: policy.Team,
+    people: People,
+    placed: People,
 ) -> ChannelChange | None:
-    """`present` : du plus ancien au plus récent. Un compte bloqué garde sa place, sans effet."""
+    """`present` : du plus ancien au plus récent. `placed` : rôles en cours, compte bloqué ou non.
+    Un compte bloqué garde sa place tant qu'il est de l'équipe. Sorti de l'équipe, il part tout de
+    suite : daté à son retour, son départ lui ferait relire ce qui s'est dit en son absence."""
     here = [people[uid] for uid in present if uid in people]
-    gone = frozenset(p.id for p in here if p.member and not policy.in_team(p, team))
+    gone = frozenset(
+        uid
+        for uid in present
+        if (uid in placed and not policy.keeps_place(placed[uid], team))
+        or (uid in people and people[uid].member and not policy.in_team(people[uid], team))
+    )
     kept = [p for p in here if p.member and p.id not in gone]
     owners = {p.id for p in kept if present[p.id].owner}
     able = {p.id for p in kept if p.internal} & owners
@@ -162,8 +173,10 @@ def settle_channel(db: Session, conversation_id: uuid.UUID, at: datetime) -> Non
     if row is None or row.kind != "private" or row.team_id is None:
         return
     present = service.participants_of(db, [row.id]).get(row.id, {})
-    team = service.teams(db)[row.team_id][0]
-    change = _channel_change(row, present, team, service.people(db, set(present), at))
+    team = service.teams(db, {row.team_id})[row.team_id][0]
+    people = service.people(db, set(present), at)
+    placed = service.people(db, set(present), at, acting=False)
+    change = _channel_change(row, present, team, people, placed)
     if change is None:
         return
     for uid in sorted(change.gone):
@@ -242,11 +255,13 @@ def settle_all(engine: Engine, at: datetime) -> None:
         teams = [tid for tid, (team, _) in known.items() if _team_change(team, everyone)]
         rows = db.scalars(select(Conversation).where(Conversation.kind == "private")).all()
         present = service.participants_of(db, [r.id for r in rows])
+        inside = {uid for found in present.values() for uid in found}
+        placed = service.people(db, inside, at, acting=False)
         channels = [
             r.id
             for r in rows
             if r.team_id
-            and _channel_change(r, present.get(r.id, {}), known[r.team_id][0], everyone)
+            and _channel_change(r, present.get(r.id, {}), known[r.team_id][0], everyone, placed)
         ]
     for settle, ids in ((settle_team, teams), (settle_channel, channels)):
         for identifier in ids:
