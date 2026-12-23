@@ -17,14 +17,36 @@ import {
 import ExpenseStatus from '../components/ExpenseStatus'
 import ExpenseSheet from '../components/ExpenseSheet'
 import FileDrop from '../components/FileDrop'
+import DayLine from '../components/DayLine'
 import MonthLine from '../components/MonthLine'
+import {
+  AmountField,
+  Choice,
+  DateField,
+  FormFoot,
+  Optional,
+  RecentDay,
+  ShortChoice,
+} from '../components/Fields'
+import { PeriodChoice } from '../components/Period'
+import Steps, { Recap } from '../components/Steps'
+import { AllMonths, OneMonth } from '../components/Totals'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
 import { expenseFailure } from '../expenseState'
 import { idInAddress } from '../messaging/share'
-import { formatDay, formatLongDay, formatXaf, latestFirst } from '../format'
+import {
+  equivalent,
+  formatDay,
+  formatMonth,
+  formatXaf,
+  isoToday,
+  latestFirst,
+  monthName,
+} from '../format'
+import type { Amount } from '../months'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
 // pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
@@ -47,10 +69,6 @@ function needsMe(e: ExpenseItem): boolean {
 function matches(e: ExpenseItem, search: string): boolean {
   const text = [e.description, e.rationale, e.category, e.department, e.author, e.amount_xaf]
   return text.join(' ').toLocaleLowerCase('fr').includes(search.trim().toLocaleLowerCase('fr'))
-}
-
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
 }
 
 type State =
@@ -117,10 +135,13 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
   const [filter, setFilter] = useState<Filter>(fromAddress)
+  const [month, setMonth] = useState<string | null>(null)
   const waiting = view.expenses.filter(needsMe)
   // Sans tri : ce qui attend la personne à part, puis l'historique. Avec : une seule liste.
   const past = latestFirst(
-    view.expenses.filter((e) => (filter === 'all' ? !needsMe(e) : FILTERS[filter].keeps(e))),
+    view.expenses
+      .filter((e) => (filter === 'all' ? month || !needsMe(e) : FILTERS[filter].keeps(e)))
+      .filter((e) => !month || e.spent_on.startsWith(month)),
   )
   const choose = (next: Filter) => {
     setFilter(next)
@@ -128,6 +149,10 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
     setShown(PAGE_SIZE)
   }
   const found = past.filter((e) => matches(e, search))
+  // Ce qui a été engagé : dépenses approuvées, payées ou non.
+  const spent = view.expenses
+    .filter((e) => e.status === 'approved' && e.payment_status !== 'cancelled')
+    .map((e) => ({ period: e.spent_on, type: e.category, amount: Number(e.amount_xaf) }))
   return (
     <>
       <PageHeader
@@ -168,15 +193,34 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
       {filter === 'all' && waiting.length > 0 && (
         <section className="panel">
           <h2>À traiter</h2>
-          <ExpenseRows expenses={waiting} onOpen={setOpenId} testId="expenses-waiting" />
+          <ExpenseRows expenses={waiting} onOpen={setOpenId} testId="expenses-waiting" waiting />
         </section>
       )}
-      {filter === 'all' && <Trend expenses={view.expenses} />}
-      {filter !== 'all' && past.length === 0 && <p>Plus rien dans cette liste.</p>}
+      {view.expenses.length > 0 && (
+        <PeriodChoice
+          month={month}
+          onChange={(next) => {
+            setMonth(next)
+            setShown(PAGE_SIZE)
+          }}
+          start={isoToday().slice(0, 7)}
+          max={isoToday().slice(0, 7)}
+          testId="expense-period"
+        />
+      )}
+      {filter === 'all' && <Trend rows={spent} month={month} />}
+      {past.length === 0 && (filter !== 'all' || month) && (
+        <p data-testid="expense-none">
+          {month ? `Aucune dépense en ${monthName(month)}.` : 'Plus rien dans cette liste.'}
+        </p>
+      )}
       {past.length > 0 && (
         <section className="panel">
           <div className="section-head">
-            <h2>{filter === 'all' ? 'Historique' : FILTERS[filter].label}</h2>
+            <h2>
+              {filter === 'all' ? 'Historique' : FILTERS[filter].label}
+              {month ? ` de ${formatMonth(month).toLowerCase()}` : ', tous les mois'}
+            </h2>
             {past.length > SHORT_LIST && (
               <input
                 type="search"
@@ -250,7 +294,7 @@ const FILTERS = {
   paid: { label: 'Payées', keeps: (e: ExpenseItem) => e.payment_status === 'paid' },
   month: {
     label: 'Payées ce mois-ci',
-    keeps: (e: ExpenseItem) => e.paid_on?.startsWith(today().slice(0, 7)) === true,
+    keeps: (e: ExpenseItem) => e.paid_on?.startsWith(isoToday().slice(0, 7)) === true,
   },
   rejected: { label: 'Refusées', keeps: (e: ExpenseItem) => e.status === 'rejected' },
 }
@@ -340,10 +384,13 @@ function ExpenseRows({
   expenses,
   onOpen,
   testId,
+  waiting = false,
 }: {
   expenses: ExpenseItem[]
   onOpen: (id: string) => void
   testId: string
+  /** « À traiter » : dit le geste attendu, pas seulement l'état. */
+  waiting?: boolean
 }) {
   return (
     <ul className="records" data-testid={testId}>
@@ -354,8 +401,14 @@ function ExpenseRows({
               <strong>{e.description}</strong>
               <span>{e.rationale}</span>
             </span>
-            <span className="record-date">{formatLongDay(e.spent_on)}</span>
-            <ExpenseStatus expense={e} />
+            <span className="record-date">{formatDay(e.spent_on)}</span>
+            {waiting && !e.can_decide && !e.can_settle && e.mine && e.files === 0 ? (
+              <span className="pill attente" data-testid="expense-missing-receipt">
+                Reçu à joindre
+              </span>
+            ) : (
+              <ExpenseStatus expense={e} />
+            )}
             <span className="amount">{formatXaf(e.amount_xaf)}</span>
           </button>
         </li>
@@ -415,7 +468,7 @@ function SubmitForm({
     category_id: view.categories[0]?.id ?? '',
     amount: '',
     currency: 'XAF',
-    spent_on: new Date().toISOString().slice(0, 10),
+    spent_on: isoToday(),
     description: '',
     rationale: '',
     paid_by: 'company',
@@ -426,6 +479,7 @@ function SubmitForm({
   const [sending, setSending] = useState(false)
   const set = (key: keyof ReturnType<typeof initial>) => (value: string) =>
     setForm({ ...form, [key]: value })
+  const department = view.departments.find((d) => d.id === form.department_id)?.name
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -446,106 +500,150 @@ function SubmitForm({
     }
   }
 
+  const due = (
+    <Optional label="Ajouter une date limite de paiement" testId="expense-due-add">
+      <DateField
+        label="À payer avant le"
+        name="due_on"
+        min={form.spent_on}
+        value={form.due_on}
+        onChange={set('due_on')}
+      />
+    </Optional>
+  )
   return (
-    <form className="form form-grid" onSubmit={submit} data-testid="expense-submit">
-      <h2 className="wide">Nouvelle dépense</h2>
-      <div className="wide">
-        <FileDrop onFiles={setFiles} testId="expense-files" />
-      </div>
-      <label>
-        Montant
-        <input
-          required
-          inputMode="decimal"
-          pattern="[0-9 ]+([.,][0-9]{1,2})?"
-          title="Un nombre, par exemple 25 000"
-          value={form.amount}
-          onChange={(e) => set('amount')(e.target.value)}
-          name="amount"
-        />
-      </label>
-      <label>
-        Devise
-        <select value={form.currency} onChange={(e) => set('currency')(e.target.value)}>
-          <option value="XAF">XAF</option>
-          <option value="EUR">EUR</option>
-        </select>
-      </label>
-      <label className="wide">
-        Description
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={form.description}
-          onChange={(e) => set('description')(e.target.value)}
-          name="description"
-        />
-      </label>
-      <label className="wide">
-        Pourquoi
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={form.rationale}
-          onChange={(e) => set('rationale')(e.target.value)}
-          name="rationale"
-        />
-      </label>
-      <label>
-        Catégorie
-        <select value={form.category_id} onChange={(e) => set('category_id')(e.target.value)}>
-          {view.categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {view.departments.length > 1 && (
-        <label>
-          Pôle
-          <select value={form.department_id} onChange={(e) => set('department_id')(e.target.value)}>
-            {view.departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label>
-        Date
-        <input
-          type="date"
-          required
-          value={form.spent_on}
-          onChange={(e) => set('spent_on')(e.target.value)}
-        />
-      </label>
-      <label>
-        Payée par
-        <select value={form.paid_by} onChange={(e) => set('paid_by')(e.target.value)}>
-          <option value="company">L'entreprise</option>
-          <option value="employee">Moi (note de frais, à rembourser)</option>
-        </select>
-      </label>
-      <label>
-        À payer avant le (facultatif)
-        <input
-          type="date"
-          min={form.spent_on}
-          value={form.due_on}
-          onChange={(e) => set('due_on')(e.target.value)}
-          name="due_on"
-        />
-      </label>
-      <div className="actions wide">
-        <button type="submit" className="button" disabled={sending}>
-          {sending ? 'Envoi…' : 'Enregistrer'}
-        </button>
-      </div>
+    <form className="form" onSubmit={submit} data-testid="expense-submit">
+      <h2>Nouvelle dépense</h2>
+      {view.departments.length === 1 && <p>Pôle {department}</p>}
+      <Steps
+        steps={[
+          {
+            title: 'Reçu et montant',
+            content: (
+              <>
+                <AmountField
+                  label="Montant payé"
+                  name="amount"
+                  value={form.amount}
+                  onChange={set('amount')}
+                  currency={form.currency}
+                  onCurrency={set('currency')}
+                />
+                <FileDrop onFiles={setFiles} testId="expense-files" />
+              </>
+            ),
+          },
+          {
+            title: 'Détails',
+            content: (
+              <>
+                <label>
+                  Description
+                  <input
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    placeholder="Ex. : plein à la station d'Owendo"
+                    value={form.description}
+                    onChange={(e) => set('description')(e.target.value)}
+                    name="description"
+                  />
+                </label>
+                <label>
+                  Pourquoi
+                  <input
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    placeholder="Ex. : tournée des stations"
+                    value={form.rationale}
+                    onChange={(e) => set('rationale')(e.target.value)}
+                    name="rationale"
+                  />
+                </label>
+                <ShortChoice
+                  legend="Catégorie"
+                  name="category"
+                  value={form.category_id}
+                  onChange={set('category_id')}
+                  options={view.categories.map((c) => ({ value: c.id, label: c.name }))}
+                />
+                {view.departments.length > 1 && (
+                  <label>
+                    Pôle
+                    <select
+                      value={form.department_id}
+                      onChange={(e) => set('department_id')(e.target.value)}
+                      name="department"
+                    >
+                      {view.departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <RecentDay
+                  label="Date"
+                  name="spent_on"
+                  value={form.spent_on}
+                  onChange={set('spent_on')}
+                />
+                <Choice
+                  legend="Payée par"
+                  name="paid_by"
+                  cards
+                  value={form.paid_by}
+                  onChange={set('paid_by')}
+                  options={[
+                    {
+                      value: 'company',
+                      label: "L'entreprise",
+                      help: 'Payée avec les fonds de TaxiPay.',
+                    },
+                    { value: 'employee', label: 'Moi', help: 'Note de frais, à me rembourser.' },
+                  ]}
+                />
+                {due}
+              </>
+            ),
+          },
+        ]}
+        review={{
+          title: 'Vérifier',
+          content: (
+            <Recap
+              amount={`${form.amount || '0'} ${form.currency}`}
+              note={[
+                equivalent(form.amount, form.currency),
+                files.length > 0 ? 'reçu joint' : 'sans reçu',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              facts={[
+                ['Description', form.description],
+                ['Pourquoi', form.rationale],
+                ['Catégorie', view.categories.find((c) => c.id === form.category_id)?.name],
+                ['Date', formatDay(form.spent_on)],
+                ['Pôle', department],
+                ['Payée par', form.paid_by === 'company' ? "L'entreprise" : 'Moi'],
+                ['À payer avant le', form.due_on && formatDay(form.due_on)],
+              ]}
+            />
+          ),
+        }}
+        foot={(back) => (
+          <FormFoot
+            outcome="Elle partira en validation dès l'enregistrement."
+            submit="Enregistrer la dépense"
+            busy={sending}
+            testId="expense-save"
+          >
+            {back}
+          </FormFoot>
+        )}
+      />
     </form>
   )
 }
@@ -579,24 +677,37 @@ function CategoryForm({ onSubmit }: { onSubmit: (name: string) => Promise<boolea
   )
 }
 
-const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-
-// Ce qui a été engagé chaque mois (dépenses approuvées ou payées), sur au moins deux mois.
-function Trend({ expenses }: { expenses: ExpenseItem[] }) {
-  const kept = expenses.filter((e) => e.status === 'approved' && e.payment_status !== 'cancelled')
-  if (new Set(kept.map((e) => e.spent_on.slice(0, 7))).size < 2) return null
+// Ce qui a été engagé : tous les mois, ou un seul jour par jour.
+function Trend({ rows, month }: { rows: Amount[]; month: string | null }) {
+  if (month)
+    return (
+      <section className="panel" data-testid="expense-trend">
+        <h2>{formatMonth(month)}</h2>
+        <OneMonth rows={rows} month={month} unit="Dépenses" testId="expense-month" />
+        <h3>Jour par jour</h3>
+        <p className="discreet">Passez sur la courbe pour voir les dépenses de chaque jour.</p>
+        <DayLine
+          month={month}
+          label={`Dépenses approuvées de ${monthName(month)}, jour par jour`}
+          series={[
+            {
+              label: 'Dépenses',
+              tone: 'spending',
+              rows: rows
+                .filter((r) => r.period.startsWith(month))
+                .map((r) => ({ day: r.period, amount: r.amount })),
+            },
+          ]}
+          testId="expense-days"
+        />
+      </section>
+    )
+  if (rows.length === 0) return null
   return (
     <section className="panel" data-testid="expense-trend">
-      <h2>Par mois</h2>
-      <MonthLine
-        label="Dépenses approuvées par mois"
-        testId="expense-line"
-        rows={kept.map((e) => ({
-          period: e.spent_on,
-          type: e.category,
-          amount: Number(e.amount_xaf),
-        }))}
-      />
+      <h2>Tous les mois</h2>
+      <AllMonths rows={rows} testId="expense-all" />
+      <MonthLine label="Dépenses approuvées par mois" testId="expense-line" rows={rows} />
     </section>
   )
 }
@@ -655,7 +766,7 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
               <tbody>
                 {summary.totals.map((line) => (
                   <tr key={`${line.period}-${line.department}-${line.category}`}>
-                    <td>{MONTH.format(new Date(`${line.period}T00:00:00Z`))}</td>
+                    <td>{formatMonth(line.period.slice(0, 7))}</td>
                     <td>{line.department}</td>
                     <td>{line.category}</td>
                     <td className="number">{formatXaf(line.total_xaf)}</td>

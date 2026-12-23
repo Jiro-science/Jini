@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 
 import { area as surface, smooth, split } from '../curve'
 import { formatMonth, formatXaf } from '../format'
+import type { Amount } from '../months'
 import { useWidth } from './useWidth'
 
 // Une courbe par mois, comme un cours de bourse : le total relié de mois en mois, la surface
@@ -17,12 +18,11 @@ const LEFT = 48
 const RIGHT = 16
 const TOP = 16
 const BOTTOM = 28
-const SHOWN = 12
+// Trois ans au plus : au-delà, la courbe ne se lit plus.
+const SHOWN = 36
 const OTHERS = 'Le reste'
 // Au-delà, les plus petits types sont réunis dans le détail.
 const TYPES = 5
-
-export type Amount = { period: string; type: string; amount: number }
 
 /** Les mois de la période, y compris ceux sans écriture : un trou se voit. */
 function months(periods: string[]): string[] {
@@ -48,6 +48,7 @@ export default function MonthLine({
   rows,
   label,
   income = false,
+  limits,
   testId,
   today: given,
 }: {
@@ -55,6 +56,8 @@ export default function MonthLine({
   label: string
   // Des recettes : vert, comme partout ailleurs dans Jini ; des dépenses : bleu.
   income?: boolean
+  // Un repère par mois (le budget, « 2026-12 » → montant), en pointillés.
+  limits?: { label: string; months: ReadonlyMap<string, number> }
   testId: string
   today?: Date
 }) {
@@ -101,8 +104,12 @@ export default function MonthLine({
   const change =
     reference && before && before.total > 0 ? (reference.total - before.total) / before.total : null
 
-  const step = tick(Math.max(...points.map((p) => p.total), 1))
-  const top = step * Math.ceil(Math.max(...points.map((p) => p.total), 1) / step)
+  const highest = Math.max(
+    ...points.map((p) => Math.max(p.total, limits?.months.get(p.month) ?? 0)),
+    1,
+  )
+  const step = tick(highest)
+  const top = step * Math.ceil(highest / step)
   const plot = width - LEFT - RIGHT
   const x = (i: number) =>
     LEFT + (points.length === 1 ? plot / 2 : (plot * i) / (points.length - 1))
@@ -112,8 +119,20 @@ export default function MonthLine({
   const [firm, rest] = ongoing ? split(coords) : [smooth(coords), '']
   const area = surface(coords, base)
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step)
-  const every = Math.ceil(points.length / Math.max(Math.floor(plot / 52), 1))
+  const every = Math.ceil(
+    points.length / Math.max(Math.floor(plot / (points.length > 12 ? 64 : 52)), 1),
+  )
   const open = active === null ? undefined : points[active]
+  const bounds = points.flatMap((p, i) => {
+    const amount = limits?.months.get(p.month)
+    return amount === undefined ? [] : [`${x(i)},${y(amount)}`]
+  })
+  // Un seul mois : un trait sur toute la largeur, sinon rien ne se verrait.
+  const [only = ''] = bounds
+  const limitPath =
+    points.length === 1 && only
+      ? `M${LEFT},${only.split(',')[1]} L${width - RIGHT},${only.split(',')[1]}`
+      : `M${bounds.join(' L')}`
   const tone = income ? 'income' : 'spending'
 
   return (
@@ -127,6 +146,12 @@ export default function MonthLine({
               {change >= 0 ? '▲' : '▼'} {PERCENT.format(change * 100)} % sur un mois
             </span>
           )}
+        </p>
+      )}
+      {limits && (
+        <p className="legend">
+          <span className={`legend-${tone}`}>Réel</span>
+          <span className="legend-limit">{limits.label}</span>
         </p>
       )}
       <div className="flow-plot">
@@ -146,12 +171,14 @@ export default function MonthLine({
             </g>
           ))}
           <path className="area" d={area} fill={`url(#${gradient})`} />
-          {coords.length > 1 && <path className="curve" d={firm} />}
+          {coords.length > 1 && <path className="curve" pathLength={1} d={firm} />}
           {rest && <path className="curve ongoing" d={rest} />}
+          {bounds.length > 0 && <path className="limit" d={limitPath} />}
           {points.map((p, i) =>
             i % every === 0 || i === points.length - 1 ? (
               <text key={p.month} x={x(i)} y={HEIGHT - 8} textAnchor="middle">
                 {MONTH.format(new Date(`${p.month}-01T00:00:00Z`))}
+                {points.length > 12 && ` ${p.month.slice(2, 4)}`}
               </text>
             ) : null,
           )}
@@ -206,6 +233,12 @@ export default function MonthLine({
                 <dt>Total</dt>
                 <dd>{formatXaf(open.total)}</dd>
               </div>
+              {limits?.months.has(open.month) && (
+                <div>
+                  <dt>{limits.label}</dt>
+                  <dd>{formatXaf(limits.months.get(open.month) ?? 0)}</dd>
+                </div>
+              )}
             </dl>
           </div>
         )}

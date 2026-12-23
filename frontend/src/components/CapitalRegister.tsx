@@ -10,14 +10,17 @@ import {
   type CapitalReport,
   type CapitalView,
 } from '../api'
-import { formatDay, formatLongDay, formatMoment, formatXaf } from '../format'
+import { formatDay, formatMoment, formatXaf } from '../format'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 import CircuitActions from './CircuitActions'
 import DeedButton from './DeedButton'
 import Receipts from './Receipts'
 import ReasonForm from './ReasonForm'
 import { matches } from '../matches'
-import { ListTools, MoreButton, type Sort } from './ListTools'
+import { counted } from '../filters'
+import { Choice } from './Fields'
+import Filters, { SortLink } from './Filters'
+import { MoreButton, type Sort } from './ListTools'
 import { RecordRow, RecordSheet } from './Records'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
@@ -37,6 +40,27 @@ const MOVEMENT_SORTS: Sort<CapitalMovement>[] = [
     compare: (a, b) => a.occurred_on.localeCompare(b.occurred_on),
   },
   { key: 'shares', label: "Nombre d'actions", compare: (a, b) => b.shares - a.shares },
+]
+
+// Les états qui attendent un geste restent affichés, même à zéro.
+const MOVEMENT_KINDS: {
+  key: string
+  label: string
+  always?: boolean
+  keeps: (m: CapitalMovement) => boolean
+}[] = [
+  { key: 'proposed', label: 'À valider', always: true, keeps: (m) => m.status === 'proposed' },
+  {
+    key: 'validated',
+    label: "En délai d'opposition",
+    always: true,
+    keeps: (m) => m.status === 'validated',
+  },
+  { key: 'effective', label: 'Effectifs', always: true, keeps: (m) => m.status === 'effective' },
+  { key: 'contested', label: 'Contestés', keeps: (m) => m.contested },
+  { key: 'suspended', label: 'Suspendus', keeps: (m) => m.status === 'suspended' },
+  { key: 'rejected', label: 'Refusés', keeps: (m) => m.status === 'rejected' },
+  { key: 'cancelled', label: 'Annulés', keeps: (m) => m.status === 'cancelled' },
 ]
 
 const REPORT_KINDS: Record<string, string> = {
@@ -67,10 +91,11 @@ export function Movements({
   const names = new Map(view.positions.map((p) => [p.shareholder_id, p.name]))
   const open = view.movements.find((m) => m.id === openId)
   if (view.movements.length === 0) return <p>Aucun mouvement.</p>
-  const kinds = [...new Set(view.movements.map((m) => (m.contested ? 'contested' : m.status)))]
+  const kinds = MOVEMENT_KINDS.filter(({ always, keeps }) => always || view.movements.some(keeps))
+  const chosen = kinds.find((k) => k.key === only)
   const compare = (MOVEMENT_SORTS.find((s) => s.key === sort) ?? MOVEMENT_SORTS[0])?.compare
   const found = view.movements
-    .filter((m) => only === 'all' || (only === 'contested' ? m.contested : m.status === only))
+    .filter((m) => !chosen || chosen.keeps(m))
     .filter((m) =>
       matches(
         `${names.get(m.shareholder_id) ?? ''} ${MOVEMENT_TYPES[m.type] ?? ''} ${m.rationale}`,
@@ -88,34 +113,18 @@ export function Movements({
         }
   return (
     <div className="panel">
-      {view.movements.length > PAGE && (
-        <ListTools
-          search={search}
-          onSearch={(value) => (setSearch(value), setShown(PAGE))}
-          placeholder="Chercher : personne, type, motif"
-          sorts={MOVEMENT_SORTS}
-          sort={sort}
-          onSort={setSort}
-        >
-          {kinds.length > 1 && (
-            <label>
-              <span>État</span>
-              <select
-                value={only}
-                onChange={(event) => (setOnly(event.target.value), setShown(PAGE))}
-                data-testid="movement-filter"
-              >
-                <option value="all">Tous</option>
-                {kinds.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {kind === 'contested' ? 'Contestés' : (MOVEMENT_STATUS[kind] ?? kind)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </ListTools>
-      )}
+      <Filters
+        search={search}
+        onSearch={(value) => (setSearch(value), setShown(PAGE))}
+        placeholder="Chercher : personne, type"
+        choices={counted(view.movements, 'Tous', kinds)}
+        value={chosen?.key ?? 'all'}
+        onChoose={(key) => (setOnly(key), setShown(PAGE))}
+        label="Filtrer par état"
+        testId="movement-filters"
+      >
+        <SortLink sorts={MOVEMENT_SORTS} value={sort} onSort={setSort} testId="movement-sort" />
+      </Filters>
       <ul className="records" data-testid="capital-movements">
         {found.slice(0, shown).map((m) => (
           <RecordRow
@@ -150,8 +159,8 @@ export function Movements({
                 (open.currency === 'EUR' ? ` (${open.amount_original} EUR)` : ''),
             ],
             ['Prix par action', open.unit_price && formatXaf(open.unit_price)],
-            ['Date', formatLongDay(open.occurred_on)],
-            ['Échéance de libération', open.due_date && formatLongDay(open.due_date)],
+            ['Date', formatDay(open.occurred_on)],
+            ['Échéance de libération', open.due_date && formatDay(open.due_date)],
             ['Pourquoi', open.rationale],
             [
               'Opposition',
@@ -214,16 +223,15 @@ function MovementActions({
   if (reporting)
     return (
       <>
-        <label className="form">
-          Que signalez-vous ?
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            {Object.entries(REPORT_KINDS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="form">
+          <Choice
+            legend="Que signalez-vous ?"
+            name="report-kind"
+            value={kind}
+            onChange={setKind}
+            options={Object.entries(REPORT_KINDS).map(([value, label]) => ({ value, label }))}
+          />
+        </div>
         <ReasonForm
           label="Expliquez en une phrase"
           name="reason"

@@ -4,6 +4,8 @@
 // par la signature seulement) sont vérifiées par test_partners.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -83,7 +85,7 @@ test('the direction creates a partner and the referent moves it', async ({ page 
     'href',
     '/signatures?partenaire=p-1',
   )
-  await page.getByTestId('partner-next').selectOption('to_sign')
+  await choose(page, 'next', 'to_sign')
   await page.getByTestId('partner-reason').fill('Devis accepté')
   await page.getByTestId('partner-move-send').click()
   await expect.poll(() => posted.length).toBe(2)

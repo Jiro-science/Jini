@@ -8,6 +8,7 @@ import {
   type Person,
 } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
+import { FormFoot, Why } from './Fields'
 
 // Départ d'un collaborateur (#24), pour le Président : Jini liste ce qu'il faut réattribuer, puis
 // clôt le compte (Zitadel et Jini). Une fonction de direction prend d'abord fin par une décision.
@@ -47,7 +48,7 @@ export default function DepartureForm({ people }: { people: Person[] }) {
 
   return (
     <section className="form" data-testid="departure">
-      <h2 style={{ margin: 0 }}>Départ d'un collaborateur</h2>
+      <h2>Départ d'un collaborateur</h2>
       <label>
         Personne
         <select
@@ -58,7 +59,7 @@ export default function DepartureForm({ people }: { people: Person[] }) {
             setChecklist(null)
           }}
         >
-          <option value="">—</option>
+          <option value="">Choisir…</option>
           {people.map((p) => (
             <option key={p.user_id} value={p.user_id}>
               {p.given_name} {p.family_name}
@@ -78,39 +79,37 @@ export default function DepartureForm({ people }: { people: Person[] }) {
       )}
       {checklist && (
         <div data-testid="departure-checklist">
-          <p>
-            Fonctions de direction (à terminer par une décision) :{' '}
-            <strong>{list(checklist.direction_functions, functionLabel)}</strong>
-            <br />
-            Autres fonctions : {list(checklist.other_functions, functionLabel)}
-            <br />
-            Qualités : {list(checklist.capacities, capacityLabel)}
-            <br />
-            Engagements dont la personne est référente : {list(checklist.commitments, (v) => v)}
-            <br />
-            Biens attribués : {list(checklist.assets ?? [], (v) => v)}
-          </p>
+          <dl className="facts-list">
+            <dt>Fonctions de direction, à terminer par une décision</dt>
+            <dd>
+              <strong>{list(checklist.direction_functions, functionLabel)}</strong>
+            </dd>
+            <dt>Autres fonctions</dt>
+            <dd>{list(checklist.other_functions, functionLabel)}</dd>
+            <dt>Qualités</dt>
+            <dd>{list(checklist.capacities, capacityLabel)}</dd>
+            <dt>Engagements dont la personne est référente</dt>
+            <dd>{list(checklist.commitments, (v) => v)}</dd>
+            <dt>Biens attribués</dt>
+            <dd>{list(checklist.assets ?? [], (v) => v)}</dd>
+          </dl>
           {!checklist.active && <span className="pill">Compte clos</span>}
           {checklist.active && checklist.can_close && (
-            <div className="actions">
-              <input
-                name="rationale"
-                placeholder="Pourquoi"
-                required
-                minLength={3}
-                value={rationale}
-                onChange={(e) => setRationale(e.target.value)}
-              />
-              <button
-                type="button"
-                className="button"
-                onClick={() => void close()}
+            <form
+              className="form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void close()
+              }}
+            >
+              <Why value={rationale} onChange={setRationale} />
+              <FormFoot
+                outcome="La personne ne pourra plus se connecter ; ce qu'elle a fait reste."
+                submit="Clore le compte"
                 disabled={rationale.trim().length < 3}
-                data-testid="departure-close"
-              >
-                Clore le compte
-              </button>
-            </div>
+                testId="departure-close"
+              />
+            </form>
           )}
         </div>
       )}

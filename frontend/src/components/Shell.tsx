@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
-import type { Account } from '../api'
+import { signOut, type Account } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
-import { GROUPS, MENU, visibleEntries, type MenuEntry } from '../menu'
+import { GROUPS, MENU, PARTS, visibleEntries, type MenuEntry } from '../menu'
 import { backPage } from '../messaging/display'
 import { find } from '../search'
-import Icon, { type IconName } from './Icon'
+import Avatar from './Avatar'
+import Icon, { Subject, type IconName } from './Icon'
+import Popover from './Popover'
 import SearchBox from './SearchBox'
 
 /**
@@ -116,16 +118,92 @@ function TopBar({
         <Count value={taskCount} />
         <span className="sr-only">{taskCount > 0 ? 'choses à faire' : 'Rien à faire'}</span>
       </a>
-      <a className="me" href="/account">
-        <span className="avatar" aria-hidden="true">
-          {account.given_name ? account.given_name.slice(0, 1) : <Icon name="account" />}
-        </span>
-        <span className="me-text">
-          <strong>{account.given_name ?? 'Mon compte'}</strong>
-          <small>{roleOf(account)}</small>
-        </span>
-      </a>
+      <Me path={path} account={account} />
     </div>
+  )
+}
+
+/** Sa photo ou ses initiales : un clic ouvre le petit menu de son compte. */
+function Me({ path, account }: { path: string; account: Account }) {
+  const [leaving, setLeaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const personal = visibleEntries(account).filter((e) => e.group === 'personal' && !e.aside)
+  const order = ['/account', '/fiches-de-paie', '/guide']
+  const name = [account.given_name, account.family_name].filter(Boolean).join(' ')
+  const roles = roleOf(account)
+
+  async function leave() {
+    setLeaving(true)
+    try {
+      window.location.assign(await signOut())
+    } catch {
+      setLeaving(false)
+      setFailed(true)
+    }
+  }
+
+  return (
+    <Popover
+      label={name ? `Menu de ${name}` : 'Menu de mon compte'}
+      className="me nav-link"
+      trigger={
+        <>
+          {account.given_name ? (
+            <Avatar
+              person={{
+                user_id: account.user_id,
+                given_name: account.given_name,
+                family_name: account.family_name ?? '',
+                photo: account.photo,
+                functions: [],
+              }}
+              tint="solid"
+            />
+          ) : (
+            <span className="portrait solid" aria-hidden="true">
+              <Icon name="account" />
+            </span>
+          )}
+          <span className="me-text">
+            <strong>{account.given_name ?? 'Mon compte'}</strong>
+            <small>{roles}</small>
+          </span>
+        </>
+      }
+      testId="me"
+    >
+      {() => (
+        <div className="menu-list">
+          <p className="menu-head">
+            <strong>{name || 'Mon compte'}</strong>
+            <small>{roles}</small>
+          </p>
+          {personal
+            .toSorted((a, b) => order.indexOf(a.path) - order.indexOf(b.path))
+            .map((entry) => (
+              <a
+                key={entry.path}
+                href={entry.path}
+                aria-current={entry.path === path ? 'page' : undefined}
+                data-testid={`me-${entry.testId}`}
+              >
+                {entry.label}
+              </a>
+            ))}
+          <hr />
+          <button
+            type="button"
+            className="danger-text"
+            disabled={leaving}
+            onClick={() => void leave()}
+            data-testid="me-sign-out"
+          >
+            Se déconnecter
+          </button>
+          {failed && <p role="alert">Déconnexion impossible pour l'instant. Réessayez.</p>}
+        </div>
+      )}
+    </Popover>
   )
 }
 
@@ -201,54 +279,79 @@ function Sidebar({
           </ul>
         )}
         <div className="nav-pages" hidden={query.trim() !== ''}>
-          <a className="nav-link" href="/" aria-current={path === '/' ? 'page' : undefined}>
-            <Icon name="home" />
-            Accueil
-          </a>
-          {GROUPS.map((group) => {
-            const items = entries.filter((entry) => entry.group === group.id)
-            const [only] = items
-            if (!only) return null
-            if (items.length === 1)
-              return (
-                <NavItem key={group.id} entry={only} path={path}>
-                  <Icon name={group.id} />
-                  {only.label}
-                  <Count value={counts[only.path] ?? 0} />
-                </NavItem>
+          <div className="nav-scroll">
+            {PARTS.map((part) => {
+              const groups = GROUPS.filter(
+                (group) => group.part === part.id && entries.some((e) => e.group === group.id),
               )
-            const open = openGroup === group.id
-            return (
-              <div key={group.id} className="nav-group">
-                <button
-                  type="button"
-                  className="nav-link"
-                  aria-expanded={open}
-                  aria-controls={`nav-${group.id}`}
-                  onClick={() => setChosenGroup(open ? null : group.id)}
-                >
-                  <Icon name={group.id} />
-                  {group.label}
-                  <Icon name="chevron" />
-                </button>
-                <ul id={`nav-${group.id}`} hidden={!open}>
-                  {items.map((entry) => (
-                    <li key={entry.path}>
-                      <NavItem entry={entry} path={path} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-          })}
-          <div className="nav-personal">
-            {personal.map((entry) => (
-              <NavItem key={entry.path} entry={entry} path={path}>
-                <Icon name={PERSONAL_ICONS[entry.path] ?? 'account'} />
-                {entry.label}
-              </NavItem>
-            ))}
+              if (groups.length === 0 && part.id !== 'daily') return null
+              return (
+                <section key={part.id} aria-labelledby={`part-${part.id}`}>
+                  <h2 id={`part-${part.id}`}>{part.label}</h2>
+                  {part.id === 'daily' && (
+                    <a
+                      className="nav-link"
+                      href="/"
+                      aria-current={path === '/' ? 'page' : undefined}
+                    >
+                      <Subject name="home" solid={path === '/'} />
+                      Accueil
+                    </a>
+                  )}
+                  {groups.map((group) => {
+                    const items = entries.filter((entry) => entry.group === group.id)
+                    const [only] = items
+                    if (!only) return null
+                    if (items.length === 1)
+                      return (
+                        <NavItem key={group.id} entry={only} path={path}>
+                          <Subject name={group.id} solid={only.path === path} />
+                          {only.label}
+                          <Count value={counts[only.path] ?? 0} />
+                        </NavItem>
+                      )
+                    const open = openGroup === group.id
+                    return (
+                      <div key={group.id} className="nav-group">
+                        <button
+                          type="button"
+                          className="nav-link"
+                          aria-expanded={open}
+                          aria-controls={`nav-${group.id}`}
+                          onClick={() => setChosenGroup(open ? null : group.id)}
+                        >
+                          <Subject name={group.id} />
+                          {group.label}
+                          <Icon name="chevron" />
+                        </button>
+                        <ul id={`nav-${group.id}`} hidden={!open}>
+                          {items.map((entry) => (
+                            <li key={entry.path}>
+                              <NavItem entry={entry} path={path} />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  })}
+                </section>
+              )
+            })}
           </div>
+          <section className="nav-personal" aria-labelledby="part-me">
+            <h2 id="part-me">Moi</h2>
+            <div>
+              {personal.map((entry) => (
+                <NavItem key={entry.path} entry={entry} path={path}>
+                  <Subject
+                    name={PERSONAL_ICONS[entry.path] ?? 'account'}
+                    solid={entry.path === path}
+                  />
+                  {entry.path === '/fiches-de-paie' ? 'Fiches de paie' : entry.label}
+                </NavItem>
+              ))}
+            </div>
+          </section>
         </div>
       </nav>
       {rail && <Rail path={path} entries={entries} counts={counts} />}
@@ -301,22 +404,26 @@ function Rail({
       aria-current={href === path ? 'page' : undefined}
       data-testid={`rail-${icon}`}
     >
-      <Icon name={icon} />
+      <Subject name={icon} solid={href === path} />
       <Count value={counts[href] ?? 0} />
       {label}
     </a>
   )
   return (
     <nav className="rail" aria-label="Rubriques">
-      {link('/', 'home', 'Accueil')}
-      {GROUPS.map((group) => {
-        const first = entries.find((entry) => entry.group === group.id)
-        return first && link(first.path, group.id, group.label)
-      })}
+      {PARTS.map((part) => (
+        <div key={part.id} role="group" aria-label={part.label}>
+          {part.id === 'daily' && link('/', 'home', 'Accueil')}
+          {GROUPS.filter((group) => group.part === part.id).map((group) => {
+            const first = entries.find((entry) => entry.group === group.id)
+            return first && link(first.path, group.id, group.label)
+          })}
+        </div>
+      ))}
       <div className="rail-end">
         {link('/account', 'account', 'Mon compte')}
         <a href={backPage()} title="Quitter la messagerie" data-testid="rail-leave">
-          <Icon name="leave" />
+          <Subject name="leave" hue="account" />
           Quitter<span className="sr-only"> la messagerie</span>
         </a>
       </div>

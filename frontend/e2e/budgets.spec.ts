@@ -2,6 +2,8 @@
 // finance. Les règles (qui saisit, qui voit, réel approuvé, alertes) : test_budgets.py.
 import { expect, test, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -13,6 +15,7 @@ const LINES = [
     budget_xaf: '100000',
     spent_xaf: '90000',
     level: 'warning',
+    days: [{ day: '2026-11-04', amount_xaf: '90000' }],
   },
   {
     department_id: 'd-2',
@@ -20,8 +23,12 @@ const LINES = [
     budget_xaf: null,
     spent_xaf: '0',
     level: 'none',
+    days: [],
   },
 ]
+
+// L'interface part du mois en cours : l'horloge le fixe.
+test.beforeEach(({ page }) => page.clock.setFixedTime('2026-11-17T09:00:00'))
 
 test('finance compares budgets with approved spending and sets one', async ({ page }) => {
   const posted: unknown[] = []
@@ -41,7 +48,7 @@ test('finance compares budgets with approved spending and sets one', async ({ pa
   await expect(page.getByTestId('budget-line').first()).toContainText('90 %')
   await page.getByTestId('budget-new').click()
   const form = page.getByTestId('budget-form')
-  await form.locator('select[name=department]').selectOption('d-2')
+  await choose(form, 'department', 'd-2')
   await form.locator('input[name=amount]').fill('250 000')
   await form.locator('input[name=rationale]').fill('Recrutement prévu')
   await page.getByTestId('budget-submit').click()

@@ -2,6 +2,8 @@
 // par mois s'affichent. Les droits réels sont vérifiés par test_revenues.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { chooseMonth } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -55,14 +57,14 @@ async function mock(page: Page, permissions: string[]) {
 test('finance records the monthly revenue', async ({ page }) => {
   const posted = await mock(page, ['revenues.read', 'revenues.record'])
   await page.goto('/revenues')
-  await expect(page.getByTestId('revenue-months')).toContainText('4 500 000')
+  await expect(page.getByTestId('revenue-all')).toContainText('4 500 000')
   // Une courbe par mois : en passant sur un mois, son détail apparaît.
   await expect(page.getByTestId('revenue-columns')).toBeVisible()
   await page.getByTestId('month-point').first().hover()
   await expect(page.getByTestId('month-tip')).toContainText('Total')
   await page.getByTestId('revenue-new').click()
   const form = page.getByTestId('revenue-record')
-  await form.locator('input[name=period]').fill('2026-10')
+  await chooseMonth(page, 'revenue-month-choice', '2026-10')
   await form.locator('input[name=amount]').fill('5 200 000')
   await form.locator('input[name=description]').fill("Chiffre d'affaires de novembre")
   await form.getByRole('button', { name: 'Enregistrer' }).click()

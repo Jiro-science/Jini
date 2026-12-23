@@ -1,7 +1,8 @@
 import { useState } from 'react'
 
 import { decideCorrection, proposeCorrection, type ExpenseItem } from '../api'
-import { formatLongDay, formatXaf } from '../format'
+import { formatDay, formatXaf } from '../format'
+import { AmountField, FormFoot, Why } from './Fields'
 import ReasonForm from './ReasonForm'
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
@@ -30,7 +31,7 @@ export function CorrectionHistory({ expense: e }: { expense: ExpenseItem }) {
             </strong>
             <small>{c.rationale}</small>
             <small>
-              {c.by}, le {formatLongDay(c.at.slice(0, 10))}
+              {c.by}, le {formatDay(c.at.slice(0, 10))}
             </small>
             {c.rejection_reason && <small>Refusée car : {c.rejection_reason}</small>}
           </li>
@@ -113,39 +114,23 @@ export function CorrectionActions({ expense: e, run }: { expense: ExpenseItem; r
         })
       }}
     >
-      <label>
-        Montant exact (XAF)
-        <input
-          required
-          autoFocus
-          inputMode="numeric"
-          pattern="[0-9 ]+"
-          title="Un nombre entier, par exemple 25 000"
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          name="exact_amount"
-        />
-      </label>
-      <label>
-        Pourquoi
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          name="correction_rationale"
-        />
-      </label>
-      <p className="discreet">Le Président valide. La dépense payée reste dans l'historique.</p>
-      <div className="actions">
+      <AmountField
+        label="Montant exact"
+        name="exact_amount"
+        value={amount}
+        onChange={setAmount}
+        integer
+      />
+      <Why name="correction_rationale" value={reason} onChange={setReason} />
+      <FormFoot
+        outcome="Le Président valide. La dépense payée reste dans l'historique."
+        submit="Proposer la correction"
+        testId="expense-correct-confirm"
+      >
         <button type="button" className="button secondary" onClick={() => setMode('idle')}>
           Revenir
         </button>
-        <button type="submit" className="button" data-testid="expense-correct-confirm">
-          Proposer la correction
-        </button>
-      </div>
+      </FormFoot>
     </form>
   )
 }

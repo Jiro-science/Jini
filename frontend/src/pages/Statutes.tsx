@@ -16,8 +16,14 @@ import {
   CIRCUIT_STATUS_LABELS,
   formatValue,
   statuteLabel,
+  STATUTE_GROUPS,
 } from '../labels'
 import CircuitActions from '../components/CircuitActions'
+import { AmountField, Choice, DateField, FormFoot, Why } from '../components/Fields'
+import Filters from '../components/Filters'
+import Icon from '../components/Icon'
+import { counted } from '../filters'
+import { matches } from '../matches'
 import Dialog from '../components/Dialog'
 import Help from '../components/Help'
 import { formatDay } from '../format'
@@ -97,20 +103,7 @@ export default function Statutes() {
       {state.type === 'ready' && (
         <>
           <Pending view={state.view} failure={failure} run={run} />
-          <div className="panel">
-            <h2>Valeurs</h2>
-            <ul className="records" data-testid="parameters">
-              {state.view.parameters.map((parameter) => (
-                <Parameter
-                  key={parameter.key}
-                  parameter={parameter}
-                  view={state.view}
-                  failure={failure}
-                  run={run}
-                />
-              ))}
-            </ul>
-          </div>
+          <Values view={state.view} failure={failure} run={run} />
         </>
       )}
     </main>
@@ -192,6 +185,120 @@ function Pending({ view, failure, run }: { view: StatutesView; failure: string |
   )
 }
 
+const UNITS: Record<string, string> = { percent: '%', days: 'jours', years: 'ans' }
+const NUMERIC = Object.keys(UNITS)
+
+const KINDS = [
+  { key: 'undefined', label: 'À définir', keeps: (p: StatutoryParameter) => p.value === null },
+  { key: 'defined', label: 'Définis', keeps: (p: StatutoryParameter) => p.value !== null },
+]
+/** Un groupe ouvert montre d'abord trois paramètres : la page reste lisible. */
+const FIRST = 3
+
+function Values({ view, failure, run }: { view: StatutesView; failure: string | null; run: Run }) {
+  const [search, setSearch] = useState('')
+  const [only, setOnly] = useState('all')
+  const [open, setOpen] = useState<string | null | undefined>(undefined)
+  const [whole, setWhole] = useState<string[]>([])
+  const all = view.parameters
+  const defined = all.filter((p) => p.value !== null).length
+  const kind = KINDS.find((k) => k.key === only)
+  const known = STATUTE_GROUPS.flatMap((g) => g.keys)
+  const groups = [
+    ...STATUTE_GROUPS.map((g) => ({
+      title: g.title,
+      all: g.keys.flatMap((key) => all.filter((p) => p.key === key)),
+    })),
+    { title: 'Autres', all: all.filter((p) => !known.includes(p.key)) },
+  ]
+    .map((g) => ({
+      ...g,
+      found: g.all.filter(
+        (p) => (!kind || kind.keeps(p)) && matches(`${statuteLabel(p.key)} ${g.title}`, search),
+      ),
+    }))
+    .filter((g) => g.found.length > 0)
+  const seeking = search.trim() !== '' || kind !== undefined
+  const first = groups[0]?.title
+
+  return (
+    <section className="panel">
+      <div className="progress-head">
+        <h2 data-testid="parameters-defined">
+          {defined} paramètre{defined > 1 ? 's' : ''} défini{defined > 1 ? 's' : ''} sur{' '}
+          {all.length}
+        </h2>
+        {defined < all.length && (
+          <small>
+            Les dividendes et certaines cessions restent bloqués tant que leurs paramètres ne sont
+            pas définis.
+          </small>
+        )}
+      </div>
+      <div className="gauge" aria-hidden="true">
+        <i style={{ width: `${(defined / Math.max(all.length, 1)) * 100}%` }} />
+      </div>
+      <Filters
+        search={search}
+        onSearch={setSearch}
+        placeholder="Chercher un paramètre"
+        choices={counted(all, 'Tous', KINDS)}
+        value={kind?.key ?? 'all'}
+        onChoose={setOnly}
+        label="Filtrer les paramètres"
+        testId="parameter-filters"
+      />
+      {groups.length === 0 && <p role="status">Aucun paramètre à ce nom.</p>}
+      <div data-testid="parameters">
+        {groups.map((g) => {
+          // Une recherche ouvre tout ; sinon, un groupe à la fois, le premier d'office.
+          const shown = seeking || (open === undefined ? g.title === first : open === g.title)
+          const long = !seeking && !whole.includes(g.title) && g.found.length > FIRST + 1
+          return (
+            <section key={g.title} className="fold" data-testid="parameter-group">
+              <button
+                type="button"
+                className="fold-head"
+                aria-expanded={shown}
+                onClick={() => setOpen(shown ? null : g.title)}
+              >
+                <Icon name="chevron" />
+                <strong>{g.title}</strong>
+                <small>
+                  {g.all.filter((p) => p.value !== null).length} sur {g.all.length} définis
+                </small>
+              </button>
+              {shown && (
+                <ul className="records">
+                  {(long ? g.found.slice(0, FIRST) : g.found).map((parameter) => (
+                    <Parameter
+                      key={parameter.key}
+                      parameter={parameter}
+                      view={view}
+                      failure={failure}
+                      run={run}
+                    />
+                  ))}
+                </ul>
+              )}
+              {shown && long && (
+                <button
+                  type="button"
+                  className="fold-more"
+                  onClick={() => setWhole([...whole, g.title])}
+                  data-testid="parameter-more"
+                >
+                  Voir les {g.found.length - FIRST} autres paramètres de ce groupe
+                </button>
+              )}
+            </section>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 function Parameter({
   parameter,
   view,
@@ -212,7 +319,14 @@ function Parameter({
   async function submit(event: FormEvent) {
     event.preventDefault()
     const ok = await run(() =>
-      proposeStatutoryChange({ key: parameter.key, value, decision_id: decision, rationale }),
+      proposeStatutoryChange({
+        key: parameter.key,
+        value: NUMERIC.includes(parameter.kind)
+          ? value.replace(/\s/g, '').replace(',', '.')
+          : value,
+        decision_id: decision,
+        rationale,
+      }),
     )
     if (ok) {
       setOpen(false)
@@ -248,10 +362,7 @@ function Parameter({
           )}
           <form className="form" onSubmit={submit} data-testid="parameter-form">
             <h2>{label}</h2>
-            <label>
-              Valeur
-              <ValueInput parameter={parameter} value={value} onChange={setValue} />
-            </label>
+            <ValueInput parameter={parameter} value={value} onChange={setValue} />
             <label>
               Décision qui l'adopte
               <select
@@ -268,19 +379,16 @@ function Parameter({
                 ))}
               </select>
             </label>
-            <label>
-              Pourquoi
-              <input
-                name="rationale"
-                value={rationale}
-                onChange={(event) => setRationale(event.target.value)}
-                required
-                minLength={3}
-              />
-            </label>
-            <button type="submit" className="button" data-testid="parameter-submit">
-              Proposer
-            </button>
+            <Why
+              placeholder="Ex. : article 32 des statuts"
+              value={rationale}
+              onChange={setRationale}
+            />
+            <FormFoot
+              outcome="Elle sera en vigueur après la validation du Président et le délai d'opposition des fondateurs."
+              submit="Proposer cette valeur"
+              testId="parameter-submit"
+            />
           </form>
         </Dialog>
       )}
@@ -299,33 +407,38 @@ function ValueInput({
 }) {
   if (parameter.kind === 'choice')
     return (
-      <select name="value" value={value} onChange={(event) => onChange(event.target.value)}>
-        {!parameter.choices.includes(value) && <option value="">Choisir</option>}
-        {parameter.choices.map((choice) => (
-          <option key={choice} value={choice}>
-            {choiceLabel(choice)}
-          </option>
-        ))}
-      </select>
+      <Choice
+        legend="Valeur"
+        name="value"
+        value={value}
+        onChange={onChange}
+        options={parameter.choices.map((choice) => ({ value: choice, label: choiceLabel(choice) }))}
+      />
     )
   if (parameter.kind === 'date')
     return (
+      <DateField label="Valeur" name="value" required value={value} onChange={onChange} first />
+    )
+  if (NUMERIC.includes(parameter.kind))
+    return (
+      <AmountField
+        label="Valeur"
+        name="value"
+        unit={UNITS[parameter.kind]}
+        value={value}
+        onChange={onChange}
+      />
+    )
+  return (
+    <label className="lead-field">
+      Valeur
       <input
         name="value"
-        type="date"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         required
+        data-first
       />
-    )
-  const numeric = parameter.kind !== 'text'
-  return (
-    <input
-      name="value"
-      inputMode={numeric ? 'decimal' : undefined}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      required
-    />
+    </label>
   )
 }

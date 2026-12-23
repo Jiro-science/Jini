@@ -15,6 +15,7 @@ import {
 } from '../api'
 import Dialog from '../components/Dialog'
 import DocumentReady from '../components/DocumentReady'
+import { DateField, FormFoot } from '../components/Fields'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
@@ -306,9 +307,17 @@ function VersionForm({
   return (
     <form className="form" onSubmit={(e) => void submit(e)} data-testid="template-version">
       {!name && <h2>Ajouter un modèle</h2>}
-      <label>
+      <label className="lead-field">
         Nom du modèle
-        <input name="name" required minLength={2} maxLength={80} defaultValue={name} />
+        <input
+          name="name"
+          required
+          minLength={2}
+          maxLength={80}
+          defaultValue={name}
+          placeholder="Ex. : Contrat de travail"
+          data-first
+        />
       </label>
       <label>
         Fichier Word (.docx)
@@ -319,9 +328,12 @@ function VersionForm({
         Pourquoi
         <input name="why" required minLength={3} maxLength={500} />
       </label>
-      <button type="submit" className="button" disabled={busy}>
-        {busy ? 'Envoi…' : 'Enregistrer le modèle'}
-      </button>
+      <FormFoot
+        outcome="Ses documents portent « PROVISOIRE » tant que le modèle n'est pas validé."
+        submit="Enregistrer le modèle"
+        busy={busy}
+        testId="template-submit"
+      />
     </form>
   )
 }
@@ -415,6 +427,18 @@ function FillForm({
             onChange: (e: { target: { value: string } }) =>
               setValues({ ...values, [f.name]: e.target.value }),
           }
+          if (f.kind === 'date')
+            return (
+              <DateField
+                key={f.name}
+                label={f.label}
+                name={f.name}
+                value={values[f.name] ?? ''}
+                onChange={(next) => setValues({ ...values, [f.name]: next })}
+                min={values[STARTS[f.name] ?? '']}
+                required
+              />
+            )
           return (
             <label key={f.name}>
               {f.label}
@@ -423,8 +447,6 @@ function FillForm({
               ) : (
                 <input
                   {...common}
-                  type={f.kind === 'date' ? 'date' : 'text'}
-                  min={f.kind === 'date' ? values[STARTS[f.name] ?? ''] : undefined}
                   inputMode={f.kind === 'amount' ? 'numeric' : undefined}
                   placeholder={f.kind === 'amount' ? 'En XAF' : undefined}
                 />
@@ -443,9 +465,7 @@ function FillForm({
           onChange={(e) => setTitle(e.target.value)}
         />
       </label>
-      <button type="submit" className="button" disabled={busy} data-testid="template-create">
-        {busy ? 'Création du PDF…' : 'Créer le PDF'}
-      </button>
+      <FormFoot submit="Créer le PDF" busy={busy} testId="template-create" />
     </form>
   )
 }

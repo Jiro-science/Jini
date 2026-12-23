@@ -24,6 +24,7 @@ export type Contact = {
   contact: boolean
   member: boolean
   status: PersonStatus | null
+  functions: string[]
 }
 export type Line = {
   id: string
@@ -55,7 +56,7 @@ export type Line = {
   notify: Notify
 }
 export type Notify = 'all' | 'mentions' | 'none'
-export type TeamColor = 'green' | 'amber' | 'blue' | 'purple' | 'navy'
+export type TeamColor = 'green' | 'amber' | 'blue' | 'purple' | 'orange' | 'teal' | 'navy'
 /** Mention de tous : dans un groupe, dans un canal, dans l'équipe du canal. */
 export type Call = 'all' | 'channel' | 'team'
 export type Team = {
@@ -100,11 +101,24 @@ export type FormerMessage = {
   card: Card | null
   options: string[]
 }
+/** Façon d'écrire et de lire, propre à la personne, sur tous ses appareils. */
+export type ReadingPreferences = {
+  /** Touche Entrée avec un vrai clavier ; au téléphone, elle va toujours à la ligne. */
+  enter_sends: boolean
+  density: 'airy' | 'compact'
+  /** Où se placer en ouvrant une conversation. */
+  opening: 'last_read' | 'newest'
+  show_excerpt: boolean
+  show_time: boolean
+  /** Sections repliées de la liste. */
+  folded: ('quick' | 'favorites' | 'talks')[]
+}
 export type Overview = {
   me: string
   can_create_group: boolean
   can_create_team: boolean
   read_receipts: boolean
+  preferences: ReadingPreferences
   push_key: string | null
   people: Contact[]
   teams: Team[]
@@ -378,6 +392,8 @@ export const changeState = (
   state: { notify?: Notify; hidden?: boolean; pinned?: boolean; unread?: boolean },
 ) => send(`/conversations/${id}/state`, state)
 // Lu parce que la conversation est affichée : pas une action qui prolonge la session.
+/** Mes conversations et les fils que je suis. */
+export const markAllRead = () => send('/read')
 export const markRead = (id: string, seq: number, thread: string | null) =>
   send(`/conversations/${id}/read`, { seq, thread_id: thread }, true)
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
@@ -488,6 +504,7 @@ export type SentFile = Attachment & {
 export const fetchFiles = (id: string, before?: number) =>
   get<{ files: SentFile[]; has_older: boolean }>(`/conversations/${id}/files${earlier(before)}`)
 export const setReceipts = (on: boolean) => send('/preferences', { read_receipts: on })
+export const savePreferences = (change: Partial<ReadingPreferences>) => send('/preferences', change)
 type PastPage = { messages: FormerMessage[]; has_older: boolean }
 export const fetchFormer = (id: string, before?: number) =>
   get<PastPage>(`/former/${id}${earlier(before)}`)

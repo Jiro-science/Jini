@@ -8,7 +8,7 @@ import { SIGNATURE_LABELS } from '../labels'
 // signé et voit son état, ses signataires et l'empreinte du document scellé, à comparer avec le
 // fichier reçu.
 
-const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
 export default function Verify() {
   const [code, setCode] = useState('')

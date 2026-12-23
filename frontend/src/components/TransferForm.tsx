@@ -9,8 +9,9 @@ import {
   type CapitalPosition,
   type DecisionItem,
 } from '../api'
-import { formatDay, formatXaf } from '../format'
+import { amountOf, formatDay, formatXaf, isoToday } from '../format'
 import DeedButton from './DeedButton'
+import { AmountField, FormFoot, Optional } from './Fields'
 
 // Cession d'actions (SPEC §6.H) : le mouvement part au registre et suit son circuit (§5.2), puis
 // Jini remplit l'acte, à faire signer par les deux parties. Le total et la part sont calculés.
@@ -47,7 +48,7 @@ export default function TransferForm({
   const [shares, setShares] = useState('')
   const [price, setPrice] = useState('')
   const [approval, setApproval] = useState('')
-  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const [today] = useState(isoToday)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [movement, setMovement] = useState<string | null>(null)
@@ -62,8 +63,8 @@ export default function TransferForm({
   }, [])
 
   const max = positions.find((p) => p.shareholder_id === seller)?.shares ?? 0
-  const count = Number(shares) || 0
-  const total = count * (Number(price) || 0)
+  const count = amountOf(shares) ?? 0
+  const total = count * (amountOf(price) ?? 0)
   const all = positions.reduce((sum, p) => sum + p.shares, 0)
   const signers = [seller, buyer]
     .map((id) => people.find((p) => p.shareholder_id === id)?.user_id)
@@ -79,7 +80,7 @@ export default function TransferForm({
         shareholder_id: buyer,
         from_shareholder_id: seller,
         shares: count,
-        ...(price ? { unit_price: price } : {}),
+        ...(price ? { unit_price: String(amountOf(price) ?? 0) } : {}),
         ...(approval ? { approval_decision_id: approval } : {}),
         currency: 'XAF',
         amount_original: String(total),
@@ -114,6 +115,15 @@ export default function TransferForm({
   return (
     <form className="form" onSubmit={(e) => void submit(e)} data-testid="transfer-form">
       <h2>Céder des actions</h2>
+      <AmountField
+        label="Nombre d'actions"
+        name="shares"
+        unit={count > 1 ? 'actions' : 'action'}
+        integer
+        value={shares}
+        onChange={setShares}
+        hint={seller && `au plus ${COUNT.format(max)}`}
+      />
       <label>
         Qui cède
         <select name="seller" required value={seller} onChange={(e) => setSeller(e.target.value)}>
@@ -141,23 +151,12 @@ export default function TransferForm({
         </select>
       </label>
       <label>
-        Nombre d'actions{seller && ` (au plus ${COUNT.format(max)})`}
-        <input
-          name="shares"
-          type="number"
-          min={1}
-          max={max || undefined}
-          required
-          value={shares}
-          onChange={(e) => setShares(e.target.value)}
-        />
-      </label>
-      <label>
         Prix par action (XAF)
         <input
           name="price"
-          type="number"
-          min={0}
+          inputMode="decimal"
+          pattern="[0-9 ]+([.,][0-9]{1,2})?"
+          title="Un montant, par exemple 10 000"
           required
           value={price}
           onChange={(e) => setPrice(e.target.value)}
@@ -170,22 +169,28 @@ export default function TransferForm({
         </p>
       )}
       {decisions.length > 0 && (
-        <label>
-          Décision d'agrément, si les statuts la demandent
-          <select name="approval" value={approval} onChange={(e) => setApproval(e.target.value)}>
-            <option value="">Aucune</option>
-            {decisions.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.title} ({formatDay(d.decided_on)})
-              </option>
-            ))}
-          </select>
-        </label>
+        <Optional label="Ajouter la décision d'agrément" testId="transfer-approval">
+          <label>
+            Décision d'agrément, si les statuts la demandent
+            <select name="approval" value={approval} onChange={(e) => setApproval(e.target.value)}>
+              <option value="">Aucune</option>
+              {decisions.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title} ({formatDay(d.decided_on)})
+                </option>
+              ))}
+            </select>
+          </label>
+        </Optional>
       )}
       {failure && <p role="alert">{failure}</p>}
-      <button type="submit" className="button" disabled={busy} data-testid="transfer-submit">
-        {busy ? 'Envoi…' : 'Inscrire la cession'}
-      </button>
+      <FormFoot
+        outcome="Elle suivra son circuit de validation, puis l'acte sera à signer."
+        submit="Inscrire la cession"
+        busy={busy}
+        disabled={count > max && seller !== ''}
+        testId="transfer-submit"
+      />
     </form>
   )
 }

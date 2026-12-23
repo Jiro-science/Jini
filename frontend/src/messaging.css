@@ -428,17 +428,6 @@
   text-decoration: underline;
 }
 
-.history-choice {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.history-choice legend {
-  padding: 0;
-  font-weight: 600;
-}
-
 .message-download {
   display: inline-flex;
   align-items: center;
@@ -656,19 +645,27 @@
 }
 
 .team-logo[data-color='amber'] {
-  --team: #a65b00;
+  --team: #b8740c;
 }
 
 .team-logo[data-color='blue'] {
-  --team: #1f547c;
+  --team: #2f6fb3;
 }
 
 .team-logo[data-color='purple'] {
-  --team: #8a3ea8;
+  --team: #7a4fc4;
+}
+
+.team-logo[data-color='orange'] {
+  --team: #c2410c;
+}
+
+.team-logo[data-color='teal'] {
+  --team: #16827f;
 }
 
 .team-logo[data-color='navy'] {
-  --team: #16263b;
+  --team: #1f3a5a;
 }
 
 .teams {
@@ -2644,10 +2641,6 @@ a.message-card:hover {
   padding-top: 0.75rem;
 }
 
-.new-conversation .search-box {
-  margin: 0;
-}
-
 .people-choice {
   position: relative;
   max-height: min(19rem, 42vh);
@@ -2992,4 +2985,595 @@ a.message-card:hover {
   .messaging:not([data-display='panel']) .thread-none {
     display: block;
   }
+}
+
+/* En-tête : « … » et crayon. */
+.new-button:not(.button, .nav-link) {
+  gap: 0.15rem;
+  padding: 0 0.6rem;
+}
+
+.new-button .icon-chevron,
+.new-button[aria-expanded='true'] > .icon-chevron {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin: 0;
+  transform: rotate(90deg);
+}
+
+.conversations-head .icon-button:not(.button, .nav-link)[aria-expanded='true'] {
+  background: var(--surface-douce);
+  color: var(--texte);
+}
+
+/* Sections repliables de la liste. */
+.talk-section h2 {
+  margin: 0.6rem 0 0.1rem;
+}
+
+.talk-section h2 button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0 0.3rem;
+  border-color: transparent;
+  background: none;
+  color: var(--texte-doux, var(--texte));
+  font-size: 0.95rem;
+  font-weight: 650;
+  text-align: left;
+}
+
+.talk-section h2 .icon-chevron {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0;
+}
+
+.quick-view:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 0.6rem;
+  border-color: transparent;
+  background: none;
+  color: var(--texte);
+  font-weight: 500;
+  text-align: left;
+}
+
+.quick-view:not(.button, .nav-link):hover {
+  background: var(--surface-douce);
+}
+
+.quick-view .icon {
+  color: var(--discret);
+}
+
+.quick-view .count {
+  margin-left: auto;
+}
+
+.conversations-list .favorites-none {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0.2rem 0.6rem 0.4rem;
+  color: var(--discret);
+  font-size: 0.9rem;
+}
+
+.favorites-none .icon {
+  flex: none;
+}
+
+/* Créer : le choix en haut, puis les personnes. */
+.segmented.wide {
+  display: flex;
+}
+
+.segmented.wide input {
+  position: absolute;
+  opacity: 0;
+}
+
+.segmented.wide .icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.form label.hash-field:not(.check, .file-drop) {
+  position: relative;
+}
+
+.form label.hash-field:not(.check, .file-drop) > input {
+  padding-left: 1.3rem;
+}
+
+.hash-field::after {
+  content: '#';
+  position: absolute;
+  bottom: 0.75rem;
+  left: 1rem;
+  color: var(--discret);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 2rem;
+}
+
+.team-name {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.team-name > .lead-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.form .logo-pick:not(.check, .file-drop) {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 3.4rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.logo-pick .team-logo {
+  width: 3.4rem;
+  height: 3.4rem;
+}
+
+.logo-pick:focus-within .team-logo {
+  outline: 2px solid var(--primaire);
+  outline-offset: 2px;
+}
+
+.logo-camera {
+  position: absolute;
+  right: -0.4rem;
+  bottom: -0.4rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--ligne);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--discret);
+}
+
+.logo-camera .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+/* Le bleu nuit reste visible en mode sombre. */
+.color-choice .team-logo {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 28%);
+}
+
+.new-conversation .color-choice .team-logo {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+}
+
+.people-field {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.people-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  padding: 0.6rem 0.9rem;
+  border: 1.5px solid var(--bord-doux);
+  border-radius: var(--rayon-champ);
+  background: var(--surface);
+  cursor: text;
+}
+
+.people-line:focus-within {
+  border-color: var(--primaire);
+  box-shadow: 0 0 0 3px var(--primaire-doux);
+}
+
+.form .people-line label:not(.check, .file-drop) {
+  display: block;
+  flex: 0 0 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--discret);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.form .people-line input {
+  flex: 1;
+  width: auto;
+  min-width: 9rem;
+  min-height: 2.1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.picked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.2rem;
+  border-radius: 999px;
+  background: var(--surface-douce);
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+
+.picked .portrait,
+.picked .face {
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 0.65rem;
+}
+
+.picked button:not(.button, .nav-link) {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  min-width: 0;
+  height: 1.7rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--discret);
+}
+
+.picked button .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.people-field ul {
+  max-height: min(15.5rem, 34vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-champ);
+  list-style: none;
+}
+
+.people-field li + li {
+  border-top: 1px solid var(--ligne);
+}
+
+.people-field li.discreet {
+  padding: 0.8rem 0.9rem;
+}
+
+.people-field li button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.1rem;
+  margin: 0;
+  padding: 0.4rem 0.9rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--texte);
+  font-weight: 400;
+  text-align: left;
+}
+
+.people-field li button:not(.button, .nav-link):is(:hover, :focus-visible) {
+  background: var(--surface-douce);
+}
+
+.people-field li button:focus-visible {
+  outline-offset: -2px;
+}
+
+.people-field li strong,
+.people-field li small {
+  display: block;
+}
+
+.people-field li small {
+  color: var(--discret);
+}
+
+.people-field .add {
+  margin-left: auto;
+  color: var(--primaire);
+  font-weight: 650;
+}
+
+/* Préférences, à la place de la conversation. */
+.messaging-preferences {
+  position: relative;
+  z-index: 1;
+  background: var(--fond);
+  min-width: 0;
+  padding: 1.7rem 2.1rem 3rem;
+  overflow-y: auto;
+}
+
+.messaging-preferences > * {
+  max-width: 50rem;
+}
+
+.messaging-preferences > header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 1.2rem;
+}
+
+.messaging-preferences > header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.messaging-preferences header h2,
+.messaging-preferences header p {
+  margin: 0;
+}
+
+.messaging-preferences header h2:focus {
+  outline: 0;
+}
+
+.messaging-preferences header p {
+  color: var(--discret);
+}
+
+.messaging-preferences .subject-tile {
+  --teinte: #0891b2;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+}
+
+.messaging-preferences h3 {
+  margin: 1.3rem 0 0.4rem 0.25rem;
+  color: var(--discret);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.messaging-preferences .card {
+  margin: 0;
+  padding: 1.1rem 1.15rem;
+}
+
+.notifications .button {
+  margin: 0 0.6rem 0.6rem 0;
+}
+
+.notifications p:first-child,
+.notifications p:last-child,
+.messaging-preferences .card > .discreet {
+  margin: 0;
+}
+
+.notifications p:first-child:not(:last-child) {
+  margin-bottom: 0.8rem;
+}
+
+.look {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.look legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.look > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0.75rem;
+}
+
+.messaging-preferences .look label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.65rem;
+  border: 1.5px solid var(--ligne);
+  border-radius: 1rem;
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color var(--vite);
+}
+
+.messaging-preferences .look label:has(:checked) {
+  border-color: var(--primaire);
+  background: color-mix(in srgb, var(--primaire-doux) 45%, var(--surface));
+}
+
+.messaging-preferences .look label:has(:focus-visible) {
+  outline: 2px solid var(--primaire);
+  outline-offset: 2px;
+}
+
+.look-picture {
+  display: grid;
+  grid-column: 1 / -1;
+  align-items: center;
+  height: 4.6rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.65rem;
+  background: var(--surface-douce);
+  font-size: 0.93rem;
+}
+
+.look-picture > b {
+  text-align: center;
+}
+
+.look label:has(:checked) .look-picture > b {
+  color: var(--primaire);
+}
+
+.look strong,
+.look small,
+.toggle-line small {
+  display: block;
+}
+
+.look small,
+.toggle-line small {
+  color: var(--discret);
+}
+
+.look-lines {
+  position: relative;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.look-lines[data-tight] {
+  gap: 0.4rem;
+}
+
+.look-lines i {
+  display: block;
+  height: 0.4rem;
+  border-radius: 1rem;
+  background: var(--bord-doux);
+}
+
+.look-lines i[data-dot] {
+  margin-left: 1.3rem;
+}
+
+.look-lines i[data-dot]::before {
+  content: '';
+  display: block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--bord-doux);
+  translate: -1.3rem -0.15rem;
+}
+
+.look-lines[data-mark]::after {
+  content: '';
+  position: absolute;
+  top: 58%;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--primaire);
+}
+
+.look-lines[data-mark='end']::after {
+  top: 118%;
+}
+
+.toggle-line {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.toggle-line + .toggle-line {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--ligne);
+}
+
+.toggle-line > div {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Densité compacte. */
+.messaging[data-density='compact'] .message {
+  padding-block: 0;
+}
+
+.messaging[data-density='compact'] .message.first {
+  margin-top: 0.3rem;
+}
+
+.messaging[data-density='compact'] .message .portrait {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.7rem;
+}
+
+.messaging[data-density='compact'] .message .face {
+  width: 2.5rem;
+  height: 1.75rem;
+}
+
+@media (max-width: 45rem) {
+  .messaging-preferences {
+    padding: 1rem 1rem 2rem;
+  }
+
+  /* Rien d'épinglé : la place revient aux conversations. */
+  .talk-section[data-empty] {
+    display: none;
+  }
+}
+
+/* Comme la conversation : tout l'écran au téléphone, toute la colonne dans le panneau. */
+@media (max-width: 59.99rem) {
+  .messaging-preferences {
+    position: fixed;
+    z-index: 25;
+    inset: 0;
+  }
+
+  .conversations-search .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .conversations-search .chip {
+    flex: none;
+  }
+}
+
+.messaging[data-display='panel'] .messaging-preferences {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
 }

@@ -15,7 +15,9 @@ import { choiceLabel, circuitTone, CIRCUIT_STATUS_LABELS, statuteLabel } from '.
 import NewItem from '../components/NewItem'
 import CircuitActions from '../components/CircuitActions'
 import Help from '../components/Help'
-import { formatDay, formatXaf } from '../format'
+import { formatDay, formatXaf, groupDigits } from '../format'
+import { AmountField, ShortChoice } from '../components/Fields'
+import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 
@@ -199,102 +201,88 @@ function ProposalForm({
 
   return (
     <form className="form" onSubmit={compute} data-testid="dividend-form">
-      <h2 style={{ margin: 0 }}>Nouvelle distribution</h2>
-      <label>
-        Décision d'assemblée
-        <select name="decision" value={decision} onChange={(e) => setDecision(e.target.value)}>
-          {view.decisions.length === 0 && <option value="">Aucune décision effective</option>}
-          {view.decisions.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.title} ({formatDay(d.decided_on)})
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Exercice
-        <input
-          name="fiscal_year"
-          inputMode="numeric"
-          value={year}
-          onChange={(e) => setYear(e.target.value)}
+      <h2>Nouvelle distribution</h2>
+      <AmountField
+        label="Montant distribué voté"
+        name="amount"
+        value={amount}
+        onChange={setAmount}
+        integer
+        first={true}
+      />
+      {view.decisions.length === 0 ? (
+        <p className="notice">
+          Aucune décision effective : inscrivez d'abord celle de l'assemblée.
+        </p>
+      ) : (
+        <ShortChoice
+          legend="Décision d'assemblée"
+          name="decision"
+          value={decision}
+          onChange={setDecision}
+          options={view.decisions.map((d) => ({
+            value: d.id,
+            label: `${d.title} (${formatDay(d.decided_on)})`,
+          }))}
         />
-      </label>
-      <label>
-        Bénéfice de l'exercice (XAF)
-        <input
-          name="profit"
-          inputMode="numeric"
-          value={profit}
-          onChange={(e) => setProfit(e.target.value)}
-          required
-        />
-      </label>
-      <label>
-        Report à nouveau et réserves distribuables (XAF)
-        <input
-          name="retained"
-          inputMode="numeric"
-          value={retained}
-          onChange={(e) => setRetained(e.target.value)}
-        />
-      </label>
-      <label>
-        Capital social (XAF, pré-rempli d'après les souscriptions)
-        <input
-          name="share_capital"
-          inputMode="numeric"
-          value={capital}
-          onChange={(e) => setCapital(e.target.value)}
-        />
-      </label>
-      <label>
-        Réserve légale déjà constituée (XAF)
-        <input
-          name="reserve_before"
-          inputMode="numeric"
-          value={reserveBefore}
-          onChange={(e) => setReserveBefore(e.target.value)}
-        />
-      </label>
-      <label>
-        Dotation votée à la réserve légale (XAF)
-        <input
-          name="allocation"
-          inputMode="numeric"
-          value={allocation}
-          onChange={(e) => setAllocation(e.target.value)}
-          required
-        />
-      </label>
-      <label>
-        Montant distribué voté (XAF)
-        <input
-          name="amount"
-          inputMode="numeric"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          required
-        />
-      </label>
-      <div className="actions">
-        <button type="submit" className="button secondary" data-testid="dividend-compute">
-          Calculer
-        </button>
-        {preview?.allowed && (
-          <button
-            type="button"
-            className="button"
-            data-testid="dividend-submit"
-            onClick={() =>
-              void run(() => proposeDividend(body())).then((ok) => {
-                if (ok) setPreview(null)
-              })
-            }
-          >
-            Proposer la distribution
-          </button>
-        )}
+      )}
+      <div className="form-pair">
+        <label>
+          Exercice
+          <input
+            name="fiscal_year"
+            inputMode="numeric"
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+          />
+        </label>
+        <label>
+          Bénéfice de l'exercice (XAF)
+          <input
+            name="profit"
+            inputMode="numeric"
+            value={groupDigits(profit)}
+            onChange={(e) => setProfit(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Dotation votée à la réserve légale (XAF)
+          <input
+            name="allocation"
+            inputMode="numeric"
+            value={groupDigits(allocation)}
+            onChange={(e) => setAllocation(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Réserve légale déjà constituée (XAF)
+          <input
+            name="reserve_before"
+            inputMode="numeric"
+            value={groupDigits(reserveBefore)}
+            onChange={(e) => setReserveBefore(e.target.value)}
+          />
+        </label>
+        <label>
+          Report à nouveau et réserves distribuables (XAF)
+          <input
+            name="retained"
+            inputMode="numeric"
+            value={groupDigits(retained)}
+            onChange={(e) => setRetained(e.target.value)}
+          />
+        </label>
+        <label>
+          Capital social (XAF), d'après les souscriptions
+          <input
+            name="share_capital"
+            inputMode="numeric"
+            value={groupDigits(capital)}
+            onChange={(e) => setCapital(e.target.value)}
+          />
+        </label>
       </div>
       {failure && <p role="alert">{failure}</p>}
       {preview && (
@@ -329,6 +317,35 @@ function ProposalForm({
           {preview.lines.length > 0 && <Lines lines={preview.lines} />}
         </div>
       )}
+      <div className="form-foot">
+        <p>
+          <Icon name="info" />
+          <span>
+            {preview?.allowed
+              ? 'La distribution suit ensuite son circuit de validation.'
+              : 'Jini vérifie la réserve légale et le partage avant toute proposition.'}
+          </span>
+        </p>
+        <div>
+          <button type="submit" className="button secondary" data-testid="dividend-compute">
+            Calculer
+          </button>
+          {preview?.allowed && (
+            <button
+              type="button"
+              className="button"
+              data-testid="dividend-submit"
+              onClick={() =>
+                void run(() => proposeDividend(body())).then((ok) => {
+                  if (ok) setPreview(null)
+                })
+              }
+            >
+              Proposer la distribution
+            </button>
+          )}
+        </div>
+      </div>
     </form>
   )
 }

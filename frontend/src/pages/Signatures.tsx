@@ -14,7 +14,7 @@ import {
 import Icon from '../components/Icon'
 import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
-import { formatLongDay } from '../format'
+import { formatDay } from '../format'
 import { takeReadyDocument } from '../readyDocument'
 import SendRoom from '../signing/SendRoom'
 import SignRoom from '../signing/SignRoom'
@@ -34,7 +34,7 @@ const TONE: Record<string, string> = {
   cancelled: 'ko',
   expired: 'ko',
 }
-const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -164,6 +164,10 @@ export default function Signatures() {
             testId="to-sign"
             items={state.list.to_sign.filter((item) => item.can_sign)}
             onOpen={setOpenId}
+            onSign={(id) => {
+              setOpenId(id)
+              setSigning(true)
+            }}
           />
           {followed.length > 0 && (
             <List
@@ -215,7 +219,10 @@ export default function Signatures() {
                 if (ok) setSigning(false)
                 return ok
               }}
-              onClose={() => setSigning(false)}
+              onClose={() => {
+                setSigning(false)
+                setOpenId(null)
+              }}
             />
           )}
           {sending && partner && (
@@ -251,12 +258,14 @@ function List({
   testId,
   items,
   onOpen,
+  onSign,
 }: {
   title: string
   empty: string
   testId: string
   items: SignatureRequestItem[]
   onOpen: (id: string) => void
+  onSign?: (id: string) => void
 }) {
   return (
     <section className="panel">
@@ -271,7 +280,16 @@ function List({
               testId="signature"
               title={item.title}
               note={`De ${item.sender}`}
-              date={formatLongDay(item.expires_at.slice(0, 10))}
+              extra={
+                <span className="signed-count" data-testid="signature-count">
+                  {signed} signature{signed > 1 ? 's' : ''} sur {item.signers.length}
+                  <i aria-hidden="true">
+                    <b style={{ width: `${(signed / Math.max(item.signers.length, 1)) * 100}%` }} />
+                  </i>
+                </span>
+              }
+              dateLabel={item.status === 'in_progress' ? 'À signer avant le' : 'Date limite'}
+              date={formatDay(item.expires_at.slice(0, 10))}
               status={
                 item.can_sign
                   ? { label: 'À signer', tone: 'attente', testId: 'signature-status' }
@@ -281,7 +299,20 @@ function List({
                       testId: 'signature-status',
                     }
               }
-              amount={`${signed} sur ${item.signers.length}`}
+              action={
+                onSign &&
+                item.can_sign && (
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label={`Lire et signer : ${item.title}`}
+                    onClick={() => onSign(item.id)}
+                    data-testid="signature-read"
+                  >
+                    Lire et signer
+                  </button>
+                )
+              }
               onOpen={() => onOpen(item.id)}
             />
           )
@@ -317,7 +348,7 @@ function Sheet({
       facts={[
         ['Demandé par', item.sender],
         ['Message', item.message],
-        ['À signer avant', formatLongDay(item.expires_at.slice(0, 10))],
+        ['À signer avant', formatDay(item.expires_at.slice(0, 10))],
         ['Ordre', item.signers.length > 1 && (item.sequential ? 'Chacun son tour' : 'Libre')],
         ['Code de contrôle', item.verification_code],
       ]}

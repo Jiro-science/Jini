@@ -9,9 +9,10 @@ import {
   type AssetItem,
   type AssetView,
 } from '../api'
-import { formatLongDay, formatXaf } from '../format'
+import { formatDay, formatXaf } from '../format'
 import { ASSET_LABELS } from '../labels'
 import Dialog from './Dialog'
+import { Choice, FormFoot } from './Fields'
 import Receipts from './Receipts'
 
 const STATES = ['new', 'good', 'needs_repair', 'out_of_service', 'sold']
@@ -43,7 +44,7 @@ export default function AssetSheet({
     ['Catégorie', a.category],
     ['Pôle', a.department],
     ['Origine', ASSET_LABELS[a.origin]],
-    ['Date', formatLongDay(a.acquired_on)],
+    ['Date', formatDay(a.acquired_on)],
   ]
 
   async function addFiles(files: File[]): Promise<boolean> {
@@ -126,19 +127,22 @@ export default function AssetSheet({
                   save(() => changeAssetState(a.id, { state, reason: reason || null }))
                 }}
               >
-                <label>
-                  État
-                  <select name="state" value={state} onChange={(e) => setState(e.target.value)}>
-                    {STATES.map((s) => (
-                      <option key={s} value={s}>
-                        {ASSET_LABELS[s]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Choice
+                  legend="État"
+                  name="state"
+                  value={state}
+                  onChange={setState}
+                  options={STATES.map((s) => ({ value: s, label: ASSET_LABELS[s] ?? s }))}
+                  testId="asset-state"
+                />
                 <label>
                   Pourquoi (obligatoire si hors service ou vendu)
-                  <input name="reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <input
+                    name="reason"
+                    required={state === 'out_of_service' || state === 'sold'}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
                 </label>
                 <Buttons testId="asset-state-submit" onBack={() => setEditing(null)} />
               </form>
@@ -178,13 +182,10 @@ export default function AssetSheet({
 
 function Buttons({ testId, onBack }: { testId: string; onBack: () => void }) {
   return (
-    <div className="actions">
+    <FormFoot submit="Enregistrer" testId={testId}>
       <button type="button" className="button secondary" onClick={onBack}>
         Revenir
       </button>
-      <button type="submit" className="button" data-testid={testId}>
-        Enregistrer
-      </button>
-    </div>
+    </FormFoot>
   )
 }

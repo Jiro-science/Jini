@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import Icon, { type IconName } from '../components/Icon'
-import { formatLongDay } from '../format'
+import { formatDay } from '../format'
 import type { Todo as TodoData, TodoTask } from '../api'
 
 // « À faire pour moi » (#22, SPEC §4.8) : tâches calculées par le serveur à partir des circuits.
@@ -185,7 +185,7 @@ export default function TodoList({ todo }: { todo: TodoData }) {
                 <span className={soon ? 'due soon' : 'due'}>
                   avant le{' '}
                   {BY_DAY.has(group.kind)
-                    ? formatLongDay(group.due_at)
+                    ? formatDay(group.due_at)
                     : DATE.format(new Date(group.due_at))}
                 </span>
               )}

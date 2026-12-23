@@ -1,0 +1,1200 @@
+/* Commandes communes (docs/agents/INTERFACE.md) : couleurs des sujets, menus, périodes, filtres en
+   pastilles, chiffres clés. */
+
+:root {
+  --vite: 160ms;
+  --doux: 220ms;
+  --courbe: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --hue-home: #1f3a5a;
+  --hue-messages: #0891b2;
+  --hue-expenses: #05824e;
+  --hue-signatures: #7a4fc4;
+  --hue-capital: #c2410c;
+  --hue-finances: #2f6fb3;
+  --hue-documents: #d08a16;
+  --hue-company: #16827f;
+  --hue-directory: #4f46e5;
+  --hue-settings: #5b6b7c;
+  --hue-payslips: #db2777;
+  --hue-guide: #8a96a3;
+  --hue-account: #8a96a3;
+  --hue-alert: #bc332e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hue-home: #8fb4dd;
+    --hue-messages: #45bcd8;
+    --hue-expenses: #3dbd85;
+    --hue-signatures: #ab8ae6;
+    --hue-capital: #f08a5c;
+    --hue-finances: #74aee6;
+    --hue-documents: #e6ad4e;
+    --hue-company: #4fbdb9;
+    --hue-directory: #9d97f7;
+    --hue-settings: #a3b1c0;
+    --hue-payslips: #f27cb0;
+    --hue-alert: #ff9a90;
+  }
+}
+
+.subject {
+  --hue: var(--hue-settings);
+  display: grid;
+  flex: none;
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--hue) 8%, transparent);
+  color: color-mix(in srgb, var(--hue) 80%, transparent);
+  transition:
+    background var(--vite),
+    color var(--vite);
+  place-items: center;
+}
+
+.subject .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: inherit;
+}
+
+.subject[data-solid] {
+  background: var(--hue);
+  color: var(--surface);
+}
+
+.hue-home {
+  --hue: var(--hue-home);
+}
+
+.hue-messages {
+  --hue: var(--hue-messages);
+}
+
+.hue-expenses {
+  --hue: var(--hue-expenses);
+}
+
+.hue-signatures {
+  --hue: var(--hue-signatures);
+}
+
+.hue-capital {
+  --hue: var(--hue-capital);
+}
+
+.hue-finances {
+  --hue: var(--hue-finances);
+}
+
+.hue-documents {
+  --hue: var(--hue-documents);
+}
+
+.hue-company {
+  --hue: var(--hue-company);
+}
+
+.hue-directory {
+  --hue: var(--hue-directory);
+}
+
+.hue-payslips {
+  --hue: var(--hue-payslips);
+}
+
+.hue-guide {
+  --hue: var(--hue-guide);
+}
+
+.hue-account {
+  --hue: var(--hue-account);
+}
+
+.hue-alert {
+  --hue: var(--hue-alert);
+}
+
+/* Petit panneau sous un bouton. */
+.popover {
+  position: fixed;
+  inset: auto;
+  max-width: calc(100vw - 1rem);
+  max-height: min(28rem, calc(100dvh - 1rem));
+  margin: 0;
+  padding: 0.45rem;
+  overflow-y: auto;
+  border: 1px solid var(--ligne);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  color: var(--texte);
+  box-shadow: 0 16px 40px rgb(22 38 59 / 16%);
+}
+
+.popover:popover-open {
+  animation: unfold var(--vite) var(--courbe);
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4rem);
+  }
+}
+
+.menu-list {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 15rem;
+}
+
+.menu-list > a,
+.menu-list button:not(.button, .nav-link) {
+  display: block;
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  border-radius: var(--rayon);
+  background: none;
+  color: var(--texte);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+}
+
+.menu-list > a:hover,
+.menu-list button:not(.button, .nav-link):hover {
+  background: var(--surface-douce);
+}
+
+.menu-list > a[aria-current],
+.menu-list button:not(.button, .nav-link)[aria-pressed='true'] {
+  background: var(--actif);
+  color: var(--sur-actif);
+}
+
+.menu-list .danger-text:not(.button, .nav-link) {
+  color: var(--ko);
+}
+
+.menu-list hr {
+  width: 100%;
+  margin: 0.35rem 0;
+  border: 0;
+  border-top: 1px solid var(--ligne);
+}
+
+.menu-list > p {
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+}
+
+.menu-list .menu-head {
+  margin-bottom: 0.35rem;
+  border-bottom: 1px solid var(--ligne);
+}
+
+.menu-head strong,
+.menu-head small {
+  display: block;
+}
+
+/* « ‹ Décembre 2026 › ». */
+.month-picker {
+  display: inline-flex;
+  align-items: stretch;
+  min-height: 2.75rem;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+
+.month-picker > button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 600;
+}
+
+.month-picker > button:not(.button, .nav-link):hover:enabled {
+  background: var(--surface-douce);
+}
+
+.month-picker > button:not(.button, .nav-link):focus-visible {
+  outline-offset: -2px;
+}
+
+.month-picker > button .icon,
+.month-year .icon {
+  margin: 0;
+  color: var(--primaire);
+}
+
+.month-picker > button:first-child .icon,
+.month-year button:first-child .icon {
+  transform: rotate(180deg);
+}
+
+.month-picker .month-current:not(.button, .nav-link) {
+  flex: 1;
+  border-inline: 1px solid var(--ligne);
+}
+
+.month-picker .month-current .icon {
+  width: 0.8rem;
+  color: var(--discret);
+  transform: rotate(90deg);
+}
+
+button:disabled {
+  cursor: default;
+}
+
+.month-picker button:disabled .icon,
+.month-year button:disabled .icon {
+  color: var(--ligne);
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(4.6rem, 1fr));
+  gap: 0.3rem;
+}
+
+.month-year {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.month-grid button:not(.button, .nav-link) {
+  min-height: 2.6rem;
+  border-color: transparent;
+}
+
+.month-grid button:not(.button, .nav-link):hover:enabled {
+  background: var(--surface-douce);
+}
+
+.month-grid button:not(.button, .nav-link)[aria-pressed='true'] {
+  background: var(--primaire);
+  color: var(--sur-primaire);
+  font-weight: 700;
+}
+
+.month-grid button:disabled {
+  opacity: 0.4;
+}
+
+/* « Tous les mois / Un seul mois », XAF / EUR : l'option choisie est en vert. */
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin-bottom: 1.1rem;
+}
+
+.period > span {
+  color: var(--discret);
+  font-weight: 600;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border: 1px solid var(--ligne);
+  border-radius: 0.8rem;
+  background: var(--surface-douce);
+}
+
+.segmented label,
+.form .segmented label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.95rem;
+  border: 0;
+  border-radius: 0.62rem;
+  background: none;
+  color: var(--discret);
+  font-size: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--vite);
+}
+
+.segmented label:hover {
+  color: var(--texte);
+}
+
+.segmented label:has(:checked) {
+  background: var(--primaire);
+  color: var(--sur-primaire);
+}
+
+.segmented label:has(:focus-visible) {
+  outline: 2px solid var(--primaire);
+  outline-offset: 2px;
+}
+
+.segmented input {
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--bord-champ);
+  border-radius: 50%;
+  background: var(--surface);
+  appearance: none;
+}
+
+.segmented input:focus {
+  outline: 0;
+}
+
+.segmented input:checked {
+  border: 0;
+  background: radial-gradient(circle, var(--primaire) 32%, var(--sur-primaire) 38%);
+}
+
+.segmented.small label {
+  min-height: 2rem;
+  padding: 0.2rem 0.75rem;
+}
+
+.segmented.small input {
+  position: absolute;
+  opacity: 0;
+}
+
+/* Recherche et filtres au-dessus d'une liste. */
+.list-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.list-filters > input {
+  flex: 0 1 19rem;
+  border-color: var(--ligne);
+}
+
+.list-filters .chips {
+  margin: 0;
+}
+
+.list-filters .chip:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.3rem;
+  padding: 0.2rem 0.85rem;
+  font-size: 0.93rem;
+}
+
+.list-filters .chip small {
+  margin: 0;
+}
+
+.list-filters .chip .icon,
+.sort-link .icon {
+  width: 0.8rem;
+  margin: 0;
+  transform: rotate(90deg);
+}
+
+.sort-link:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+  border-color: transparent;
+  color: var(--discret);
+  font-weight: 600;
+}
+
+.chip:not(.button, .nav-link) {
+  white-space: nowrap;
+}
+
+.chip:not(.button, .nav-link)[aria-pressed='true'] small {
+  color: inherit;
+}
+
+.variation {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface-douce);
+  color: var(--discret);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.variation.ok {
+  background: var(--ok-doux);
+  color: var(--ok);
+}
+
+.variation.ko {
+  background: var(--ko-doux);
+  color: var(--ko);
+}
+
+/* Trois chiffres côte à côte. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin: 0.6rem 0 1.1rem;
+}
+
+.facts > div {
+  min-width: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: 0.8rem;
+}
+
+.facts dt,
+.facts .note {
+  color: var(--discret);
+  font-size: 0.9rem;
+}
+
+.facts dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.facts dd.note {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* Courbe d'un mois, jour par jour. */
+.day-line .curve,
+.month-line .curve {
+  fill: none;
+  stroke: var(--teinte);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.day-line .area-top {
+  stop-color: var(--teinte);
+  stop-opacity: 0.24;
+}
+
+.day-line .area-bottom {
+  stop-color: var(--teinte);
+  stop-opacity: 0;
+}
+
+.day-line .dot {
+  fill: var(--teinte);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+:is(.day-line, .month-line) .limit {
+  stroke: var(--discret);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
+.flow .legend .legend-income::before {
+  background: var(--serie-2);
+}
+
+.flow .legend .legend-limit::before {
+  height: 0;
+  border-top: 2px dashed var(--discret);
+  background: none;
+}
+
+.curve[pathLength]:not(.ongoing) {
+  stroke-dasharray: 1;
+  animation: draw 700ms var(--courbe);
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* Un retour discret : la surface réagit sous la souris, le bouton s'enfonce sous le doigt. */
+@media (hover: hover) {
+  .record:not(.button, .nav-link):hover {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--surface-douce) 3%,
+      var(--surface-douce) 97%,
+      transparent
+    );
+  }
+
+  button.key-figure:hover {
+    box-shadow: 0 4px 16px rgb(22 38 59 / 7%);
+  }
+}
+
+.record:not(.button, .nav-link),
+button.key-figure,
+.chip,
+.menu-list button {
+  transition:
+    background var(--vite),
+    border-color var(--vite),
+    box-shadow var(--vite),
+    transform var(--vite);
+}
+
+@media (hover: none) {
+  .button:active,
+  .chip:active,
+  button.key-figure:active {
+    transform: scale(0.97);
+  }
+}
+
+@media (max-width: 47.99rem) {
+  /* Une rangée de filtres trop longue se fait glisser. */
+  .chips {
+    flex-wrap: nowrap;
+    margin-inline: -0.9rem;
+    padding-inline: 0.9rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chip:not(.button, .nav-link) {
+    flex: none;
+  }
+
+  .list-filters > input,
+  .list-filters .chips {
+    flex: 1 1 100%;
+  }
+
+  .list-filters .chips {
+    margin-inline: -1.1rem;
+    padding-inline: 1.1rem;
+  }
+
+  .list-filters .chip:not(.button, .nav-link) {
+    min-height: 2.75rem;
+  }
+
+  .period > span {
+    display: none;
+  }
+
+  .period .segmented,
+  .period .month-picker {
+    flex: 1 1 100%;
+  }
+
+  .period .segmented label {
+    min-height: 2.75rem;
+  }
+
+  .facts {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+
+  .facts > div {
+    padding: 0.7rem 0.8rem;
+  }
+
+  .facts dd {
+    font-size: 1.12rem;
+  }
+
+  .facts > div:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Budgets : un tableau sur ordinateur, une carte par pôle sur téléphone. */
+.budget-table td .link-button {
+  margin-left: 0.6rem;
+}
+
+@media (max-width: 767px) {
+  .budget-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .budget-table,
+  .budget-table tbody {
+    display: block;
+  }
+  .budget-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.35rem 0.75rem;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--ligne);
+  }
+  .budget-table tr:last-child {
+    border-bottom: 0;
+  }
+  .table-wrap .budget-table td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .budget-table td:nth-child(1) {
+    font-weight: 650;
+  }
+  .budget-table td:nth-child(5) {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .budget-table .bar-column {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+  .table-wrap .budget-table td.number {
+    color: var(--discret);
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+  .budget-table td:nth-child(3) {
+    justify-self: end;
+  }
+  .table-wrap .budget-table tr[data-level='none'] .bar-column {
+    display: none;
+  }
+  .budget-table td:nth-child(3)::before {
+    content: 'Réel : ';
+  }
+  .budget-table td:nth-child(2)::before {
+    content: 'Budget : ';
+  }
+}
+
+/* Lignes d'une liste : l'intitulé de la date au-dessus d'elle, et l'icône d'un document. */
+.record-date small {
+  display: block;
+  color: var(--discret);
+  font-size: 0.82rem;
+}
+
+.record:not(.button, .nav-link):has(> .record-icon) {
+  position: relative;
+  padding-left: 3.4rem;
+}
+
+.record-icon {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  translate: 0 -50%;
+  border-radius: 0.6rem;
+  background: var(--surface-douce);
+  color: var(--discret);
+}
+
+/* Étiquette discrète (priorité, montant à venir) : plus légère qu'un état. */
+.tag {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--surface-douce);
+  color: var(--discret);
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tag.info {
+  background: var(--info-doux);
+  color: var(--info);
+}
+
+.tag.attente {
+  background: var(--attente-doux);
+  color: var(--attente);
+}
+
+.tag.ko {
+  background: var(--ko-doux);
+  color: var(--ko);
+}
+
+.reached {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--discret);
+  font-size: 0.86rem;
+}
+
+/* Le geste attendu, sur la ligne même. */
+.records > li.with-action {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.records > li.with-action > .record {
+  flex: 1;
+  min-width: 0;
+}
+
+.records > li.with-action > .button {
+  flex: none;
+}
+
+.record-main .signed-count {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+  font-size: 0.86rem;
+}
+
+.signed-count i {
+  width: 4.5rem;
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ligne);
+}
+
+.signed-count b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primaire);
+}
+
+@media (max-width: 767px) {
+  .records > li.with-action {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-bottom: 0.9rem;
+  }
+}
+
+/* Mon compte : l'appareil photo posé sur l'avatar, puis deux colonnes sans trou. */
+.avatar-photo {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+
+.avatar-photo .camera {
+  position: absolute;
+  right: -0.1rem;
+  bottom: -0.1rem;
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--primaire);
+  color: var(--sur-primaire);
+}
+
+.avatar-photo .camera svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.avatar-photo:focus-within {
+  border-radius: 50%;
+  outline: 2px solid var(--primaire);
+  outline-offset: 3px;
+}
+
+.account-side {
+  display: grid;
+  gap: inherit;
+  align-content: start;
+}
+
+.account-side > .panel {
+  margin: 0;
+}
+
+/* Réglages : les sujets en familles, puis des cartes de lignes, modifiées sur place. */
+.subject-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.55rem;
+  background: var(--teinte);
+  color: var(--surface);
+}
+
+.category .subject-tile .icon.icon,
+.subject-tile .icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: inherit;
+}
+
+.settings aside {
+  padding: 0.8rem;
+  border: 1px solid var(--ligne);
+  border-radius: 1.1rem;
+  background: var(--surface);
+}
+
+.settings nav h2 {
+  margin: 0.9rem 0 0.2rem;
+  padding: 0 0.6rem;
+  color: var(--discret);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.settings .category {
+  min-height: 2.9rem;
+  padding: 0.35rem 0.6rem;
+  border-bottom: 0;
+  border-radius: var(--rayon);
+}
+
+.category > .icon:last-child {
+  width: 1rem;
+  height: 1rem;
+  margin-left: auto;
+  color: var(--discret);
+}
+
+.settings-subject {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.settings-subject h2,
+.settings-subject p {
+  margin: 0;
+}
+
+.settings-subject p {
+  color: var(--discret);
+}
+
+.settings-subject .subject-tile {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+}
+
+.settings-subject .subject-tile .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.settings-group h3 {
+  margin: 1.4rem 0 0.45rem;
+  color: var(--discret);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.settings-group + .settings-group {
+  margin-top: 2rem;
+}
+
+.settings-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: 1.1rem;
+  background: var(--surface);
+  list-style: none;
+}
+
+.settings-rows > li + li {
+  border-top: 1px solid var(--ligne);
+}
+
+.settings-rows .setting:not(.button, .nav-link) {
+  flex-wrap: nowrap;
+  padding: 0.95rem 1.2rem;
+}
+
+.settings-rows .record-main {
+  flex: 1 1 auto;
+}
+
+.settings-rows .setting-value {
+  min-width: 0;
+  max-width: 45%;
+  overflow-wrap: break-word;
+  text-align: right;
+}
+
+/* Un montant ne se coupe pas entre ses chiffres. */
+.settings-rows .setting-value,
+.settings-rows .setting > strong {
+  white-space: nowrap;
+}
+
+.settings-rows .unset {
+  color: var(--attente);
+}
+
+.settings-rows .record-main strong .tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  color: var(--info);
+}
+
+.settings-rows > li[data-open] > .setting > .icon {
+  rotate: 90deg;
+}
+
+.form.setting-change {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 1rem 1.2rem 1.2rem;
+  border-top: 1px solid var(--ligne);
+  background: var(--surface-douce);
+  animation: unfold var(--vite) var(--courbe);
+}
+
+.setting-change > * {
+  max-width: 34rem;
+}
+
+.setting-change .form-foot {
+  position: static;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.setting-change .form-foot > div {
+  flex: 1 1 100%;
+  flex-flow: row-reverse wrap;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+/* Enregistrer, Annuler, puis le lien au bout de la ligne. */
+.setting-change .form-foot .link-button {
+  order: 3;
+  text-align: left;
+}
+
+@media (min-width: 48rem) {
+  .setting-change .form-foot .link-button {
+    margin-left: auto;
+  }
+}
+
+.setting-change .form-foot .button:not(.secondary) {
+  order: 1;
+}
+
+.setting-change .form-foot .button.secondary {
+  order: 2;
+}
+
+.switch:not(.button, .nav-link) {
+  position: relative;
+  flex: none;
+  width: 2.9rem;
+  min-width: 0;
+  height: 1.75rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bord-champ);
+  cursor: pointer;
+  transition: background var(--vite);
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition: translate var(--vite) var(--courbe);
+}
+
+.switch:not(.button, .nav-link)[aria-checked='true'] {
+  background: var(--primaire);
+}
+
+.switch[aria-checked='true']::after {
+  translate: 1.15rem 0;
+}
+
+/* Paramètres statutaires : l'avancement, puis des groupes repliables. */
+.progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.8rem;
+}
+
+.progress-head h2 {
+  margin: 0;
+}
+
+.progress-head small {
+  color: var(--discret);
+}
+
+.gauge {
+  height: 0.5rem;
+  margin: 0.6rem 0 1rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ligne);
+}
+
+.gauge i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primaire);
+}
+
+.fold {
+  margin-top: 0.8rem;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: 1.1rem;
+}
+
+.fold-head:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 3.3rem;
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--texte);
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.fold-head .icon {
+  margin: 0;
+  width: 1rem;
+  height: 1rem;
+  transition: rotate var(--vite);
+}
+
+.fold-head small {
+  margin-left: auto;
+  color: var(--discret);
+}
+
+.fold .records {
+  border-top: 1px solid var(--ligne);
+}
+
+.fold .setting:not(.button, .nav-link) {
+  padding-inline: 1.2rem;
+}
+
+.fold-more:not(.button, .nav-link) {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-top: 1px solid var(--ligne);
+  border-radius: 0;
+  background: none;
+  color: var(--primaire-fonce);
+  font-weight: 600;
+  text-align: left;
+}
+
+.account-profile .photo-form {
+  order: 1;
+}
+
+@media (min-width: 48rem) {
+  .account-profile .photo-form {
+    margin-left: auto;
+  }
+}
+
+/* Le chevron d'un bouton qui ouvre un panneau pointe vers le bas. */
+button[popovertarget] > .icon-chevron,
+button[popovertarget][aria-expanded='true'] > .icon-chevron {
+  transform: rotate(90deg);
+}
+
+.facts-list {
+  margin: 0;
+}
+
+.facts-list dt {
+  color: var(--discret);
+  font-size: 0.88rem;
+}
+
+.facts-list dd {
+  margin: 0 0 0.7rem;
+}

@@ -26,16 +26,29 @@ export type MenuEntry = {
   aside?: boolean
 }
 
-export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: string }[] = [
-  { id: 'messages', label: 'Messagerie' },
-  { id: 'capital', label: 'Capital' },
-  { id: 'finances', label: 'Finances' },
-  { id: 'expenses', label: 'Dépenses' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'signatures', label: 'Signatures' },
-  { id: 'company', label: "Vie de l'entreprise" },
-  { id: 'directory', label: 'Annuaire et pôles' },
-  { id: 'settings', label: 'Réglages' },
+type Part = 'daily' | 'money' | 'company'
+
+/** Les parties du menu (porteur, 23/12/2026) ; « Moi » reste à part, toujours visible. */
+export const PARTS: readonly { id: Part; label: string }[] = [
+  { id: 'daily', label: 'Au quotidien' },
+  { id: 'money', label: 'Argent et capital' },
+  { id: 'company', label: "L'entreprise" },
+]
+
+export const GROUPS: readonly {
+  id: Exclude<MenuGroupId, 'personal'>
+  label: string
+  part: Part
+}[] = [
+  { id: 'messages', label: 'Messagerie', part: 'daily' },
+  { id: 'expenses', label: 'Dépenses', part: 'daily' },
+  { id: 'signatures', label: 'Signatures', part: 'daily' },
+  { id: 'capital', label: 'Capital', part: 'money' },
+  { id: 'finances', label: 'Finances', part: 'money' },
+  { id: 'documents', label: 'Documents', part: 'company' },
+  { id: 'company', label: "Vie de l'entreprise", part: 'company' },
+  { id: 'directory', label: 'Annuaire et pôles', part: 'company' },
+  { id: 'settings', label: 'Réglages', part: 'company' },
 ]
 
 export const MENU: readonly MenuEntry[] = [

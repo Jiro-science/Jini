@@ -3,6 +3,8 @@
 // la valide. Les règles (bornes, circuit, calcul) sont vérifiées par les tests backend.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -67,7 +69,7 @@ test('the President changes a setting with a reason', async ({ page }) => {
   })
   await page.goto('/reglages')
   // Une catégorie, ses réglages, puis un réglage.
-  await page.getByRole('link', { name: 'Engagements, prêts et clôture' }).click()
+  await page.locator('a[href="#finances"]').click()
   const lead = page.locator('[data-key=commitment_lead_days]')
   await expect(lead.getByTestId('setting-value')).toHaveText('15 jours')
   await lead.getByTestId('setting-edit').click()
@@ -152,7 +154,7 @@ test('finance proposes an interest method, the President validates it', async ({
   await page.goto('/prets')
   await page.getByTestId('loan').getByRole('button').click()
   await page.getByTestId('loan-interest-change').click()
-  await page.locator('select[name=method]').selectOption('compound')
+  await choose(page, 'method', 'compound')
   await page.locator('.interest input[name=rationale]').fill('Contrat signé')
   await page.getByTestId('loan-interest-submit').click()
   await expect.poll(() => calls.length).toBe(1)
@@ -212,7 +214,7 @@ test('the President sets a circuit: two finance members validate every expense',
     })
   })
   await page.goto('/reglages')
-  await page.getByRole('link', { name: 'Qui valide quoi' }).click()
+  await page.locator('a[href="#validation"]').click()
   const circuit = page.getByTestId('circuit')
   await expect(circuit.getByTestId('circuit-step')).toHaveCount(2)
   await circuit.getByTestId('circuit-edit').click()
@@ -220,7 +222,7 @@ test('the President sets a circuit: two finance members validate every expense',
   // Étape 1 : la finance seule, deux personnes ; on retire la seconde étape.
   const first = form.locator('fieldset').first()
   await first.getByLabel('Responsable du pôle').uncheck()
-  await first.getByTestId('circuit-count').selectOption('2')
+  await first.getByTestId('circuit-count').locator('input[value="2"]').check()
   await form.getByRole('button', { name: "Retirer l'étape" }).last().click()
   await form.locator('input[name=rationale]').fill('Deux regards sur chaque dépense')
   await form.getByTestId('circuit-save').click()
@@ -231,4 +233,40 @@ test('the President sets a circuit: two finance members validate every expense',
     rationale: 'Deux regards sur chaque dépense',
   })
   await noOverflow(page)
+})
+
+test('a yes or no setting is a switch that still asks why', async ({ page }) => {
+  await base(page, ['settings.read', 'settings.manage'])
+  const calls: unknown[] = []
+  const setting = {
+    key: 'loan_interest_needs_president',
+    kind: 'yes_no',
+    minimum: 0,
+    maximum: 1,
+    value: '0',
+    origin: '1',
+    source: 'jini',
+  }
+  await page.route('**/api/settings', (route) => {
+    if (route.request().method() !== 'POST')
+      return json(route, 200, { settings: [setting], history: [] })
+    calls.push(route.request().postDataJSON())
+    setting.value = '1'
+    return json(route, 200, { key: setting.key, value: '1' })
+  })
+  await page.goto('/reglages#finances')
+  const line = page.locator(`[data-key=${setting.key}]`)
+  const toggle = line.getByRole('switch')
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await expect(line.getByTestId('setting-changed')).toBeVisible()
+  // Toucher l'interrupteur ne change encore rien : il faut dire pourquoi.
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  expect(calls).toHaveLength(0)
+  await line.locator('input[name=rationale]').fill('Décidé en réunion')
+  await line.getByTestId('setting-submit').click()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]).toEqual({ key: setting.key, value: '1', rationale: 'Décidé en réunion' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect(line.getByTestId('setting-changed')).toHaveCount(0)
 })

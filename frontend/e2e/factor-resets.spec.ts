@@ -3,6 +3,8 @@
 // l'exécution) sont vérifiées par test_policies_factor_resets.py et test_factor_resets.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -41,7 +43,7 @@ test('the president unlocks a person in one go', async ({ page }) => {
   await page.getByTestId('factor-reset-new').click()
   await page.getByTestId('factor-reset-person').selectOption('u-2')
   await page.getByTestId('factor-reset-reason').fill('Téléphone volé')
-  await page.getByTestId('factor-reset-method').selectOption('video')
+  await choose(page, 'method', 'video')
   await page.getByTestId('factor-reset-open').click()
   await expect(page.getByTestId('factor-reset-form')).toHaveCount(0)
   expect(posted).toEqual([{ person_id: 'u-2', reason: 'Téléphone volé', method: 'video' }])

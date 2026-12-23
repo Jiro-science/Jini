@@ -1,3 +1,4 @@
+import { usePreferences } from './prefs'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 import { ApiError, FILE_ACCEPT } from '../api'
@@ -78,6 +79,7 @@ export default function Composer({
     ? { ...decodeMentions(editing.body ?? '', nameOf), title: editing.title }
     : (drafts.get(conversation) ?? { text: '', called: new Map<string, string>(), title: null })
   const [text, setText] = useState(initial.text)
+  const { enter_sends: enterSends } = usePreferences()
   const called = useRef(initial.called)
   // Vide : le champ attend son titre ; null : un message simple.
   const [title, setTitle] = useState(initial.title)
@@ -226,8 +228,12 @@ export default function Composer({
       }
     }
     if (event.key === 'Escape' && (replyTo || editing)) onCancel()
-    // Au téléphone, « Entrée » va à la ligne : on envoie avec le bouton.
-    if (event.key === 'Enter' && !event.shiftKey && matchMedia('(pointer: fine)').matches) {
+    // Au téléphone, « Entrée » va à la ligne : on envoie avec le bouton. Avec un clavier, au choix.
+    const sends =
+      event.ctrlKey ||
+      event.metaKey ||
+      (enterSends && !event.shiftKey && matchMedia('(pointer: fine)').matches)
+    if (event.key === 'Enter' && sends) {
       event.preventDefault()
       void submit()
     }

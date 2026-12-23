@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
+import { Choice, DateField, FormFoot } from '../components/Fields'
 import { clearStatus, setStatus, type PersonStatus } from './api'
 import { formatUntil } from './dates'
 
@@ -88,7 +89,7 @@ export default function StatusDialog({
             </button>
           ))}
         </div>
-        <label>
+        <label className="lead-field">
           Statut
           <input
             required
@@ -98,39 +99,34 @@ export default function StatusDialog({
             onChange={(event) => setText(event.target.value)}
           />
         </label>
-        <label>
-          Jusqu'à
-          <select
-            name="status-end"
-            value={end}
-            onChange={(event) => setEnd(event.target.value as End)}
-          >
-            {Object.entries(ENDS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          legend="Jusqu'à"
+          name="status-end"
+          value={end}
+          onChange={(next) => setEnd(next as End)}
+          options={Object.entries(ENDS).map(([value, label]) => ({ value, label }))}
+          testId="status-end"
+        />
         {end === 'date' && (
-          <label>
-            Dernier jour
-            <input
-              required
-              type="date"
-              name="status-day"
-              min={today}
-              value={day}
-              onChange={(event) => setDay(event.target.value)}
-            />
-          </label>
+          <DateField
+            label="Dernier jour"
+            name="status-day"
+            min={today}
+            value={day}
+            onChange={setDay}
+            required
+          />
         )}
         {failure && (
           <p className="notice" role="alert">
             {failure}
           </p>
         )}
-        <div className="actions">
+        <FormFoot
+          outcome={status ? `Actuel : ${status.text}, ${formatUntil(status.until)}.` : undefined}
+          submit="Afficher"
+          testId="status-save"
+        >
           {status && (
             <button
               type="button"
@@ -141,15 +137,7 @@ export default function StatusDialog({
               Retirer mon statut
             </button>
           )}
-          <button type="submit" className="button" data-testid="status-save">
-            Afficher
-          </button>
-        </div>
-        {status && (
-          <p className="discreet">
-            Actuel : {status.text}, {formatUntil(status.until)}.
-          </p>
-        )}
+        </FormFoot>
       </form>
     </Dialog>
   )

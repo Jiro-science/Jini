@@ -8,6 +8,7 @@ import {
   unavailable,
 } from '../api'
 import Help from '../components/Help'
+import { Choice, FormFoot } from '../components/Fields'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import { formatDay } from '../format'
@@ -170,24 +171,27 @@ function UnlockForm({
           data-testid="factor-reset-reason"
         />
       </label>
-      <label>
-        J’ai vérifié que c’est bien elle
-        <select
-          value={method}
-          onChange={(e) => setMethod(e.target.value)}
-          data-testid="factor-reset-method"
-        >
-          <option value="in_person">En face à face</option>
-          <option value="video">En visio</option>
-        </select>
-      </label>
+      <Choice
+        legend="J’ai vérifié que c’est bien elle"
+        name="method"
+        cards
+        value={method}
+        onChange={setMethod}
+        options={[
+          { value: 'in_person', label: 'En face à face', help: 'Je l’ai rencontrée.' },
+          { value: 'video', label: 'En visio', help: 'Je l’ai vue et entendue.' },
+        ]}
+        testId="factor-reset-method"
+      />
       <p className="hint">
         Ses sessions sont fermées et ses anciennes passkeys retirées. Elle reçoit un mail pour
-        choisir un nouveau mot de passe, puis ajoute une passkey. Tous les fondateurs sont prévenus.
+        choisir un nouveau mot de passe, puis ajoute une passkey.
       </p>
-      <button type="submit" className="button" data-testid="factor-reset-open">
-        Débloquer
-      </button>
+      <FormFoot
+        outcome="Tous les fondateurs sont prévenus."
+        submit="Débloquer"
+        testId="factor-reset-open"
+      />
     </form>
   )
 }
