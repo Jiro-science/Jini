@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, changeCircuit, fetchCircuits, type CircuitItem, type CircuitList } from '../api'
 import { CIRCUIT_LABELS } from '../labels'
 import Dialog from './Dialog'
+import { Choice, FormFoot, Why } from './Fields'
 import { Row } from './Records'
 
 // Circuits de validation réglables (porteur, 18/11/2026) : pour chaque étape, qui valide (rôles
@@ -175,20 +176,17 @@ function Circuit({
                     {step.pools.includes(pool) && ` (${step.pools.indexOf(pool) + 1})`}
                   </label>
                 ))}
-                <label>
-                  Nombre de personnes
-                  <select
-                    value={step.count}
-                    data-testid="circuit-count"
-                    onChange={(e) => update(index, { count: Number(e.target.value) })}
-                  >
-                    {Array.from({ length: maxCount }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Choice
+                  legend="Nombre de personnes"
+                  name={`count-${index}`}
+                  value={String(step.count)}
+                  onChange={(count) => update(index, { count: Number(count) })}
+                  options={Array.from({ length: maxCount }, (_, i) => ({
+                    value: String(i + 1),
+                    label: String(i + 1),
+                  }))}
+                  testId="circuit-count"
+                />
                 {circuit.has_threshold && index > 0 && (
                   <label className="check">
                     <input
@@ -222,21 +220,12 @@ function Circuit({
                 Ajouter une étape
               </button>
             )}
-            <label>
-              Pourquoi
-              <input
-                name="rationale"
-                value={rationale}
-                onChange={(e) => setRationale(e.target.value)}
-                required
-                minLength={3}
-              />
-            </label>
-            <div className="actions">
-              <button type="submit" className="button" data-testid="circuit-save">
-                Enregistrer
-              </button>
-            </div>
+            <Why value={rationale} onChange={setRationale} />
+            <FormFoot
+              outcome="Le nouveau circuit s'applique tout de suite. Personne ne valide sa propre opération."
+              submit="Enregistrer le circuit"
+              testId="circuit-save"
+            />
           </form>
         </Dialog>
       )}

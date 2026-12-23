@@ -30,10 +30,13 @@ import {
 } from '../labels'
 import DecisionDetails from '../components/DecisionDetails'
 import DeedButton from '../components/DeedButton'
+import { Choice, DateField, FormFoot } from '../components/Fields'
+import FilteredList from '../components/FilteredList'
+import Icon from '../components/Icon'
 import NewItem from '../components/NewItem'
 import { detailsBody, NO_DETAILS } from '../decisionDetails'
 import Help from '../components/Help'
-import { formatDay, formatLongDay } from '../format'
+import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 
@@ -101,7 +104,7 @@ async function load(signal?: AbortSignal) {
       .map((d) => ({
         type: 'dividend_distribution' as const,
         id: d.id,
-        label: `Dividendes ${d.fiscal_year} : ${d.amount_xaf} XAF`,
+        label: `Dividendes ${d.fiscal_year} : ${formatXaf(d.amount_xaf)}`,
       })),
   ]
   return {
@@ -182,19 +185,32 @@ export default function Decisions() {
           {state.decisions.length === 0 && <p>Aucune décision pour l'instant.</p>}
           {state.decisions.length > 0 && (
             <div className="panel">
-              <ul className="records" data-testid="decisions">
-                {state.decisions.map((d) => (
+              <FilteredList
+                rows={state.decisions}
+                text={(d) => `${d.title} ${d.summary}`}
+                placeholder="Chercher une décision"
+                all="Toutes"
+                kinds={[
+                  { key: 'effective', label: 'En vigueur', keeps: (d) => d.effective },
+                  { key: 'pending', label: 'À confirmer', keeps: (d) => !d.effective },
+                ]}
+                label="Filtrer par état"
+                testId="decision-filters"
+                listTestId="decisions"
+              >
+                {(d) => (
                   <RecordRow
                     key={d.id}
                     testId="decision"
                     title={d.title}
                     note={d.summary}
-                    date={formatLongDay(d.decided_on)}
+                    dateLabel="Prise le"
+                    date={formatDay(d.decided_on)}
                     status={standing(d.effective)}
                     onOpen={() => setOpenId(d.id)}
                   />
-                ))}
-              </ul>
+                )}
+              </FilteredList>
             </div>
           )}
           {state.decisions
@@ -209,7 +225,7 @@ export default function Decisions() {
                 onClose={() => setOpenId(null)}
                 facts={[
                   ['Décision', d.summary],
-                  ['Date', formatLongDay(d.decided_on)],
+                  ['Date', formatDay(d.decided_on)],
                   ['Forme', d.form ? (DECISION_FORMS[d.form] ?? d.form) : null],
                   ['Motifs', d.grounds],
                   ['Participants', (d.participants ?? []).join(', ')],
@@ -340,7 +356,7 @@ function RecordForm({
   const change = (index: number, patch: Partial<Appointment>) =>
     setAppointments(appointments.map((a, i) => (i === index ? { ...a, ...patch } : a)))
   const [form, setForm] = useState(() => ({
-    decided_on: new Date().toISOString().slice(0, 10),
+    decided_on: isoToday(),
     title: '',
     summary: '',
     capital_movement_id: '',
@@ -389,29 +405,22 @@ function RecordForm({
 
   return (
     <form className="form" onSubmit={submit} data-testid="decision-record">
-      <h2>Inscrire une décision</h2>
-      <label>
-        Date de la décision
-        <input
-          type="date"
-          required
-          value={form.decided_on}
-          onChange={(e) => set('decided_on')(e.target.value)}
-        />
-      </label>
-      <label>
+      <h2>Nouvelle décision</h2>
+      <label className="lead-field">
         Intitulé
         <input
           required
           minLength={3}
           maxLength={200}
+          placeholder="Ex. : achat de deux véhicules"
           value={form.title}
           onChange={(e) => set('title')(e.target.value)}
           name="title"
+          data-first
         />
       </label>
       <label>
-        Décision
+        Ce qui a été décidé
         <textarea
           required
           minLength={3}
@@ -421,6 +430,13 @@ function RecordForm({
           name="summary"
         />
       </label>
+      <DateField
+        label="Prise le"
+        required
+        max={isoToday()}
+        value={form.decided_on}
+        onChange={set('decided_on')}
+      />
       <small>
         Pas de donnée personnelle inutile : ce texte est conservé dans le journal d'audit chaîné.
       </small>
@@ -442,16 +458,17 @@ function RecordForm({
             </select>
           </label>
           {form.capital_movement_id && (
-            <label>
-              Issue
-              <select
-                value={form.capital_outcome}
-                onChange={(e) => set('capital_outcome')(e.target.value)}
-              >
-                <option value="lift">Lever la suspension (le délai reprend)</option>
-                <option value="cancel">Annuler le mouvement</option>
-              </select>
-            </label>
+            <Choice
+              legend="Issue"
+              name="capital_outcome"
+              cards
+              value={form.capital_outcome}
+              onChange={set('capital_outcome')}
+              options={[
+                { value: 'lift', label: 'Lever la suspension', help: 'Le délai reprend.' },
+                { value: 'cancel', label: 'Annuler le mouvement' },
+              ]}
+            />
           )}
         </>
       )}
@@ -474,13 +491,17 @@ function RecordForm({
             </select>
           </label>
           {target && (
-            <label>
-              Issue
-              <select value={targetOutcome} onChange={(e) => setTargetOutcome(e.target.value)}>
-                <option value="lift">Lever la suspension (le délai reprend)</option>
-                <option value="cancel">Annuler</option>
-              </select>
-            </label>
+            <Choice
+              legend="Issue"
+              name="target_outcome"
+              cards
+              value={targetOutcome}
+              onChange={setTargetOutcome}
+              options={[
+                { value: 'lift', label: 'Lever la suspension', help: 'Le délai reprend.' },
+                { value: 'cancel', label: 'Annuler' },
+              ]}
+            />
           )}
         </>
       )}
@@ -561,6 +582,7 @@ function RecordForm({
         ))}
         <button
           type="button"
+          className="add-link button"
           data-testid="decision-add-appointment"
           onClick={() =>
             setAppointments([
@@ -569,6 +591,7 @@ function RecordForm({
             ])
           }
         >
+          <Icon name="plus" />
           Ajouter une nomination ou une qualité
         </button>
       </fieldset>
@@ -629,16 +652,20 @@ function RecordForm({
           ))}
           <button
             type="button"
+            className="add-link button"
             data-testid="decision-add-right"
             onClick={() => setRights([...rights, { role: '', permission: '', granted: true }])}
           >
+            <Icon name="plus" />
             Ajouter un droit
           </button>
         </fieldset>
       )}
-      <button type="submit" className="button">
-        Inscrire
-      </button>
+      <FormFoot
+        outcome="Inscrite par le Président, elle prend effet tout de suite ; par la finance, à sa confirmation."
+        submit="Inscrire la décision"
+        testId="decision-submit"
+      />
     </form>
   )
 }

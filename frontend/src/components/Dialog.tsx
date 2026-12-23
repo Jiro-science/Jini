@@ -25,6 +25,8 @@ export default function Dialog({
     const dialog = ref.current
     if (!dialog) return
     if (!dialog.open) dialog.showModal()
+    // Le curseur attend dans le champ principal, pas sur la croix.
+    dialog.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true })
     // Une erreur s'affiche en haut : dans un long formulaire, on ne la verrait pas.
     const watch = new MutationObserver((changes) => {
       const added = changes.flatMap((change) => [...change.addedNodes])

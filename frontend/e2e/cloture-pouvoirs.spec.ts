@@ -2,6 +2,8 @@
 // règles (clôture, circuit des décisions, droits, Zitadel) sont vérifiées par les tests backend.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { chooseMonth } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -57,19 +59,25 @@ test('the monthly report shows totals, a chart and its status', async ({ page })
       revenues_by_category: [{ label: 'sales', amount_xaf: '1700000' }],
       expenses_by_department: [{ label: 'Opérations', amount_xaf: '1450000' }],
       decisions: ['Assemblée annuelle'],
+      days: [{ day: '2026-10-05', expenses_xaf: '1450000' }],
       series: series(),
       detail: true,
     })
   })
   await page.goto('/rapport-mensuel')
   await expect(page.getByTestId('report-status')).toHaveText('Définitif')
+  await expect(page.getByTestId('report-days')).toBeVisible()
+  await expect(page.getByTestId('report-decisions')).toContainText('Assemblée annuelle')
+  await chooseMonth(page, 'report-period-month', '2026-09')
+  await expect.poll(() => asked.at(-1)).toContain('month=2026-09')
+  // « Tous les mois » : les mois clôturés seulement, avec leur courbe.
+  await page.getByLabel('Tous les mois').check()
+  await expect.poll(() => asked.at(-1)).toContain('/monthly-report/closed')
+  await expect(page.getByTestId('report-highlights')).toContainText('Meilleur mois')
   await expect(page.getByTestId('report-chart')).toBeVisible()
   // Passer sur un mois montre ses montants et son solde.
   await page.getByTestId('flow-month').last().hover()
   await expect(page.getByTestId('flow-tip')).toContainText('Solde')
-  await expect(page.getByTestId('report-decisions')).toContainText('Assemblée annuelle')
-  await page.locator('input[name=month]').fill('2026-09')
-  await expect.poll(() => asked.at(-1)).toContain('month=2026-09')
   await noOverflow(page)
   if (process.env.JINI_SCREENSHOTS)
     await page.screenshot({

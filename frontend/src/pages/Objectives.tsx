@@ -13,6 +13,8 @@ import {
   type ObjectiveView,
 } from '../api'
 import { OBJECTIVE_LABELS } from '../labels'
+import { Choice, FormFoot, Optional, Why } from '../components/Fields'
+import FilteredList from '../components/FilteredList'
 import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import Meter from '../components/Meter'
@@ -27,7 +29,6 @@ import { idInAddress } from '../messaging/share'
 // pourquoi.
 
 const STATUSES = ['to_do', 'in_progress', 'blocked', 'achieved', 'abandoned']
-const PRIORITIES = ['low', 'medium', 'high', 'urgent']
 const TONE: Record<string, string> = {
   achieved: 'ok',
   in_progress: 'info',
@@ -35,7 +36,26 @@ const TONE: Record<string, string> = {
   abandoned: 'ko',
   to_do: 'attente',
 }
-const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+const PRIORITY_OPTIONS = [
+  { value: 'low', label: 'Basse' },
+  { value: 'medium', label: 'Moyenne' },
+  { value: 'high', label: 'Haute' },
+  { value: 'urgent', label: 'Urgente' },
+]
+const FILTER: Record<string, string> = {
+  to_do: 'À faire',
+  in_progress: 'En cours',
+  blocked: 'Bloqués',
+  achieved: 'Atteints',
+  abandoned: 'Abandonnés',
+}
+const PRIORITY_TONE: Record<string, string> = {
+  low: '',
+  medium: 'info',
+  high: 'attente',
+  urgent: 'ko',
+}
+const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -116,8 +136,21 @@ export default function Objectives() {
           {state.view.objectives.length === 0 && <p>Aucun objectif visible.</p>}
           {state.view.objectives.length > 0 && (
             <div className="panel">
-              <ul className="records" data-testid="objectives">
-                {state.view.objectives.map((o) => (
+              <FilteredList
+                rows={state.view.objectives}
+                text={(o) => `${o.title} ${o.owner ?? ''} ${o.departments.join(' ')}`}
+                placeholder="Chercher un objectif"
+                all="Tous"
+                kinds={STATUSES.map((status) => ({
+                  key: status,
+                  label: FILTER[status] ?? status,
+                  keeps: (o: ObjectiveView['objectives'][number]) => o.status === status,
+                }))}
+                label="Filtrer par statut"
+                testId="objective-filters"
+                listTestId="objectives"
+              >
+                {(o) => (
                   <RecordRow
                     key={o.id}
                     testId="objective"
@@ -125,11 +158,14 @@ export default function Objectives() {
                     note={o.owner}
                     date={
                       o.progress !== null && (
-                        <Meter
-                          value={Number(o.progress)}
-                          label="Avancement"
-                          testId="objective-progress"
-                        />
+                        <>
+                          <Meter
+                            value={Number(o.progress)}
+                            label="Avancement"
+                            testId="objective-progress"
+                          />
+                          <Reached items={o.items} />
+                        </>
                       )
                     }
                     status={{
@@ -137,11 +173,15 @@ export default function Objectives() {
                       tone: TONE[o.status],
                       testId: 'objective-status',
                     }}
-                    amount={OBJECTIVE_LABELS[o.priority]}
+                    amount={
+                      <span className={`tag ${PRIORITY_TONE[o.priority] ?? ''}`}>
+                        {OBJECTIVE_LABELS[o.priority]}
+                      </span>
+                    }
                     onOpen={() => setOpenId(o.id)}
                   />
-                ))}
-              </ul>
+                )}
+              </FilteredList>
             </div>
           )}
           {state.view.objectives
@@ -158,6 +198,18 @@ export default function Objectives() {
         </>
       )}
     </main>
+  )
+}
+
+/** « 2 étapes sur 3 atteintes » : ce que mesure la barre. */
+function Reached({ items }: { items: ObjectiveItem[] }) {
+  const counted = items.filter((i) => i.status !== 'abandoned')
+  if (counted.length === 0) return null
+  const done = counted.filter((i) => i.status === 'achieved').length
+  return (
+    <small className="reached" data-testid="objective-reached">
+      {done} étape{done > 1 ? 's' : ''} sur {counted.length} atteinte{done > 1 ? 's' : ''}
+    </small>
   )
 }
 
@@ -214,46 +266,33 @@ function Objective({
               void save()
             }}
           >
-            <label>
-              Statut
-              <select name="status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                {STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {OBJECTIVE_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Priorité
-              <select
-                name="priority"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-              >
-                {PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {OBJECTIVE_LABELS[p]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {status === 'abandoned' ? 'Pourquoi' : 'Pourquoi (facultatif)'}
-              <input
-                name="reason"
-                required={status === 'abandoned'}
-                minLength={3}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
-            </label>
+            <Choice
+              legend="Statut"
+              name="status"
+              value={status}
+              onChange={setStatus}
+              options={STATUSES.map((s) => ({ value: s, label: OBJECTIVE_LABELS[s] ?? s }))}
+            />
+            <Choice
+              legend="Priorité"
+              name="priority"
+              value={priority}
+              onChange={setPriority}
+              options={PRIORITY_OPTIONS}
+            />
+            <Why
+              name="reason"
+              label={status === 'abandoned' ? 'Pourquoi' : 'Pourquoi (facultatif)'}
+              required={status === 'abandoned'}
+              value={reason}
+              onChange={setReason}
+            />
             <div className="actions">
               <button type="button" className="button secondary" onClick={() => setEditing(false)}>
                 Revenir
               </button>
               <button type="submit" className="button" data-testid="objective-status-submit">
-                Enregistrer
+                Enregistrer les changements
               </button>
             </div>
           </form>
@@ -269,7 +308,12 @@ function Objective({
         ))
       }
     >
-      {o.progress !== null && <Meter value={Number(o.progress)} label="Avancement" />}
+      {o.progress !== null && (
+        <div>
+          <Meter value={Number(o.progress)} label="Avancement" />
+          <Reached items={o.items} />
+        </div>
+      )}
       {(o.items.length > 0 || editable) && <h3>Étapes</h3>}
       <ul className="steps">
         {o.items.map((i) => (
@@ -387,55 +431,43 @@ function CreateForm({
 
   return (
     <form className="form" onSubmit={submit} data-testid="objective-create">
-      <h2 style={{ margin: 0 }}>Nouvel objectif</h2>
-      <label>
-        Intitulé
+      <h2>Nouvel objectif</h2>
+      <label className="lead-field">
+        Objectif
         <input
           name="title"
           required
           minLength={3}
+          placeholder="Ex. : ouvrir une station à Port-Gentil"
           value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
+          data-first
         />
       </label>
-      <label>
-        Pourquoi (impact attendu)
-        <input
-          name="rationale"
-          required
-          minLength={3}
-          value={form.rationale}
-          onChange={(e) => setForm({ ...form, rationale: e.target.value })}
-        />
-      </label>
-      <label>
-        Priorité
-        <select
-          name="priority"
-          value={form.priority}
-          onChange={(e) => setForm({ ...form, priority: e.target.value })}
-        >
-          {PRIORITIES.map((p) => (
-            <option key={p} value={p}>
-              {OBJECTIVE_LABELS[p]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Confidentialité
-        <select
-          name="confidentiality"
-          value={form.confidentiality}
-          onChange={(e) => setForm({ ...form, confidentiality: e.target.value })}
-        >
-          {['all', 'management_and_shareholders', 'founders'].map((c) => (
-            <option key={c} value={c}>
-              {OBJECTIVE_LABELS[c]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Why
+        label="Pourquoi (impact attendu)"
+        placeholder="Ex. : doubler nos courses dans la ville"
+        value={form.rationale}
+        onChange={(rationale) => setForm({ ...form, rationale })}
+      />
+      <Choice
+        legend="Priorité"
+        name="priority"
+        value={form.priority}
+        onChange={(priority) => setForm({ ...form, priority })}
+        options={PRIORITY_OPTIONS}
+      />
+      <Choice
+        legend="Qui peut le voir"
+        name="confidentiality"
+        cards
+        value={form.confidentiality}
+        onChange={(confidentiality) => setForm({ ...form, confidentiality })}
+        options={['all', 'management_and_shareholders', 'founders'].map((c) => ({
+          value: c,
+          label: OBJECTIVE_LABELS[c] ?? c,
+        }))}
+      />
       <label>
         Porteur
         <select
@@ -451,17 +483,21 @@ function CreateForm({
           ))}
         </select>
       </label>
-      <label>
-        Déclinaisons (une par ligne, facultatif)
-        <textarea
-          name="items"
-          value={form.items}
-          onChange={(e) => setForm({ ...form, items: e.target.value })}
-        />
-      </label>
-      <button type="submit" className="button" data-testid="objective-create-submit">
-        Créer
-      </button>
+      <Optional label="Ajouter des étapes" testId="objective-steps">
+        <label>
+          Étapes, une par ligne
+          <textarea
+            name="items"
+            value={form.items}
+            onChange={(e) => setForm({ ...form, items: e.target.value })}
+          />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Les étapes atteintes font avancer la barre de l'objectif."
+        submit="Créer l'objectif"
+        testId="objective-create-submit"
+      />
     </form>
   )
 }

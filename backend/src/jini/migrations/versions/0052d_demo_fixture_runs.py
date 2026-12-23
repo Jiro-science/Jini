@@ -1,6 +1,7 @@
 """Suivi versionné et relançable des imports de fixtures de démonstration.
 
-Révision : 0053 (0041 avant la reprise de `main`, voir `jini.demo.renumber`)
+Révision : 0052d (0041 puis 0053 autrefois, voir `jini.demo.renumber`) : un numéro à part, que
+`main` n'utilisera jamais
 Précédente : 0052
 
 Les tables sont réservées au job d'import. L'API ne reçoit aucun droit sur elles.
@@ -11,7 +12,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0053"
+revision: str = "0052d"
 down_revision: str | None = "0052"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

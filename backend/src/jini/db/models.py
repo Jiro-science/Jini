@@ -46,6 +46,8 @@ from jini.documents.models import GeneratedDocument, TemplateVersion
 from jini.expenses.models import (
     Expense,
     ExpenseCategory,
+    ExpenseCorrection,
+    ExpenseCorrectionDecision,
     ExpenseEvent,
     ExpenseFile,
     ExpensePayment,
@@ -87,6 +89,7 @@ from jini.messaging.models import (
     ReportedMessage,
     SavedMessage,
     Team,
+    TeamExclusion,
     TeamMember,
     ThreadState,
 )
@@ -184,6 +187,8 @@ __all__ = [
     "EmploymentContract",
     "Expense",
     "ExpenseCategory",
+    "ExpenseCorrection",
+    "ExpenseCorrectionDecision",
     "ExpenseEvent",
     "ExpenseFile",
     "ExpensePayment",
@@ -256,6 +261,7 @@ __all__ = [
     "StatutoryChangeEvent",
     "StoredFile",
     "Team",
+    "TeamExclusion",
     "TeamMember",
     "TemplateVersion",
     "ThreadState",

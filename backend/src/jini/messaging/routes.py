@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -34,6 +34,7 @@ from jini.http.file_response import EventStreamResponse, VerifiedFileResponse
 from jini.http.rate_limit import RateLimit
 from jini.identity.models import User, UserSession
 from jini.identity.permissions import Permission, effective_permissions, roles_of
+from jini.identity.roles import Function
 from jini.identity.sessions import CurrentSession, now
 from jini.messaging import (
     activity,
@@ -89,7 +90,7 @@ from jini.messaging.models import (
     Team,
 )
 from jini.messaging.reports import concerned, handles, waiting_reports
-from jini.organisation.models import PersonProfile
+from jini.organisation.models import Department, PersonProfile
 from jini.organisation.photos import current_photos
 from jini.policies import messaging as policy
 
@@ -177,6 +178,8 @@ class PersonOut(BaseModel):
     member: bool
     # Statut personnalisé en cours, pour soi et les personnes à qui l'on peut écrire.
     status: StatusOut | None
+    # Fonctions en vigueur, déjà montrées par la carte de profil ; vide pour un ancien compte.
+    functions: list[str]
 
 
 class LastMessage(BaseModel):
@@ -211,12 +214,22 @@ class ConversationLine(BaseModel):
     notify: Notify
 
 
+class DepartmentOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class RuleOut(BaseModel):
+    kind: Literal["everyone", "employees", "shareholders", "departments"]
+    departments: list[DepartmentOut]
+
+
 class TeamOut(BaseModel):
     id: uuid.UUID
     kind: Literal["company", "department", "shared"]
     name: str
     # Sans logo, l'initiale sur cette couleur. `logo` change avec l'image.
-    color: Literal["green", "amber", "blue", "purple", "navy"]
+    color: Literal["green", "amber", "blue", "purple", "orange", "teal", "navy"]
     logo: uuid.UUID | None
     closed: bool
     can_add_channel: bool
@@ -228,13 +241,22 @@ class TeamOut(BaseModel):
     members_call: bool
     members: list[uuid.UUID]
     owners: list[uuid.UUID]
+    # Équipe commune automatique, et les membres que la règle place : ils ne se retirent pas.
+    rule: RuleOut | None
+    by_rule: list[uuid.UUID]
+    can_change_rule: bool
+    can_exclude: bool
 
 
 class Overview(BaseModel):
     me: uuid.UUID
     can_create_group: bool
     can_create_team: bool
+    # Règles et pôles que la personne peut choisir pour une équipe automatique.
+    team_rules: list[Literal["everyone", "employees", "shareholders", "departments"]]
+    rule_departments: list[DepartmentOut]
     read_receipts: bool
+    preferences: "PreferencesOut"
     push_key: str | None
     people: list[PersonOut]
     teams: list[TeamOut]
@@ -446,8 +468,30 @@ class StateIn(BaseModel):
     unread: bool | None = None
 
 
+Section = Literal["quick", "favorites", "talks"]
+
+
 class PreferencesIn(BaseModel):
-    read_receipts: bool
+    """Seul ce qui est donné change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    read_receipts: bool | None = None
+    enter_sends: bool | None = None
+    density: Literal["airy", "compact"] | None = None
+    opening: Literal["last_read", "newest"] | None = None
+    show_excerpt: bool | None = None
+    show_time: bool | None = None
+    folded: list[Section] | None = Field(default=None, max_length=3)
+
+
+class PreferencesOut(BaseModel):
+    enter_sends: bool = True
+    density: Literal["airy", "compact"] = "airy"
+    opening: Literal["last_read", "newest"] = "last_read"
+    show_excerpt: bool = True
+    show_time: bool = True
+    folded: list[Section] = []
 
 
 class SearchIn(BaseModel):
@@ -492,6 +536,13 @@ def _excerpt(text: str | None) -> str | None:
 def _receipts_on(db: Session, user_id: uuid.UUID) -> bool:
     found = db.get(MessagingPreference, user_id)
     return found is None or found.read_receipts
+
+
+def _preferences(db: Session, user_id: uuid.UUID) -> PreferencesOut:
+    found = db.get(MessagingPreference, user_id)
+    if found is None:
+        return PreferencesOut()
+    return PreferencesOut.model_validate(found, from_attributes=True)
 
 
 def _statuses(db: Session, box: Cipher, at: datetime) -> dict[uuid.UUID, StatusOut]:
@@ -697,6 +748,7 @@ def _team_out(
     name: str,
     me: policy.Person,
     people: Mapping[uuid.UUID, policy.Person],
+    departments: list[DepartmentOut],
 ) -> TeamOut:
     owners = [uid for uid, p in people.items() if policy.owns_team(p, team)]
     return TeamOut(
@@ -709,11 +761,27 @@ def _team_out(
         can_add_channel=policy.may_create_channel(me, team).allowed,
         owner=me.id in owners,
         can_manage=policy.may_manage_team(me, team).allowed,
-        can_leave=team.kind == "shared" and policy.may_step_down(me.id, frozenset(owners)).allowed,
+        can_leave=team.kind == "shared"
+        and policy.may_be_removed(me, team).allowed
+        and policy.may_step_down(me.id, frozenset(owners)).allowed,
         members_create=team.members_create,
         members_call=team.members_call,
         members=[uid for uid, p in people.items() if policy.in_team(p, team)],
         owners=owners,
+        rule=RuleOut(
+            kind=team.rule,  # type: ignore[arg-type]
+            departments=[d for d in departments if d.id in team.departments],
+        )
+        if team.rule
+        else None,
+        by_rule=[
+            uid
+            for uid, p in people.items()
+            if policy.in_team(p, team) and policy.follows_rule(p, team)
+        ],
+        can_change_rule=policy.may_change_rule(me, team, None).allowed,
+        can_exclude=(team.automatic or bool(team.excluded))
+        and policy.may_exclude(me, team).allowed,
     )
 
 
@@ -798,12 +866,19 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
                 notify=state.notify or policy.default_level(s.row.kind),  # type: ignore[arg-type]
             )
         )
+    departments = [
+        DepartmentOut(id=d.id, name=d.name)
+        for d in db.scalars(select(Department).where(Department.active).order_by(Department.name))
+    ]
     my_teams = service.teams_of(db, me)
     team_rows = {row.id: row for row in db.scalars(select(Team).where(Team.id.in_(my_teams)))}
     team_lines = [
-        _team_out(team_rows[tid], team, name, me, people)
+        _team_out(team_rows[tid], team, name, me, people, departments)
         for tid, (team, name) in my_teams.items()
         if policy.in_team(me, team)
+    ]
+    allowed_departments = [
+        d for d in departments if policy.may_set_rule(me, "departments", {d.id}).allowed
     ]
     settings: Settings = request.app.state.settings
     profiles = db.scalars(
@@ -821,7 +896,15 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         me=me.id,
         can_create_group=policy.may_create_group(me).allowed,
         can_create_team=policy.may_create_team(me).allowed,
+        team_rules=[
+            rule  # type: ignore[misc]
+            for rule in policy.RULES
+            if (rule == "departments" and allowed_departments)
+            or policy.may_set_rule(me, rule, ()).allowed
+        ],
+        rule_departments=allowed_departments,
         read_receipts=_receipts_on(db, me.id),
+        preferences=_preferences(db, me.id),
         push_key=push.public_key(settings),
         people=[
             PersonOut(
@@ -836,6 +919,11 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
                 if profile.user_id == me.id
                 or (profile.user_id in people and policy.may_contact(me, people[profile.user_id]))
                 else None,
+                functions=[
+                    f.value
+                    for f in Function
+                    if profile.user_id in people and f.value in people[profile.user_id].roles
+                ],
             )
             for profile in profiles
         ],
@@ -1162,18 +1250,41 @@ def mark_read(
     return Done()
 
 
+@router.post("/read", response_model=Done)
+def mark_all_read(request: Request, session: Writer, db: DB) -> Done:
+    """« Tout marquer comme lu » : mes conversations et les fils que je suis, rien d'autre."""
+    me = service.person(db, session.user_id, now(request))
+    seen = service.visible_conversations(db, me)
+    states = service.states(db, me.id, seen)
+    ids = [s.row.id for s in seen]
+    unread, _ = _unread(db, me.id, ids)
+    receipts = _receipts_on(db, me.id)
+    for one in seen:
+        if one.row.id not in unread and not states[one.row.id].unread:
+            continue
+        until = service.last_seq(db, one.row.id)
+        service.set_state(db, one.row.id, me.id, read_until=until, unread=False)
+        if receipts and not one.rule.is_channel:
+            service.announce(db, "read", one.row.id, by=me.id)
+    for thread in threads.unread(db, me.id, ids):
+        threads.mark_read(db, me.id, thread.root, 2**63 - 1)
+    return Done()
+
+
 @router.post(
     "/conversations/{conversation_id}/typing",
     response_model=Done,
     dependencies=[Depends(typing_limit)],
 )
 def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB) -> Done:
-    """« … est en train d'écrire » : un événement, rien en base."""
+    """« … est en train d'écrire » : un événement, rien en base. À deux ou en groupe
+    seulement : dans un canal, il dérangerait toute l'équipe (porteur, 23/12/2026)."""
     at = now(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
     seen = writable(db, me, seen, at)
-    service.announce(db, "typing", seen.row.id, by=me.id)
+    if not seen.rule.is_channel:
+        service.announce(db, "typing", seen.row.id, by=me.id)
     return Done()
 
 
@@ -1629,14 +1740,15 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
 
 @router.post("/preferences", response_model=Done)
 def preferences(data: PreferencesIn, session: Writer, db: DB) -> Done:
-    """« Vu » : réciproque. Qui le désactive ne voit plus celui des autres."""
+    """Les siennes, sur tous ses appareils. « Vu » est réciproque : qui le désactive ne voit plus
+    celui des autres."""
+    changes = data.model_dump(exclude_none=True)
+    if not changes:
+        return Done()
     db.execute(
         insert(MessagingPreference)
-        .values(user_id=session.user_id, read_receipts=data.read_receipts)
-        .on_conflict_do_update(
-            index_elements=[MessagingPreference.user_id],
-            set_={"read_receipts": data.read_receipts},
-        )
+        .values(user_id=session.user_id, **changes)
+        .on_conflict_do_update(index_elements=[MessagingPreference.user_id], set_=changes)
     )
     return Done()
 

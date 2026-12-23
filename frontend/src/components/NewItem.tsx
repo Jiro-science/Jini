@@ -2,10 +2,12 @@ import { useState, type ReactNode } from 'react'
 
 import Dialog from './Dialog'
 import Icon from './Icon'
+import Popover from './Popover'
 
 type Closing = <A extends unknown[]>(
   action: (...args: A) => Promise<boolean>,
 ) => (...args: A) => Promise<boolean>
+type Form = (closing: Closing) => ReactNode
 
 /**
  * « Nouvelle dépense », « Nouvel objectif »… : un bouton en haut de la page, le formulaire dans
@@ -25,9 +27,90 @@ export default function NewItem({
   failure?: string | null
   initiallyOpen?: boolean
   secondary?: boolean
-  children: (closing: Closing) => ReactNode
+  children: Form
 }) {
   const [open, setOpen] = useState(initiallyOpen)
+  return (
+    <>
+      <button
+        type="button"
+        className={secondary ? 'button secondary' : 'button'}
+        onClick={() => setOpen(true)}
+        data-testid={testId}
+      >
+        {!secondary && <Icon name="plus" />}
+        {label}
+      </button>
+      {open && (
+        <FormWindow label={label} failure={failure} onClose={() => setOpen(false)}>
+          {children}
+        </FormWindow>
+      )}
+    </>
+  )
+}
+
+/** « Plus d'actions ▾ » : ce qui sert rarement, chacun avec sa fenêtre. */
+export function MoreActions({
+  items,
+  failure,
+  testId,
+}: {
+  items: { label: string; testId: string; form: Form }[]
+  failure?: string | null
+  testId: string
+}) {
+  const [open, setOpen] = useState<string | null>(null)
+  const chosen = items.find((item) => item.testId === open)
+  if (items.length === 0) return null
+  return (
+    <>
+      <Popover
+        trigger={
+          <>
+            Plus d'actions <Icon name="chevron" />
+          </>
+        }
+        testId={testId}
+      >
+        {(close) => (
+          <div className="menu-list">
+            {items.map((item) => (
+              <button
+                key={item.testId}
+                type="button"
+                onClick={() => {
+                  close()
+                  setOpen(item.testId)
+                }}
+                data-testid={item.testId}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </Popover>
+      {chosen && (
+        <FormWindow label={chosen.label} failure={failure} onClose={() => setOpen(null)}>
+          {chosen.form}
+        </FormWindow>
+      )}
+    </>
+  )
+}
+
+function FormWindow({
+  label,
+  failure,
+  onClose,
+  children,
+}: {
+  label: string
+  failure?: string | null
+  onClose: () => void
+  children: Form
+}) {
   // Une fenêtre rouverte ne montre pas l'erreur d'un essai précédent.
   const [tried, setTried] = useState(false)
   const closing: Closing =
@@ -35,33 +118,17 @@ export default function NewItem({
     async (...args) => {
       setTried(true)
       const ok = await action(...args)
-      if (ok) setOpen(false)
+      if (ok) onClose()
       return ok
     }
   return (
-    <>
-      <button
-        type="button"
-        className={secondary ? 'button secondary' : 'button'}
-        onClick={() => {
-          setTried(false)
-          setOpen(true)
-        }}
-        data-testid={testId}
-      >
-        {!secondary && <Icon name="plus" />}
-        {label}
-      </button>
-      {open && (
-        <Dialog label={label} onClose={() => setOpen(false)}>
-          {tried && failure && (
-            <p role="alert" className="notice">
-              {failure}
-            </p>
-          )}
-          {children(closing)}
-        </Dialog>
+    <Dialog label={label} onClose={onClose}>
+      {tried && failure && (
+        <p role="alert" className="notice">
+          {failure}
+        </p>
       )}
-    </>
+      {children(closing)}
+    </Dialog>
   )
 }

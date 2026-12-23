@@ -9,8 +9,9 @@ import {
   type ExpenseItem,
 } from '../api'
 import { expenseState } from '../expenseState'
-import { formatLongDay, formatXaf } from '../format'
+import { formatDay, formatXaf } from '../format'
 import ShareButton from '../messaging/ShareButton'
+import { CorrectionActions, CorrectionHistory } from './Corrections'
 import Dialog from './Dialog'
 import Receipts from './Receipts'
 import ReasonForm from './ReasonForm'
@@ -36,21 +37,23 @@ export default function ExpenseSheet({
   const [refusing, setRefusing] = useState(false)
   const state = expenseState(e)
   const unpaid = e.payment_status !== 'paid' && e.payment_status !== 'cancelled'
+  const correctable = e.can_correct || e.corrections.some((c) => c.can_decide)
   const author = e.mine ? 'Vous' : e.author
   const facts: [string, string | null][] = [
     ['Pourquoi', e.rationale],
-    ['Date', formatLongDay(e.spent_on)],
+    ['Date', formatDay(e.spent_on)],
     [
       'Montant payé',
       e.currency === 'XAF' ? null : `${e.amount_original.replace('.', ',')} ${e.currency}`,
     ],
+    ['Montant avant correction', e.initial_xaf && formatXaf(e.initial_xaf)],
     ['Demandée par', author],
     ['Catégorie', e.category],
     ['Pôle', e.department],
     ['Payée par', e.paid_by === 'employee' ? `${author}, à rembourser` : "L'entreprise"],
     ['Suite', state.detail ?? null],
     ['Motif du refus', e.rejection_reason],
-    ['Payée le', e.paid_on ? formatLongDay(e.paid_on) : null],
+    ['Payée le', e.paid_on ? formatDay(e.paid_on) : null],
     ['Annulée car', e.cancel_reason],
   ]
 
@@ -81,10 +84,11 @@ export default function ExpenseSheet({
             {e.due_on && unpaid && (
               <div className="fact">
                 <dt>À payer avant</dt>
-                <dd data-testid="expense-due">le {formatLongDay(e.due_on)}</dd>
+                <dd data-testid="expense-due">le {formatDay(e.due_on)}</dd>
               </div>
             )}
           </dl>
+          <CorrectionHistory expense={e} />
           <Receipts
             module="expenses"
             id={e.id}
@@ -94,7 +98,7 @@ export default function ExpenseSheet({
           {payout}
           <ShareButton kind="expense" id={e.id} />
         </div>
-        {(e.can_decide || e.can_settle) && (
+        {(e.can_decide || e.can_settle || correctable) && (
           <div className="sheet-actions">
             {e.can_decide && !refusing && (
               <div className="actions">
@@ -132,6 +136,7 @@ export default function ExpenseSheet({
                 onCancel={(why) => run(() => cancelExpense(e.id, why))}
               />
             )}
+            {correctable && <CorrectionActions expense={e} run={run} />}
           </div>
         )}
       </div>

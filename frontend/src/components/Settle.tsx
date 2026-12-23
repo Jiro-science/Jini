@@ -1,10 +1,8 @@
 import { useState } from 'react'
 
+import { isoToday } from '../format'
+import { FormFoot, Optional, RecentDay } from './Fields'
 import ReasonForm from './ReasonForm'
-
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
-}
 
 /** Finance : marquer payée, ou annuler le paiement avec un pourquoi. */
 export default function Settle({
@@ -15,7 +13,7 @@ export default function Settle({
   onCancel: (reason: string) => Promise<boolean>
 }) {
   const [mode, setMode] = useState<'idle' | 'pay' | 'cancel'>('idle')
-  const [paidOn, setPaidOn] = useState(today)
+  const [paidOn, setPaidOn] = useState(isoToday)
   const [reference, setReference] = useState('')
   if (mode === 'cancel')
     return (
@@ -37,34 +35,32 @@ export default function Settle({
           void onPay(paidOn, reference.trim()).then((ok) => ok && setMode('idle'))
         }}
       >
-        <label>
-          Payée le
-          <input
-            type="date"
-            required
-            max={today()}
-            value={paidOn}
-            onChange={(event) => setPaidOn(event.target.value)}
-            name="paid_on"
-          />
-        </label>
-        <label>
-          Référence du virement ou du reçu (facultatif, jamais un RIB)
-          <input
-            maxLength={100}
-            value={reference}
-            onChange={(event) => setReference(event.target.value)}
-            name="reference"
-          />
-        </label>
-        <div className="actions">
+        <RecentDay
+          label="Payée le"
+          name="paid_on"
+          value={paidOn}
+          onChange={setPaidOn}
+          max={isoToday()}
+        />
+        <Optional
+          label="Ajouter la référence du virement ou du reçu"
+          testId="expense-pay-reference"
+        >
+          <label>
+            Référence, jamais un RIB
+            <input
+              maxLength={100}
+              value={reference}
+              onChange={(event) => setReference(event.target.value)}
+              name="reference"
+            />
+          </label>
+        </Optional>
+        <FormFoot submit="Confirmer le paiement" testId="expense-pay-confirm">
           <button type="button" className="button secondary" onClick={() => setMode('idle')}>
             Revenir
           </button>
-          <button type="submit" className="button" data-testid="expense-pay-confirm">
-            Confirmer
-          </button>
-        </div>
+        </FormFoot>
       </form>
     )
   return (

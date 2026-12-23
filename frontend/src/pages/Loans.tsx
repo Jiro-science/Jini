@@ -12,10 +12,12 @@ import {
   type LoanView,
 } from '../api'
 import { INTEREST_LABELS } from '../labels'
+import { AmountField, Choice, DateField, FormFoot, Optional, Why } from '../components/Fields'
 import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import Meter from '../components/Meter'
-import { formatLongDay, formatXaf } from '../format'
+import { Facts } from '../components/Totals'
+import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 
@@ -117,6 +119,7 @@ export default function Loans() {
           {state.view.loans.length === 0 && <p>Aucun prêt enregistré.</p>}
           {state.view.loans.length > 0 && (
             <div className="panel">
+              <Owed loans={state.view.loans} />
               <ul className="records" data-testid="loans">
                 {state.view.loans.map((loan) => (
                   <RecordRow
@@ -124,7 +127,8 @@ export default function Loans() {
                     testId="loan"
                     title={loan.mine ? `${loan.lender} (vous)` : loan.lender}
                     note={loan.rationale}
-                    date={formatLongDay(loan.granted_on)}
+                    dateLabel="Accordé le"
+                    date={formatDay(loan.granted_on)}
                     status={standing(loan)}
                     amount={<span data-testid="loan-outstanding">{xaf(loan.outstanding_xaf)}</span>}
                     onOpen={() => setOpenId(loan.id)}
@@ -148,6 +152,34 @@ export default function Loans() {
         </>
       )}
     </main>
+  )
+}
+
+function Owed({ loans }: { loans: LoanItem[] }) {
+  const lent = loans.reduce((sum, l) => sum + Number(l.amount_xaf), 0)
+  const left = loans.reduce((sum, l) => sum + Number(l.outstanding_xaf), 0)
+  const open = loans.filter((l) => Number(l.outstanding_xaf) > 0).length
+  return (
+    <Facts
+      testId="loan-totals"
+      facts={[
+        {
+          label: 'Reste à rembourser',
+          value: formatXaf(left),
+          note: `${open} prêt${open > 1 ? 's' : ''} en cours`,
+        },
+        {
+          label: 'Déjà remboursé',
+          value: `${lent > 0 ? Math.round(((lent - left) / lent) * 100) : 0} %`,
+          note: `${formatXaf(lent - left)} de capital`,
+        },
+        {
+          label: 'Montant prêté',
+          value: formatXaf(lent),
+          note: `${loans.length} prêt${loans.length > 1 ? 's' : ''} au total`,
+        },
+      ]}
+    />
   )
 }
 
@@ -182,8 +214,8 @@ function Loan({
         ['Pourquoi', loan.rationale],
         ['Montant prêté', xaf(loan.amount_xaf)],
         ['Prêteur', loan.lender_kind === 'shareholder' ? 'Associé' : 'Tiers'],
-        ['Accordé le', formatLongDay(loan.granted_on)],
-        ['À rendre avant', loan.maturity_on && formatLongDay(loan.maturity_on)],
+        ['Accordé le', formatDay(loan.granted_on)],
+        ['À rendre avant', loan.maturity_on && formatDay(loan.maturity_on)],
         ['Taux convenu', loan.monthly_interest_rate && `${loan.monthly_interest_rate} % par mois`],
         ['Intérêts versés', Number(loan.interest_paid_xaf) > 0 && xaf(loan.interest_paid_xaf)],
         ['Conditions', loan.conditions],
@@ -216,50 +248,34 @@ function Loan({
                   ).then((ok) => ok && setOpen(false))
                 }}
               >
-                <label>
-                  Nature
-                  <select
-                    value={kind}
-                    onChange={(e) => setKind(e.target.value as 'principal' | 'interest')}
-                    name="kind"
-                  >
-                    <option value="principal">Capital</option>
-                    <option value="interest">Intérêts</option>
-                  </select>
-                </label>
-                <label>
-                  Montant (XAF)
-                  <input
-                    required
-                    inputMode="decimal"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    name="amount"
-                  />
-                </label>
-                <label>
-                  Payé le
-                  <input
-                    required
-                    type="date"
-                    value={paidOn}
-                    onChange={(e) => setPaidOn(e.target.value)}
-                    name="paid_on"
-                  />
-                </label>
-                <label>
-                  Pourquoi
-                  <input
-                    required
-                    minLength={3}
-                    maxLength={500}
-                    value={rationale}
-                    onChange={(e) => setRationale(e.target.value)}
-                    name="rationale"
-                  />
-                </label>
+                <AmountField
+                  label="Montant remboursé"
+                  name="amount"
+                  value={amount}
+                  onChange={setAmount}
+                />
+                <Choice
+                  legend="Nature"
+                  name="kind"
+                  value={kind}
+                  onChange={(value) => setKind(value as 'principal' | 'interest')}
+                  options={[
+                    { value: 'principal', label: 'Capital' },
+                    { value: 'interest', label: 'Intérêts' },
+                  ]}
+                />
+                <DateField
+                  label="Payé le"
+                  name="paid_on"
+                  required
+                  min={loan.granted_on}
+                  max={isoToday()}
+                  value={paidOn}
+                  onChange={setPaidOn}
+                />
+                <Why value={rationale} onChange={setRationale} />
                 <button type="submit" className="button" data-testid="loan-repay-confirm">
-                  Enregistrer
+                  Enregistrer le remboursement
                 </button>
               </form>
             )}
@@ -285,7 +301,7 @@ function Loan({
               <li key={`${r.paid_on}-${index}`}>
                 <strong>{xaf(r.amount_xaf)}</strong>
                 <small>
-                  {r.kind === 'principal' ? 'Capital' : 'Intérêts'}, {formatLongDay(r.paid_on)}
+                  {r.kind === 'principal' ? 'Capital' : 'Intérêts'}, {formatDay(r.paid_on)}
                 </small>
               </li>
             ))}
@@ -393,35 +409,27 @@ function Interest({
             ).then((ok) => ok && setOpen(false))
           }}
         >
-          <label>
-            Méthode
-            <select
-              name="method"
-              value={method}
-              onChange={(e) => setMethod(e.target.value as 'none' | 'simple' | 'compound')}
-            >
-              <option value="none">{INTEREST_LABELS.none}</option>
-              <option value="simple">{INTEREST_LABELS.simple}</option>
-              <option value="compound">{INTEREST_LABELS.compound}</option>
-            </select>
-          </label>
-          <label>
-            Base de jours
-            <select name="day_count" value={dayCount} onChange={(e) => setDayCount(e.target.value)}>
-              <option value="30_360">Mois de 30 jours</option>
-              <option value="actual_365">Jours réels sur 365</option>
-            </select>
-          </label>
-          <label>
-            Pourquoi
-            <input
-              name="rationale"
-              required
-              minLength={3}
-              value={rationale}
-              onChange={(e) => setRationale(e.target.value)}
-            />
-          </label>
+          <Choice
+            legend="Méthode"
+            name="method"
+            value={method}
+            onChange={(value) => setMethod(value as 'none' | 'simple' | 'compound')}
+            options={(['none', 'simple', 'compound'] as const).map((value) => ({
+              value,
+              label: INTEREST_LABELS[value] ?? value,
+            }))}
+          />
+          <Choice
+            legend="Base de jours"
+            name="day_count"
+            value={dayCount}
+            onChange={setDayCount}
+            options={[
+              { value: '30_360', label: 'Mois de 30 jours' },
+              { value: 'actual_365', label: 'Jours réels sur 365' },
+            ]}
+          />
+          <Why value={rationale} onChange={setRationale} />
           <button type="submit" className="button" data-testid="loan-interest-submit">
             Proposer
           </button>
@@ -472,18 +480,24 @@ function LoanForm({
 
   return (
     <form className="form" onSubmit={(e) => void submit(e)} data-testid="loan-form">
-      <h2>Enregistrer un prêt</h2>
-      <label>
-        Prêteur
-        <select
-          value={form.lender_kind}
-          onChange={(e) => set('lender_kind')(e.target.value)}
-          name="lender_kind"
-        >
-          <option value="third_party">Un tiers</option>
-          <option value="shareholder">Un associé (compte courant)</option>
-        </select>
-      </label>
+      <h2>Nouveau prêt</h2>
+      <AmountField
+        label="Montant prêté"
+        name="amount"
+        value={form.amount}
+        onChange={set('amount')}
+      />
+      <Choice
+        legend="Qui prête ?"
+        name="lender_kind"
+        cards
+        value={form.lender_kind}
+        onChange={set('lender_kind')}
+        options={[
+          { value: 'third_party', label: 'Un tiers', help: 'Banque, proche, entreprise…' },
+          { value: 'shareholder', label: 'Un associé', help: 'En compte courant.' },
+        ]}
+      />
       {form.lender_kind === 'shareholder' ? (
         <label>
           Associé
@@ -513,68 +527,53 @@ function LoanForm({
           />
         </label>
       )}
-      <label>
-        Montant (XAF)
-        <input
-          required
-          inputMode="decimal"
-          value={form.amount}
-          onChange={(e) => set('amount')(e.target.value)}
-          name="amount"
-        />
-      </label>
-      <label>
-        Date du prêt
-        <input
-          required
-          type="date"
-          value={form.granted_on}
-          onChange={(e) => set('granted_on')(e.target.value)}
-          name="granted_on"
-        />
-      </label>
-      <label>
-        Échéance (facultatif)
-        <input
-          type="date"
+      <DateField
+        label="Accordé le"
+        name="granted_on"
+        required
+        max={isoToday()}
+        value={form.granted_on}
+        onChange={set('granted_on')}
+      />
+      <Why
+        placeholder="Ex. : financer deux véhicules"
+        value={form.rationale}
+        onChange={set('rationale')}
+      />
+      <Optional label="Ajouter une date de remboursement" testId="loan-maturity">
+        <DateField
+          label="À rendre avant le"
+          name="maturity_on"
           min={form.granted_on}
           value={form.maturity_on}
-          onChange={(e) => set('maturity_on')(e.target.value)}
-          name="maturity_on"
+          onChange={set('maturity_on')}
         />
-      </label>
-      <label>
-        Taux d'intérêt mensuel convenu, en % (facultatif)
-        <input
-          inputMode="decimal"
-          value={form.monthly_interest_rate}
-          onChange={(e) => set('monthly_interest_rate')(e.target.value)}
-          name="monthly_interest_rate"
-        />
-      </label>
-      <label>
-        Conditions (facultatif)
-        <input
-          maxLength={1000}
-          value={form.conditions}
-          onChange={(e) => set('conditions')(e.target.value)}
-          name="conditions"
-        />
-      </label>
-      <label>
-        Pourquoi
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={form.rationale}
-          onChange={(e) => set('rationale')(e.target.value)}
-          name="rationale"
-        />
-      </label>
-      <button type="submit" className="button" data-testid="loan-submit">
-        Enregistrer le prêt
-      </button>
+      </Optional>
+      <Optional label="Ajouter un taux et des conditions" testId="loan-terms">
+        <label>
+          Taux d'intérêt par mois, en %
+          <input
+            inputMode="decimal"
+            value={form.monthly_interest_rate}
+            onChange={(e) => set('monthly_interest_rate')(e.target.value)}
+            name="monthly_interest_rate"
+          />
+        </label>
+        <label>
+          Conditions
+          <input
+            maxLength={1000}
+            value={form.conditions}
+            onChange={(e) => set('conditions')(e.target.value)}
+            name="conditions"
+          />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Le reste à rembourser baissera à chaque remboursement de capital."
+        submit="Enregistrer le prêt"
+        testId="loan-submit"
+      />
     </form>
   )
 }

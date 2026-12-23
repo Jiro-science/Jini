@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
+import { FormFoot } from '../components/Fields'
 import Icon from '../components/Icon'
 import { createPoll, type Contact, type Message, type Poll as PollContent } from './api'
 import { formatInstant } from './dates'
@@ -234,10 +235,11 @@ export function NewPoll({
           {NOT_A_VOTE} Chacun donne une réponse, modifiable, et tout le monde voit qui a répondu
           quoi.
         </p>
-        <label>
+        <label className="lead-field">
           Question
           <input
             required
+            data-first
             maxLength={300}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
@@ -283,11 +285,7 @@ export function NewPoll({
             {failure}
           </p>
         )}
-        <div className="actions">
-          <button type="submit" className="button" disabled={sending} data-testid="poll-send">
-            Envoyer le sondage
-          </button>
-        </div>
+        <FormFoot submit="Envoyer le sondage" busy={sending} testId="poll-send" />
       </form>
     </Dialog>
   )

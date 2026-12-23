@@ -6,7 +6,7 @@ export default function Avatar({
   tint = 'neutral',
 }: {
   person: Person
-  tint?: 'yellow' | 'blue' | 'green' | 'neutral'
+  tint?: 'yellow' | 'blue' | 'green' | 'neutral' | 'solid'
 }) {
   if (person.photo)
     return (

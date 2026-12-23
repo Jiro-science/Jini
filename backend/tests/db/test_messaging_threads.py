@@ -24,7 +24,7 @@ from .test_messaging import Chat, _next
 from .test_messaging import chat as chat
 from .test_messaging import hub as hub
 from .test_messaging import shares as shares
-from .test_messaging_comfort import _general
+from .test_messaging_comfort import _general, _profiles
 from .test_messaging_teams import _create
 from .test_vault import store as store
 
@@ -404,3 +404,34 @@ def test_a_page_of_a_channel_brings_the_last_replies(chat: Chat, team: Team) -> 
     assert [m["id"] for m in page["replies"]] == said[1:4]
     thread = chat.get(team.employee, f"/conversations/{general}/messages?thread={post['id']}")
     assert thread.json()["replies"] == [] and len(thread.json()["messages"]) == 6
+
+
+def test_everything_is_marked_read_for_oneself_only(chat: Chat, team: Team) -> None:
+    general = _general(chat, team.employee)
+    root = chat.say(team.finance, general, "Qui prend la garde ?")["id"]
+    chat.say(team.employee, general, "Moi", thread_id=root)
+    group = chat.group(team.employee, team.finance, team.president)
+    chat.say(team.employee, group, "Bonjour")
+    direct = chat.direct(team.finance, team.employee)
+    chat.post(team.finance, f"/conversations/{direct}/state", {"unread": True})
+
+    def waiting(sub: str) -> int:
+        return int(chat.get(sub, "/unread").json()["conversations"])
+
+    before = waiting(team.president)
+    assert waiting(team.finance) == 3 and before > 0
+    assert chat.post(team.finance, "/read").status_code == 200
+    assert waiting(team.finance) == 0
+    lines = chat.get(team.finance).json()["conversations"]
+    assert not any(c["unread"] or c["threads_unread"] or c["marked_unread"] for c in lines)
+    # Les autres gardent leurs non lus, et la suite compte de nouveau.
+    assert waiting(team.president) == before
+    chat.say(team.employee, group, "Encore")
+    assert waiting(team.finance) == 1
+
+
+def test_the_list_shows_current_functions(chat: Chat, team: Team, migrator_engine: Engine) -> None:
+    _profiles(chat, migrator_engine, team.finance, team.founder)
+    people = {p["id"]: p for p in chat.get(team.employee).json()["people"]}
+    assert people[chat.id(team.finance)]["functions"] == ["finance"]
+    assert people[chat.id(team.founder)]["functions"] == []

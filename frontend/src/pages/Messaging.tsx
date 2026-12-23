@@ -8,28 +8,39 @@ import Activity from '../messaging/Activity'
 import {
   fetchOverview,
   fetchPresence,
+  markAllRead,
   type Contact,
   type Line,
   type Overview,
+  type ReadingPreferences,
 } from '../messaging/api'
 import { currentPlace, openInMain, savePlace, type Display } from '../messaging/display'
 import DisplayTools from '../messaging/DisplayTools'
 import Former from '../messaging/Former'
 import Later from '../messaging/Later'
 import { useLive } from '../messaging/live'
-import NewConversation, { type Start } from '../messaging/NewConversation'
+import Menu, { type MenuEntry } from '../messaging/Menu'
+import NewConversation from '../messaging/NewConversation'
 import { FORMER, fullName } from '../messaging/names'
 import OwnMenu from '../messaging/OwnMenu'
 import Preferences from '../messaging/Preferences'
+import {
+  foldSections,
+  preferencesMark,
+  receivePreferences,
+  usePreferences,
+} from '../messaging/prefs'
 import { OpenCard } from '../messaging/profile'
 import ProfileCard from '../messaging/ProfileCard'
 import Reports from '../messaging/Reports'
 import Saved from '../messaging/Saved'
+import { creatable, type Start } from '../messaging/start'
 import StatusDialog from '../messaging/Status'
 import Talks from '../messaging/Talks'
 import { TeamChannels, TeamGrid } from '../messaging/Teams'
 import TeamSettings from '../messaging/TeamSettings'
 import Thread from '../messaging/Thread'
+import { useTyping } from '../messaging/typing'
 
 // Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
 // l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur ; dans
@@ -65,19 +76,20 @@ export default function Messaging({
   const [card, setCard] = useState<string | null>(null)
   // Change quand un message précis est demandé, même dans la conversation déjà ouverte.
   const [turn, setTurn] = useState(0)
+  const { density, folded } = usePreferences()
   const timer = useRef<number | undefined>(undefined)
 
-  const load = useCallback(
-    (passive: boolean) =>
-      fetchOverview(passive).then(
-        (found) => {
-          setOverview(found)
-          setProblem(null)
-        },
-        (error: unknown) => setProblem(error instanceof NotSignedInError ? 'signed-out' : 'error'),
-      ),
-    [],
-  )
+  const load = useCallback((passive: boolean) => {
+    const mark = preferencesMark()
+    return fetchOverview(passive).then(
+      (found) => {
+        receivePreferences(found.preferences, mark)
+        setOverview(found)
+        setProblem(null)
+      },
+      (error: unknown) => setProblem(error instanceof NotSignedInError ? 'signed-out' : 'error'),
+    )
+  }, [])
   const refresh = useCallback(() => {
     // Plusieurs nouveautés d'un coup : une seule relecture.
     window.clearTimeout(timer.current)
@@ -121,6 +133,8 @@ export default function Messaging({
     } else if (event.kind !== 'typing' && event.kind !== 'read') refresh()
   })
 
+  const typingIn = useTyping(overview !== null, overview?.me)
+
   const people = useMemo(
     () => new Map(overview?.people.map((p): [string, Contact] => [p.id, p])),
     [overview],
@@ -128,7 +142,7 @@ export default function Messaging({
   const team = overview?.teams.find((t) => t.id === teamId)
   // Les tuiles prennent toute la largeur : la conversation ne s'affiche pas à côté, donc ne se lit
   // pas à l'insu de la personne.
-  const tiles = section === 'teams' && !team
+  const tiles = section === 'teams' && !team && open !== 'preferences'
   const covered = useRef(tiles)
   useEffect(() => {
     covered.current = tiles
@@ -146,6 +160,8 @@ export default function Messaging({
     if (id !== chosen.conversation || thread !== chosen.thread)
       savePlace(display, { conversation: id, thread })
     setTarget(message)
+    // Les préférences occupent la place de la conversation.
+    if (open === 'preferences') setOpen(null)
     if (message || thread) setTurn((n) => n + 1)
     setChosen({ conversation: id, thread })
     if (id && tiles) reveal(overview?.conversations.find((c) => c.id === id))
@@ -208,6 +224,46 @@ export default function Messaging({
     account?.functions.includes('president') ||
     account?.capacities.includes('founder')
 
+  const sections: ReadingPreferences['folded'] = [
+    ...(handlesReports ? (['quick'] as const) : []),
+    'favorites',
+    'talks',
+  ]
+  const allFolded = sections.every((s) => folded.includes(s))
+  const NEW = {
+    people: { label: 'Nouveau message', help: 'À une personne ou à un groupe', icon: 'messages' },
+    channel: { label: 'Nouveau canal', help: 'Dans une de vos équipes', icon: 'hash' },
+    team: { label: 'Nouvelle équipe', help: 'Avec ses membres et ses canaux', icon: 'people' },
+  } as const
+  const more: MenuEntry[] = [
+    {
+      key: 'read',
+      label: 'Tout marquer comme lu',
+      mark: <Icon name="check" />,
+      onChoose: () =>
+        void markAllRead().then(
+          () => load(false),
+          () => setProblem('error'),
+        ),
+    },
+    ...(section === 'talks'
+      ? [
+          {
+            key: 'fold',
+            label: allFolded ? 'Déplier toutes les sections' : 'Réduire toutes les sections',
+            mark: <Icon name="list" />,
+            onChoose: () => foldSections(allFolded ? [] : sections),
+          },
+        ]
+      : []),
+    {
+      key: 'preferences',
+      label: 'Préférences de la messagerie',
+      mark: <Icon name="settings" />,
+      onChoose: () => setOpen('preferences'),
+    },
+  ]
+
   const tools = <DisplayTools display={display} onClose={onClose} />
   const Frame = display === 'panel' ? 'div' : 'main'
 
@@ -226,7 +282,8 @@ export default function Messaging({
         className="messaging"
         data-display={display}
         data-tiles={tiles}
-        data-open={line !== undefined && !tiles}
+        data-open={(line !== undefined && !tiles) || open === 'preferences'}
+        data-density={density}
         data-testid="messaging"
         onClick={follow}
       >
@@ -236,29 +293,31 @@ export default function Messaging({
             <h1>
               Messagerie <Help section="messagerie" />
             </h1>
-            {handlesReports && (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Messages signalés"
-                onClick={() => setOpen('reports')}
-                data-testid="open-reports"
-              >
-                <Icon name="alert" />
-                {overview.reports_to_handle > 0 && (
-                  <span className="count">{overview.reports_to_handle}</span>
-                )}
-              </button>
-            )}
-            <button
-              type="button"
-              className="icon-button strong"
-              aria-label="Nouvelle conversation"
-              onClick={() => setCreating({ mode: 'people' })}
-              data-testid="open-new"
+            <Menu
+              label="Autres actions"
+              title="Autres actions"
+              className="icon-button"
+              entries={more}
+              testId="messaging-more"
             >
-              <Icon name="plus" />
-            </button>
+              <Icon name="more" />
+            </Menu>
+            <Menu
+              label="Nouvelle conversation"
+              title="Nouvelle conversation"
+              className="icon-button new-button"
+              entries={creatable(overview).map((mode) => ({
+                key: mode,
+                label: NEW[mode].label,
+                help: NEW[mode].help,
+                mark: <Icon name={NEW[mode].icon} />,
+                onChoose: () => setCreating({ mode }),
+              }))}
+              testId="open-new"
+            >
+              <Icon name="write" />
+              <Icon name="chevron" />
+            </Menu>
             {(display !== 'full' || tiles) && tools}
           </header>
           <OwnMenu
@@ -303,12 +362,6 @@ export default function Messaging({
                     },
                   ]
                 : []),
-              {
-                id: 'preferences',
-                label: 'Réglages',
-                icon: 'settings',
-                onOpen: () => setOpen('preferences'),
-              },
             ]}
           />
           <div className="sections" role="group" aria-label="Messagerie">
@@ -346,8 +399,25 @@ export default function Messaging({
               people={people}
               nameOf={nameOf}
               online={online}
+              typingIn={typingIn}
               onChoose={choose}
               onOpened={openNew}
+              quick={
+                handlesReports && (
+                  <button
+                    type="button"
+                    className="quick-view"
+                    onClick={() => setOpen('reports')}
+                    data-testid="open-reports"
+                  >
+                    <Icon name="flag" />
+                    Messages signalés
+                    {overview.reports_to_handle > 0 && (
+                      <span className="count alert">{overview.reports_to_handle}</span>
+                    )}
+                  </button>
+                )
+              }
             />
           )}
           {tiles && (
@@ -383,7 +453,9 @@ export default function Messaging({
             />
           )}
         </section>
-        {tiles ? null : line ? (
+        {open === 'preferences' ? (
+          <Preferences overview={overview} onClose={() => setOpen(null)} onChanged={refresh} />
+        ) : tiles ? null : line ? (
           <Thread
             key={`${line.id}:${turn}`}
             line={line}
@@ -391,6 +463,7 @@ export default function Messaging({
             people={people}
             nameOf={nameOf}
             online={online}
+            typing={typingIn(line.id)}
             target={target}
             root={chosen.thread}
             onThread={(root, message) => choose(line.id, message, root)}
@@ -414,8 +487,8 @@ export default function Messaging({
             overview={overview}
             start={creating}
             onClose={() => setCreating(null)}
-            onOpened={(id) =>
-              openNew(id, overview.conversations.some((c) => c.id === id) ? null : creating)
+            onOpened={(id, mode) =>
+              openNew(id, overview.conversations.some((c) => c.id === id) ? null : { mode })
             }
           />
         )}
@@ -446,9 +519,6 @@ export default function Messaging({
             onOpened={openNew}
             onClose={() => setCard(null)}
           />
-        )}
-        {open === 'preferences' && (
-          <Preferences overview={overview} onClose={() => setOpen(null)} onChanged={refresh} />
         )}
         {open === 'status' && (
           <StatusDialog

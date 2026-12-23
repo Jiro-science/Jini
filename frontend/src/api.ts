@@ -484,6 +484,10 @@ export type CapitalMovement = {
   can_validate: boolean
   can_oppose: boolean
   blocked: boolean
+  /** Validé : dernier moment pour s'opposer. */
+  objection_until: string | null
+  /** Suspendu ou refusé : par qui, et pourquoi. */
+  refusal: { by: string; reason: string; at: string } | null
   mine: boolean
   verified_by_me: boolean
   contested: boolean
@@ -796,7 +800,9 @@ export type ExpenseItem = {
   category: string
   amount_original: string
   currency: string
+  // Corrections validées comprises ; `initial_xaf` : le montant d'avant, s'il a changé.
   amount_xaf: string
+  initial_xaf: string | null
   spent_on: string
   due_on: string | null
   description: string
@@ -813,6 +819,17 @@ export type ExpenseItem = {
   paid_on: string | null
   cancel_reason: string | null
   can_settle: boolean
+  corrections: {
+    id: string
+    difference_xaf: string
+    rationale: string
+    by: string
+    at: string
+    status: 'proposed' | 'approved' | 'rejected' | 'blocked'
+    rejection_reason: string | null
+    can_decide: boolean
+  }[]
+  can_correct: boolean
 }
 
 export type ExpenseView = {
@@ -852,6 +869,22 @@ export async function payExpense(id: string, paidOn: string, reference?: string)
 
 export async function cancelExpense(id: string, reason: string): Promise<void> {
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/cancel`, { reason })
+}
+
+// Dépense payée au mauvais montant (ADR-0055) : la finance propose, le Président décide.
+export async function proposeCorrection(id: string, amount: string, rationale: string) {
+  const path = `/api/expenses/${encodeURIComponent(id)}/corrections`
+  await sendJson('POST', path, { amount_xaf: amount, rationale })
+}
+
+export async function decideCorrection(
+  id: string,
+  correction: string,
+  action: 'approve' | 'reject',
+  reason?: string,
+) {
+  const path = `/api/expenses/${encodeURIComponent(id)}/corrections/${encodeURIComponent(correction)}`
+  await sendJson('POST', `${path}/${action}`, reason === undefined ? {} : { reason })
 }
 
 // Moyen de remboursement (ADR-0034) : saisi par l'employé, en entier pour la finance seule.
@@ -964,6 +997,24 @@ export type CommitmentItem = {
   status: 'active' | 'suspended' | 'stopped'
   current_amount_xaf: string | null
   next_due_on: string | null
+  next_amount_xaf: string | null
+  /** Du plus ancien au plus récent ; un montant remplacé reste dans l'historique. */
+  amounts: {
+    valid_from: string
+    amount_xaf: string
+    rationale: string
+    recorded_at: string
+    replaced: boolean
+  }[]
+  /** Dépenses créées avec un ancien montant (finance et Président). */
+  outdated_expenses: {
+    due_on: string
+    amount_xaf: string
+    expected_xaf: string
+    paid: boolean
+    // Une correction attend déjà le Président.
+    correcting: boolean
+  }[]
   renewal_deadline: string | null
   can_answer: boolean
 }
@@ -1018,6 +1069,7 @@ export type BudgetLine = {
   budget_xaf: string | null
   spent_xaf: string
   level: 'none' | 'ok' | 'warning' | 'over'
+  days: { day: string; amount_xaf: string }[]
 }
 export type BudgetView = { month: string; lines: BudgetLine[]; can_manage: boolean }
 
@@ -1026,6 +1078,21 @@ export async function fetchBudgets(month?: string, signal?: AbortSignal): Promis
   const body = await getJson(`/api/budgets${query}`, signal)
   if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
   return body as unknown as BudgetView
+}
+
+export type PastBudget = {
+  month: string
+  department_id: string
+  department: string
+  budget_xaf: string | null
+  spent_xaf: string
+}
+
+/** Tous les mois, du premier budget saisi au mois en cours. */
+export async function fetchBudgetHistory(signal?: AbortSignal): Promise<PastBudget[]> {
+  const body = await getJson('/api/budgets/history', signal)
+  if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
+  return body.lines as PastBudget[]
 }
 
 export async function recordBudget(body: Record<string, unknown>): Promise<void> {
@@ -1332,6 +1399,7 @@ export type SettingItem = {
   choices?: string[]
   value: string | null
   source: 'jini' | 'config'
+  origin?: string | null
 }
 export type SettingsView = {
   settings: SettingItem[]
@@ -1388,8 +1456,27 @@ export type MonthlyReport = {
   revenues_by_category: MonthlyAmount[]
   expenses_by_department: MonthlyAmount[]
   decisions: string[]
+  // Vide pour un associé : le total d'un jour peut être une seule dépense.
+  days: { day: string; expenses_xaf: string }[]
   series: { month: string; expenses_xaf: string; revenues_xaf: string }[]
   detail: boolean
+}
+/** Le même rapport sur tous les mois clôturés. */
+export type ClosedReport = Pick<
+  MonthlyReport,
+  | 'expenses_xaf'
+  | 'revenues_xaf'
+  | 'expenses_by_category'
+  | 'revenues_by_category'
+  | 'expenses_by_department'
+  | 'series'
+  | 'detail'
+>
+
+export async function fetchClosedReport(signal?: AbortSignal): Promise<ClosedReport> {
+  const body = await getJson('/api/monthly-report/closed', signal)
+  if (!isObject(body) || !Array.isArray(body.series)) throw new Error('Réponse inattendue')
+  return body as unknown as ClosedReport
 }
 
 export async function fetchMonthlyReport(

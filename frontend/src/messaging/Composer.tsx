@@ -1,3 +1,4 @@
+import { usePreferences } from './prefs'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 import { ApiError, FILE_ACCEPT } from '../api'
@@ -62,7 +63,7 @@ export default function Composer({
   replyTo: Message | null
   editing: Message | null
   onCancel: () => void
-  /** Vrai si le message est enregistré : le champ se vide. */
+  /** Faux si le message n'est pas parti : il revient dans le champ. */
   onSend: (body: string, files: string[], priority: Priority, title: string) => Promise<boolean>
   onTyping: () => void
   /** Ouvre un nouveau sondage ; absent dans un fil. */
@@ -78,6 +79,7 @@ export default function Composer({
     ? { ...decodeMentions(editing.body ?? '', nameOf), title: editing.title }
     : (drafts.get(conversation) ?? { text: '', called: new Map<string, string>(), title: null })
   const [text, setText] = useState(initial.text)
+  const { enter_sends: enterSends } = usePreferences()
   const called = useRef(initial.called)
   // Vide : le champ attend son titre ; null : un message simple.
   const [title, setTitle] = useState(initial.title)
@@ -156,15 +158,37 @@ export default function Composer({
   async function submit() {
     if (!ready) return
     setSending(true)
-    const ok = await onSend(
+    const sent = { text, files, priority, title, called: called.current }
+    const going = onSend(
       encodeMentions(text, called.current, calls),
       files.map((f) => f.id),
       priority,
       title?.trim() ?? '',
     )
+    // Vidé dès l'envoi : ce qu'on écrit pendant qu'il part est le message suivant.
+    if (!editing) empty()
+    const ok = await going
     setSending(false)
-    if (!ok) return
-    empty()
+    if (!ok && !editing) giveBack(sent)
+  }
+
+  /** Pas parti : rien n'est perdu, ni ce message, ni ce qui a été écrit depuis. */
+  function giveBack(sent: Draft & { files: Attachment[]; priority: Priority }) {
+    if (!editor.current) {
+      // La conversation a été quittée entre-temps : il attend dans son brouillon.
+      const since = drafts.get(conversation)
+      drafts.set(conversation, {
+        text: [sent.text, since?.text].filter(Boolean).join('\n'),
+        called: new Map([...sent.called, ...(since?.called ?? [])]),
+        title: since?.title ?? sent.title,
+      })
+      return
+    }
+    called.current = new Map([...sent.called, ...called.current])
+    editor.current.restore(sent.text)
+    setFiles((since) => [...sent.files, ...since])
+    setTitle((since) => since ?? sent.title)
+    setPriority((since) => (since === 'normal' ? sent.priority : since))
   }
 
   function empty() {
@@ -204,8 +228,12 @@ export default function Composer({
       }
     }
     if (event.key === 'Escape' && (replyTo || editing)) onCancel()
-    // Au téléphone, « Entrée » va à la ligne : on envoie avec le bouton.
-    if (event.key === 'Enter' && !event.shiftKey && matchMedia('(pointer: fine)').matches) {
+    // Au téléphone, « Entrée » va à la ligne : on envoie avec le bouton. Avec un clavier, au choix.
+    const sends =
+      event.ctrlKey ||
+      event.metaKey ||
+      (enterSends && !event.shiftKey && matchMedia('(pointer: fine)').matches)
+    if (event.key === 'Enter' && sends) {
       event.preventDefault()
       void submit()
     }
@@ -477,7 +505,13 @@ export default function Composer({
           <button type="submit" className="button" disabled={!ready} data-testid="message-send">
             <Icon name="send" />
             <span className={editing ? undefined : 'send-label'}>
-              {editing ? 'Enregistrer' : title === null ? 'Envoyer' : 'Publier'}
+              {editing
+                ? 'Enregistrer'
+                : sending
+                  ? 'Envoi…'
+                  : title === null
+                    ? 'Envoyer'
+                    : 'Publier'}
             </span>
           </button>
         </div>

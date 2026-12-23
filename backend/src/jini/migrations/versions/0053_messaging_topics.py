@@ -6,8 +6,8 @@ corrigé. Le bandeau « Sujets en cours » et les lignes de rappel se calculent 
 Colonnes ajoutées, vides par défaut : la version précédente du code continue de marcher. Son
 effacement, qui ne connaît que le texte, efface aussi le titre : c'est la base qui les lie.
 
-Revision ID: 0054
-Revises: 0053
+Revision ID: 0053
+Revises: 0052
 """
 
 from collections.abc import Sequence
@@ -15,8 +15,9 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0054"
-down_revision: str | None = "0053"
+revision: str = "0053"
+# Démo seulement : après la migration propre à la démo.
+down_revision: str | None = "0052d"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

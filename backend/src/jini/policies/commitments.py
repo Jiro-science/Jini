@@ -4,6 +4,8 @@
   échéance au 31 tombe au dernier jour des mois plus courts.
 - Montants datés : une occurrence prend le montant en vigueur à sa date (RG-15) ; aucun montant
   en vigueur → pas de dépense générée (jamais de montant deviné).
+- Deux montants à la même date de début : le dernier enregistré gagne (porteur, 23/12/2026, #213).
+  Une dépense déjà créée avec un autre montant est signalée, jamais modifiée.
 - Statut : `active`, `suspended`, `stopped` d'après les événements, dans l'ordre ; un arrêt est
   définitif.
 - Avant la date limite de résiliation, le référent reçoit « Toujours utile ? » (délai de rappel) ;
@@ -13,7 +15,7 @@ Interface pure ; tests/test_policies_commitments.py en est la spécification.
 
 import calendar
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
@@ -57,14 +59,29 @@ def occurrences(first: date, periodicity: Periodicity, until: date, limit: int =
 class DatedAmount:
     valid_from: date
     amount_xaf: Decimal
+    recorded_at: datetime
 
 
 def amount_at(amounts: list[DatedAmount], on: date) -> Decimal | None:
-    """Montant en vigueur à une date : le plus récent dont `valid_from` <= date."""
+    """Montant en vigueur à une date : le plus récent dont `valid_from` <= date ; à la même date de
+    début, le dernier enregistré."""
     current = [a for a in amounts if a.valid_from <= on]
     if not current:
         return None
-    return max(current, key=lambda a: a.valid_from).amount_xaf
+    return max(current, key=lambda a: (a.valid_from, a.recorded_at)).amount_xaf
+
+
+def recording_time(now: datetime, last: datetime | None) -> datetime:
+    """Heure d'un nouveau montant : toujours après le précédent, sinon « le dernier enregistré »
+    ne voudrait rien dire (même instant, horloge recalée)."""
+    return now if last is None or now > last else last + timedelta(microseconds=1)
+
+
+def is_outdated(charged: Decimal, amounts: list[DatedAmount], due: date, closed: bool) -> bool:
+    """La dépense d'une échéance ne porte plus le montant en vigueur : à signaler à la finance.
+    `closed` : refusée ou annulée, elle est déjà corrigée."""
+    expected = amount_at(amounts, due)
+    return not closed and expected is not None and charged != expected
 
 
 def status(events: list[str]) -> CommitmentStatus:

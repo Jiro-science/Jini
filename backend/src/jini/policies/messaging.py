@@ -8,6 +8,8 @@ lit, gère, ferme, épingle et traite un signalement.
   et n'est jamais propriétaire.
 - Aucun rôle n'ouvre une conversation dont on n'est pas participant (RG-39), ni un canal privé : le
   propriétaire de l'équipe peut le fermer, sans le lire (RG-43).
+- **Équipe automatique** (ADR-0056, RG-44) : on y est tant que sa règle correspond, jugée à chaque
+  lecture. Seule la direction en exclut quelqu'un.
 Interface pure ; tests/test_policies_messaging.py en est la spécification.
 """
 
@@ -92,6 +94,17 @@ class Team:
     # Réglages des propriétaires : créer un canal, prévenir tout le monde.
     members_create: bool = True
     members_call: bool = True
+    # Équipe commune automatique (`RULES`) ; None : manuelle. `departments` : ceux de la règle.
+    rule: str | None = None
+    departments: frozenset[uuid.UUID] = frozenset()
+    # Entrés par la règle et inscrits comme tels : une trace, jamais un droit.
+    recorded: frozenset[uuid.UUID] = frozenset()
+    # Exclus par la direction, quel que soit le genre d'équipe.
+    excluded: frozenset[uuid.UUID] = frozenset()
+
+    @property
+    def automatic(self) -> bool:
+        return self.kind != "shared" or self.rule is not None
 
 
 @dataclass(frozen=True)
@@ -112,25 +125,38 @@ class Conversation:
 
 CHANNELS = ("channel", "private")
 
+# Règles d'une équipe automatique : tout le monde, les employés, les associés, un ou des pôles.
+RULES = ("everyone", "employees", "shareholders", "departments")
+# Direction au sens de toute l'entreprise : un responsable de pôle n'a de droit que sur le sien.
+COMPANY_DIRECTION = DIRECTION - {HEAD}
+
+
+def follows_rule(person: Person, team: Team) -> bool:
+    """Correspond à la règle de l'équipe, exclusion mise à part. Une personne seulement associée
+    extérieure n'entre jamais par « employés » ni par un pôle."""
+    rule = {"company": "employees", "department": "departments"}.get(team.kind, team.rule)
+    if rule == "everyone":
+        return person.member
+    if rule == "employees":
+        return person.internal
+    if rule == "shareholders":
+        return bool(person.roles & {FOUNDER, SHAREHOLDER})
+    if rule == "departments":
+        wanted = team.departments | ({team.department} if team.department else set())
+        return person.internal and bool(person.departments & wanted)
+    return False
+
 
 def in_team(person: Person, team: Team) -> bool:
-    if team.kind == "shared":
-        return person.member and person.id in team.members
-    if not person.internal:
-        return False
-    if team.kind == "company":
-        return True
-    return team.department is not None and team.department in person.departments
+    return person.member and keeps_place(person, team)
 
 
 def keeps_place(person: Person, team: Team) -> bool:
     """Encore de l'équipe, même sans pouvoir agir pour l'instant (compte bloqué, droit retiré) ?
     `person` porte ici ses rôles en cours, sans regarder s'ils ouvrent la messagerie."""
-    if team.kind == "shared":
-        return person.id in team.members
-    if team.kind == "company":
-        return person.internal
-    return team.department is not None and team.department in person.departments
+    if person.id in team.excluded:
+        return False
+    return person.id in team.members or follows_rule(person, team)
 
 
 def may_open_shared(person: Person, pair: Collection[uuid.UUID]) -> PolicyDecision:
@@ -307,9 +333,64 @@ def may_manage_team(person: Person, team: Team) -> PolicyDecision:
     return allow()
 
 
-def may_join_team(person: Person) -> PolicyDecision:
+def may_join_team(person: Person, team: Team | None = None) -> PolicyDecision:
     if not person.member:
         return block("Cette personne n'a pas accès à la messagerie")
+    if team is not None and person.id in team.excluded:
+        return block("La direction a exclu cette personne : elle seule peut la réintégrer")
+    return allow()
+
+
+def may_set_rule(person: Person, rule: str, departments: Collection[uuid.UUID]) -> PolicyDecision:
+    """Rendre une équipe automatique. Toute l'entreprise : la direction. Un pôle : son responsable
+    aussi, et pour ce pôle seulement."""
+    if rule not in RULES or (rule == "departments") != bool(departments):
+        return block("Choisissez qui fait partie de l'équipe")
+    if person.roles & COMPANY_DIRECTION:
+        return allow()
+    if rule == "departments" and set(departments) <= person.heads:
+        return allow()
+    if rule == "departments":
+        return block("Un responsable choisit seulement son propre pôle")
+    return block("La direction choisit cette règle")
+
+
+def may_change_rule(
+    person: Person, team: Team, rule: str | None, departments: Collection[uuid.UUID] = ()
+) -> PolicyDecision:
+    """Un propriétaire change le mode ou la règle, s'il a droit à l'ancienne comme à la nouvelle."""
+    managed = may_manage_team(person, team)
+    if not managed.allowed:
+        return managed
+    if team.rule is not None:
+        current = may_set_rule(person, team.rule, team.departments)
+        if not current.allowed:
+            return current
+    return allow() if rule is None else may_set_rule(person, rule, departments)
+
+
+def may_be_removed(person: Person, team: Team) -> PolicyDecision:
+    """Partir, ou être retiré par un propriétaire. `person` : ses rôles en cours."""
+    if person.id not in team.excluded and follows_rule(person, team):
+        return block("La règle de l'équipe y place cette personne : elle en sort avec la règle")
+    return allow()
+
+
+def may_exclude(person: Person, team: Team) -> PolicyDecision:
+    """Exclure d'une équipe automatique, voir les exclus et les réintégrer : la direction, membre de
+    l'équipe comme pour tout le reste (RG-39)."""
+    if not in_team(person, team):
+        return block("Équipe introuvable")
+    if not person.roles & COMPANY_DIRECTION:
+        return block("Seule la direction exclut quelqu'un d'une équipe automatique")
+    return allow()
+
+
+def may_be_excluded(person: Person, by: Person, team: Team) -> PolicyDecision:
+    if person.id == by.id:
+        return block("On ne s'exclut pas soi-même")
+    if not team.automatic or not follows_rule(person, team):
+        return block("La règle ne place pas cette personne ici : un propriétaire la retire")
     return allow()
 
 

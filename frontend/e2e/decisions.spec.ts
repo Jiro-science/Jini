@@ -2,6 +2,8 @@
 // réel (statut, délai, effet) est vérifié par test_decisions.py.
 import { expect, test, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -132,7 +134,7 @@ test('finance records the form, the participants and a link, then gets the minut
   await form.locator('input[name=title]').fill('Arrivée de Noé')
   await form.locator('textarea[name=summary]').fill('Noé rejoint la finance.')
   await form.getByText('Forme, motifs et participants').click()
-  await page.getByTestId('decision-form').selectOption('president')
+  await choose(form, 'form', 'president')
   await form.getByLabel('Ana Fictive').check()
   await form.locator('input[name=others]').fill('Maître Exemple, ')
   await page.getByTestId('decision-link').selectOption('objective:o-1')

@@ -9,6 +9,7 @@ import {
   NotSignedInError,
   type ProgramView,
 } from '../api'
+import { AmountField, DateField, FormFoot, Optional, ShortChoice, Why } from '../components/Fields'
 import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import { formatDay, formatXaf } from '../format'
@@ -235,7 +236,7 @@ function ProgramForm({
   return (
     <form className="form" onSubmit={(e) => void submit(e)} data-testid="program-form">
       <h2>Nouveau programme</h2>
-      <label>
+      <label className="lead-field">
         Nom
         <input
           required
@@ -244,31 +245,27 @@ function ProgramForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
           name="program_name"
+          placeholder="Ex. : Ouverture de Port-Gentil"
+          data-first
         />
       </label>
-      <label>
-        Pourquoi
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={rationale}
-          onChange={(e) => setRationale(e.target.value)}
-          name="program_rationale"
-        />
-      </label>
-      <label>
-        Phases, une par ligne (« Phase 1 : pourquoi »)
-        <textarea
-          rows={3}
-          value={phases}
-          onChange={(e) => setPhases(e.target.value)}
-          name="phases"
-        />
-      </label>
-      <button type="submit" className="button" data-testid="program-submit">
-        Créer le programme
-      </button>
+      <Why name="program_rationale" value={rationale} onChange={setRationale} />
+      <Optional label="Découper en phases" testId="program-phases">
+        <label>
+          Phases, une par ligne (« Phase 1 : pourquoi »)
+          <textarea
+            rows={3}
+            value={phases}
+            onChange={(e) => setPhases(e.target.value)}
+            name="phases"
+          />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Une levée pourra ensuite financer ce programme."
+        submit="Créer le programme"
+        testId="program-submit"
+      />
     </form>
   )
 }
@@ -324,6 +321,12 @@ function RoundForm({
   return (
     <form className="form" onSubmit={(e) => void submit(e)} data-testid="round-form">
       <h2>Nouvelle levée</h2>
+      <AmountField
+        label="Prix de l'action, pour tous"
+        name="reference_price"
+        value={form.reference_price}
+        onChange={set('reference_price')}
+      />
       <label>
         Nom
         <input
@@ -333,17 +336,18 @@ function RoundForm({
           value={form.name}
           onChange={(e) => set('name')(e.target.value)}
           name="round_name"
+          placeholder="Ex. : Levée de 2027"
         />
       </label>
       <label>
-        Décision qui fixe le prix (effective)
+        Décision effective qui fixe le prix
         <select
           required
           value={form.decision_id}
           onChange={(e) => set('decision_id')(e.target.value)}
           name="decision_id"
         >
-          <option value="">—</option>
+          <option value="">Choisir…</option>
           {decisions.map((d) => (
             <option key={d.id} value={d.id}>
               {d.title}
@@ -351,90 +355,67 @@ function RoundForm({
           ))}
         </select>
       </label>
-      <label>
-        Programme financé (facultatif)
-        <select
-          value={form.program_id}
-          onChange={(e) => setForm({ ...form, program_id: e.target.value, phase_id: '' })}
-          name="program_id"
-        >
-          <option value="">—</option>
-          {view.programs.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {program && program.phases.length > 0 && (
-        <label>
-          Phase (facultatif)
-          <select
-            value={form.phase_id}
-            onChange={(e) => set('phase_id')(e.target.value)}
-            name="phase_id"
-          >
-            <option value="">—</option>
-            {program.phases.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <DateField
+        label="Ouverte le"
+        name="opened_on"
+        value={form.opened_on}
+        onChange={set('opened_on')}
+        required
+      />
+      <Why name="round_rationale" value={form.rationale} onChange={set('rationale')} />
+      {view.programs.length > 0 && (
+        <Optional label="Rattacher à un programme" testId="round-program">
+          <ShortChoice
+            legend="Programme financé"
+            name="program_id"
+            value={form.program_id}
+            onChange={(id) => setForm({ ...form, program_id: id, phase_id: '' })}
+            options={[
+              { value: '', label: 'Aucun' },
+              ...view.programs.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+          />
+          {program && program.phases.length > 0 && (
+            <ShortChoice
+              legend="Phase"
+              name="phase_id"
+              value={form.phase_id}
+              onChange={set('phase_id')}
+              options={[
+                { value: '', label: 'Toutes' },
+                ...program.phases.map((f) => ({ value: f.id, label: f.name })),
+              ]}
+            />
+          )}
+        </Optional>
       )}
-      <label>
-        Prix de l'action, pour tous (XAF)
-        <input
-          required
-          inputMode="decimal"
-          value={form.reference_price}
-          onChange={(e) => set('reference_price')(e.target.value)}
-          name="reference_price"
-        />
-      </label>
-      <label>
-        Prix pour les fondateurs (facultatif)
-        <input
-          inputMode="decimal"
-          value={form.founder_price}
-          onChange={(e) => set('founder_price')(e.target.value)}
-          name="founder_price"
-        />
-      </label>
-      <label>
-        Valorisation de l'entreprise (facultatif, XAF)
-        <input
-          inputMode="numeric"
-          value={form.valuation_xaf}
-          onChange={(e) => set('valuation_xaf')(e.target.value)}
-          name="valuation_xaf"
-        />
-      </label>
-      <label>
-        Ouverte le
-        <input
-          required
-          type="date"
-          value={form.opened_on}
-          onChange={(e) => set('opened_on')(e.target.value)}
-          name="opened_on"
-        />
-      </label>
-      <label>
-        Pourquoi
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={form.rationale}
-          onChange={(e) => set('rationale')(e.target.value)}
-          name="round_rationale"
-        />
-      </label>
-      <button type="submit" className="button" data-testid="round-submit">
-        Créer la levée
-      </button>
+      <Optional label="Ajouter un prix pour les fondateurs" testId="round-founders">
+        <label>
+          Prix pour les fondateurs (XAF)
+          <input
+            inputMode="decimal"
+            value={form.founder_price}
+            onChange={(e) => set('founder_price')(e.target.value)}
+            name="founder_price"
+          />
+        </label>
+      </Optional>
+      <Optional label="Ajouter la valorisation de l'entreprise" testId="round-valuation">
+        <label>
+          Valorisation de l'entreprise (XAF)
+          <input
+            inputMode="numeric"
+            value={form.valuation_xaf}
+            onChange={(e) => set('valuation_xaf')(e.target.value)}
+            name="valuation_xaf"
+          />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Les souscriptions rattachées à la levée suivent leur propre circuit."
+        submit="Créer la levée"
+        testId="round-submit"
+      />
     </form>
   )
 }

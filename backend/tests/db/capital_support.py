@@ -39,6 +39,7 @@ MESSAGING_TABLES = (
     "conversation_participants",
     "conversations",
     "message_team_members",
+    "message_team_exclusions",
     "message_teams",
     "messaging_preferences",
     "push_subscriptions",

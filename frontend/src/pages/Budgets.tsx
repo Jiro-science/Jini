@@ -2,35 +2,40 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import {
   ApiError,
+  fetchBudgetHistory,
   fetchBudgets,
   NotSignedInError,
   recordBudget,
   type BudgetLine,
   type BudgetView,
+  type PastBudget,
 } from '../api'
-import NewItem from '../components/NewItem'
+import DayLine from '../components/DayLine'
+import Dialog from '../components/Dialog'
+import { AmountField, FormFoot, ShortChoice } from '../components/Fields'
+import Filters from '../components/Filters'
 import Help from '../components/Help'
+import Icon from '../components/Icon'
 import Meter from '../components/Meter'
-import { formatXaf } from '../format'
+import MonthLine from '../components/MonthLine'
 import PageHeader from '../components/PageHeader'
+import { MonthPicker, PeriodChoice } from '../components/Period'
+import { Facts } from '../components/Totals'
+import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
+import { daysIn } from '../months'
 
-// Budgets mensuels par pôle (SPEC §6.C) : budget du mois et dépenses approuvées du mois, avec
-// une alerte à 80 % puis au dépassement. La finance et le Président fixent les budgets ; un
+// Budgets mensuels par pôle (SPEC §6.C) : budget et dépenses approuvées, d'un mois ou de tous,
+// avec une alerte à 80 % puis au dépassement. La finance et le Président fixent les budgets ; un
 // responsable voit ses pôles. Un nouveau budget remplace le précédent sans l'effacer.
 
-const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-
-const LEVEL: Record<BudgetLine['level'], string> = {
-  none: 'Pas de budget',
-  ok: 'Dans le budget',
-  warning: '80 % atteints',
-  over: 'Budget dépassé',
+const LEVEL: Record<BudgetLine['level'], { label: string; tone: string }> = {
+  none: { label: 'Pas de budget', tone: '' },
+  ok: { label: 'Dans le budget', tone: 'ok' },
+  warning: { label: '80 % atteints', tone: 'attente' },
+  over: { label: 'Budget dépassé', tone: 'ko' },
 }
-
-function percent(line: BudgetLine): string {
-  if (!line.budget_xaf || Number(line.budget_xaf) === 0) return '—'
-  return `${Math.round((Number(line.spent_xaf) / Number(line.budget_xaf)) * 100)} %`
-}
+/** Au-delà, les pôles les moins consommés attendent derrière un bouton. */
+const ROWS = 8
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -38,6 +43,46 @@ function message(error: unknown): string {
     if (error.status === 422) return 'Vérifiez les champs : un montant ou un pourquoi manque.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
+}
+
+type Row = {
+  id: string
+  name: string
+  budget: number | null
+  spent: number
+  level: BudgetLine['level']
+}
+
+function share(row: { budget: number | null; spent: number }): number | null {
+  return row.budget ? (row.spent / row.budget) * 100 : null
+}
+
+/** Du plus consommé au moins consommé ; sans budget à la fin. */
+function ranked(rows: Row[]): Row[] {
+  return rows.toSorted(
+    (a, b) => (share(b) ?? -1) - (share(a) ?? -1) || a.name.localeCompare(b.name, 'fr'),
+  )
+}
+
+/** Un pôle sur tous ses mois : seuls ceux qui ont un budget se comparent à lui. */
+function allMonths(past: PastBudget[]): Row[] {
+  const rows = new Map<string, Row>()
+  for (const p of past) {
+    const row = rows.get(p.department_id) ?? {
+      id: p.department_id,
+      name: p.department,
+      budget: null,
+      spent: 0,
+      level: 'none' as const,
+    }
+    if (p.budget_xaf !== null) {
+      row.budget = (row.budget ?? 0) + Number(p.budget_xaf)
+      row.spent += Number(p.spent_xaf)
+      row.level = row.spent > row.budget ? 'over' : 'ok'
+    }
+    rows.set(p.department_id, row)
+  }
+  return [...rows.values()]
 }
 
 type State =
@@ -49,34 +94,46 @@ type State =
 
 export default function Budgets() {
   const [state, setState] = useState<State>({ type: 'loading' })
-  const [month, setMonth] = useState('')
+  // `null` : tous les mois. Au départ, le mois en cours.
+  const [month, setMonth] = useState<string | null>(() => isoToday().slice(0, 7))
+  const [past, setPast] = useState<PastBudget[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  // Fenêtre « Fixer un budget », ouverte sur un pôle.
+  const [setting, setSetting] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchBudgets(month ? `${month}-01` : undefined, controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    const refused = (error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    }
+    if (month)
+      fetchBudgets(`${month}-01`, controller.signal)
+        .then((view) => setState({ type: 'ready', view }))
+        .catch(refused)
+    else fetchBudgetHistory(controller.signal).then(setPast).catch(refused)
     return () => controller.abort()
-  }, [month])
+  }, [month, version])
 
-  async function submit(body: Record<string, unknown>): Promise<boolean> {
+  async function submit(body: Record<string, unknown>): Promise<void> {
     setFailure(null)
     try {
       await recordBudget(body)
-      setState({ type: 'ready', view: await fetchBudgets(String(body.month)) })
-      return true
+      setSetting(null)
+      setVersion((v) => v + 1)
     } catch (error) {
       setFailure(message(error))
-      return false
     }
   }
 
+  const view = state.type === 'ready' ? state.view : null
+  const set = (department: string) => {
+    setFailure(null)
+    setSetting(department)
+  }
   return (
     <main className="page">
       <PageHeader
@@ -84,11 +141,17 @@ export default function Budgets() {
         help={<Help section="budgets" />}
         lead="Ce que chaque pôle peut dépenser."
         action={
-          state.type === 'ready' &&
-          state.view.can_manage && (
-            <NewItem label="Fixer un budget" testId="budget-new" failure={failure}>
-              {(closing) => <BudgetForm view={state.view} onSubmit={closing(submit)} />}
-            </NewItem>
+          view?.can_manage &&
+          view.lines.length > 0 && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => set(view.lines[0]?.department_id ?? '')}
+              data-testid="budget-new"
+            >
+              <Icon name="plus" />
+              Fixer un budget
+            </button>
           )
         }
       />
@@ -96,141 +159,336 @@ export default function Budgets() {
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les budgets ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
-      {failure && (
-        <p role="alert" data-testid="budget-error">
-          {failure}
-        </p>
-      )}
-      {state.type === 'ready' && (
+      {view && (
         <>
-          <label className="form">
-            Mois
-            <input
-              type="month"
-              value={month || state.view.month.slice(0, 7)}
-              onChange={(e) => setMonth(e.target.value)}
-              name="month"
-            />
-          </label>
-          <h2>{MONTH.format(new Date(`${state.view.month}T00:00:00Z`))}</h2>
-          {state.view.lines.length === 0 && <p>Aucun pôle à afficher.</p>}
-          {state.view.lines.length > 0 && (
-            <div className="table-wrap">
-              <table className="table" data-testid="budgets">
-                <thead>
-                  <tr>
-                    <th>Pôle</th>
-                    <th className="number">Budget</th>
-                    <th className="number">Réel (approuvé)</th>
-                    <th className="bar-column">Consommé</th>
-                    <th>État</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.view.lines.map((line) => (
-                    <tr key={line.department_id} data-testid="budget-line" data-level={line.level}>
-                      <td>{line.department}</td>
-                      <td className="number">
-                        {line.budget_xaf ? formatXaf(line.budget_xaf) : '—'}
-                      </td>
-                      <td className="number">{formatXaf(line.spent_xaf)}</td>
-                      <td className="bar-column">
-                        {line.budget_xaf && Number(line.budget_xaf) > 0 ? (
-                          <Meter
-                            value={(Number(line.spent_xaf) / Number(line.budget_xaf)) * 100}
-                            label={`Budget consommé, ${line.department}`}
-                            tone={
-                              line.level === 'over'
-                                ? 'ko'
-                                : line.level === 'warning'
-                                  ? 'attente'
-                                  : undefined
-                            }
-                            testId="budget-percent"
-                          />
-                        ) : (
-                          percent(line)
-                        )}
-                      </td>
-                      <td>{LEVEL[line.level]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <PeriodChoice
+            month={month}
+            onChange={setMonth}
+            start={isoToday().slice(0, 7)}
+            // Un budget se prépare à l'avance.
+            max={monthAfter(isoToday().slice(0, 7), 12)}
+            testId="budget-period"
+          />
+          <Consumption
+            month={month}
+            view={view}
+            past={past}
+            onSet={view.can_manage ? set : undefined}
+          />
         </>
+      )}
+      {view && setting !== null && (
+        <Dialog label="Fixer un budget" onClose={() => setSetting(null)}>
+          {failure && (
+            <p role="alert" className="notice" data-testid="budget-error">
+              {failure}
+            </p>
+          )}
+          <BudgetForm
+            view={view}
+            department={setting}
+            month={month ?? isoToday().slice(0, 7)}
+            onSubmit={submit}
+          />
+        </Dialog>
       )}
     </main>
   )
 }
 
+function Consumption({
+  month,
+  view,
+  past,
+  onSet,
+}: {
+  month: string | null
+  view: BudgetView
+  past: PastBudget[] | null
+  onSet?: (department: string) => void
+}) {
+  const [chosen, setChosen] = useState('all')
+  const [every, setEvery] = useState(false)
+  if (!month && !past) return <p role="status">Chargement…</p>
+  // Le mois demandé arrive : les chiffres du précédent ne portent pas son nom.
+  if (month && !view.month.startsWith(month)) return <p role="status">Chargement…</p>
+  const rows = ranked(
+    month
+      ? view.lines.map((l) => ({
+          id: l.department_id,
+          name: l.department,
+          budget: l.budget_xaf === null ? null : Number(l.budget_xaf),
+          spent: Number(l.spent_xaf),
+          level: l.level,
+        }))
+      : allMonths(past ?? []),
+  )
+  if (rows.length === 0)
+    return <p>{month ? 'Aucun pôle à afficher.' : 'Aucun budget fixé pour le moment.'}</p>
+  const budgeted = rows.filter((r) => r.budget !== null)
+  const picked = budgeted.find((r) => r.id === chosen)
+  const inside = picked ? [picked] : budgeted
+  const ids = new Set(inside.map((r) => r.id))
+  const budget = inside.reduce((sum, r) => sum + (r.budget ?? 0), 0)
+  const spent = inside.reduce((sum, r) => sum + r.spent, 0)
+  const months = [...new Set((past ?? []).map((p) => p.month.slice(0, 7)))]
+  const span = months.length === 1 ? '1 mois' : `${months.length} mois`
+  const used = budget > 0 ? `${Math.round((spent / budget) * 100)} % du budget` : undefined
+  const shown = every ? rows : rows.slice(0, ROWS)
+  const compared = (past ?? []).filter((p) => ids.has(p.department_id) && p.budget_xaf !== null)
+  const limits = new Map<string, number>()
+  for (const p of compared) {
+    const key = p.month.slice(0, 7)
+    limits.set(key, (limits.get(key) ?? 0) + Number(p.budget_xaf))
+  }
+  const [firstMonth] = months
+  return (
+    <>
+      {budgeted.length > 0 && (
+        <section className="panel">
+          <h2>
+            {month
+              ? formatMonth(month)
+              : `Tous les mois${firstMonth ? `, depuis ${formatMonth(firstMonth).toLowerCase()}` : ''}`}
+          </h2>
+          {budgeted.length > 1 && (
+            <Filters
+              choices={[
+                { key: 'all', label: 'Tous les pôles' },
+                ...budgeted.map((r) => ({ key: r.id, label: r.name })),
+              ]}
+              value={picked ? chosen : 'all'}
+              onChoose={setChosen}
+              others="autres pôles"
+              label="Choisir un pôle"
+              testId="budget-departments"
+            />
+          )}
+          <Facts
+            testId="budget-totals"
+            facts={[
+              {
+                label: month
+                  ? `Budget${picked ? '' : ' total'} de ${monthName(month)}`
+                  : `Budget${picked ? '' : ' total'}, ${span}`,
+                value: formatXaf(budget),
+                note: picked
+                  ? picked.name
+                  : `${budgeted.length} pôle${budgeted.length > 1 ? 's' : ''} sur ${rows.length} ${budgeted.length > 1 ? 'ont' : 'a'} un budget`,
+              },
+              { label: 'Déjà consommé', value: formatXaf(spent), note: used },
+              spent > budget
+                ? { label: 'Dépassement', value: formatXaf(spent - budget) }
+                : {
+                    label: 'Reste',
+                    value: formatXaf(budget - spent),
+                    note: month
+                      ? `jusqu'au ${formatDay(`${month}-${daysIn(month)}`)}`
+                      : 'non dépensés sur la période',
+                  },
+            ]}
+          />
+          {month ? (
+            <>
+              <h3>Jour par jour</h3>
+              <p className="discreet">
+                Le total consommé depuis le 1er {monthName(month)}, face au budget du mois.
+              </p>
+              <DayLine
+                month={month}
+                label={`Budget consommé en ${monthName(month)}, jour par jour`}
+                cumulative
+                limit={{ label: 'Budget du mois', amount: budget }}
+                series={[
+                  {
+                    label: 'Consommé',
+                    tone: 'spending',
+                    rows: view.lines
+                      .filter((l) => ids.has(l.department_id))
+                      .flatMap((l) =>
+                        l.days.map((d) => ({ day: d.day, amount: Number(d.amount_xaf) })),
+                      ),
+                  },
+                ]}
+                testId="budget-days"
+              />
+            </>
+          ) : (
+            <>
+              <h3>Consommé chaque mois</h3>
+              <MonthLine
+                label="Budget consommé par mois"
+                limits={{ label: 'Budget du mois', months: limits }}
+                rows={compared.map((p) => ({
+                  period: p.month,
+                  type: p.department,
+                  amount: Number(p.spent_xaf),
+                }))}
+                testId="budget-months"
+              />
+            </>
+          )}
+        </section>
+      )}
+      <div className="table-wrap">
+        <table className="table budget-table" data-testid="budgets">
+          <thead>
+            <tr>
+              <th>Pôle</th>
+              <th className="number">Budget{month ? '' : `, ${span}`}</th>
+              <th className="number">Réel (approuvé)</th>
+              <th className="bar-column">Consommé</th>
+              <th>État</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((row) => (
+              <tr
+                key={row.id}
+                data-testid="budget-line"
+                data-level={row.level}
+                data-mine={row.id === picked?.id}
+              >
+                <td>{row.name}</td>
+                <td className="number">{row.budget === null ? '—' : formatXaf(row.budget)}</td>
+                <td className="number">{formatXaf(row.spent)}</td>
+                <td className="bar-column">
+                  {row.budget ? (
+                    <Meter
+                      value={share(row) ?? 0}
+                      label={`Budget consommé, ${row.name}`}
+                      tone={
+                        row.level === 'over'
+                          ? 'ko'
+                          : row.level === 'warning'
+                            ? 'attente'
+                            : undefined
+                      }
+                      testId="budget-percent"
+                    />
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td>
+                  <span className={`pill ${LEVEL[row.level].tone}`}>{LEVEL[row.level].label}</span>
+                  {row.level === 'none' && onSet && (
+                    <button
+                      type="button"
+                      className="link-button"
+                      aria-label={`Fixer un budget pour ${row.name}`}
+                      onClick={() => onSet(row.id)}
+                      data-testid="budget-set"
+                    >
+                      Fixer
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > ROWS && !every && (
+        <button
+          type="button"
+          className="button secondary more"
+          onClick={() => setEvery(true)}
+          data-testid="budget-more"
+        >
+          Afficher les {rows.length - ROWS} autres
+        </button>
+      )}
+      {!month && (
+        <p className="discreet">
+          Un mois sans budget n'est pas compté : ses dépenses ne se comparent à rien.
+        </p>
+      )}
+    </>
+  )
+}
+
 function BudgetForm({
   view,
+  department: initial,
+  month: start,
   onSubmit,
 }: {
   view: BudgetView
-  onSubmit: (body: Record<string, unknown>) => Promise<boolean>
+  department: string
+  month: string
+  onSubmit: (body: Record<string, unknown>) => Promise<void>
 }) {
-  const [department, setDepartment] = useState(view.lines[0]?.department_id ?? '')
+  const [department, setDepartment] = useState(initial)
+  const [month, setMonth] = useState(start)
   const [amount, setAmount] = useState('')
   const [rationale, setRationale] = useState('')
+  const [sending, setSending] = useState(false)
+  // Le budget actuel n'est connu que pour le mois chargé.
+  const line = view.lines.find((l) => l.department_id === department)
+  const current = view.month.startsWith(month) ? line?.budget_xaf : null
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const ok = await onSubmit({
+    setSending(true)
+    await onSubmit({
       department_id: department,
-      month: view.month,
+      month: `${month}-01`,
       amount_xaf: amount.replace(/\s/g, ''),
       rationale,
     })
-    if (ok) {
-      setAmount('')
-      setRationale('')
-    }
+    setSending(false)
   }
 
   return (
     <form className="form" onSubmit={(e) => void submit(e)} data-testid="budget-form">
-      <h2>Fixer un budget pour ce mois</h2>
-      <label>
-        Pôle
-        <select
-          value={department}
-          onChange={(e) => setDepartment(e.target.value)}
-          name="department"
-        >
-          {view.lines.map((line) => (
-            <option key={line.department_id} value={line.department_id}>
-              {line.department}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Montant (XAF)
-        <input
-          required
-          inputMode="numeric"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          name="amount"
+      <h2>Fixer un budget</h2>
+      <AmountField
+        label="Budget du mois"
+        name="amount"
+        integer
+        value={amount}
+        onChange={setAmount}
+        hint={current && `Aujourd'hui : ${formatXaf(current)}`}
+      />
+      <ShortChoice
+        legend="Pôle"
+        name="department"
+        value={department}
+        onChange={setDepartment}
+        options={view.lines.map((l) => ({ value: l.department_id, label: l.department }))}
+      />
+      <div className="field-row">
+        <span>Mois</span>
+        <MonthPicker
+          value={month}
+          onChange={setMonth}
+          max={monthAfter(isoToday().slice(0, 7), 12)}
+          testId="budget-month"
         />
-      </label>
+      </div>
       <label>
         Pourquoi
         <input
           required
           minLength={3}
           maxLength={500}
+          placeholder="Ex. : deux véhicules de plus à entretenir"
           value={rationale}
           onChange={(e) => setRationale(e.target.value)}
           name="rationale"
         />
       </label>
-      <button type="submit" className="button" data-testid="budget-submit">
-        Enregistrer le budget
-      </button>
+      <FormFoot
+        outcome={
+          current
+            ? "Ce budget remplacera l'actuel, qui reste dans l'historique."
+            : 'Les dépenses approuvées du mois se compareront à ce budget.'
+        }
+        submit="Fixer le budget"
+        busy={sending}
+        testId="budget-submit"
+      />
     </form>
   )
 }

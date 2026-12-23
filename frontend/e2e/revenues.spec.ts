@@ -2,6 +2,8 @@
 // par mois s'affichent. Les droits réels sont vérifiés par test_revenues.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { chooseMonth } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -55,14 +57,14 @@ async function mock(page: Page, permissions: string[]) {
 test('finance records the monthly revenue', async ({ page }) => {
   const posted = await mock(page, ['revenues.read', 'revenues.record'])
   await page.goto('/revenues')
-  await expect(page.getByTestId('revenue-months')).toContainText('4 500 000')
+  await expect(page.getByTestId('revenue-all')).toContainText('4 500 000')
   // Une courbe par mois : en passant sur un mois, son détail apparaît.
   await expect(page.getByTestId('revenue-columns')).toBeVisible()
   await page.getByTestId('month-point').first().hover()
   await expect(page.getByTestId('month-tip')).toContainText('Total')
   await page.getByTestId('revenue-new').click()
   const form = page.getByTestId('revenue-record')
-  await form.locator('input[name=period]').fill('2026-10')
+  await chooseMonth(page, 'revenue-month-choice', '2026-10')
   await form.locator('input[name=amount]').fill('5 200 000')
   await form.locator('input[name=description]').fill("Chiffre d'affaires de novembre")
   await form.getByRole('button', { name: 'Enregistrer' }).click()
@@ -75,4 +77,18 @@ test('a founder reads without the form', async ({ page }) => {
   await page.goto('/revenues')
   await expect(page.getByTestId('revenue')).toHaveCount(1)
   await expect(page.getByTestId('revenue-record')).toHaveCount(0)
+})
+
+test('one month shows the split by type, not a day curve', async ({ page }) => {
+  // Les recettes se saisissent au mois : sur un seul mois, la part de chaque type remplace la
+  // courbe jour par jour, qui ne montrerait qu'un point au 1er.
+  await page.clock.setFixedTime(new Date('2026-10-15T10:00:00'))
+  await mock(page, ['revenues.read'])
+  await page.goto('/revenues')
+  await page.getByText('Un seul mois', { exact: true }).click()
+  const split = page.getByTestId('revenue-split')
+  await expect(split).toContainText("Chiffre d'affaires")
+  await expect(split).toContainText('4 500 000')
+  await expect(page.getByText('Les recettes sont saisies une fois par mois.')).toBeVisible()
+  await expect(page.getByTestId('revenue-days')).toHaveCount(0)
 })

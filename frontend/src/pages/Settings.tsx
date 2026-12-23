@@ -1,4 +1,10 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type FormEvent,
+} from 'react'
 
 import {
   ApiError,
@@ -9,8 +15,9 @@ import {
   type SettingItem,
   type SettingsView,
 } from '../api'
-import { SETTING_GROUPS, settingHelp, settingLabel, settingValue } from '../labels'
-import Dialog from '../components/Dialog'
+import { SETTING_GROUPS, settingHelp, settingLabel, settingOutcome, settingValue } from '../labels'
+import { groupDigits } from '../format'
+import { AmountField, Choice, FormFoot, Why } from '../components/Fields'
 import Circuits from '../components/Circuits'
 import { Row } from '../components/Records'
 import Help from '../components/Help'
@@ -23,7 +30,7 @@ import PageHeader from '../components/PageHeader'
 // Président change une valeur avec un pourquoi ; chaque changement est audité et ancré, et
 // s'applique aussitôt. Sans valeur saisie ici, la valeur de la configuration s'applique.
 
-const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
+const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -57,6 +64,7 @@ type State =
 export default function SettingsPage() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const [category = '', target] = useHash().split('/')
   const [query, setQuery] = useState('')
 
@@ -72,6 +80,11 @@ export default function SettingsPage() {
       })
     return () => controller.abort()
   }, [])
+
+  function open(key: string | null) {
+    setFailure(null)
+    setOpenKey(key)
+  }
 
   async function save(body: Record<string, unknown>): Promise<boolean> {
     setFailure(null)
@@ -104,17 +117,12 @@ export default function SettingsPage() {
       <PageHeader
         title="Réglages"
         help={<Help section="reglages" />}
-        lead="Seuils, délais et circuits que vous pouvez changer."
+        lead="Les règles du quotidien de Jini, rangées par sujet."
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Les réglages ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
-      {failure && (
-        <p role="alert" className="notice" data-testid="setting-error">
-          {failure}
-        </p>
-      )}
       {state.type === 'ready' && (
         <>
           <div className="settings" data-open={category !== '' || query.trim() !== ''}>
@@ -139,22 +147,34 @@ export default function SettingsPage() {
                 </a>
               </p>
               {groups.map((group) => (
-                <section key={group.id} className="panel" data-testid="settings">
-                  <h2>{group.title}</h2>
-                  <ul className="records">
-                    {group.settings.map((setting) => (
-                      <Setting
-                        key={`${setting.key}-${setting.key === target}`}
-                        setting={setting}
-                        canManage={state.canManage}
-                        initiallyOpen={setting.key === target}
-                        failure={failure}
-                        save={save}
-                      />
-                    ))}
-                  </ul>
+                <section key={group.id} className="settings-group" data-testid="settings">
+                  <Subject group={group} />
+                  {partsOf(group).map((part) => (
+                    <section key={part.title}>
+                      <h3>{part.title}</h3>
+                      <ul className="settings-rows">
+                        {part.settings.map((setting) => (
+                          <Setting
+                            key={setting.key}
+                            setting={setting}
+                            canManage={state.canManage}
+                            open={(openKey ?? target) === setting.key}
+                            onOpen={() => open(setting.key)}
+                            onClose={() => open('')}
+                            failure={failure}
+                            save={save}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
                 </section>
               ))}
+              {groups.length > 0 && (
+                <p className="discreet">
+                  Chaque changement est noté dans l'historique, avec qui l'a fait et quand.
+                </p>
+              )}
               {query.trim() !== '' && groups.length === 0 && (
                 <section className="panel">
                   <p>Aucun réglage à ce nom.</p>
@@ -197,39 +217,115 @@ function grouped(settings: SettingItem[]): Group[] {
   )
 }
 
-// Ce qui se règle ailleurs, avec ses propres règles de validation.
-const ELSEWHERE: {
-  href: string
-  permission: string
+/** Les petits groupes d'un sujet ; une clé non rangée s'affiche à la fin. */
+function partsOf(group: Group): { title: string; settings: SettingItem[] }[] {
+  const parts = SETTING_GROUPS.find((g) => g.id === group.id)?.parts ?? []
+  const known = parts.flatMap((p) => p.keys)
+  return [
+    ...parts.map((p) => ({
+      title: p.title,
+      settings: p.keys.flatMap((key) => group.settings.filter((s) => s.key === key)),
+    })),
+    { title: 'Autres', settings: group.settings.filter((s) => !known.includes(s.key)) },
+  ].filter((p) => p.settings.length > 0)
+}
+
+const changed = (s: SettingItem) => s.source === 'jini' && s.value !== s.origin
+
+function Subject({ group }: { group: Group }) {
+  const total = group.settings.length
+  const count = group.settings.filter(changed).length
+  const look = LOOKS[group.id]
+  return (
+    <header className="settings-subject">
+      <span className="subject-tile" style={{ '--teinte': look?.hue } as CSSProperties}>
+        <Icon name={look?.icon ?? 'settings'} />
+      </span>
+      <div>
+        <h2>{group.title}</h2>
+        <p>
+          {total} réglage{total > 1 ? 's' : ''},{' '}
+          {count === 0
+            ? `${total > 1 ? 'tous ' : ''}à ${total > 1 ? 'leur' : 'sa'} valeur d'origine`
+            : `${count} modifié${count > 1 ? 's' : ''}`}
+        </p>
+      </div>
+    </header>
+  )
+}
+
+// La même couleur sert au même sujet partout : menu, messagerie, réglages.
+const LOOKS: Record<string, { icon: IconName; hue: string }> = {
+  depenses: { icon: 'expenses', hue: 'var(--hue-expenses)' },
+  finances: { icon: 'calendar', hue: 'var(--hue-finances)' },
+  signature: { icon: 'signatures', hue: 'var(--hue-signatures)' },
+  documents: { icon: 'documents', hue: 'var(--hue-documents)' },
+  entreprise: { icon: 'company', hue: 'var(--hue-company)' },
+  signalements: { icon: 'alert', hue: 'var(--hue-alert)' },
+  autres: { icon: 'settings', hue: 'var(--hue-settings)' },
+}
+
+type Entry = {
+  id: string
   title: string
   icon: IconName
-}[] = [
+  hue: string
+  /** Une autre page, avec ses propres règles de validation. */
+  href?: string
+  permission?: string
+}
+const FAMILIES: { title: string; entries: Entry[] }[] = [
+  { title: 'Argent', entries: [entry('depenses'), entry('finances')] },
+  { title: 'Documents et signature', entries: [entry('signature'), entry('documents')] },
   {
-    href: '/statuts',
-    permission: 'capital.read',
-    title: 'Paramètres statutaires',
-    icon: 'capital',
+    title: 'Organisation',
+    entries: [
+      entry('entreprise'),
+      {
+        id: 'departments',
+        title: 'Pôles',
+        icon: 'directory',
+        hue: 'var(--hue-directory)',
+        href: '/departments',
+        permission: 'departments.manage',
+      },
+      {
+        id: 'decisions',
+        title: 'Fonctions et droits',
+        icon: 'key',
+        hue: 'var(--hue-directory)',
+        href: '/decisions',
+        permission: 'decisions.read',
+      },
+      { id: 'validation', title: 'Qui valide quoi', icon: 'check', hue: 'var(--hue-expenses)' },
+    ],
   },
   {
-    href: '/decisions',
-    permission: 'decisions.read',
-    title: 'Fonctions et droits',
-    icon: 'directory',
-  },
-  {
-    href: '/departments',
-    permission: 'departments.manage',
-    title: 'Pôles',
-    icon: 'company',
+    title: 'Règles et données',
+    entries: [
+      {
+        id: 'statutes',
+        title: 'Paramètres statutaires',
+        icon: 'shield',
+        hue: 'var(--hue-capital)',
+        href: '/statuts',
+        permission: 'capital.read',
+      },
+      entry('signalements'),
+      entry('autres'),
+      {
+        id: 'historique',
+        title: 'Historique des changements',
+        icon: 'clock',
+        hue: 'var(--hue-guide)',
+      },
+    ],
   },
 ]
 
-const ICONS: Record<string, IconName> = {
-  depenses: 'expenses',
-  finances: 'finances',
-  signature: 'signatures',
-  documents: 'documents',
-  signalements: 'alert',
+function entry(id: string): Entry {
+  const title = SETTING_GROUPS.find((g) => g.id === id)?.title ?? 'Autres'
+  return { id, title, ...(LOOKS[id] ?? { icon: 'settings', hue: 'var(--hue-settings)' }) }
 }
 
 function Categories({
@@ -243,33 +339,36 @@ function Categories({
   current: string
   onChoose: () => void
 }) {
-  const items: { href: string; title: string; icon: IconName }[] = [
-    ...grouped(view.settings).map((g) => ({
-      href: `#${g.id}`,
-      title: g.title,
-      icon: ICONS[g.id] ?? 'settings',
-    })),
-    { href: '#validation', title: 'Qui valide quoi', icon: 'check' },
-    ...ELSEWHERE.filter((l) => permissions.includes(l.permission)),
-    ...(view.history.length > 0
-      ? [{ href: '#historique', title: 'Historique', icon: 'clock' } as const]
-      : []),
-  ]
+  const present = grouped(view.settings).map((g) => g.id)
+  const visible = (e: Entry) => {
+    if (e.permission) return permissions.includes(e.permission)
+    if (e.id === 'historique') return view.history.length > 0
+    return e.id === 'validation' || present.includes(e.id)
+  }
   return (
     <nav aria-label="Catégories de réglages">
-      {items.map((item) => (
-        <a
-          key={item.href}
-          className="category"
-          href={item.href}
-          aria-current={item.href === `#${current}` ? 'true' : undefined}
-          onClick={onChoose}
-        >
-          <Icon name={item.icon} />
-          {item.title}
-          <Icon name="chevron" />
-        </a>
-      ))}
+      {FAMILIES.map((family) => ({ ...family, entries: family.entries.filter(visible) }))
+        .filter((family) => family.entries.length > 0)
+        .map((family) => (
+          <section key={family.title}>
+            <h2>{family.title}</h2>
+            {family.entries.map((e) => (
+              <a
+                key={e.id}
+                className="category"
+                href={e.href ?? `#${e.id}`}
+                aria-current={!e.href && e.id === current ? 'true' : undefined}
+                onClick={onChoose}
+              >
+                <span className="subject-tile" style={{ '--teinte': e.hue } as CSSProperties}>
+                  <Icon name={e.icon} />
+                </span>
+                {e.title}
+                <Icon name={e.href ? 'outside' : 'chevron'} />
+              </a>
+            ))}
+          </section>
+        ))}
     </nav>
   )
 }
@@ -277,12 +376,16 @@ function Categories({
 function History({ view }: { view: SettingsView }) {
   return (
     <section className="panel">
-      <h2>Historique</h2>
+      <h2>Historique des changements</h2>
       <ul className="history">
         {view.history.map((change, index) => (
           <li key={`${change.changed_at}-${index}`}>
             <strong>
-              {settingLabel(change.key)} : {change.value}
+              {settingLabel(change.key)} :{' '}
+              {settingValue(
+                view.settings.find((s) => s.key === change.key)?.kind ?? 'text',
+                change.value,
+              )}
             </strong>
             <small>
               {change.changed_by}, {DATE.format(new Date(change.changed_at))}. {change.rationale}
@@ -294,121 +397,208 @@ function History({ view }: { view: SettingsView }) {
   )
 }
 
-const UNITS: Record<string, string> = {
-  xaf: ' (XAF)',
-  days: ' (jours)',
-  months: ' (mois)',
-  minutes: ' (minutes)',
-  megabytes: ' (Mo)',
+const UNITS: Record<string, string | undefined> = {
+  days: 'jours',
+  months: 'mois',
+  minutes: 'minutes',
+  megabytes: 'Mo',
+  count: 'essais',
+}
+
+/** Quelques valeurs rondes autour de la valeur d'origine, dans les bornes permises. */
+function suggestions(setting: SettingItem): string[] {
+  const base = Number(setting.origin ?? setting.value)
+  if (!base || !(setting.kind === 'xaf' || setting.kind in UNITS)) return []
+  const values = [base / 2, base, base * 1.5, base * 2].map(Math.round)
+  return [...new Set(values)]
+    .filter((v) => v >= Math.max(setting.minimum, 1) && v <= setting.maximum)
+    .map(String)
 }
 
 function Setting({
   setting,
   canManage,
-  initiallyOpen,
+  open: asked,
+  onOpen,
+  onClose,
   failure,
   save,
 }: {
   setting: SettingItem
   canManage: boolean
-  initiallyOpen: boolean
+  open: boolean
+  onOpen: () => void
+  onClose: () => void
   failure: string | null
   save: (body: Record<string, unknown>) => Promise<boolean>
 }) {
-  const [open, setOpen] = useState(initiallyOpen && canManage)
-  const [value, setValue] = useState(setting.value ?? '')
+  const open = asked && canManage
+  const label = settingLabel(setting.key)
+  const shown = settingValue(setting.kind, setting.value)
+  const toggle = setting.kind === 'yes_no'
+  const text = (
+    <span className="record-main">
+      <strong>
+        {label}
+        {changed(setting) && (
+          <span className="tag info" data-testid="setting-changed">
+            Modifié
+          </span>
+        )}
+      </strong>
+      <span>{settingHelp(setting.key)}</span>
+    </span>
+  )
+  const value = (
+    <strong
+      className={toggle ? 'sr-only' : setting.value === null ? 'unset' : undefined}
+      data-testid="setting-value"
+    >
+      {shown}
+    </strong>
+  )
+  return (
+    <li data-testid="setting" data-key={setting.key} data-open={open || undefined}>
+      {toggle && canManage ? (
+        // L'interrupteur montre la valeur en vigueur ; le toucher demande d'abord pourquoi.
+        <div className="setting">
+          {text}
+          {value}
+          <button
+            type="button"
+            role="switch"
+            className="switch"
+            aria-checked={setting.value === '1'}
+            aria-label={label}
+            onClick={open ? onClose : onOpen}
+            data-testid="setting-edit"
+          />
+        </div>
+      ) : (
+        <Row editable={canManage} onOpen={open ? onClose : onOpen} testId="setting-edit">
+          {text}
+          <span className="setting-value">
+            {value}
+            {toggle && <strong>{shown}</strong>}
+          </span>
+        </Row>
+      )}
+      {open && <Change setting={setting} failure={failure} save={save} onClose={onClose} />}
+    </li>
+  )
+}
+
+/** Changer sur place : la valeur, pourquoi, et le retour possible à la valeur d'origine. */
+function Change({
+  setting,
+  failure,
+  save,
+  onClose,
+}: {
+  setting: SettingItem
+  failure: string | null
+  save: (body: Record<string, unknown>) => Promise<boolean>
+  onClose: () => void
+}) {
+  const { kind, key, origin } = setting
+  const numeric = kind === 'xaf' || kind in UNITS
+  const written = (text: string | null) => (numeric ? groupDigits(text ?? '') : (text ?? ''))
+  const [value, setValue] = useState(() =>
+    kind === 'yes_no' ? (setting.value === '1' ? '0' : '1') : written(setting.value),
+  )
   const [rationale, setRationale] = useState('')
+  const [busy, setBusy] = useState(false)
+  const sent = numeric ? value.replace(/\s/g, '') : value
+  const nice = settingValue(kind, sent)
+  const outcome = sent && /^\d+$/.test(sent) ? settingOutcome(key, nice) : undefined
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (await save({ key: setting.key, value, rationale })) {
-      setOpen(false)
-      setRationale('')
-    }
+    setBusy(true)
+    if (await save({ key, value: sent, rationale })) onClose()
+    else setBusy(false)
   }
 
   return (
-    <li data-testid="setting" data-key={setting.key}>
-      <Row editable={canManage} onOpen={() => setOpen(true)} testId="setting-edit">
-        <span className="record-main">
-          <strong>{settingLabel(setting.key)}</strong>
-          <span>{settingHelp(setting.key)}</span>
-        </span>
-        <span className="setting-value">
-          <strong data-testid="setting-value">{settingValue(setting.kind, setting.value)}</strong>
-          {setting.source !== 'jini' && <small>valeur de départ</small>}
-        </span>
-      </Row>
-      {open && (
-        <Dialog label={settingLabel(setting.key)} onClose={() => setOpen(false)}>
-          {failure && (
-            <p role="alert" className="notice">
-              {failure}
-            </p>
-          )}
-          <form className="form" onSubmit={submit} data-testid="setting-form">
-            <h2>{settingLabel(setting.key)}</h2>
-            <p>{settingHelp(setting.key)}</p>
-            <label>
-              Nouvelle valeur{UNITS[setting.kind]}
-              {setting.kind === 'choice' ? (
-                <select name="value" value={value} onChange={(e) => setValue(e.target.value)}>
-                  {(setting.choices ?? []).map((choice) => (
-                    <option key={choice} value={choice}>
-                      {settingValue('choice', choice)}
-                    </option>
-                  ))}
-                </select>
-              ) : setting.kind === 'yes_no' ? (
-                <select name="value" value={value} onChange={(e) => setValue(e.target.value)}>
-                  <option value="1">Oui</option>
-                  <option value="0">Non</option>
-                </select>
-              ) : setting.kind === 'text' ? (
-                <input
-                  name="value"
-                  value={value}
-                  minLength={setting.minimum}
-                  maxLength={setting.maximum}
-                  onChange={(e) => setValue(e.target.value)}
-                  required
-                />
-              ) : setting.kind === 'email' ? (
-                <input
-                  name="value"
-                  type="email"
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  required
-                />
-              ) : (
-                <input
-                  name="value"
-                  inputMode="numeric"
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  required
-                />
-              )}
-            </label>
-            <label>
-              Pourquoi
-              <input
-                name="rationale"
-                value={rationale}
-                onChange={(e) => setRationale(e.target.value)}
-                required
-                minLength={3}
-              />
-            </label>
-            <div className="actions">
-              <button type="submit" className="button" data-testid="setting-submit">
-                Enregistrer
-              </button>
-            </div>
-          </form>
-        </Dialog>
+    <form className="form setting-change" onSubmit={submit} data-testid="setting-form">
+      {failure && (
+        <p role="alert" className="notice" data-testid="setting-error">
+          {failure}
+        </p>
       )}
-    </li>
+      {kind === 'yes_no' ? (
+        <p>
+          Passer à <strong>{nice}</strong>.
+        </p>
+      ) : kind === 'choice' ? (
+        <Choice
+          legend="Nouvelle valeur"
+          name="value"
+          value={value}
+          onChange={setValue}
+          options={(setting.choices ?? []).map((choice) => ({
+            value: choice,
+            label: settingValue('choice', choice),
+          }))}
+        />
+      ) : numeric ? (
+        <>
+          <AmountField
+            label="Nouvelle valeur"
+            name="value"
+            integer
+            unit={kind === 'xaf' ? undefined : UNITS[kind]}
+            value={value}
+            onChange={setValue}
+          />
+          <div className="chips" role="group" aria-label="Valeurs proposées">
+            {suggestions(setting).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className="chip"
+                aria-pressed={v === sent}
+                onClick={() => setValue(groupDigits(v))}
+              >
+                {groupDigits(v)}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <label>
+          Nouvelle valeur
+          <input
+            name="value"
+            type={kind === 'email' ? 'email' : 'text'}
+            value={value}
+            minLength={kind === 'text' ? setting.minimum : undefined}
+            maxLength={setting.maximum}
+            onChange={(e) => setValue(e.target.value)}
+            required
+          />
+        </label>
+      )}
+      <Why
+        placeholder="Ex. : décidé en réunion de direction"
+        value={rationale}
+        onChange={setRationale}
+      />
+      <FormFoot outcome={outcome} submit="Enregistrer" busy={busy} testId="setting-submit">
+        <button type="button" className="button secondary" onClick={onClose}>
+          Annuler
+        </button>
+        {origin != null && kind !== 'yes_no' && setting.value !== origin && (
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => setValue(written(origin))}
+            data-testid="setting-origin"
+          >
+            Revenir à la valeur d'origine ({settingValue(kind, origin)})
+          </button>
+        )}
+      </FormFoot>
+    </form>
   )
 }

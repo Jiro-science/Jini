@@ -2,7 +2,9 @@
 statut provisoire ou définitif, et avis du 1er du mois.
 
 Une dépense approuvée compte dans son mois de rattachement (`policies.closing`) : le sien s'il
-était ouvert à l'approbation, sinon le premier mois ouvert. Les recettes comptent dans leur mois.
+était ouvert à l'approbation, sinon le premier mois ouvert. Une correction compte dans le même
+mois, ou dans le premier mois ouvert s'il est clos (il ne bouge plus). Les recettes comptent dans
+leur mois.
 """
 
 import uuid
@@ -17,7 +19,13 @@ from jini.capital.models import Shareholder
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.expenses.models import Expense, ExpenseCategory
-from jini.expenses.service import as_policy, circuit_for, events_of, threshold
+from jini.expenses.service import (
+    as_policy,
+    circuit_for,
+    corrections_of,
+    events_of,
+    threshold,
+)
 from jini.mail import JiniPath, MailSender, NotificationTitle
 from jini.monthly.models import MonthlyReportNotice
 from jini.organisation.models import Department
@@ -35,9 +43,16 @@ class Month:
     by_category: dict[str, Decimal] = field(default_factory=dict)
     by_department: dict[str, Decimal] = field(default_factory=dict)
     revenues_by_category: dict[str, Decimal] = field(default_factory=dict)
+    # Dépenses de chaque jour du mois ; une recette se saisit au mois, sans jour.
+    days: dict[date, Decimal] = field(default_factory=dict)
 
 
-def _add(totals: dict[str, Decimal], key: str, amount: Decimal) -> None:
+def _day(month: date, *candidates: date) -> date:
+    """Jour du mois où compte un montant : sa date, sinon celle du geste qui l'y rattache."""
+    return next((day for day in candidates if closing.month_start(day) == month), month)
+
+
+def _add[K](totals: dict[K, Decimal], key: K, amount: Decimal) -> None:
     totals[key] = totals.get(key, Decimal(0)) + amount
 
 
@@ -46,6 +61,7 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
     result: dict[date, Month] = {}
     rows = list(db.scalars(select(Expense)))
     events = events_of(db, [r.id for r in rows])
+    corrections = corrections_of(db, [r.id for r in rows])
     limit = threshold(settings)
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
     departments = {d.id: d.name for d in db.scalars(select(Department))}
@@ -60,10 +76,21 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
             continue
         approved = max((e.occurred_at for e in events[row.id] if e.kind == "approved"), default=at)
         month = closing.accounting_month(row.spent_on, approved.date(), lag)
-        entry = result.setdefault(month, Month())
-        entry.expenses_xaf += row.amount_xaf
-        _add(entry.by_category, categories.get(row.category_id, ""), row.amount_xaf)
-        _add(entry.by_department, departments.get(row.department_id, ""), row.amount_xaf)
+        counted = [(month, approved.date(), row.amount_xaf)] + [
+            (
+                closing.correction_month(month, c.decision.occurred_at.date(), lag),
+                c.decision.occurred_at.date(),
+                c.row.difference_xaf,
+            )
+            for c in corrections[row.id]
+            if c.decision is not None and c.decision.kind == "approved"
+        ]
+        for when, decided, amount in counted:
+            entry = result.setdefault(when, Month())
+            entry.expenses_xaf += amount
+            _add(entry.days, _day(when, row.spent_on, decided), amount)
+            _add(entry.by_category, categories.get(row.category_id, ""), amount)
+            _add(entry.by_department, departments.get(row.department_id, ""), amount)
     for revenue in db.scalars(select(Revenue)):
         entry = result.setdefault(closing.month_start(revenue.period), Month())
         entry.revenues_xaf += revenue.amount_xaf

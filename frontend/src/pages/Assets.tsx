@@ -6,15 +6,28 @@ import {
   fetchAssets,
   NotSignedInError,
   uploadFile,
+  type AssetItem,
   type AssetView,
 } from '../api'
 import { ASSET_LABELS } from '../labels'
 import AssetSheet from '../components/AssetSheet'
+import {
+  AmountField,
+  Choice,
+  DateField,
+  FormFoot,
+  Optional,
+  ShortChoice,
+  Why,
+} from '../components/Fields'
+import FilteredList from '../components/FilteredList'
 import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
-import { formatLongDay, formatXaf } from '../format'
+import { Facts } from '../components/Totals'
+import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
+import { RecordRow } from '../components/Records'
 
 // Patrimoine (SPEC §6.E) : fiches des biens, état, attributaire, origine. Qui enregistre et gère
 // est un réglage du Président. Un achat crée sa dépense (RG-14) : le bien est « en attente »
@@ -24,6 +37,7 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'asset_state_refused')
       return 'Changement impossible : pourquoi obligatoire (hors service, vendu) ; vendu est définitif.'
+    if (error.code === 'asset_in_future') return 'La date est dans le futur : corrigez-la.'
     if (error.code === 'department_refused')
       return 'Vous ne saisissez une dépense que pour votre pôle.'
     if (error.status === 403) return 'Cette action ne vous revient pas (réglage du Président).'
@@ -102,23 +116,47 @@ export default function Assets() {
           {state.view.assets.length === 0 && <p>Aucun bien.</p>}
           {state.view.assets.length > 0 && (
             <div className="panel">
-              <ul className="records" data-testid="assets">
-                {state.view.assets.map((a) => (
-                  <li key={a.id} data-testid="asset">
-                    <button type="button" className="record" onClick={() => setOpenId(a.id)}>
-                      <span className="record-main">
-                        <strong>{a.name}</strong>
-                        <span>{a.rationale}</span>
-                      </span>
-                      <span className="record-date">{formatLongDay(a.acquired_on)}</span>
-                      <span className={`pill ${TONE[a.status] ?? ''}`} data-testid="asset-status">
-                        {ASSET_LABELS[a.status]}
-                      </span>
-                      <span className="amount">{formatXaf(a.value_xaf)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <Owned assets={state.view.assets} />
+              <FilteredList
+                rows={state.view.assets}
+                text={(a) => `${a.name} ${a.category} ${a.rationale} ${a.assignee ?? ''}`}
+                placeholder="Chercher un bien, une plaque…"
+                all="Tous"
+                kinds={[
+                  { key: 'confirmed', label: 'Confirmés', keeps: (a) => a.status === 'confirmed' },
+                  { key: 'pending', label: 'À confirmer', keeps: (a) => a.status === 'pending' },
+                  ...(state.view.assets.some((a) => a.status === 'cancelled')
+                    ? [
+                        {
+                          key: 'cancelled',
+                          label: 'Annulés',
+                          keeps: (a: AssetItem) => a.status === 'cancelled',
+                        },
+                      ]
+                    : []),
+                ]}
+                label="Filtrer par état"
+                testId="asset-filters"
+                listTestId="assets"
+              >
+                {(a) => (
+                  <RecordRow
+                    key={a.id}
+                    testId="asset"
+                    title={a.name}
+                    note={a.rationale}
+                    dateLabel="Acquis le"
+                    date={formatDay(a.acquired_on)}
+                    status={{
+                      label: ASSET_LABELS[a.status] ?? a.status,
+                      tone: TONE[a.status],
+                      testId: 'asset-status',
+                    }}
+                    amount={formatXaf(a.value_xaf)}
+                    onOpen={() => setOpenId(a.id)}
+                  />
+                )}
+              </FilteredList>
             </div>
           )}
           {opened && (
@@ -140,6 +178,38 @@ export default function Assets() {
 
 const TONE: Record<string, string> = { confirmed: 'ok', pending: 'attente', cancelled: 'ko' }
 
+function Owned({ assets }: { assets: AssetItem[] }) {
+  // Vendu : l'entreprise ne le possède plus.
+  const owned = assets.filter((a) => a.status === 'confirmed' && a.state !== 'sold')
+  const pending = assets.filter((a) => a.status === 'pending').length
+  const latest = owned.reduce<AssetItem | null>(
+    (best, a) => (best && best.acquired_on >= a.acquired_on ? best : a),
+    null,
+  )
+  return (
+    <Facts
+      testId="asset-totals"
+      facts={[
+        {
+          label: "Valeur totale à l'acquisition",
+          value: formatXaf(owned.reduce((sum, a) => sum + Number(a.value_xaf), 0)),
+          note: `${owned.length} bien${owned.length > 1 ? 's' : ''}, hors biens vendus`,
+        },
+        {
+          label: 'Biens confirmés',
+          value: owned.length,
+          note: pending ? `${pending} à confirmer` : 'aucun à confirmer',
+        },
+        {
+          label: 'Dernière acquisition',
+          value: latest ? formatXaf(latest.value_xaf) : '—',
+          note: latest ? `${latest.name}, ${formatDay(latest.acquired_on)}` : undefined,
+        },
+      ]}
+    />
+  )
+}
+
 function DeclareForm({
   view,
   onSubmit,
@@ -147,12 +217,13 @@ function DeclareForm({
   view: AssetView
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
+  const [today] = useState(isoToday)
   const initial = () => ({
     name: '',
     category: '',
     department_id: view.departments[0]?.id ?? '',
     origin: 'purchase',
-    acquired_on: new Date().toISOString().slice(0, 10),
+    acquired_on: today,
     rationale: '',
     state: 'new',
     assignee_id: '',
@@ -206,98 +277,44 @@ function DeclareForm({
   return (
     <form className="form" onSubmit={submit} data-testid="asset-declare">
       <h2>Nouveau bien</h2>
-      <FileDrop
-        label="Joindre la facture ou une photo"
-        onFiles={(chosen) => {
-          setFiles(chosen)
-          setRefused(false)
-        }}
-        testId="asset-files"
+      <Choice
+        legend="D'où vient-il ?"
+        name="origin"
+        cards
+        value={form.origin}
+        onChange={set('origin')}
+        options={[
+          { value: 'purchase', label: 'Un achat', help: 'Crée aussi la dépense, à valider.' },
+          { value: 'donation', label: 'Un don', help: 'Vous estimez sa valeur.' },
+          ...(view.in_kind_movements.length > 0
+            ? [
+                {
+                  value: 'in_kind_contribution',
+                  label: 'Un apport en nature',
+                  help: "Lié à un mouvement d'apport.",
+                },
+              ]
+            : []),
+        ]}
       />
-      {refused && <p role="alert">Fichier refusé : PDF, photo, Word ou Excel, 20 Mo au plus.</p>}
-      <label>
-        Origine
-        <select name="origin" value={form.origin} onChange={(e) => set('origin')(e.target.value)}>
-          <option value="purchase">Achat (crée la dépense, à valider)</option>
-          <option value="donation">Don (valeur estimée)</option>
-          {view.in_kind_movements.length > 0 && (
-            <option value="in_kind_contribution">Apport en nature</option>
-          )}
-        </select>
-      </label>
-      <label>
-        Nom
-        <input
-          name="name"
-          required
-          value={form.name}
-          onChange={(e) => set('name')(e.target.value)}
-        />
-      </label>
-      <label>
-        Catégorie
-        <input
-          name="category"
-          required
-          placeholder="Informatique, mobilier, véhicule…"
-          value={form.category}
-          onChange={(e) => set('category')(e.target.value)}
-        />
-      </label>
-      <label>
-        Pôle
-        <select
-          name="department_id"
-          value={form.department_id}
-          onChange={(e) => set('department_id')(e.target.value)}
-        >
-          {form.origin !== 'purchase' && <option value="">Aucun</option>}
-          {view.departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-      </label>
       {form.origin === 'purchase' && (
-        <>
-          <label>
-            Montant (XAF)
-            <input
-              name="amount"
-              inputMode="decimal"
-              required
-              value={form.amount}
-              onChange={(e) => set('amount')(e.target.value)}
-            />
-          </label>
-          <label>
-            Catégorie de la dépense
-            <select
-              name="expense_category_id"
-              value={form.expense_category_id}
-              onChange={(e) => set('expense_category_id')(e.target.value)}
-            >
-              {view.expense_categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </>
+        <AmountField
+          label="Prix d'achat"
+          name="amount"
+          value={form.amount}
+          onChange={set('amount')}
+          first={false}
+        />
       )}
       {form.origin === 'donation' && (
-        <label>
-          Valeur estimée (XAF)
-          <input
-            name="value"
-            inputMode="numeric"
-            required
-            value={form.value}
-            onChange={(e) => set('value')(e.target.value)}
-          />
-        </label>
+        <AmountField
+          label="Valeur estimée"
+          name="value"
+          integer
+          value={form.value}
+          onChange={set('value')}
+          first={false}
+        />
       )}
       {form.origin === 'in_kind_contribution' && (
         <label>
@@ -315,49 +332,95 @@ function DeclareForm({
           </select>
         </label>
       )}
+      <FileDrop
+        label="Joindre la facture ou une photo"
+        onFiles={(chosen) => {
+          setFiles(chosen)
+          setRefused(false)
+        }}
+        testId="asset-files"
+      />
+      {refused && <p role="alert">Fichier refusé : PDF, photo, Word ou Excel, 20 Mo au plus.</p>}
       <label>
-        Date
+        Nom
         <input
-          name="acquired_on"
-          type="date"
+          name="name"
           required
-          value={form.acquired_on}
-          onChange={(e) => set('acquired_on')(e.target.value)}
+          placeholder="Ex. : Toyota Corolla GR-118-CD"
+          value={form.name}
+          onChange={(e) => set('name')(e.target.value)}
         />
       </label>
       <label>
-        Attribué à
-        <select
-          name="assignee_id"
-          value={form.assignee_id}
-          onChange={(e) => set('assignee_id')(e.target.value)}
-        >
-          <option value="">Personne</option>
-          {view.people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Pourquoi l'acquisition
+        Catégorie
         <input
-          name="rationale"
+          name="category"
           required
-          minLength={3}
-          value={form.rationale}
-          onChange={(e) => set('rationale')(e.target.value)}
+          placeholder="Informatique, mobilier, véhicule…"
+          value={form.category}
+          onChange={(e) => set('category')(e.target.value)}
         />
       </label>
-      <button
-        type="submit"
-        className="button"
-        disabled={sending}
-        data-testid="asset-declare-submit"
-      >
-        Enregistrer
-      </button>
+      <Why
+        label="Pourquoi l'acquisition"
+        placeholder="Ex. : remplacer le véhicule accidenté"
+        value={form.rationale}
+        onChange={set('rationale')}
+      />
+      <DateField
+        label="Acquis le"
+        name="acquired_on"
+        required
+        max={today}
+        value={form.acquired_on}
+        onChange={set('acquired_on')}
+      />
+      {form.origin === 'purchase' && (
+        <ShortChoice
+          legend="Catégorie de la dépense"
+          name="expense_category_id"
+          value={form.expense_category_id}
+          onChange={set('expense_category_id')}
+          options={view.expense_categories.map((c) => ({ value: c.id, label: c.name }))}
+        />
+      )}
+      <ShortChoice
+        legend="Pôle"
+        name="department_id"
+        value={form.department_id}
+        onChange={set('department_id')}
+        options={[
+          ...(form.origin === 'purchase' ? [] : [{ value: '', label: 'Aucun' }]),
+          ...view.departments.map((d) => ({ value: d.id, label: d.name })),
+        ]}
+      />
+      <Optional label="Attribuer à quelqu'un" testId="asset-assign">
+        <label>
+          Attribué à
+          <select
+            name="assignee_id"
+            value={form.assignee_id}
+            onChange={(e) => set('assignee_id')(e.target.value)}
+          >
+            <option value="">Personne</option>
+            {view.people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Optional>
+      <FormFoot
+        outcome={
+          form.origin === 'purchase'
+            ? "Le bien sera « En attente » jusqu'à l'approbation de sa dépense."
+            : 'Le bien apparaîtra dans le patrimoine avec son origine.'
+        }
+        submit="Enregistrer le bien"
+        busy={sending}
+        testId="asset-declare-submit"
+      />
     </form>
   )
 }

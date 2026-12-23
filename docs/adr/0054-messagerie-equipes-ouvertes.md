@@ -107,7 +107,8 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
   l'affichage reconnaît cette ligne. Un ancien message qui commençait ainsi s'affiche en citation.
 - **Sondage** : la réponse d'une personne qui ne lit plus la conversation n'est ni montrée ni comptée,
   même après la fermeture. Elle reste en base. À égalité, toutes les réponses en tête sont marquées.
-- Entrée envoie, Maj+Entrée va à la ligne, y compris dans une liste. Une ligne vide termine la liste ou
+- Entrée envoie, Maj+Entrée va à la ligne, y compris dans une liste (au choix de la personne depuis
+  #228, ci-dessous). Une ligne vide termine la liste ou
   la citation.
 
 ## Choix faits à l'étape F5 (#222, 23/12/2026)
@@ -130,3 +131,14 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
 - La règle de lecture des canaux change à l'étape F2 : un **nouveau contrôle de sécurité par un agent
   distinct** suit l'étape F3, avant le staging. Il relit aussi les dernières corrections de la PR #203.
 - Le registre des traitements se complète à chaque étape.
+
+## Préférences et couleurs (#228, porteur, 23/12/2026)
+
+- **Préférences dans le compte**, pour suivre la personne sur tous ses appareils : des colonnes de plus
+  dans `messaging_preferences`, qui a déjà une ligne par personne (« Vu », statut), plutôt qu'une seconde
+  table (migration 0056). Chacun ne lit et ne change que les siennes.
+- **Entrée s'adapte à l'appareil** : le choix ne vaut qu'avec un vrai pointeur (ordinateur). Au
+  téléphone, elle va toujours à la ligne et le bouton envoie.
+- **Sept couleurs d'équipe** (migration 0055). Annuler la migration remet au vert les équipes orange ou
+  bleu-vert.
+- **« Tout marquer comme lu »** : pour soi seulement ; pas de raccourci Maj+Échap, pris par Chrome.

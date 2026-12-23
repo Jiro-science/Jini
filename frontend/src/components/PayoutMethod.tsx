@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
+import { Choice, FormFoot } from './Fields'
 import { ApiError, fetchOwnPayout, recordOwnPayout, type OwnPayout } from '../api'
 
 // Moyen de remboursement des notes de frais (ADR-0034) : saisi par l'employé lui-même, par
@@ -86,17 +87,17 @@ export default function PayoutMethod() {
         </button>
       ) : (
         <form onSubmit={submit} className="form">
-          <label>
-            Moyen
-            <select
-              value={kind}
-              onChange={(e) => setKind(e.target.value as 'bank' | 'mobile_money')}
-              name="kind"
-            >
-              <option value="mobile_money">Mobile money</option>
-              <option value="bank">Virement bancaire (RIB)</option>
-            </select>
-          </label>
+          <Choice
+            legend="Me rembourser par"
+            name="kind"
+            cards
+            value={kind}
+            onChange={(value) => setKind(value as 'bank' | 'mobile_money')}
+            options={[
+              { value: 'mobile_money', label: 'Mobile money', help: 'Airtel ou Moov.' },
+              { value: 'bank', label: 'Virement', help: 'Sur mon RIB.' },
+            ]}
+          />
           <label>
             Titulaire
             <input
@@ -123,17 +124,13 @@ export default function PayoutMethod() {
             </label>
           ) : (
             <>
-              <label>
-                Opérateur
-                <select
-                  value={operator}
-                  onChange={(e) => setOperator(e.target.value as 'airtel' | 'moov')}
-                  name="operator"
-                >
-                  <option value="airtel">Airtel Money</option>
-                  <option value="moov">Moov Money</option>
-                </select>
-              </label>
+              <Choice
+                legend="Opérateur"
+                name="operator"
+                value={operator}
+                onChange={(value) => setOperator(value as 'airtel' | 'moov')}
+                options={Object.entries(OPERATOR).map(([value, label]) => ({ value, label }))}
+              />
               <label>
                 Numéro
                 <input
@@ -149,9 +146,11 @@ export default function PayoutMethod() {
               </label>
             </>
           )}
-          <button type="submit" className="button" data-testid="payout-save">
-            Enregistrer
-          </button>
+          <FormFoot
+            outcome="Vous et la finance serez prévenus par mail."
+            submit="Enregistrer ce moyen"
+            testId="payout-save"
+          />
         </form>
       )}
     </section>

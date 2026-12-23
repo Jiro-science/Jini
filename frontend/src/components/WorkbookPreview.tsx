@@ -9,6 +9,7 @@ import {
   type WorkbookSettings,
   type WorkbookTable,
 } from '../api'
+import { Choice, DateField } from './Fields'
 
 // Import du classeur réel « COMPTA » (ADR-0035) : les chiffres absents du classeur (valeur
 // d'une action, prix par phase, nature des charges fixes, date) et le sort de chaque excédent
@@ -171,32 +172,22 @@ export default function WorkbookPreview({
             />
           </label>
         ))}
-        <label>
-          Date des apports
-          <input
-            type="date"
-            value={draft.occurredOn}
-            onChange={(e) => setDraft({ ...draft, occurredOn: e.target.value })}
-            name="occurred_on"
-          />
-        </label>
+        <DateField
+          label="Date des apports"
+          name="occurred_on"
+          value={draft.occurredOn}
+          onChange={(occurredOn) => setDraft({ ...draft, occurredOn })}
+        />
         {hasCharges && (
           <>
-            <label>
-              Nature des versements pour les charges fixes
-              <select
-                value={draft.nature}
-                onChange={(e) => setDraft({ ...draft, nature: e.target.value })}
-                name="charges_nature"
-              >
-                <option value="">—</option>
-                {Object.entries(NATURE).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Choice
+              legend="Nature des versements pour les charges fixes"
+              name="charges_nature"
+              value={draft.nature}
+              onChange={(nature) => setDraft({ ...draft, nature })}
+              required={false}
+              options={Object.entries(NATURE).map(([value, label]) => ({ value, label }))}
+            />
             {draft.nature && (
               <label>
                 Pourquoi
@@ -218,22 +209,15 @@ export default function WorkbookPreview({
           const set = (next: { choice: string; why: string }) =>
             setDraft({ ...draft, excess: { ...draft.excess, [key]: next } })
           return (
-            <fieldset key={key} data-testid="workbook-excess" style={{ minWidth: 0 }}>
-              <legend>
-                {p.sheet}, ligne {p.line} : excédent de {amount(p.excess)} XAF
-              </legend>
-              <select
-                value={current.choice}
-                onChange={(e) => set({ ...current, choice: e.target.value })}
+            <div key={key} data-testid="workbook-excess" className="step">
+              <Choice
+                legend={`${p.sheet}, ligne ${p.line} : excédent de ${amount(p.excess)} XAF`}
                 name={`excess-${key}`}
-              >
-                <option value="">—</option>
-                {Object.entries(EXCESS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                value={current.choice}
+                onChange={(choice) => set({ ...current, choice })}
+                required={false}
+                options={Object.entries(EXCESS).map(([value, label]) => ({ value, label }))}
+              />
               {current.choice && (
                 <label>
                   Pourquoi
@@ -247,7 +231,7 @@ export default function WorkbookPreview({
                   />
                 </label>
               )}
-            </fieldset>
+            </div>
           )
         })}
         <button type="submit" className="button secondary" data-testid="workbook-recompute">

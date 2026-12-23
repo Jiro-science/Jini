@@ -311,7 +311,7 @@ L'ADR définit aussi les états d'import (`pending`, `running`, `completed`, `fa
 L'ADR-0050 est maintenant suivi d'une première brique de schéma, sans encore importer de données métier :
 
 - `backend/src/jini/demo/fixture_models.py` définit `DemoFixtureRun` et `DemoFixtureStep` ;
-- `backend/src/jini/migrations/versions/0053_demo_fixture_runs.py` crée les deux tables, avec contraintes d'état cohérentes, unicité du jeu/version et unicité de chaque étape par exécution ;
+- `backend/src/jini/migrations/versions/0052d_demo_fixture_runs.py` crée les deux tables, avec contraintes d'état cohérentes, unicité du jeu/version et unicité de chaque étape par exécution ;
 - `backend/src/jini/db/models.py` enregistre les modèles pour la comparaison Alembic ;
 - les privilèges `jini_app` sont explicitement révoqués sur ces tables : l'API métier ne peut pas modifier l'état de l'import. Le job d'import devra utiliser un rôle distinct et limité.
 
@@ -323,7 +323,7 @@ Les états autorisés sont `pending`, `running`, `completed` et `failed`. Les co
 
 ## Tests DB du suivi des fixtures (21/12/2026)
 
-La migration `0053_demo_fixture_runs.py` a été alignée sur la convention de nommage des contraintes SQLAlchemy/Alembic. Deux tests DB ont été ajoutés dans `backend/tests/db/test_migrations.py` :
+La migration `0052d_demo_fixture_runs.py` a été alignée sur la convention de nommage des contraintes SQLAlchemy/Alembic. Deux tests DB ont été ajoutés dans `backend/tests/db/test_migrations.py` :
 
 - vérification que le rôle applicatif ne possède aucun droit SELECT/INSERT/UPDATE sur `demo_fixture_runs` et `demo_fixture_steps` ;
 - vérification que les tables et contraintes d'état/version sont présentes après migration.
@@ -333,7 +333,7 @@ Ces tests utilisent les fixtures PostgreSQL de test existantes et le compte appl
 
 ## Rôle PostgreSQL dédié à l'import (21/12/2026)
 
-La branche ajoute maintenant un rôle optionnel `jini_demo_import` dans `db/init/10-roles.sh`. Il n'est créé que si `JINI_DB_DEMO_IMPORT_PASSWORD` est fourni à l'initialisation d'une base neuve. La migration `0053` lui accorde alors SELECT, INSERT et UPDATE sur les deux tables de suivi des imports ; elle continue de retirer tous ces droits à `jini_app`.
+La branche ajoute maintenant un rôle optionnel `jini_demo_import` dans `db/init/10-roles.sh`. Il n'est créé que si `JINI_DB_DEMO_IMPORT_PASSWORD` est fourni à l'initialisation d'une base neuve. La migration `0052d` lui accorde alors SELECT, INSERT et UPDATE sur les deux tables de suivi des imports ; elle continue de retirer tous ces droits à `jini_app`.
 
 Points de vigilance :
 - ne pas définir le secret dans les environnements qui n'utilisent pas l'import de démonstration ;

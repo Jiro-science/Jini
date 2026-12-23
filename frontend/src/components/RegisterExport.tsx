@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 
+import { FormFoot } from './Fields'
 import { ApiError, exportRegister } from '../api'
 
 // Export Excel chiffré du registre (SPEC §6.B) : fondateurs seulement, vrai chiffrement par mot
@@ -40,11 +41,11 @@ export default function RegisterExport() {
 
   return (
     <form className="form" onSubmit={submit} data-testid="register-export">
-      <h2 style={{ margin: 0 }}>Exporter le registre (Excel chiffré)</h2>
-      <small>
-        Le fichier s'ouvre dans Excel avec ce mot de passe (12 caractères au moins). Jini ne le
-        garde pas : notez-le et transmettez-le à part. L'export est journalisé.
-      </small>
+      <h2>Exporter le registre</h2>
+      <p>
+        Un Excel chiffré, qui s'ouvre avec le mot de passe que vous choisissez ici (12 caractères au
+        moins). Jini ne le garde pas : notez-le et transmettez-le à part.
+      </p>
       <label>
         Mot de passe du fichier
         <input
@@ -69,9 +70,12 @@ export default function RegisterExport() {
           required
         />
       </label>
-      <button type="submit" className="button" disabled={busy} data-testid="register-export-submit">
-        Télécharger
-      </button>
+      <FormFoot
+        outcome="L'export est noté dans le journal."
+        submit="Télécharger le registre"
+        busy={busy}
+        testId="register-export-submit"
+      />
       {result === 'done' && <p role="status">Fichier téléchargé.</p>}
       {result === 'mismatch' && <p role="alert">Les deux mots de passe diffèrent.</p>}
       {result === 'refused' && (

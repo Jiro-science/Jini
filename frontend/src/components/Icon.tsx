@@ -57,6 +57,14 @@ const PATHS = {
   archive: 'M4 5h16v4.500H4ZM5.500 9.500V19h13V9.500M10 13h4',
   people:
     'M9 12a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 19.500c.5-3.200 3.200-4.900 6.500-4.900s6 1.700 6.500 4.900M15.500 5.300a3.500 3.500 0 0 1 0 6.400M17.500 14.900c2.200.6 3.700 2.200 4 4.600',
+  info: 'M12 3.700a8.300 8.300 0 1 0 0 16.600 8.300 8.300 0 0 0 0-16.600ZM12 11.300v4.700M12 8v.1',
+  calendar: 'M4.500 6h15v14h-15ZM4.500 10.500h15M8.500 3.700V8M15.500 3.700V8',
+  key: 'M8.500 11a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9ZM11.700 12.300 19.500 4.500M16 8l2.700 2.700',
+  shield: 'M12 3.500 5 6v5.500c0 4.300 2.900 7.500 7 9 4.100-1.500 7-4.700 7-9V6Z',
+  outside: 'M8 16 16.500 7.500M9.500 7.500h7v7',
+  write: 'M19.500 12v7.500h-15v-15H12M10 14l1-3 7.500-7.500 2 2L13 13Z',
+  star: 'm12 4 2.500 5.200 5.700.8-4.100 4 1 5.700L12 17l-5.100 2.700 1-5.700-4.100-4 5.700-.8Z',
+  flag: 'M6 20.500V4.500h11.500l-2.500 4 2.500 4H6',
   camera: 'M4 8.5h3.5L9 6h6l1.5 2.5H20v10.5H4ZM12 10.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
 } as const
 
@@ -67,5 +75,23 @@ export default function Icon({ name }: { name: IconName }) {
     <svg className={`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
+  )
+}
+
+/** Pictogramme d'un sujet : sa couleur, la même partout (menu, messagerie, réglages), sur un fond
+ * très pâle ; pleine quand le sujet est ouvert (`solid`). */
+export function Subject({
+  name,
+  hue = name,
+  solid,
+}: {
+  name: IconName
+  hue?: string
+  solid?: boolean
+}) {
+  return (
+    <span className={`subject hue-${hue}`} data-solid={solid || undefined}>
+      <Icon name={name} />
+    </span>
   )
 }

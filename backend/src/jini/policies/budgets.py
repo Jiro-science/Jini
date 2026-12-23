@@ -1,7 +1,8 @@
 """Budgets mensuels par pôle (SPEC §6.C, porteur 17/11/2026) : niveau d'alerte.
 
 Le réel compte les dépenses approuvées du mois (date de la dépense). Alerte à 80 % du budget,
-puis au dépassement ; sans budget, aucune alerte (jamais de budget deviné).
+puis au dépassement ; sans budget, aucune alerte (jamais de budget deviné). Rien de dépensé :
+jamais d'alerte, même avec un budget de zéro.
 Interface pure ; tests/test_policies_budgets.py en est la spécification.
 """
 
@@ -23,6 +24,6 @@ def level(spent: Decimal, budget: Decimal | None) -> BudgetLevel:
         return BudgetLevel.NONE
     if spent > budget:
         return BudgetLevel.OVER
-    if spent >= budget * WARNING_RATIO:
+    if spent > 0 and spent >= budget * WARNING_RATIO:
         return BudgetLevel.WARNING
     return BudgetLevel.OK

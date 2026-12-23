@@ -12,7 +12,15 @@ from jini.budgets.models import BudgetAlert, DepartmentBudget
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.expenses.models import Expense
-from jini.expenses.service import as_policy, circuit_for, events_of, heads_of, threshold
+from jini.expenses.service import (
+    as_policy,
+    circuit_for,
+    corrected,
+    corrections_of,
+    events_of,
+    heads_of,
+    threshold,
+)
 from jini.mail import MailSender, NotificationTitle
 from jini.organisation.models import Department
 from jini.policies import budgets as policy
@@ -34,6 +42,8 @@ class Line:
     budget_xaf: Decimal | None
     spent_xaf: Decimal
     level: policy.BudgetLevel
+    # Dépensé chaque jour du mois (jours sans dépense absents).
+    days: dict[date, Decimal]
 
 
 def budgets_of(db: Session, month: date) -> dict[uuid.UUID, Decimal]:
@@ -48,17 +58,29 @@ def budgets_of(db: Session, month: date) -> dict[uuid.UUID, Decimal]:
     return found
 
 
-def spent_of(db: Session, month: date, at: datetime, settings: object) -> dict[uuid.UUID, Decimal]:
-    """Dépenses approuvées du mois (date de la dépense), par pôle."""
+@dataclass(frozen=True)
+class Spent:
+    department_id: uuid.UUID
+    day: date
+    amount_xaf: Decimal
+
+
+def approved_between(
+    db: Session, start: date, end: date, at: datetime, settings: object
+) -> list[Spent]:
+    """Dépenses approuvées datées de `start` (compris) à `end` (exclu), corrections comprises."""
     rows = list(
         db.scalars(
-            select(Expense).where(Expense.spent_on >= month, Expense.spent_on < next_month(month))
+            select(Expense)
+            .where(Expense.spent_on >= start, Expense.spent_on < end)
+            .order_by(Expense.spent_on)
         )
     )
     events = events_of(db, [r.id for r in rows])
+    corrections = corrections_of(db, [r.id for r in rows])
     limit = threshold(settings)
     circuits: dict[uuid.UUID, expense_policy.Circuit] = {}
-    totals: dict[uuid.UUID, Decimal] = {}
+    found = []
     for row in rows:
         if row.department_id not in circuits:
             circuits[row.department_id] = circuit_for(db, row.department_id, at)
@@ -66,23 +88,68 @@ def spent_of(db: Session, month: date, at: datetime, settings: object) -> dict[u
             as_policy(row, events[row.id]), circuits[row.department_id], limit
         )
         if state is expense_policy.ExpenseStatus.APPROVED:
-            totals[row.department_id] = totals.get(row.department_id, Decimal(0)) + row.amount_xaf
-    return totals
+            amount = corrected(row.amount_xaf, corrections[row.id])
+            found.append(Spent(row.department_id, row.spent_on, amount))
+    return found
 
 
 def lines(db: Session, month: date, at: datetime, settings: object) -> list[Line]:
     budgets = budgets_of(db, month)
-    spent = spent_of(db, month, at, settings)
+    days: dict[uuid.UUID, dict[date, Decimal]] = {}
+    for spent in approved_between(db, month, next_month(month), at, settings):
+        own = days.setdefault(spent.department_id, {})
+        own[spent.day] = own.get(spent.day, Decimal(0)) + spent.amount_xaf
     result = []
     for department in db.scalars(select(Department).order_by(Department.name)):
         if not department.active and department.id not in budgets:
             continue
-        used = spent.get(department.id, Decimal(0))
+        own = days.get(department.id, {})
+        used = sum(own.values(), Decimal(0))
         budget = budgets.get(department.id)
         result.append(
-            Line(department.id, department.name, budget, used, policy.level(used, budget))
+            Line(department.id, department.name, budget, used, policy.level(used, budget), own)
         )
     return result
+
+
+# Au plus trois ans d'historique : au-delà, la courbe ne se lit plus.
+HISTORY_MONTHS = 36
+
+
+@dataclass(frozen=True)
+class Past:
+    month: date
+    department_id: uuid.UUID
+    department: str
+    budget_xaf: Decimal | None
+    spent_xaf: Decimal
+
+
+def history(db: Session, until: date, at: datetime, settings: object) -> list[Past]:
+    """Budget et réel de chaque pôle, chaque mois, du premier budget saisi à `until` compris."""
+    end = next_month(until)
+    budgets: dict[tuple[date, uuid.UUID], Decimal] = {}
+    for row in db.scalars(
+        select(DepartmentBudget).where(DepartmentBudget.month < end).order_by(DepartmentBudget.seq)
+    ):
+        budgets[row.month, row.department_id] = row.amount_xaf
+    if not budgets:
+        return []
+    months = [min(month for month, _ in budgets)]
+    while months[-1] < until:
+        months.append(next_month(months[-1]))
+    months = months[-HISTORY_MONTHS:]
+    totals: dict[tuple[date, uuid.UUID], Decimal] = {}
+    for spent in approved_between(db, months[0], end, at, settings):
+        key = (first_day(spent.day), spent.department_id)
+        totals[key] = totals.get(key, Decimal(0)) + spent.amount_xaf
+    names = list(db.scalars(select(Department).order_by(Department.name)))
+    return [
+        Past(month, d.id, d.name, budgets.get((month, d.id)), totals.get((month, d.id), Decimal(0)))
+        for month in months
+        for d in names
+        if d.active or (month, d.id) in budgets or (month, d.id) in totals
+    ]
 
 
 def alert_budgets(engine: Engine, sender: MailSender, at: datetime, settings: object) -> int:

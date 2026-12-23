@@ -2,6 +2,8 @@
 // la finance corrige et confirme, tout part ensemble) et masse salariale sans aucun salaire.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { chooseMonth } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -89,7 +91,7 @@ test('the month payslips go out together, once each person is confirmed', async 
     return json(route, 201, { payslips: 2 })
   })
   await page.goto('/paie')
-  await page.getByTestId('payroll-month').fill('2026-12')
+  await chooseMonth(page, 'payroll-month', '2026-12')
   await page
     .getByTestId('payroll-batch-files')
     .setInputFiles([pdf('eli fictif.pdf'), pdf('pia fictif.pdf'), pdf('scan001.pdf')])

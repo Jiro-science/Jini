@@ -1,0 +1,650 @@
+/* Standard des formulaires (docs/agents/FORMULAIRES.md) : des champs doux, leur titre dans la case,
+   un halo vert sur celui où l'on écrit. Posé une fois ici, il vaut pour tous les formulaires. */
+
+:root {
+  --rayon-champ: 0.85rem;
+  --bord-doux: #c9d2da;
+  --halo: color-mix(in srgb, var(--primaire) 16%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bord-doux: #45566b;
+  }
+}
+
+/* La case : le titre, puis le champ. */
+.form
+  label:not(.check, .file-drop):has(
+    > :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea)
+  ) {
+  position: relative;
+  gap: 0.05rem;
+  padding: 0.6rem 0.95rem 0.5rem;
+  border: 1px solid var(--bord-doux);
+  border-radius: var(--rayon-champ);
+  background: var(--surface);
+  color: var(--discret);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: text;
+  transition:
+    border-color var(--vite),
+    box-shadow var(--vite);
+}
+
+.form
+  label:not(.check, .file-drop)
+  > :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  color: var(--texte);
+  font-size: 1.05rem;
+}
+
+.form label > textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.form label > select:not([multiple]) {
+  padding-right: 1.5rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.500 4.500 3.500 3.500 3.500-3.500' fill='none' stroke='%237a8794' stroke-width='1.600' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    right center / 0.95rem no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  appearance: none;
+}
+
+.form label > select option {
+  background: var(--surface);
+  color: var(--texte);
+}
+
+.form label:has(> :is(input, select, textarea)):not(.check, .file-drop):hover {
+  border-color: var(--bord-champ);
+}
+
+.form
+  label:has(> :is(input:not([type='checkbox'], [type='radio']), select, textarea):focus):not(
+    .check,
+    .file-drop
+  ) {
+  border-color: var(--primaire);
+  box-shadow: 0 0 0 3px var(--halo);
+}
+
+.form label:has(> :disabled) {
+  background: var(--surface-douce);
+}
+
+.form label > small {
+  font-size: 0.86rem;
+}
+
+.form > h2 + p {
+  margin-top: -0.75rem;
+  color: var(--discret);
+}
+
+/* Le champ principal, en vedette. */
+.form label.lead-field:not(.check, .file-drop) > :is(input, textarea) {
+  min-height: 2rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.form .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 1rem;
+  padding: 0.85rem 1.1rem;
+  border: 1.5px solid var(--bord-doux);
+  border-radius: 1rem;
+  transition:
+    border-color var(--vite),
+    box-shadow var(--vite);
+}
+
+.form .hero:hover {
+  border-color: var(--bord-champ);
+}
+
+.form .hero:has(> label input:focus) {
+  border-color: var(--primaire);
+  box-shadow: 0 0 0 3px var(--halo);
+}
+
+.hero > label {
+  gap: 0;
+  color: var(--discret);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: text;
+}
+
+.hero:has(> label input:focus) > label {
+  color: var(--primaire);
+}
+
+.hero > label > span {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 2.15rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+}
+
+.hero > label > span > span {
+  color: var(--discret);
+  opacity: 0.75;
+}
+
+.form .hero > label input {
+  flex: 0 1 auto;
+  min-width: 1.4rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--texte);
+  font: inherit;
+  letter-spacing: inherit;
+  caret-color: var(--primaire);
+  field-sizing: content;
+}
+
+.hero > small {
+  grid-column: 1 / -1;
+}
+
+/* Une commande qui n'est pas un champ (sélecteur de mois), à la même place. */
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.field-row > span {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* Une date, relue en français par-dessus l'affichage du navigateur. */
+.date-field[data-filled] > span {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.95rem;
+  color: var(--texte);
+  font-size: 1.05rem;
+  font-weight: 400;
+  line-height: 1.75rem;
+  pointer-events: none;
+}
+
+.date-field[data-filled] > input:not(:focus)::-webkit-datetime-edit {
+  opacity: 0;
+}
+
+.date-field > input:focus + span {
+  display: none;
+}
+
+/* Vide : une invite en français plutôt que « mm/dd/yyyy ». */
+.date-field:not([data-filled]) > span {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.95rem;
+  color: var(--discret);
+  font-size: 1.05rem;
+  font-weight: 400;
+  line-height: 1.75rem;
+  pointer-events: none;
+}
+
+.date-field:not([data-filled]) > input:not(:focus)::-webkit-datetime-edit {
+  opacity: 0;
+}
+
+.form-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: inherit;
+}
+
+/* Firefox et Safari n'ont pas ce réglage : ils gardent leur propre affichage. */
+@supports not selector(::-webkit-datetime-edit) {
+  .date-field > span {
+    display: none;
+  }
+}
+
+/* Choix courts : pastilles ou cartes. */
+.form fieldset.choice {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.form fieldset.choice legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+.choice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.form .choice label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.95rem;
+  border: 1px solid var(--bord-doux);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--vite),
+    border-color var(--vite);
+}
+
+.form .choice label:hover {
+  border-color: var(--bord-champ);
+}
+
+.form .choice label:has(:checked) {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+  color: var(--primaire-fonce);
+  font-weight: 650;
+}
+
+.form .choice label:has(:focus-visible) {
+  outline: 2px solid var(--primaire);
+  outline-offset: 2px;
+}
+
+.form .choice:not(.cards) input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.form .choice:disabled label {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.choice.cards > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.form .choice.cards label {
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: var(--rayon-champ);
+}
+
+.form .choice.cards label:has(:checked) {
+  background: color-mix(in srgb, var(--primaire-doux) 55%, var(--surface));
+  color: var(--texte);
+}
+
+.choice.cards input {
+  flex: none;
+  margin: 0.1rem 0 0;
+}
+
+.choice.cards strong,
+.choice.cards small {
+  display: block;
+}
+
+.choice.cards strong {
+  font-weight: 650;
+}
+
+.recent-day,
+.optional,
+.step {
+  display: grid;
+  gap: inherit;
+}
+
+.step[hidden] {
+  display: none;
+}
+
+.recent-day {
+  gap: 0.6rem;
+}
+
+/* « + Ajouter une date limite de paiement (facultatif) ». */
+.form .add-link {
+  justify-self: start;
+  min-height: 2.4rem;
+  margin: 0;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--primaire);
+}
+
+.form .add-link:hover {
+  background: var(--primaire-doux);
+}
+
+/* Le bas : ce qui va se passer, et le bouton. Il reste visible quand le formulaire défile. */
+.form-foot {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.2rem;
+  margin: 0.4rem -1.5rem -1.5rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--ligne);
+  border-radius: 0 0 var(--rayon-panneau) var(--rayon-panneau);
+  background: color-mix(in srgb, var(--surface-douce) 45%, var(--surface));
+}
+
+.form-foot p {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  color: var(--discret);
+  font-size: 0.92rem;
+}
+
+.form-foot p .icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.form-foot > div {
+  display: flex;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+
+.form .form-foot .button {
+  margin: 0;
+}
+
+.form .form-foot .button[type='submit'] {
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--primaire) 22%, transparent);
+}
+
+.form-grid > :is(.form-foot, .choice, .hero, .add-link, .optional, .step, .stepped, .recent-day) {
+  grid-column: 1 / -1;
+}
+
+.form-grid .step {
+  grid-template-columns: inherit;
+}
+
+.form-grid .step > :is(.wide, .choice, .hero, .add-link, .optional, .recent-day) {
+  grid-column: 1 / -1;
+}
+
+.sheet-actions .form-foot {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Étapes, sur téléphone. */
+.stepped {
+  display: grid;
+  gap: 1rem;
+}
+
+.progress {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  flex: 1;
+  padding-top: 0.5rem;
+  border-top: 4px solid var(--piste);
+  color: var(--discret);
+  font-size: 0.86rem;
+  transition: border-color var(--doux);
+}
+
+.progress li[data-done] {
+  border-color: var(--primaire);
+}
+
+.progress li[aria-current] {
+  color: var(--texte);
+  font-weight: 650;
+}
+
+.recap-amount {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--surface-douce);
+}
+
+.recap-amount strong,
+.recap-amount span {
+  display: block;
+}
+
+.recap-amount strong {
+  font-size: 1.7rem;
+  letter-spacing: -0.02em;
+}
+
+.recap {
+  margin: 0;
+  border: 1px solid var(--ligne);
+  border-radius: 1rem;
+}
+
+.recap > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.recap > div + div {
+  border-top: 1px solid var(--ligne);
+}
+
+.recap dt {
+  color: var(--discret);
+}
+
+.recap dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Une fine bande en haut de chaque fenêtre : vert, jaune, bleu, fondus, avec une légère lueur. */
+.dialog.window {
+  overflow: hidden auto;
+  background: var(--surface);
+}
+
+.dialog.window::before {
+  content: '';
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: block;
+  height: 3px;
+  margin-bottom: -3px;
+  background:
+    linear-gradient(90deg, transparent 40%, rgb(255 255 255 / 75%) 50%, transparent 60%) 150% 0 /
+      250% 100% no-repeat,
+    linear-gradient(90deg, #05824e, #12a463 30%, #f5c518 50%, #3b82c4 70%, #2f6fb3);
+  box-shadow: 0 1px 10px rgb(18 164 99 / 28%);
+}
+
+.dialog[open] {
+  animation: rise var(--doux) var(--courbe);
+}
+
+.dialog.window[open]::before {
+  animation: shine 900ms 120ms ease-out;
+}
+
+.dialog.panel[open] {
+  animation-name: slide;
+}
+
+.dialog[open]::backdrop {
+  animation: appear var(--doux);
+}
+
+.dialog-close:not(.button, .nav-link) {
+  border-radius: 50%;
+  background: var(--surface-douce);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.8rem);
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(3rem);
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes shine {
+  from {
+    background-position:
+      150% 0,
+      0 0;
+  }
+
+  to {
+    background-position:
+      -50% 0,
+      0 0;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .dialog.window[open] {
+    animation-name: sheet-up;
+  }
+
+  .form .choice label,
+  .form .add-link {
+    min-height: 2.75rem;
+  }
+
+  .form-foot {
+    margin-inline: -1.1rem;
+    margin-bottom: calc(-1.25rem - env(safe-area-inset-bottom));
+    padding: 0.8rem 1.1rem calc(0.8rem + env(safe-area-inset-bottom));
+  }
+
+  .form-foot > div {
+    flex: 1 1 100%;
+  }
+
+  .form .form-foot .button {
+    flex: 1;
+  }
+
+  .choice.cards > div {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+
+  .hero > label > span {
+    font-size: 1.9rem;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(35%);
+    opacity: 0;
+  }
+}
+
+/* Cases à cocher en pastilles : pôles, personnes. */
+.form fieldset.check-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form fieldset.check-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.form fieldset.check-list label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--bord-doux);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.form fieldset.check-list label.check:has(:checked) {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+}

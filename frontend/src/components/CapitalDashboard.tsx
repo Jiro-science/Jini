@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import type { CapitalPosition, CapitalView, Contribution, ContributionStage } from '../api'
 import { area, smooth, type Point } from '../curve'
-import { formatDay, formatLongDay, formatMonth, formatXaf } from '../format'
+import { formatDay, formatMonth, formatXaf } from '../format'
 import { MOVEMENT_TYPES } from '../labels'
 import { personColor } from '../people-colors'
 import Bars from './Bars'
@@ -81,7 +81,7 @@ const LEFT = 52
 const RIGHT = 20
 const TOP = 24
 const BOTTOM = 28
-const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
+const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' })
 
 /** Un point par jour : plusieurs effets du même jour n'en font qu'un. */
 function daily(history: CapitalView['history']): Step[] {
@@ -300,7 +300,7 @@ function Person({
         ['Promis (souscrit)', p.subscribed_xaf && formatXaf(p.subscribed_xaf)],
         ['Versé (libéré)', p.paid_xaf && formatXaf(p.paid_xaf)],
         ['Reste à verser', Number(p.remaining_xaf ?? 0) > 0 && formatXaf(p.remaining_xaf ?? 0)],
-        ['Prochaine échéance', p.next_due && formatLongDay(p.next_due)],
+        ['Prochaine échéance', p.next_due && formatDay(p.next_due)],
       ]}
       actions={
         (view.detail || p.shareholder_id === view.my_shareholder_id) && (

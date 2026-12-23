@@ -1,3 +1,4 @@
+import { usePreferences } from './prefs'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
@@ -49,8 +50,8 @@ import { withoutMarks } from './markup'
 import { decodeMentions, summary } from './mentions'
 import { NewPoll } from './Poll'
 import { AllTopics, NoticeLine, TopicBand } from './Topics'
+import TypingDots from './TypingDots'
 
-const TYPING_SHOWN = 6000
 const SAME_BURST = 5 * 60_000
 type View = 'talk' | 'documents' | 'pinned' | 'budget' | 'expenses'
 const VIEWS: Record<View, string> = {
@@ -95,6 +96,9 @@ function why(error: unknown): string {
 }
 
 /** Premier message non lu, d'après le nombre annoncé par la liste. */
+/** Les derniers messages sont à l'écran. */
+const atEnd = (area: HTMLElement) => area.scrollHeight - area.scrollTop - area.clientHeight < 120
+
 function firstUnread(messages: Message[], unread: number, me: string): string | null {
   let left = unread
   for (let i = messages.length - 1; i >= 0 && left > 0; i--) {
@@ -113,6 +117,7 @@ export default function Thread({
   people,
   nameOf,
   online,
+  typing,
   target,
   root,
   tools,
@@ -126,6 +131,8 @@ export default function Thread({
   people: ReadonlyMap<string, Contact>
   nameOf: (id: string) => string
   online: ReadonlySet<string>
+  /** Qui écrit en ce moment (jamais dans un canal). */
+  typing: string[]
   /** Message à montrer (recherche) ; sinon les derniers. */
   target: string | null
   /** Message à montrer avec toutes ses réponses ; null : les derniers messages. */
@@ -167,7 +174,7 @@ export default function Thread({
   const [polling, setPolling] = useState(false)
   const [reminding, setReminding] = useState<Message | null>(null)
   const [view, setView] = useState<View>('talk')
-  const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
+  const { opening } = usePreferences()
   const scroller = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
@@ -229,14 +236,16 @@ export default function Thread({
         .then((page) => (post ? loadReplies(post).then(() => page) : page))
         .then(
           (page) => {
-            place.current = around ? { kind: 'message', id: id ?? around } : { kind: 'bottom' }
+            const since = around ? null : firstUnread(page.messages, unreadAtOpening.current, me)
+            const goal = around ? (id ?? around) : opening === 'last_read' ? since : null
+            place.current = goal ? { kind: 'message', id: goal } : { kind: 'bottom' }
             setHighlight(id ?? post)
             setMessages(page.messages)
             setReplies((before) => mergeReplies(before, page.replies))
             setNotices(page.notices)
             if (post) unfold(post)
             setMore({ older: page.has_older, newer: page.has_newer })
-            if (!around) setDivider(firstUnread(page.messages, unreadAtOpening.current, me))
+            if (!around) setDivider(since)
             setFailure(null)
           },
           (error: unknown) =>
@@ -247,7 +256,7 @@ export default function Thread({
             ),
         )
     },
-    [load, loadReplies, me, unfold],
+    [load, loadReplies, me, opening, unfold],
   )
 
   useEffect(() => {
@@ -257,12 +266,14 @@ export default function Thread({
     void loadDetail()
   }, [loadDetail])
 
-  // Lu : seulement si les derniers messages sont affichés et la page sous les yeux.
+  // Lu : seulement si les derniers messages sont à l'écran et la page sous les yeux.
   const newest = messages?.at(-1)
   const readUpTo = more.newer ? undefined : newest?.seq
   const read = useRef(0)
   const sayRead = useCallback(() => {
+    const area = scroller.current
     if (!readUpTo || view !== 'talk' || document.hidden || readUpTo <= read.current) return
+    if (area && !atEnd(area)) return
     read.current = readUpTo
     void markRead(line.id, readUpTo, null).then(onChanged, () => undefined)
   }, [line.id, onChanged, readUpTo, view])
@@ -330,10 +341,6 @@ export default function Thread({
     if (nearBottom.current && (found.at(-1)?.seq ?? 0) > known) place.current = { kind: 'bottom' }
     setMessages((before) => merge(before ?? [], found))
   }, [load, loadDetail, messages, more.newer])
-
-  function stopTyping(id: string) {
-    setTyping((before) => (before.has(id) ? without(before, id) : before))
-  }
 
   /** Le message dont ce message affiché est une réponse. */
   function postOf(id: string): string | null {
@@ -416,7 +423,6 @@ export default function Thread({
       void loadDetail(true)
     } else if (event.kind === 'message') {
       catchUp().catch(() => undefined)
-      if (event.by) stopTyping(event.by)
     } else if (event.kind === 'changed' && event.message) {
       refreshShown(event.message)
       // Une réponse supprimée change aussi le compte de son message.
@@ -425,15 +431,6 @@ export default function Thread({
       refreshNotices(event.message).catch(() => undefined)
       void loadDetail(true)
     } else if (event.kind === 'read' || event.kind === 'conversation') void loadDetail(true)
-    else if (event.kind === 'typing' && event.by && event.by !== me) {
-      const by = event.by
-      setTyping((before) => new Map(before).set(by, Date.now()))
-      window.setTimeout(() => {
-        setTyping((before) =>
-          Date.now() - (before.get(by) ?? 0) >= TYPING_SHOWN - 100 ? without(before, by) : before,
-        )
-      }, TYPING_SHOWN)
-    }
   })
 
   async function page(where: 'before' | 'after') {
@@ -582,7 +579,6 @@ export default function Thread({
   const other = line.person_id ? people.get(line.person_id) : undefined
   const team = overview.teams.find((t) => t.id === line.team_id)
   const participants = detail?.participants ?? []
-  const typists = [...typing.keys()].map(nameOf)
   const canWrite = detail?.can_write ?? false
   // Un sujet avec titre est déjà dans le bandeau.
   const waiting = detail?.threads.filter((m) => m.thread?.unread && !m.title) ?? []
@@ -629,7 +625,10 @@ export default function Thread({
         onSchedule={(body, priority, at) =>
           scheduleMessage(line.id, { body, priority, thread_id: post }, at)
         }
-        onTyping={() => void sayTyping(line.id).catch(() => undefined)}
+        // Dans un canal, toute l'équipe serait prévenue pour rien.
+        onTyping={() => {
+          if (!posts) void sayTyping(line.id).catch(() => undefined)
+        }}
       />
     )
   }
@@ -921,7 +920,8 @@ export default function Thread({
             aria-label="Messages"
             onScroll={(event) => {
               const area = event.currentTarget
-              nearBottom.current = area.scrollHeight - area.scrollTop - area.clientHeight < 120
+              nearBottom.current = atEnd(area)
+              sayRead()
               if (area.scrollTop < 80 && more.older) void page('before')
             }}
           >
@@ -960,17 +960,11 @@ export default function Thread({
           </div>
 
           <p className="thread-typing" aria-live="polite" data-testid="typing">
-            {typists.length > 0 && (
-              <span className="typing-dots" aria-hidden>
-                <i />
-                <i />
-                <i />
-              </span>
-            )}
-            {typists.length > 0 &&
-              (typists.length === 1
-                ? `${typists[0]} est en train d'écrire`
-                : `${typists.length} personnes sont en train d'écrire`)}
+            {typing.length > 0 && <TypingDots />}
+            {typing.length > 0 &&
+              (typing.length === 1
+                ? `${nameOf(typing[0] ?? '')} est en train d'écrire`
+                : `${typing.length} personnes sont en train d'écrire`)}
           </p>
           {notice && (
             <p className="notice info" role="status">
@@ -1322,12 +1316,6 @@ export default function Thread({
       )}
     </section>
   )
-}
-
-function without(map: ReadonlyMap<string, number>, key: string): ReadonlyMap<string, number> {
-  const next = new Map(map)
-  next.delete(key)
-  return next
 }
 
 function MenuButton({

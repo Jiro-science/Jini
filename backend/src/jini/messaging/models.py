@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    ARRAY,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -23,6 +24,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -48,11 +50,20 @@ class Team(Base):
         ),
         CheckConstraint("(kind = 'shared') = (name IS NOT NULL)", name="name_when_shared"),
         CheckConstraint(
-            "color IN ('green', 'amber', 'blue', 'purple', 'navy')", name="color_known"
+            "color IN ('green', 'amber', 'blue', 'purple', 'orange', 'teal', 'navy')",
+            name="color_known",
         ),
         CheckConstraint(
             "kind = 'shared' OR (logo_file_id IS NULL AND closed_at IS NULL)",
             name="managed_when_shared",
+        ),
+        CheckConstraint(
+            "rule IN ('everyone', 'employees', 'shareholders', 'departments')", name="rule_known"
+        ),
+        CheckConstraint("rule IS NULL OR kind = 'shared'", name="rule_when_shared"),
+        CheckConstraint(
+            "(rule IS NOT DISTINCT FROM 'departments') = (cardinality(rule_departments) > 0)",
+            name="departments_of_the_rule",
         ),
         # Une seule équipe de l'entreprise, une seule par pôle.
         Index(
@@ -75,12 +86,45 @@ class Team(Base):
     members_call: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    # Équipe commune automatique (ADR-0056) ; vide : ses propriétaires ajoutent les personnes.
+    rule: Mapped[str | None] = mapped_column(String(16))
+    rule_departments: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(Uuid()), server_default=text("'{}'")
+    )
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class TeamExclusion(Base):
+    """Personne que la direction exclut d'une équipe automatique, jusqu'à sa réintégration. Le
+    « pourquoi » est au journal d'audit, pas ici."""
+
+    __tablename__ = "message_team_exclusions"
+    __table_args__ = (
+        CheckConstraint(
+            "(readmitted_at IS NULL) = (readmitted_by IS NULL)", name="readmission_whole"
+        ),
+        Index(
+            "uq_message_team_exclusions_current",
+            "team_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("readmitted_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Team.id))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    excluded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    excluded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    readmitted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    readmitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class TeamMember(Base):
-    """Membre d'une équipe commune ; les autres équipes se déduisent des fonctions en cours."""
+    """Membre d'une équipe commune ; les autres équipes se déduisent des fonctions en cours. Entré
+    par la règle (`by_rule`) : une trace, l'accès se juge sur la règle elle-même."""
 
     __tablename__ = "message_team_members"
     __table_args__ = (
@@ -100,6 +144,7 @@ class TeamMember(Base):
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     owner: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    by_rule: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class Conversation(Base):
@@ -437,10 +482,24 @@ class MessagingPreference(Base):
     __table_args__ = (
         CheckConstraint("(status IS NULL) = (status_until IS NULL)", name="status_ends"),
         CheckConstraint("activity_read_at > '2020-01-01 00:00:00+00'", name="activity_read_sane"),
+        CheckConstraint("density IN ('airy', 'compact')", name="density_known"),
+        CheckConstraint("opening IN ('last_read', 'newest')", name="opening_known"),
+        CheckConstraint(
+            "folded <@ ARRAY['quick', 'favorites', 'talks']::varchar[]", name="folded_known"
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
     read_receipts: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Écrire et lire, à sa façon, sur tous ses appareils (porteur, 23/12/2026). « Entrée » ne vaut
+    # qu'avec un vrai clavier : au téléphone, elle va toujours à la ligne.
+    enter_sends: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    density: Mapped[str] = mapped_column(String(10), server_default=text("'airy'"))
+    opening: Mapped[str] = mapped_column(String(10), server_default=text("'last_read'"))
+    show_excerpt: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    show_time: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Sections repliées de la liste.
+    folded: Mapped[list[str]] = mapped_column(ARRAY(String(10)), server_default=text("'{}'"))
     # Statut personnalisé, chiffré : le nouveau écrase l'ancien, sans historique.
     status: Mapped[bytes | None] = mapped_column(LargeBinary)
     status_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

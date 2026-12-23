@@ -11,9 +11,19 @@ import {
   type CommitmentItem,
   type CommitmentView,
 } from '../api'
+import {
+  AmountField,
+  Choice,
+  DateField,
+  FormFoot,
+  Optional,
+  ShortChoice,
+  Why,
+} from '../components/Fields'
+import FilteredList from '../components/FilteredList'
 import NewItem from '../components/NewItem'
 import Help from '../components/Help'
-import { formatDay, formatLongDay, formatXaf } from '../format'
+import { formatDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 
@@ -139,24 +149,40 @@ export default function Commitments() {
           {state.view.commitments.length === 0 && <p>Aucun engagement pour l'instant.</p>}
           {state.view.commitments.length > 0 && (
             <div className="panel">
-              <ul className="records" data-testid="commitments">
-                {state.view.commitments.map((c) => (
+              <FilteredList
+                rows={state.view.commitments}
+                text={(c) => `${c.name} ${c.rationale} ${KIND[c.kind] ?? ''} ${c.department}`}
+                placeholder="Chercher un engagement"
+                all="Tous"
+                kinds={[
+                  { key: 'active', label: 'Actifs', keeps: (c) => c.status === 'active' },
+                  { key: 'suspended', label: 'Suspendus', keeps: (c) => c.status === 'suspended' },
+                  { key: 'stopped', label: 'Arrêtés', keeps: (c) => c.status === 'stopped' },
+                ]}
+                label="Filtrer par état"
+                testId="commitment-filters"
+                listTestId="commitments"
+              >
+                {(c) => (
                   <RecordRow
                     key={c.id}
                     testId="commitment"
                     title={c.name}
                     note={c.rationale}
-                    date={c.next_due_on && formatLongDay(c.next_due_on)}
+                    dateLabel="Prochaine échéance"
+                    date={c.next_due_on && formatDay(c.next_due_on)}
                     status={
                       c.can_answer
                         ? { label: 'Toujours utile ?', tone: 'attente' }
-                        : { label: STATUS[c.status], tone: TONE[c.status] }
+                        : c.outdated_expenses.some((e) => !e.correcting)
+                          ? { label: 'Dépense à revoir', tone: 'attente' }
+                          : { label: STATUS[c.status], tone: TONE[c.status] }
                     }
-                    amount={c.current_amount_xaf && formatXaf(c.current_amount_xaf)}
+                    amount={amountOf(c) ?? <span className="tag attente">Montant à venir</span>}
                     onOpen={() => setOpenId(c.id)}
                   />
-                ))}
-              </ul>
+                )}
+              </FilteredList>
             </div>
           )}
           {state.view.commitments
@@ -177,6 +203,12 @@ export default function Commitments() {
   )
 }
 
+/** Montant en cours ou, avant la première échéance, celui qui est prévu. */
+function amountOf(c: CommitmentItem): string | undefined {
+  const amount = c.current_amount_xaf ?? c.next_amount_xaf
+  return amount ? formatXaf(amount) : undefined
+}
+
 function Commitment({
   item: c,
   canManage,
@@ -195,11 +227,15 @@ function Commitment({
   const [amount, setAmount] = useState('')
   const [validFrom, setValidFrom] = useState('')
 
+  // Même date de début : la nouvelle saisie remplace ce montant, qui reste dans l'historique.
+  const replaced = c.amounts.find((a) => a.valid_from === validFrom && !a.replaced)
+
   function done(ok: boolean) {
     if (ok) {
       setMode('idle')
       setReason('')
       setAmount('')
+      setValidFrom('')
     }
   }
 
@@ -207,15 +243,24 @@ function Commitment({
     <RecordSheet
       testId="commitment-sheet"
       title={c.name}
-      amount={c.current_amount_xaf ? formatXaf(c.current_amount_xaf) : 'Montant à venir'}
+      amount={amountOf(c) ?? 'Montant à venir'}
       status={{ label: STATUS[c.status], tone: TONE[c.status] }}
       failure={failure}
       onClose={onClose}
       facts={[
         ['Pourquoi', c.rationale],
         ['Rythme', PERIOD[c.periodicity]],
-        ['Prochaine échéance', c.next_due_on && formatLongDay(c.next_due_on)],
-        ['Résilier avant', c.termination_deadline && formatLongDay(c.termination_deadline)],
+        [
+          'Prochaine échéance',
+          c.next_due_on &&
+            formatDay(c.next_due_on) +
+              (c.next_amount_xaf &&
+              c.current_amount_xaf &&
+              c.next_amount_xaf !== c.current_amount_xaf
+                ? `, ${formatXaf(c.next_amount_xaf)}`
+                : ''),
+        ],
+        ['Résilier avant', c.termination_deadline && formatDay(c.termination_deadline)],
         ['Type', KIND[c.kind] ?? c.kind],
         ['Pôle', c.department],
         ['Catégorie', c.category],
@@ -278,29 +323,26 @@ function Commitment({
                   ).then(done)
                 }}
               >
-                <label>
-                  Montant (XAF)
-                  <input
-                    required
-                    inputMode="decimal"
-                    pattern="[0-9 ]+([.,][0-9]{1,2})?"
-                    title="Un nombre, par exemple 25 000"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    name="amount"
-                  />
-                </label>
-                <label>
-                  À partir du
-                  <input
-                    required
-                    type="date"
-                    value={validFrom}
-                    onChange={(e) => setValidFrom(e.target.value)}
-                    name="valid_from"
-                  />
-                </label>
-                <Reason value={reason} onChange={setReason} />
+                <AmountField
+                  label="Nouveau montant"
+                  name="amount"
+                  value={amount}
+                  onChange={setAmount}
+                />
+                <DateField
+                  label="À partir du"
+                  name="valid_from"
+                  required
+                  value={validFrom}
+                  onChange={setValidFrom}
+                />
+                {replaced && (
+                  <p className="discreet" role="status" data-testid="commitment-replaces">
+                    Ce montant remplace {formatXaf(replaced.amount_xaf)} à partir du{' '}
+                    {formatDay(replaced.valid_from)}.
+                  </p>
+                )}
+                <Why name="reason" value={reason} onChange={setReason} />
                 <button type="submit" className="button" data-testid="commitment-amount-confirm">
                   Enregistrer le montant
                 </button>
@@ -318,7 +360,7 @@ function Commitment({
                   void run(action).then(done)
                 }}
               >
-                <Reason value={reason} onChange={setReason} />
+                <Why name="reason" value={reason} onChange={setReason} />
                 <button type="submit" className="button" data-testid="commitment-confirm">
                   {mode === 'stop' || mode === 'no'
                     ? "Confirmer l'arrêt (définitif)"
@@ -358,23 +400,45 @@ function Commitment({
           </div>
         </div>
       )}
+      {c.outdated_expenses.length > 0 && (
+        <div className="notice" data-testid="commitment-outdated">
+          <p>Dépenses créées avec l'ancien montant. Jini ne les modifie pas.</p>
+          <ul className="history">
+            {c.outdated_expenses.map((e) => (
+              <li key={e.due_on}>
+                <strong>
+                  {formatDay(e.due_on)} : {formatXaf(e.amount_xaf)} au lieu de{' '}
+                  {formatXaf(e.expected_xaf)}
+                </strong>
+                <small>
+                  {e.correcting
+                    ? 'Payée. La correction attend le Président.'
+                    : e.paid
+                      ? 'Payée : « Corriger le montant » dans « Dépenses ».'
+                      : 'À refuser ou à annuler dans « Dépenses », puis à saisir au bon montant.'}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {c.amounts.length > 1 && (
+        <details data-testid="commitment-history">
+          <summary>Historique des montants</summary>
+          <ul className="history">
+            {c.amounts.toReversed().map((a) => (
+              <li key={a.recorded_at}>
+                <strong>
+                  {formatXaf(a.amount_xaf)} à partir du {formatDay(a.valid_from)}
+                  {a.replaced && ' (remplacé)'}
+                </strong>
+                <small>{a.rationale}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </RecordSheet>
-  )
-}
-
-function Reason({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <label>
-      Pourquoi
-      <input
-        required
-        minLength={3}
-        maxLength={500}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        name="reason"
-      />
-    </label>
   )
 }
 
@@ -416,17 +480,38 @@ function CreateForm({
   return (
     <form className="form" onSubmit={(e) => void submit(e)} data-testid="commitment-create">
       <h2>Nouvel engagement</h2>
+      <AmountField
+        label="Montant à chaque échéance"
+        name="amount"
+        value={form.amount}
+        onChange={set('amount')}
+      />
       <label>
         Nom
         <input
           required
           minLength={3}
           maxLength={120}
+          placeholder="Ex. : loyer du bureau d'Akanda"
           value={form.name}
           onChange={(e) => set('name')(e.target.value)}
           name="name"
         />
       </label>
+      <Choice
+        legend="Rythme"
+        name="periodicity"
+        value={form.periodicity}
+        onChange={set('periodicity')}
+        options={Object.entries(PERIOD).map(([value, label]) => ({ value, label }))}
+      />
+      <DateField
+        label="Première échéance"
+        name="first_due_on"
+        required
+        value={form.first_due_on}
+        onChange={set('first_due_on')}
+      />
       <label>
         Type
         <select value={form.kind} onChange={(e) => set('kind')(e.target.value)} name="kind">
@@ -437,6 +522,20 @@ function CreateForm({
           ))}
         </select>
       </label>
+      <ShortChoice
+        legend="Catégorie de dépense"
+        name="category_id"
+        value={form.category_id}
+        onChange={set('category_id')}
+        options={view.categories.map((c) => ({ value: c.id, label: c.name }))}
+      />
+      <ShortChoice
+        legend="Pôle"
+        name="department_id"
+        value={form.department_id}
+        onChange={set('department_id')}
+        options={view.departments.map((d) => ({ value: d.id, label: d.name }))}
+      />
       <label>
         Référent
         <select
@@ -452,105 +551,36 @@ function CreateForm({
           ))}
         </select>
       </label>
-      <label>
-        Pôle
-        <select
-          required
-          value={form.department_id}
-          onChange={(e) => set('department_id')(e.target.value)}
-          name="department_id"
-        >
-          {view.departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Catégorie de dépense
-        <select
-          required
-          value={form.category_id}
-          onChange={(e) => set('category_id')(e.target.value)}
-          name="category_id"
-        >
-          {view.categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Périodicité
-        <select
-          value={form.periodicity}
-          onChange={(e) => set('periodicity')(e.target.value)}
-          name="periodicity"
-        >
-          <option value="monthly">Mensuelle</option>
-          <option value="quarterly">Trimestrielle</option>
-          <option value="yearly">Annuelle</option>
-        </select>
-      </label>
-      <label>
-        Montant (XAF)
-        <input
-          required
-          inputMode="decimal"
-          pattern="[0-9 ]+([.,][0-9]{1,2})?"
-          title="Un nombre, par exemple 25 000"
-          value={form.amount}
-          onChange={(e) => set('amount')(e.target.value)}
-          name="amount"
-        />
-      </label>
-      <label>
-        Première échéance
-        <input
-          required
-          type="date"
-          value={form.first_due_on}
-          onChange={(e) => set('first_due_on')(e.target.value)}
-          name="first_due_on"
-        />
-      </label>
-      <label>
-        Date limite de résiliation (facultatif)
-        <input
-          type="date"
+      <Why
+        placeholder="Ex. : bail signé pour trois ans"
+        value={form.rationale}
+        onChange={set('rationale')}
+      />
+      <Optional label="Ajouter une date limite de résiliation" testId="commitment-termination">
+        <DateField
+          label="Résilier avant le"
+          name="termination_deadline"
           min={form.first_due_on}
           value={form.termination_deadline}
-          onChange={(e) => set('termination_deadline')(e.target.value)}
-          name="termination_deadline"
+          onChange={set('termination_deadline')}
         />
-      </label>
-      <label>
-        Rappel « Toujours utile ? », jours avant
-        <input
-          type="number"
-          min={1}
-          max={365}
-          value={form.reminder_days}
-          onChange={(e) => set('reminder_days')(e.target.value)}
-          name="reminder_days"
-        />
-      </label>
-      <label>
-        Pourquoi
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={form.rationale}
-          onChange={(e) => set('rationale')(e.target.value)}
-          name="rationale"
-        />
-      </label>
-      <button type="submit" className="button" data-testid="commitment-create-submit">
-        Créer l'engagement
-      </button>
+        <label>
+          Demander « Toujours utile ? », jours avant
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={form.reminder_days}
+            onChange={(e) => set('reminder_days')(e.target.value)}
+            name="reminder_days"
+          />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Chaque échéance créera une dépense à valider."
+        submit="Créer l'engagement"
+        testId="commitment-create-submit"
+      />
     </form>
   )
 }

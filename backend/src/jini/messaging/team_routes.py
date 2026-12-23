@@ -1,4 +1,5 @@
-"""Équipes, canaux et propriétaires (SPEC §6.L, ADR-0054, #209).
+"""Équipes, canaux et propriétaires (SPEC §6.L, ADR-0054, #209), équipes automatiques (ADR-0056,
+#231).
 
 Menaces : gérer une équipe sans en être propriétaire, ou une équipe de pôle à la main
 (`may_manage_team`) ; apprendre qu'un canal privé existe (même 404 qu'une conversation inconnue ;
@@ -6,16 +7,18 @@ seuls les propriétaires de l'équipe en lisent le nom, ici, jamais les messages
 quelqu'un hors de l'équipe ; laisser une équipe sans propriétaire (deux départs simultanés : verrou
 par équipe) ; nommer propriétaire une personne seulement associée ; écrire dans ce qui se ferme
 (verrou de la conversation) ; logo piégé (JPEG réencodé par l'interface, type réel vérifié, sans
-métadonnées, servi aux seuls membres).
+métadonnées, servi aux seuls membres) ; ouvrir une équipe à toute l'entreprise sans être de la
+direction (`may_change_rule`, sur l'ancienne règle et la nouvelle) ; exclure ou réintégrer sans
+droit, ou faire rentrer un exclu par un ajout à la main (`may_exclude`, `may_join_team`).
 """
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field
-from sqlalchemy import ColumnElement, func, select
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from jini.audit.journal import Context
@@ -26,21 +29,53 @@ from jini.http.file_response import VerifiedFileResponse
 from jini.identity.sessions import now
 from jini.messaging import ownership, service
 from jini.messaging.access import DB, Reader, Writer, act_limit, check, refused, settled
-from jini.messaging.models import Conversation, Team, TeamMember
+from jini.messaging.models import Conversation, Team, TeamExclusion, TeamMember
 from jini.messaging.routes import ConversationRef, Done, Name, PersonIn
+from jini.organisation.models import Department
 from jini.organisation.photos import light_photo
 from jini.policies import messaging as policy
 
 router = APIRouter(prefix="/messaging", tags=["messaging"])
 
-Color = Literal["green", "amber", "blue", "purple", "navy"]
+Color = Literal["green", "amber", "blue", "purple", "orange", "teal", "navy"]
 People = Annotated[list[uuid.UUID], Field(max_length=100)]
+
+
+class RuleIn(BaseModel):
+    """Qui entre seul dans l'équipe. `departments` : seulement pour la règle des pôles."""
+
+    kind: Literal["everyone", "employees", "shareholders", "departments"]
+    departments: Annotated[list[uuid.UUID], Field(max_length=50)] = []
 
 
 class TeamIn(BaseModel):
     name: Name
     people: People = []
     color: Color = "green"
+    # Vide : équipe manuelle.
+    rule: RuleIn | None = None
+
+
+class TeamRuleIn(BaseModel):
+    """Vide : l'équipe devient manuelle et garde ses membres."""
+
+    rule: RuleIn | None
+
+
+class ExclusionIn(BaseModel):
+    person_id: uuid.UUID
+    # Au journal d'audit ; l'interface rappelle de n'y mettre aucune donnée inutile.
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+
+
+class ExclusionLine(BaseModel):
+    person_id: uuid.UUID
+    excluded_by: uuid.UUID
+    excluded_at: datetime
+
+
+class ExclusionList(BaseModel):
+    exclusions: list[ExclusionLine]
 
 
 class TeamSettingsIn(BaseModel):
@@ -126,6 +161,39 @@ def _room(
     check(policy.may_create_more(recent or 0, limit))
 
 
+def _rule(db: DB, data: RuleIn | None) -> tuple[str | None, list[uuid.UUID]]:
+    if data is None:
+        return None, []
+    departments = sorted(set(data.departments))
+    known = select(func.count()).where(Department.id.in_(departments), Department.active)
+    if departments and db.scalar(known) != len(departments):
+        raise refused(404, "department_not_found", "Pôle introuvable.")
+    return data.kind, departments
+
+
+def _audit_rule(
+    request: Request,
+    db: DB,
+    team_id: uuid.UUID,
+    at: datetime,
+    by: uuid.UUID,
+    rule: str | None,
+    departments: list[uuid.UUID],
+) -> None:
+    after: dict[str, Any] = {f"department_{n}": d for n, d in enumerate(departments, 1)}
+    if rule:
+        after["rule"] = rule
+    ownership.audit(
+        db,
+        "message_team.rule_set" if rule else "message_team.rule_removed",
+        team_id,
+        at,
+        by=by,
+        context=_context(request),
+        **after,
+    )
+
+
 def _managed(db: DB, me: policy.Person, team_id: uuid.UUID) -> policy.Team:
     team = _team(db, me, team_id, alone=True)
     check(policy.may_manage_team(me, team))
@@ -142,8 +210,19 @@ def create_team(request: Request, data: TeamIn, session: Writer, db: DB) -> Conv
     me = service.person(db, session.user_id, at)
     check(policy.may_create_team(me))
     act_limit.hit(str(me.id))
+    rule, departments = _rule(db, data.rule)
+    if rule is not None:
+        check(policy.may_set_rule(me, rule, departments))
     _room(db, me, at, Team, policy.TEAMS_CREATED)
-    team = Team(kind="shared", name=data.name, color=data.color, created_by=me.id, created_at=at)
+    team = Team(
+        kind="shared",
+        name=data.name,
+        color=data.color,
+        rule=rule,
+        rule_departments=departments,
+        created_by=me.id,
+        created_at=at,
+    )
     db.add(team)
     db.flush()
     others = set(data.people) - {me.id}
@@ -166,6 +245,9 @@ def create_team(request: Request, data: TeamIn, session: Writer, db: DB) -> Conv
     db.add(row)
     db.flush()
     ownership.audit(db, "message_team.created", team.id, at, by=me.id, context=_context(request))
+    if rule is not None:
+        _audit_rule(request, db, team.id, at, me.id, rule, departments)
+        ownership.follow_rule(db, team.id, at)
     service.announce(db, "conversation", row.id, by=me.id)
     return ConversationRef(id=row.id)
 
@@ -244,6 +326,37 @@ def close_team(
     return Done()
 
 
+@router.post("/teams/{team_id}/rule", response_model=Done)
+def change_rule(
+    request: Request, team_id: uuid.UUID, data: TeamRuleIn, session: Writer, db: DB
+) -> Done:
+    """Manuelle ou automatique, ou une autre règle. Les personnes ajoutées à la main restent."""
+    me = service.person(db, session.user_id, now(request))
+    team = _team(db, me, team_id, alone=True)
+    rule, departments = _rule(db, data.rule)
+    check(policy.may_change_rule(me, team, rule, departments))
+    if team.closed:
+        raise refused(409, "team_closed", "Rouvrez d'abord l'équipe.")
+    if team.rule == rule and team.departments == set(departments):
+        return Done()
+    at = now(request)
+    # L'ancienne règle d'abord : devenue manuelle, l'équipe garde ses membres du moment.
+    ownership.follow_rule(db, team_id, at)
+    if rule is None:
+        db.execute(
+            update(TeamMember)
+            .where(TeamMember.team_id == team_id, TeamMember.removed_at.is_(None))
+            .values(by_rule=False)
+        )
+    row = db.get_one(Team, team_id)
+    row.rule, row.rule_departments = rule, departments
+    db.flush()
+    _audit_rule(request, db, team_id, at, me.id, rule, departments)
+    ownership.follow_rule(db, team_id, at)
+    ownership.announce_team(db, team_id, me.id)
+    return Done()
+
+
 # --- Membres et propriétaires ---
 
 
@@ -256,7 +369,8 @@ def add_member(
     if team.closed:
         raise refused(409, "team_closed", "Rouvrez d'abord l'équipe.")
     at = now(request)
-    check(policy.may_join_team(service.person(db, data.person_id, at)))
+    check(policy.may_join_team(service.person(db, data.person_id, at), team))
+    ownership.follow_rule(db, team_id, at)
     added = db.scalar(
         insert(TeamMember)
         .values(team_id=team_id, user_id=data.person_id, added_by=me.id, added_at=at)
@@ -287,20 +401,12 @@ def remove_member(
     if team.kind != "shared" or data.person_id != me.id:
         check(policy.may_manage_team(me, team))
     at = now(request)
+    leaving = service.people(db, [data.person_id], at, acting=False)[data.person_id]
+    check(policy.may_be_removed(leaving, team))
     able = ownership.able_owners(team.owners, service.people(db, team.owners, at))
     check(policy.may_step_down(data.person_id, able))
-    row = db.scalar(
-        select(TeamMember).where(
-            TeamMember.team_id == team_id,
-            TeamMember.user_id == data.person_id,
-            TeamMember.removed_at.is_(None),
-        )
-    )
-    if row is None:
+    if not ownership.end_membership(db, team_id, data.person_id, at):
         return Done()
-    row.removed_at, row.owner = at, False
-    db.flush()
-    ownership.leave_private_channels(db, team_id, data.person_id, at)
     ownership.audit(
         db,
         "message_team.member_removed",
@@ -321,8 +427,11 @@ def change_owner(
     me = service.person(db, session.user_id, now(request))
     team = _managed(db, me, team_id)
     at = now(request)
-    if data.person_id not in team.members:
+    target = service.people(db, [data.person_id], at, acting=False)[data.person_id]
+    if not policy.keeps_place(target, team):
         raise refused(404, "member_not_found", "Cette personne n'est pas dans l'équipe.")
+    # Entrée par la règle à l'instant : son inscription porte le titre de propriétaire.
+    ownership.follow_rule(db, team_id, at)
     if data.owner:
         check(policy.may_be_owner(service.person(db, data.person_id, at)))
     else:
@@ -340,6 +449,95 @@ def change_owner(
             user_id=data.person_id,
         )
         ownership.announce_team(db, team_id, me.id)
+    return Done()
+
+
+# --- Exclusion d'une équipe automatique, par la direction ---
+
+
+@router.get("/teams/{team_id}/exclusions", response_model=ExclusionList)
+def exclusions(request: Request, team_id: uuid.UUID, session: Reader, db: DB) -> ExclusionList:
+    """Sans le « pourquoi », qui reste au journal d'audit."""
+    me = service.person(db, session.user_id, now(request))
+    check(policy.may_exclude(me, _team(db, me, team_id)))
+    return ExclusionList(
+        exclusions=[
+            ExclusionLine(
+                person_id=row.user_id, excluded_by=row.excluded_by, excluded_at=row.excluded_at
+            )
+            for row in db.scalars(
+                select(TeamExclusion)
+                .where(TeamExclusion.team_id == team_id, TeamExclusion.readmitted_at.is_(None))
+                .order_by(TeamExclusion.excluded_at, TeamExclusion.id)
+            )
+        ]
+    )
+
+
+@router.post("/teams/{team_id}/exclusions", response_model=Done)
+def exclude(
+    request: Request, team_id: uuid.UUID, data: ExclusionIn, session: Writer, db: DB
+) -> Done:
+    """Cas exceptionnel : la personne sort tout de suite, canaux privés compris, et la règle ne la
+    fait plus entrer."""
+    me = service.person(db, session.user_id, now(request))
+    team = _team(db, me, team_id, alone=True)
+    check(policy.may_exclude(me, team))
+    if data.person_id in team.excluded:
+        return Done()
+    at = now(request)
+    target = service.people(db, [data.person_id], at, acting=False)[data.person_id]
+    check(policy.may_be_excluded(target, me, team))
+    able = ownership.able_owners(team.owners, service.people(db, team.owners, at))
+    check(policy.may_step_down(data.person_id, able))
+    db.add(
+        TeamExclusion(team_id=team_id, user_id=data.person_id, excluded_by=me.id, excluded_at=at)
+    )
+    db.flush()
+    ownership.end_membership(db, team_id, data.person_id, at)
+    ownership.audit(
+        db,
+        "message_team.member_excluded",
+        team_id,
+        at,
+        by=me.id,
+        context=_context(request),
+        rationale=data.reason,
+        user_id=data.person_id,
+    )
+    ownership.announce_team(db, team_id, me.id, str(data.person_id))
+    return Done()
+
+
+@router.post("/teams/{team_id}/exclusions/lift", response_model=Done)
+def readmit(request: Request, team_id: uuid.UUID, data: PersonIn, session: Writer, db: DB) -> Done:
+    """Réintégrer : la règle la fait rentrer si elle correspond encore."""
+    me = service.person(db, session.user_id, now(request))
+    team = _team(db, me, team_id, alone=True)
+    check(policy.may_exclude(me, team))
+    if data.person_id not in team.excluded:
+        return Done()
+    at = now(request)
+    db.execute(
+        update(TeamExclusion)
+        .where(
+            TeamExclusion.team_id == team_id,
+            TeamExclusion.user_id == data.person_id,
+            TeamExclusion.readmitted_at.is_(None),
+        )
+        .values(readmitted_by=me.id, readmitted_at=at)
+    )
+    ownership.audit(
+        db,
+        "message_team.member_readmitted",
+        team_id,
+        at,
+        by=me.id,
+        context=_context(request),
+        user_id=data.person_id,
+    )
+    ownership.follow_rule(db, team_id, at)
+    ownership.announce_team(db, team_id, me.id)
     return Done()
 
 

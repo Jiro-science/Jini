@@ -10,16 +10,23 @@ import {
   type RevenueItem,
   type RevenueView,
 } from '../api'
+import Bars from '../components/Bars'
+import { AmountField, Choice, FormFoot, Optional } from '../components/Fields'
+import FileDrop from '../components/FileDrop'
+import Filters from '../components/Filters'
 import NewItem from '../components/NewItem'
 import MonthLine from '../components/MonthLine'
 import Help from '../components/Help'
-import { formatXaf } from '../format'
+import { MonthPicker, PeriodChoice } from '../components/Period'
+import { MoreButton } from '../components/ListTools'
+import { AllMonths, OneMonth } from '../components/Totals'
+import { counted } from '../filters'
+import { formatMonth, formatXaf, isoToday, monthAfter } from '../format'
+import { matches } from '../matches'
 import PageHeader from '../components/PageHeader'
 
 // Recettes (SPEC §6.C) : chaque mois, la finance saisit le chiffre d'affaires, les levées et le
 // reste. Rien ne s'efface : une erreur se corrige par une écriture liée qui dit pourquoi.
-
-const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 const CATEGORY: Record<RevenueItem['category'], string> = {
   sales: "Chiffre d'affaires",
@@ -28,7 +35,7 @@ const CATEGORY: Record<RevenueItem['category'], string> = {
 }
 
 function month(period: string): string {
-  return MONTH.format(new Date(`${period}T00:00:00Z`))
+  return formatMonth(period.slice(0, 7))
 }
 
 function xaf(value: string): string {
@@ -119,96 +126,145 @@ export default function Revenues() {
           {failure}
         </p>
       )}
-      {state.type === 'ready' && (
-        <>
-          <h2>Par mois</h2>
-          <p>Ce qui est rentré chaque mois. Passez sur un mois pour le détail.</p>
-          {state.view.months.length === 0 && <p>Aucune recette pour l'instant.</p>}
-          {state.view.months.length > 0 && (
-            <>
-              <div className="panel">
-                <MonthLine
-                  label="Recettes par mois"
-                  testId="revenue-columns"
-                  income
-                  rows={state.view.months.flatMap((m) => [
-                    {
-                      period: m.period,
-                      type: "Chiffre d'affaires",
-                      amount: Number(m.sales_xaf),
-                    },
-                    { period: m.period, type: 'Levées', amount: Number(m.funding_round_xaf) },
-                    { period: m.period, type: 'Autres', amount: Number(m.other_xaf) },
-                  ])}
-                />
-              </div>
-              <Months months={state.view.months} />
-            </>
-          )}
-          <h2>Écritures</h2>
-          {state.view.revenues.length > 0 && (
-            <div className="panel">
-              <ul className="records" data-testid="revenues">
-                {state.view.revenues.map((r) => (
-                  <li key={r.id} data-testid="revenue">
-                    <div className="record">
-                      <span className="record-main">
-                        <strong>
-                          {r.corrects_id ? `Correction : ${r.description}` : r.description}
-                        </strong>
-                        <span>{CATEGORY[r.category]}</span>
-                      </span>
-                      <span className="record-date">{month(r.period)}</span>
-                      <span className={r.has_file ? 'pill ok' : 'pill'}>
-                        {r.has_file ? 'Justifié' : 'Sans justificatif'}
-                      </span>
-                      <span className="amount">
-                        {xaf(r.amount_xaf)}
-                        {r.currency !== 'XAF' && (
-                          <small>
-                            {r.amount_original} {r.currency}
-                          </small>
-                        )}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </>
-      )}
+      {state.type === 'ready' && <Ready view={state.view} />}
     </main>
   )
 }
 
-// Levées et autres recettes n'ont leur colonne que si elles existent : pas de colonne de zéros.
-function Months({ months }: { months: RevenueView['months'] }) {
-  const funding = months.some((m) => Number(m.funding_round_xaf) !== 0)
-  const other = months.some((m) => Number(m.other_xaf) !== 0)
+const PAGE = 12
+
+// Les recettes se saisissent au mois : sur un seul mois, une courbe jour par jour ne dirait
+// rien. On montre la part de chaque type, de la plus grande à la plus petite.
+function MonthSplit({ view, month: period }: { view: RevenueView; month: string }) {
+  const m = view.months.find((x) => x.period.startsWith(period))
+  const rows = [
+    { key: 'sales', label: CATEGORY.sales, amount: Number(m?.sales_xaf ?? 0) },
+    {
+      key: 'funding_round',
+      label: CATEGORY.funding_round,
+      amount: Number(m?.funding_round_xaf ?? 0),
+    },
+    { key: 'other', label: CATEGORY.other, amount: Number(m?.other_xaf ?? 0) },
+  ]
+    .filter((r) => r.amount > 0)
+    .sort((x, y) => y.amount - x.amount)
+  const total = rows.reduce((sum, r) => sum + r.amount, 0)
+  if (rows.length === 0) return <p data-testid="revenue-split">Aucune recette ce mois-ci.</p>
   return (
-    <div className="table-wrap">
-      <table className="table" data-testid="revenue-months">
-        <thead>
-          <tr>
-            <th>Mois</th>
-            <th className="number">Chiffre d'affaires</th>
-            {funding && <th className="number">Levées</th>}
-            {other && <th className="number">Autres</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((m) => (
-            <tr key={m.period}>
-              <td>{month(m.period)}</td>
-              <td className="number">{xaf(m.sales_xaf)}</td>
-              {funding && <td className="number">{xaf(m.funding_round_xaf)}</td>}
-              {other && <td className="number">{xaf(m.other_xaf)}</td>}
-            </tr>
+    <Bars
+      tone="green"
+      testId="revenue-split"
+      rows={rows.map((r) => {
+        const part = total > 0 ? r.amount / total : 0
+        const percent = part > 0 && part < 0.01 ? 'moins de 1' : Math.round(part * 100)
+        return {
+          key: r.key,
+          label: r.label,
+          value: `${formatXaf(r.amount)}${rows.length > 1 ? `, ${percent} %` : ''}`,
+          part,
+        }
+      })}
+    />
+  )
+}
+
+function Ready({ view }: { view: RevenueView }) {
+  const [period, setPeriod] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [only, setOnly] = useState<RevenueItem['category'] | 'all'>('all')
+  const [shown, setShown] = useState(PAGE)
+  if (view.months.length === 0) return <p>Aucune recette pour l'instant.</p>
+  const rows = view.months.flatMap((m) => [
+    { period: m.period, type: CATEGORY.sales, amount: Number(m.sales_xaf) },
+    { period: m.period, type: 'Levées', amount: Number(m.funding_round_xaf) },
+    { period: m.period, type: 'Autres', amount: Number(m.other_xaf) },
+  ])
+  const inside = view.revenues.filter((r) => !period || r.period.startsWith(period))
+  const found = inside
+    .filter((r) => only === 'all' || r.category === only)
+    .filter((r) => matches(`${r.description} ${CATEGORY[r.category]} ${month(r.period)}`, search))
+  const last = isoToday().slice(0, 7)
+  return (
+    <>
+      <PeriodChoice
+        month={period}
+        onChange={(next) => (setPeriod(next), setShown(PAGE))}
+        start={last}
+        max={last}
+        testId="revenue-period"
+      />
+      <section className="panel">
+        <h2>{period ? formatMonth(period) : 'Tous les mois'}</h2>
+        {period ? (
+          <>
+            <OneMonth
+              // Les totaux viennent des mois ; le nombre de lignes, des écritures.
+              rows={rows}
+              count={inside.length}
+              month={period}
+              unit="Écritures"
+              income
+              testId="revenue-month"
+            />
+            <h3>Répartition du mois</h3>
+            <p className="discreet">Les recettes sont saisies une fois par mois.</p>
+            <MonthSplit view={view} month={period} />
+          </>
+        ) : (
+          <>
+            <AllMonths rows={rows} testId="revenue-all" />
+            <MonthLine label="Recettes par mois" testId="revenue-columns" income rows={rows} />
+          </>
+        )}
+      </section>
+      <section className="panel">
+        <h2>{period ? `Écritures de ${formatMonth(period).toLowerCase()}` : 'Écritures'}</h2>
+        <Filters
+          search={search}
+          onSearch={(value) => (setSearch(value), setShown(PAGE))}
+          placeholder="Chercher une écriture"
+          label="Filtrer les écritures"
+          choices={counted(inside, 'Tout', [
+            { key: 'sales', label: CATEGORY.sales, keeps: (r) => r.category === 'sales' },
+            {
+              key: 'funding_round',
+              label: CATEGORY.funding_round,
+              keeps: (r) => r.category === 'funding_round',
+            },
+            { key: 'other', label: CATEGORY.other, keeps: (r) => r.category === 'other' },
+          ])}
+          value={only}
+          onChoose={(key) => (setOnly(key), setShown(PAGE))}
+          testId="revenue-filters"
+        />
+        {found.length === 0 && <p>Aucune écriture.</p>}
+        <ul className="records" data-testid="revenues">
+          {found.slice(0, shown).map((r) => (
+            <li key={r.id} data-testid="revenue">
+              <div className="record">
+                <span className="record-main">
+                  <strong>{r.corrects_id ? `Correction : ${r.description}` : r.description}</strong>
+                  <span>{CATEGORY[r.category]}</span>
+                </span>
+                <span className="record-date">{month(r.period)}</span>
+                <span className={r.has_file ? 'pill ok' : 'pill'}>
+                  {r.has_file ? 'Justifié' : 'Sans justificatif'}
+                </span>
+                <span className="amount">
+                  {xaf(r.amount_xaf)}
+                  {r.currency !== 'XAF' && (
+                    <small>
+                      {r.amount_original} {r.currency}
+                    </small>
+                  )}
+                </span>
+              </div>
+            </li>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </ul>
+        <MoreButton left={found.length - shown} onMore={() => setShown(shown + PAGE)} />
+      </section>
+    </>
   )
 }
 
@@ -220,13 +276,9 @@ function RecordForm({
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
   // Par défaut, le mois écoulé (saisie mensuelle).
-  const previous = () => {
-    const today = new Date()
-    const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1))
-    return date.toISOString().slice(0, 7)
-  }
+  const [thisMonth] = useState(() => isoToday().slice(0, 7))
   const initial = () => ({
-    period: previous(),
+    period: monthAfter(thisMonth, -1),
     category: 'sales',
     amount: '',
     currency: 'XAF',
@@ -235,6 +287,8 @@ function RecordForm({
   })
   const [form, setForm] = useState(initial)
   const [file, setFile] = useState<File | null>(null)
+  const [sending, setSending] = useState(false)
+  const [refused, setRefused] = useState(false)
   const set = (key: keyof ReturnType<typeof initial>) => (value: string) =>
     setForm({ ...form, [key]: value })
 
@@ -248,94 +302,94 @@ function RecordForm({
       description: form.description,
     }
     if (form.corrects_id) body.corrects_id = form.corrects_id
+    setSending(true)
     try {
       if (file) body.file_id = (await uploadFile(file)).id
+      if (await onSubmit(body)) {
+        setForm(initial())
+        setFile(null)
+      }
     } catch {
-      return
-    }
-    if (await onSubmit(body)) {
-      setForm(initial())
-      setFile(null)
+      setRefused(true)
+    } finally {
+      setSending(false)
     }
   }
 
   return (
     <form className="form" onSubmit={submit} data-testid="revenue-record">
-      <h2>Saisir une recette</h2>
-      <label>
-        Mois
-        <input
-          type="month"
-          required
+      <h2>Nouvelle recette</h2>
+      <AmountField
+        label="Montant reçu"
+        name="amount"
+        negative={form.corrects_id !== ''}
+        value={form.amount}
+        onChange={set('amount')}
+        currency={form.currency}
+        onCurrency={set('currency')}
+        hint={form.corrects_id && 'Négatif pour diminuer l’écriture corrigée.'}
+      />
+      <div className="field-row">
+        <span>Mois</span>
+        <MonthPicker
           value={form.period}
-          onChange={(e) => set('period')(e.target.value)}
-          name="period"
+          onChange={set('period')}
+          max={thisMonth}
+          testId="revenue-month-choice"
         />
-      </label>
-      <label>
-        Catégorie
-        <select value={form.category} onChange={(e) => set('category')(e.target.value)}>
-          <option value="sales">Chiffre d'affaires</option>
-          <option value="funding_round">Levée de fonds</option>
-          <option value="other">Autre</option>
-        </select>
-      </label>
-      <label>
-        Montant
-        <input
-          required
-          inputMode="decimal"
-          pattern="-?[0-9 ]+([.,][0-9]{1,2})?"
-          title="Un nombre, par exemple 25 000"
-          value={form.amount}
-          onChange={(e) => set('amount')(e.target.value)}
-          name="amount"
-        />
-      </label>
-      <label>
-        Devise
-        <select value={form.currency} onChange={(e) => set('currency')(e.target.value)}>
-          <option value="XAF">XAF</option>
-          <option value="EUR">EUR</option>
-        </select>
-      </label>
+      </div>
+      <Choice
+        legend="Catégorie"
+        name="category"
+        value={form.category}
+        onChange={set('category')}
+        options={Object.entries(CATEGORY).map(([value, label]) => ({ value, label }))}
+      />
       <label>
         Description
         <input
           required
           minLength={3}
           maxLength={500}
+          placeholder="Ex. : commissions sur les courses"
           value={form.description}
           onChange={(e) => set('description')(e.target.value)}
           name="description"
         />
       </label>
+      <FileDrop
+        label="Joindre le justificatif"
+        onFiles={(files) => setFile(files[0] ?? null)}
+        testId="revenue-file"
+      />
       {revenues.length > 0 && (
-        <label>
-          Corrige une écriture (facultatif ; la description dit pourquoi)
-          <select value={form.corrects_id} onChange={(e) => set('corrects_id')(e.target.value)}>
-            <option value="">Aucune</option>
-            {revenues
-              .filter((r) => !r.corrects_id)
-              .map((r) => (
-                <option key={r.id} value={r.id}>
-                  {month(r.period)} · {CATEGORY[r.category]} · {xaf(r.amount_xaf)}
-                </option>
-              ))}
-          </select>
-        </label>
+        <Optional label="Corriger une écriture" testId="revenue-correct">
+          <label>
+            Écriture corrigée (la description dit pourquoi)
+            <select
+              value={form.corrects_id}
+              onChange={(e) => set('corrects_id')(e.target.value)}
+              name="corrects_id"
+            >
+              <option value="">Aucune</option>
+              {revenues
+                .filter((r) => !r.corrects_id)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {month(r.period)} · {CATEGORY[r.category]} · {xaf(r.amount_xaf)}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </Optional>
       )}
-      <label>
-        Justificatif
-        <input
-          type="file"
-          accept="image/*,.pdf,.docx,.xlsx"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-      </label>
-      <button type="submit" className="button">
-        Enregistrer
-      </button>
+      {refused && <p role="alert">Le justificatif n'est pas passé. Essayez un autre fichier.</p>}
+      <FormFoot
+        outcome={`Comptée dans les recettes de ${formatMonth(form.period).toLowerCase()}.`}
+        submit="Enregistrer la recette"
+        busy={sending}
+        testId="revenue-save"
+      />
     </form>
   )
 }

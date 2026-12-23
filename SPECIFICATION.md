@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 23 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, canaux mixtes, ADR-0054).
+> Dernière mise à jour : 23 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, canaux mixtes, ADR-0054 ; préférences dans le compte ; équipes automatiques, ADR-0056).
 
 ---
 
@@ -252,7 +252,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 - **Pas de fondateur** dans le circuit des dépenses.
 - Refus : **motif obligatoire**.
 - Seuil de double validation : réglage courant, 1 000 000 XAF (ADR-0031).
-- **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2.
+- **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2. Une dépense **déjà payée** au mauvais montant se corrige de la même façon, mois clos ou non : une écriture liée porte la différence et son pourquoi, et ne compte qu'une fois validée, dans le mois de la dépense ou, s'il est clos, dans le premier mois ouvert (porteur, 23/12/2026, ADR-0055).
 
 ### 5.4 Pouvoirs et qualités (D33, D52, ADR-0017)
 
@@ -373,7 +373,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 ### D. Engagements récurrents [VALIDÉ]
 - Tout ce qui revient ou a une échéance : loyer, salaires, assurances, téléphonie, logiciels, hébergement, nom de domaine, contrats de service, location de matériel, adhésions.
 - Champs : nom, type, référent, pôle, **pourquoi** (saisi une fois), périodicité, prochaine échéance, renouvellement automatique ou non, date limite de résiliation, délai de rappel, statut (`active`, `suspended`, `stopped`).
-- **Montants datés** ; une occurrence utilise le montant en vigueur à sa date (RG-15).
+- **Montants datés** ; une occurrence utilise le montant en vigueur à sa date (RG-15). Une **correction** à la même date de début remplace le montant précédent, qui reste dans l'historique avec son pourquoi ; Jini l'annonce à la saisie. Les dépenses déjà créées avec l'ancien montant ne changent pas : Jini les **signale à la finance**, qui les corrige par le circuit habituel (porteur, 23/12/2026, ADR-0055).
 - Génère automatiquement les dépenses `to_pay` (qui suivent le circuit 5.3) et alimente la trésorerie prévisionnelle.
 - **Avant chaque renouvellement**, le référent reçoit « Toujours utile ? » : oui → renouvelé ; non → arrêté avant la date limite de résiliation.
 
@@ -494,6 +494,12 @@ Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsAp
 - Toute personne interne en crée une et en devient **propriétaire**. Les propriétaires gèrent nom, logo, membres, propriétaires, réglages, et la fermeture des canaux et de l'équipe.
 - Le dernier propriétaire ne quitte pas l'équipe sans en nommer un autre. S'il perd l'accès à la messagerie, le Président devient propriétaire (audité).
 - Propriétaires **déduits**, sans enregistrement : responsable du pôle et direction pour une équipe de pôle ; direction pour Toute l'entreprise.
+- **Équipe manuelle ou automatique** (porteur, 23/12/2026, ADR-0056), au choix pour chaque équipe commune :
+  - *manuelle* : ses propriétaires ajoutent les personnes ;
+  - *automatique* : tout le monde dans Jini (associés extérieurs compris), tous les employés (une fonction en cours, ou fondateur), tous les associés, ou un ou plusieurs pôles. Qui correspond entre seul et lit l'historique des canaux ouverts, jamais un canal privé ; qui ne correspond plus sort seul. On peut ajouter quelqu'un à la main en plus.
+  - La règle est choisie par le Président, le directeur général ou la finance ; un responsable de pôle ne choisit que son propre pôle.
+  - Changer de mode garde les membres présents. Règle posée, entrées et sorties sont auditées.
+  - Qui correspond à la règle ne part pas et n'est pas retiré. **Exclusion exceptionnelle** : Président, directeur général ou finance, « pourquoi » obligatoire au journal d'audit, jusqu'à ce que la direction réintègre la personne. Elle vaut aussi pour les équipes créées par Jini. Le blocage du compte reste la voie normale.
 - **Fermer, jamais supprimer** : un canal (sauf « Général ») ou une équipe commune passe en lecture seule, reste lisible de ses membres, et peut rouvrir. Audité.
 - Logo : PNG ou JPG, règles de fichiers du §4.7 ; sinon l'initiale sur une couleur.
 
@@ -532,7 +538,8 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Sondage** : résultats toujours visibles, une réponse par personne, modifiable jusqu'à la fermeture. Seules apparaissent et comptent les personnes qui lisent encore la conversation.
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
-- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré.
+- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré, à deux ou en groupe seulement, pas dans les canaux des équipes (porteur, 23/12/2026).
+- **Préférences** personnelles, gardées dans le compte et valables sur tous les appareils : touche Entrée, densité, ouverture au dernier message lu ou au plus récent, aperçu et heure dans la liste. Au téléphone, Entrée va toujours à la ligne et le bouton envoie ; sur ordinateur, elle envoie, sauf autre choix (porteur, 23/12/2026).
 - Notifications sur l'appareil (§4.10), réglées par conversation : tout, mentions et réponses (défaut d'un canal), ou rien. Chacun peut masquer un canal pour soi, épingler une conversation en haut ou la marquer comme non lue.
 - Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
 
@@ -561,6 +568,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 | F2, les équipes (#209) | Propriétaires, canaux privés, logo, fermer, masquer, notifications par conversation, @tous, @canal, @équipe |
 | F3, le confort (#210) | Recherche, activité, carte de profil, documents et épinglés |
 | F4, l'écriture (#218) | Sondages lisibles, mise en forme visible, zone d'écriture avec Aa, « + » et priorité |
+| Équipes automatiques (#231) | Règle d'appartenance par équipe, exclusion par la direction |
 | F5, les canaux mixtes (#222) | Discussion et sujets avec titre, aperçu des réponses, ligne de rappel, sujets en cours |
 
 Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3 (fait) ; les étapes F4 et F5 entrent dans le suivant. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
@@ -663,7 +671,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-12 | Le mois M est clôturé à la fin du mois M+1 ; ensuite seule une correction par le circuit de l'objet est possible. | D17, D32 |
 | RG-13 | Un signalement ne modifie jamais la donnée ; il est traité par une personne qui n'a ni proposé ni validé l'opération. | D39 |
 | RG-14 | Un achat de bien crée la dépense et la fiche du bien dans une seule transaction. | D5 |
-| RG-15 | Les montants d'un engagement récurrent sont datés ; une occurrence utilise le montant en vigueur à sa date. | D5 |
+| RG-15 | Les montants d'un engagement récurrent sont datés ; une occurrence utilise le montant en vigueur à sa date ; à la même date de début, le dernier enregistré gagne. Une dépense déjà créée n'est jamais modifiée : elle est signalée à la finance. | D5, ADR-0055 |
 | RG-16 | Le détail des salaires par poste n'est visible que par le Président et la fonction finance. | D5 |
 | RG-17 | Un associé extérieur ne voit que des totaux, et le détail des dépenses au-dessus du seuil fixé (5 000 000 XAF, ADR-0032) ; seuil non fixé → totaux seulement. | D28 |
 | RG-18 | Toute modification d'un réglage courant est tracée avec auteur et pourquoi ; toute modification d'un paramètre statutaire suit le circuit 5.5. | D37 |
@@ -692,6 +700,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
 | RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
 | RG-43 | Un canal privé ne laisse rien paraître à qui n'en est pas membre ; seuls les propriétaires de son équipe en voient le nom, dans les réglages, sans lire ses messages. | ADR-0054 |
+| RG-44 | L'accès à une équipe automatique suit sa règle à chaque lecture ; une personne exclue par la direction n'y revient que par la direction. | ADR-0056 |
 
 ---
 

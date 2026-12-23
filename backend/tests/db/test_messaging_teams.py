@@ -136,14 +136,14 @@ def test_owners_manage_and_the_last_one_stays(
         "member_not_found"
     )
     assert chat.post(team.employee, f"{path}/owners", _owner(chat, team.finance)).status_code == 200
-    settings = {"name": "Libreville", "color": "amber", "members_create": False}
+    settings = {"name": "Libreville", "color": "teal", "members_create": False}
     assert chat.post(team.finance, f"{path}/settings", settings).status_code == 200
     assert chat.post(team.employee, f"{path}/members/remove", me).status_code == 200
     assert mine["id"] not in _teams_of(chat, team.employee)
     after = _team(chat, team.finance, mine["id"])
     assert (after["name"], after["color"], after["owners"]) == (
         "Libreville",
-        "amber",
+        "teal",
         [chat.id(team.finance)],
     )
     chat.post(team.finance, f"{path}/members", _member(chat, team.founder))
@@ -189,6 +189,23 @@ def test_teams_made_by_jini_are_not_managed_by_hand(chat: Chat, team: Team) -> N
 
 
 # --- Canal privé ---
+
+
+def test_typing_is_told_in_discussions_never_in_channels(
+    chat: Chat, team: Team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine = _create(chat, team.finance)
+    channel = _channel(chat, team.finance, mine["id"], private=False)
+    group = chat.group(team.finance, team.founder)
+    direct = chat.direct(team.finance, team.founder)
+    told: list[str] = []
+    monkeypatch.setattr(
+        service, "announce", lambda _db, kind, conversation, **_: told.append(str(conversation))
+    )
+    for conversation in (channel, group, direct):
+        answer = chat.post(team.finance, f"/conversations/{conversation}/typing")
+        assert answer.status_code == 200, answer.text
+    assert told == [group, direct]
 
 
 def test_nothing_of_a_private_channel_appears_to_others(

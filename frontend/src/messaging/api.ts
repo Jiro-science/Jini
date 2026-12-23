@@ -24,6 +24,7 @@ export type Contact = {
   contact: boolean
   member: boolean
   status: PersonStatus | null
+  functions: string[]
 }
 export type Line = {
   id: string
@@ -55,9 +56,13 @@ export type Line = {
   notify: Notify
 }
 export type Notify = 'all' | 'mentions' | 'none'
-export type TeamColor = 'green' | 'amber' | 'blue' | 'purple' | 'navy'
+export type TeamColor = 'green' | 'amber' | 'blue' | 'purple' | 'orange' | 'teal' | 'navy'
 /** Mention de tous : dans un groupe, dans un canal, dans l'équipe du canal. */
 export type Call = 'all' | 'channel' | 'team'
+export type RuleKind = 'everyone' | 'employees' | 'shareholders' | 'departments'
+/** Règle d'une équipe automatique ; les pôles seulement pour « departments ». */
+export type Rule = { kind: RuleKind; departments: string[] }
+export type Exclusion = { person_id: string; excluded_by: string; excluded_at: string }
 export type Team = {
   id: string
   kind: 'company' | 'department' | 'shared'
@@ -75,6 +80,12 @@ export type Team = {
   members_call: boolean
   members: string[]
   owners: string[]
+  /** Équipe commune automatique ; vide : manuelle. */
+  rule: { kind: RuleKind; departments: { id: string; name: string }[] } | null
+  /** Membres placés par la règle : ils ne partent ni ne se retirent. */
+  by_rule: string[]
+  can_change_rule: boolean
+  can_exclude: boolean
 }
 export type ChannelLine = {
   id: string
@@ -100,11 +111,27 @@ export type FormerMessage = {
   card: Card | null
   options: string[]
 }
+/** Façon d'écrire et de lire, propre à la personne, sur tous ses appareils. */
+export type ReadingPreferences = {
+  /** Touche Entrée avec un vrai clavier ; au téléphone, elle va toujours à la ligne. */
+  enter_sends: boolean
+  density: 'airy' | 'compact'
+  /** Où se placer en ouvrant une conversation. */
+  opening: 'last_read' | 'newest'
+  show_excerpt: boolean
+  show_time: boolean
+  /** Sections repliées de la liste. */
+  folded: ('quick' | 'favorites' | 'talks')[]
+}
 export type Overview = {
   me: string
   can_create_group: boolean
   can_create_team: boolean
+  /** Règles et pôles que la personne peut choisir. */
+  team_rules: RuleKind[]
+  rule_departments: { id: string; name: string }[]
   read_receipts: boolean
+  preferences: ReadingPreferences
   push_key: string | null
   people: Contact[]
   teams: Team[]
@@ -341,8 +368,20 @@ export const createGroup = (name: string, people: string[]) =>
 export const extendConversation = (id: string, people: string[], share_history: boolean) =>
   send<Ref>(`/conversations/${id}/extend`, { people, share_history })
 /** Renvoie le canal « Général » de l'équipe. */
-export const createTeam = (name: string, people: string[], color: TeamColor) =>
-  send<Ref>('/teams', { name, people, color })
+export const createTeam = (
+  name: string,
+  people: string[],
+  color: TeamColor,
+  rule: Rule | null = null,
+) => send<Ref>('/teams', { name, people, color, rule })
+export const setTeamRule = (team: string, rule: Rule | null) =>
+  send(`/teams/${team}/rule`, { rule })
+export const fetchExclusions = (team: string) =>
+  get<{ exclusions: Exclusion[] }>(`/teams/${team}/exclusions`)
+export const excludeMember = (team: string, person: string, reason: string) =>
+  send(`/teams/${team}/exclusions`, { person_id: person, reason })
+export const readmitMember = (team: string, person: string) =>
+  send(`/teams/${team}/exclusions/lift`, { person_id: person })
 export const createChannel = (
   team: string,
   channel: { name: string; private: boolean; people: string[] },
@@ -378,6 +417,8 @@ export const changeState = (
   state: { notify?: Notify; hidden?: boolean; pinned?: boolean; unread?: boolean },
 ) => send(`/conversations/${id}/state`, state)
 // Lu parce que la conversation est affichée : pas une action qui prolonge la session.
+/** Mes conversations et les fils que je suis. */
+export const markAllRead = () => send('/read')
 export const markRead = (id: string, seq: number, thread: string | null) =>
   send(`/conversations/${id}/read`, { seq, thread_id: thread }, true)
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
@@ -488,6 +529,7 @@ export type SentFile = Attachment & {
 export const fetchFiles = (id: string, before?: number) =>
   get<{ files: SentFile[]; has_older: boolean }>(`/conversations/${id}/files${earlier(before)}`)
 export const setReceipts = (on: boolean) => send('/preferences', { read_receipts: on })
+export const savePreferences = (change: Partial<ReadingPreferences>) => send('/preferences', change)
 type PastPage = { messages: FormerMessage[]; has_older: boolean }
 export const fetchFormer = (id: string, before?: number) =>
   get<PastPage>(`/former/${id}${earlier(before)}`)

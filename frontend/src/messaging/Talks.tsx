@@ -1,15 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import Icon from '../components/Icon'
 import SearchBox from '../components/SearchBox'
 import { matches } from '../search'
-import { openDirect, searchMessages, type Contact, type Hit, type Line, type Overview } from './api'
+import {
+  openDirect,
+  searchMessages,
+  type Contact,
+  type Hit,
+  type Line,
+  type Overview,
+  type ReadingPreferences,
+} from './api'
 import { formatWhen } from './dates'
 import { failureOf } from './failure'
 import { withoutMarks } from './markup'
 import { excerptOf } from './mentions'
 import { fullName, statusOf, unreadOf } from './names'
 import { Face, PersonFace, PersonName } from './people'
+import { foldSections, usePreferences } from './prefs'
+import TypingDots from './TypingDots'
 
 type Found = { hits: Hit[]; complete: boolean } | 'failed'
 type Filter = 'all' | 'unread' | 'mentions' | 'groups' | 'channels'
@@ -41,17 +51,23 @@ export default function Talks({
   people,
   nameOf,
   online,
+  typingIn,
   onChoose,
   onOpened,
+  quick,
 }: {
   overview: Overview
   chosen: string | null
   people: ReadonlyMap<string, Contact>
   nameOf: (id: string) => string
   online: ReadonlySet<string>
+  /** Qui écrit en ce moment dans une conversation. */
+  typingIn: (id: string) => string[]
   onChoose: (id: string, message?: string | null, thread?: string | null) => void
   /** Une conversation à deux qui vient peut-être de naître. */
   onOpened: (id: string) => void
+  /** Vues rapides, au-dessus des conversations. */
+  quick?: ReactNode
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -111,6 +127,7 @@ export default function Talks({
             current={item.id === chosen}
             person={people.get(item.person_id ?? '')}
             online={online.has(item.person_id ?? '')}
+            typing={typingIn(item.id)}
             me={overview.me}
             nameOf={nameOf}
             onClick={() => onChoose(item.id)}
@@ -183,22 +200,43 @@ export default function Talks({
             </ul>
           </section>
         )}
-        {pinned.length > 0 && (
-          <section>
-            <h2>Épinglées</h2>
-            {list(pinned)}
-          </section>
+        {quick && !wanted && filter === 'all' && (
+          <Fold id="quick" title="Vues rapides">
+            {quick}
+          </Fold>
         )}
-        {others.length > 0 && (
-          <section>
-            <h2>{wanted ? 'Discussions' : 'Récentes'}</h2>
-            {list(others)}
-          </section>
+        {wanted ? (
+          lines.length > 0 && (
+            <section>
+              <h2>Discussions</h2>
+              {list(lines)}
+            </section>
+          )
+        ) : (
+          <>
+            {(pinned.length > 0 || (filter === 'all' && others.length > 0)) && (
+              <Fold id="favorites" title="Favoris" empty={pinned.length === 0}>
+                {pinned.length > 0 ? (
+                  list(pinned)
+                ) : (
+                  <p className="favorites-none">
+                    <Icon name="star" />
+                    Épinglez une conversation pour la garder ici
+                  </p>
+                )}
+              </Fold>
+            )}
+            {others.length > 0 && (
+              <Fold id="talks" title="Conversations">
+                {list(others)}
+              </Fold>
+            )}
+          </>
         )}
         {lines.length === 0 && !wanted && (
           <p className="discreet">
             {filter === 'all'
-              ? "Aucune conversation pour l'instant. Le bouton « + » en ouvre une."
+              ? "Aucune conversation pour l'instant. Le crayon, en haut, en ouvre une."
               : 'Rien ici.'}
           </p>
         )}
@@ -250,6 +288,38 @@ export default function Talks({
   )
 }
 
+/** Une partie de la liste, qui se replie ; le choix reste sur cet appareil. */
+function Fold({
+  id,
+  title,
+  empty = false,
+  children,
+}: {
+  id: ReadingPreferences['folded'][number]
+  title: string
+  empty?: boolean
+  children: ReactNode
+}) {
+  const { folded } = usePreferences()
+  const open = !folded.includes(id)
+  return (
+    <section className="talk-section" data-empty={empty || undefined}>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => foldSections(open ? [...folded, id] : folded.filter((f) => f !== id))}
+          data-testid={`fold-${id}`}
+        >
+          <Icon name="chevron" />
+          {title}
+        </button>
+      </h2>
+      {open && children}
+    </section>
+  )
+}
+
 /** Non lus d'une conversation ou d'une équipe. */
 export function Unread({ line }: { line: Line }) {
   const unread = unreadOf(line)
@@ -275,6 +345,7 @@ function Entry({
   current,
   person,
   online,
+  typing,
   me,
   nameOf,
   onClick,
@@ -284,11 +355,13 @@ function Entry({
   current: boolean
   person: Contact | undefined
   online: boolean
+  typing: string[]
   me: string
   nameOf: (id: string) => string
   onClick: () => void
 }) {
   const last = line.last
+  const { show_excerpt: excerpt, show_time: time } = usePreferences()
   const status = statusOf(person)
   const waiting = unreadOf(line) > 0 || line.marked_unread
   const text = last
@@ -327,13 +400,26 @@ function Entry({
           {title}
           {status && <small className="person-status">{status}</small>}
         </strong>
-        <span>
-          {author}
-          {text}
-        </span>
+        {typing.length > 0 ? (
+          <span className="conversation-typing" data-testid="conversation-typing">
+            <TypingDots />
+            {line.kind === 'direct'
+              ? "Est en train d'écrire"
+              : typing.length === 1
+                ? `${nameOf(typing[0] ?? '')} écrit`
+                : `${typing.length} personnes écrivent`}
+          </span>
+        ) : (
+          excerpt && (
+            <span>
+              {author}
+              {text}
+            </span>
+          )
+        )}
       </span>
       <span className="conversation-side">
-        {last && <small>{formatWhen(last.at)}</small>}
+        {last && time && <small>{formatWhen(last.at)}</small>}
         {line.notify === 'none' && <Icon name="muted" />}
         <Unread line={line} />
       </span>

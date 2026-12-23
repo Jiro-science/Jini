@@ -7,11 +7,14 @@ export default function CloseChannel({
   channel,
   name,
   closed,
+  restricted,
   run,
 }: {
   channel: string
   name: string
   closed: boolean
+  /** Canal privé : seuls ses membres le lisent. */
+  restricted: boolean
   run: (action: () => Promise<unknown>) => Promise<boolean>
 }) {
   const [sure, setSure] = useState(false)
@@ -35,7 +38,11 @@ export default function CloseChannel({
     )
   return (
     <span className="sure">
-      <span>Tout le monde pourra encore le lire, plus y écrire.</span>
+      <span>
+        {restricted
+          ? 'Ses membres pourront encore le lire, plus y écrire.'
+          : 'Tout le monde pourra encore le lire, plus y écrire.'}
+      </span>
       <button type="button" className="button secondary" onClick={() => setSure(false)}>
         Garder ouvert
       </button>

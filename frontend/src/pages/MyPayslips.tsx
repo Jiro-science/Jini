@@ -4,7 +4,7 @@ import { fetchMyPayslips, NotSignedInError, payslipLink, type PayslipItem } from
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
-import { formatLongDay, formatMonth } from '../format'
+import { formatDay, formatMonth } from '../format'
 
 // Mes fiches de paie (SPEC §6.J, RG-25) : les siennes seulement. Un clic ouvre le PDF par un
 // lien à usage unique ; une fiche rectifiée reste visible à côté de la bonne.
@@ -76,7 +76,7 @@ export default function MyPayslips() {
                 testId="my-payslip"
                 title={formatMonth(p.period)}
                 note={p.rationale ? `Corrigée : ${p.rationale}` : null}
-                date={`Reçue le ${formatLongDay(p.created_at)}`}
+                date={`Reçue le ${formatDay(p.created_at)}`}
                 status={
                   latest.has(p.id) ? { label: 'Ouvrir le PDF', tone: 'ok' } : { label: 'Remplacée' }
                 }

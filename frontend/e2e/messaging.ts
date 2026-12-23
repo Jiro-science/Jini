@@ -14,13 +14,24 @@ const person = (id: string, given_name: string, family_name = 'Essai') => ({
   contact: true,
   member: true,
   status: null,
+  functions: [],
 })
 
 export const OVERVIEW = {
   me: ME,
   can_create_group: true,
   can_create_team: true,
+  team_rules: [],
+  rule_departments: [],
   read_receipts: true,
+  preferences: {
+    enter_sends: true,
+    density: 'airy',
+    opening: 'last_read',
+    show_excerpt: true,
+    show_time: true,
+    folded: [],
+  },
   push_key: null,
   people: [person(ME, 'Awa'), person(OTHER, 'Marc', 'Ndong')],
   teams: [],

@@ -29,6 +29,7 @@ from jini.capital.in_kind_models import InKindValuation, TransferApproval
 from jini.capital.models import (
     CapitalLineVerification,
     CapitalMovement,
+    CapitalMovementEvent,
     CapitalMovementFile,
     Shareholder,
 )
@@ -66,6 +67,7 @@ from jini.policies.capital import (
     may_oppose,
     may_propose,
     may_validate,
+    objection_until,
 )
 from jini.reports.models import Report
 from jini.reports.status import report_status
@@ -126,6 +128,14 @@ class PositionOut(BaseModel):
     next_due: date | None
 
 
+class RefusalOut(BaseModel):
+    """Qui s'est opposé ou a refusé, et pourquoi : sans cela, la fiche ne dit pas quoi faire."""
+
+    by: str
+    reason: str
+    at: datetime
+
+
 class MovementOut(BaseModel):
     id: uuid.UUID
     type: str
@@ -150,6 +160,9 @@ class MovementOut(BaseModel):
     can_oppose: bool
     # Personne d'éligible pour valider : bloqué (§5.1, alerte envoyée à la proposition).
     blocked: bool
+    # Validé : dernier jour pour s'opposer. Suspendu ou refusé : le dernier motif.
+    objection_until: datetime | None
+    refusal: RefusalOut | None
     # Sa propre ligne effective : à vérifier (D20) ; et badge « contestée » (§4.4).
     mine: bool
     verified_by_me: bool
@@ -220,6 +233,17 @@ def capital(
     ):
         files.setdefault(movement_id, []).append(file_id)
 
+    refusals = {
+        event.movement_id: event
+        for event in db.scalars(
+            select(CapitalMovementEvent)
+            .where(CapitalMovementEvent.kind.in_(["opposed", "rejected"]))
+            .order_by(CapitalMovementEvent.occurred_at)
+        )
+        if statuses[event.movement_id].value in ("suspended", "rejected")
+    }
+    names |= _names(db, {e.actor_id for e in refusals.values() if e.actor_id})
+
     ranks = shareholder_ranks(db)
     positions_out = []
     for shareholder_id, line in sorted(lines.items(), key=lambda item: -item[1].shares):
@@ -249,6 +273,7 @@ def capital(
         if not detail and mine not in (row.shareholder_id, row.from_shareholder_id):
             continue
         policy = as_policy(row, users, events[row.id])
+        refusal = refusals.get(row.id)
         movements_out.append(
             MovementOut(
                 id=row.id,
@@ -276,6 +301,14 @@ def capital(
                 ).allowed,
                 blocked=statuses[row.id].value == "proposed"
                 and not eligible_validators(policy, role_holders),
+                objection_until=objection_until(policy, instant, period),
+                refusal=RefusalOut(
+                    by=names.get(refusal.actor_id, "") if refusal.actor_id else "",
+                    reason=refusal.reason or "",
+                    at=refusal.occurred_at,
+                )
+                if refusal
+                else None,
                 mine=mine is not None and mine in (row.shareholder_id, row.from_shareholder_id),
                 verified_by_me=row.id in verified,
                 contested=row.id in contested,

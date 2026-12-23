@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import Icon, { type IconName } from '../components/Icon'
-import { formatLongDay } from '../format'
+import { formatDay } from '../format'
 import type { Todo as TodoData, TodoTask } from '../api'
 
 // « À faire pour moi » (#22, SPEC §4.8) : tâches calculées par le serveur à partir des circuits.
@@ -82,12 +82,26 @@ const LABELS: Record<
     icon: 'expenses',
     tone: 'info',
   },
+  expense_correction: {
+    one: "La correction d'une dépense payée attend votre décision",
+    many: (n) => `${n} corrections de dépenses payées attendent votre décision`,
+    action: 'Décider',
+    icon: 'expenses',
+    tone: 'attente',
+  },
   commitment_renewal: {
     one: 'Un engagement arrive à renouvellement : toujours utile ?',
     many: (n) => `${n} engagements arrivent à renouvellement : toujours utiles ?`,
     action: 'Répondre',
     icon: 'clock',
     tone: 'info',
+  },
+  commitment_expense_outdated: {
+    one: "Un engagement a des dépenses à l'ancien montant",
+    many: (n) => `${n} engagements ont des dépenses à l'ancien montant`,
+    action: 'Voir',
+    icon: 'alert',
+    tone: 'attente',
   },
   report_escalated: {
     one: 'Un signalement sans réponse est à trancher au registre des décisions',
@@ -171,7 +185,7 @@ export default function TodoList({ todo }: { todo: TodoData }) {
                 <span className={soon ? 'due soon' : 'due'}>
                   avant le{' '}
                   {BY_DAY.has(group.kind)
-                    ? formatLongDay(group.due_at)
+                    ? formatDay(group.due_at)
                     : DATE.format(new Date(group.due_at))}
                 </span>
               )}

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
+import { FormFoot } from '../components/Fields'
 import SearchBox from '../components/SearchBox'
 import { matches } from '../search'
 import { fetchOverview, openDirect, type Overview } from './api'
@@ -86,7 +87,13 @@ export default function SendTo({
 
   return (
     <Dialog label={title} onClose={onClose} testId="send-to">
-      <div className="form new-conversation">
+      <form
+        className="form new-conversation"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (chosen && !busy) void submit()
+        }}
+      >
         <h2>{title}</h2>
         {sentTo ? (
           <>
@@ -142,18 +149,16 @@ export default function SendTo({
                 {failure}
               </p>
             )}
-            <button
-              type="button"
-              className="button"
-              disabled={!chosen || busy}
-              onClick={() => void submit()}
-              data-testid="send-to-send"
-            >
-              Envoyer
-            </button>
+            <FormFoot
+              outcome={chosen ? `Pour ${chosen.name}.` : 'Choisissez une conversation.'}
+              submit="Envoyer"
+              busy={busy}
+              disabled={!chosen}
+              testId="send-to-send"
+            />
           </>
         )}
-      </div>
+      </form>
     </Dialog>
   )
 }

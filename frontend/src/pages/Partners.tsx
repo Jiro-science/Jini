@@ -12,6 +12,8 @@ import {
   type PartnerList,
 } from '../api'
 import Help from '../components/Help'
+import { CheckList, Choice, FormFoot, Optional, Why } from '../components/Fields'
+import FilteredList from '../components/FilteredList'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
@@ -27,7 +29,16 @@ const TONE: Record<string, string> = {
   in_discussion: 'info',
   to_sign: 'attente',
   signed: 'ok',
-  ended: 'ko',
+  ended: '',
+}
+
+// Les étapes d'un partenariat, dans l'ordre.
+const STAGES: Record<string, string> = {
+  targeted: 'Ciblés',
+  in_discussion: 'En discussion',
+  to_sign: 'À signer',
+  signed: 'Signés',
+  ended: 'Terminés',
 }
 
 function message(error: unknown): string {
@@ -124,19 +135,33 @@ export default function Partners() {
           {state.list.partners.length === 0 && <p>Aucun partenaire pour l’instant.</p>}
           {state.list.partners.length > 0 && (
             <div className="panel">
-              <ul className="records" data-testid="partners">
-                {state.list.partners.map((line) => (
+              <FilteredList
+                rows={state.list.partners}
+                text={(line) => `${line.name} ${line.referent} ${line.departments.join(' ')}`}
+                placeholder="Chercher un partenaire"
+                all="Tous"
+                kinds={Object.entries(STAGES).map(([key, label]) => ({
+                  key,
+                  label,
+                  keeps: (line: PartnerList['partners'][number]) => line.status === key,
+                }))}
+                label="Filtrer par étape"
+                testId="partner-filters"
+                listTestId="partners"
+              >
+                {(line) => (
                   <RecordRow
                     key={line.id}
                     testId="partner"
                     title={line.name}
                     note={[line.referent, ...line.departments].join(' · ')}
+                    dateLabel="Mis à jour le"
                     date={formatDay(line.updated_at.slice(0, 10))}
                     status={status(line.status)}
                     onOpen={() => void open(line.id)}
                   />
-                ))}
-              </ul>
+                )}
+              </FilteredList>
             </div>
           )}
         </>
@@ -213,33 +238,18 @@ function PartnerSheet({
     >
       {detail.next_statuses.length > 0 && (
         <form className="card form" data-testid="partner-move" onSubmit={(e) => void move(e)}>
-          <label>
-            Nouveau statut
-            <select
-              value={next}
-              required
-              onChange={(e) => setNext(e.target.value)}
-              data-testid="partner-next"
-            >
-              <option value="">Choisir…</option>
-              {detail.next_statuses.map((code) => (
-                <option key={code} value={code}>
-                  {PARTNER_LABELS[code] ?? code}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Pourquoi
-            <input
-              value={reason}
-              required
-              minLength={3}
-              maxLength={1000}
-              onChange={(e) => setReason(e.target.value)}
-              data-testid="partner-reason"
-            />
-          </label>
+          <Choice
+            legend="Nouveau statut"
+            name="next"
+            value={next}
+            onChange={setNext}
+            options={detail.next_statuses.map((code) => ({
+              value: code,
+              label: PARTNER_LABELS[code] ?? code,
+            }))}
+            testId="partner-next"
+          />
+          <Why value={reason} onChange={setReason} testId="partner-reason" />
           <button type="submit" className="button" data-testid="partner-move-send">
             Changer le statut
           </button>
@@ -309,20 +319,32 @@ function CreateForm({
   }
 
   return (
-    <form className="card form" data-testid="partner-create" onSubmit={(e) => void submit(e)}>
+    <form className="form" data-testid="partner-create" onSubmit={(e) => void submit(e)}>
       <h2>Nouveau partenaire</h2>
-      <label>
-        Nom
-        <input name="name" required minLength={2} maxLength={160} />
+      <label className="lead-field">
+        Nom du partenaire
+        <input
+          name="name"
+          required
+          minLength={2}
+          maxLength={160}
+          placeholder="Ex. : Garage du Port"
+          data-first
+        />
       </label>
       <label>
         Pourquoi ce partenariat
         <textarea name="reason" required minLength={3} maxLength={2000} />
       </label>
-      <label>
-        Contact chez le partenaire (facultatif)
-        <input name="contact" maxLength={300} placeholder="Nom et téléphone" />
-      </label>
+      <Choice
+        legend="Où en est-on ?"
+        name="status"
+        defaultValue="targeted"
+        options={['targeted', 'in_discussion'].map((value) => ({
+          value,
+          label: PARTNER_LABELS[value] ?? value,
+        }))}
+      />
       <label>
         Référent
         <select name="referent" required data-testid="partner-referent">
@@ -334,37 +356,25 @@ function CreateForm({
           ))}
         </select>
       </label>
-      <label>
-        Où en est-on
-        <select name="status" defaultValue="targeted">
-          <option value="targeted">{PARTNER_LABELS.targeted}</option>
-          <option value="in_discussion">{PARTNER_LABELS.in_discussion}</option>
-        </select>
-      </label>
       {list.departments.length > 0 && (
-        <fieldset className="card">
-          <legend>Pôles concernés (leurs membres verront la fiche)</legend>
-          {list.departments.map((d) => (
-            <label key={d.id} className="check">
-              <input
-                type="checkbox"
-                checked={departments.includes(d.id)}
-                onChange={() =>
-                  setDepartments(
-                    departments.includes(d.id)
-                      ? departments.filter((id) => id !== d.id)
-                      : [...departments, d.id],
-                  )
-                }
-              />{' '}
-              {d.name}
-            </label>
-          ))}
-        </fieldset>
+        <CheckList
+          legend="Pôles concernés"
+          options={list.departments}
+          value={departments}
+          onChange={setDepartments}
+        />
       )}
-      <button type="submit" className="button" data-testid="partner-create-send">
-        Créer la fiche
-      </button>
+      <Optional label="Ajouter un contact" testId="partner-contact">
+        <label>
+          Contact chez le partenaire
+          <input name="contact" maxLength={300} placeholder="Nom et téléphone" />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Les membres des pôles choisis verront la fiche."
+        submit="Créer la fiche"
+        testId="partner-create-send"
+      />
     </form>
   )
 }

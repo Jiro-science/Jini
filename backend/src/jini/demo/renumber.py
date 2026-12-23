@@ -1,9 +1,12 @@
 """Démo Render : la migration propre à la démo change de numéro, sans rien supprimer.
 
-`main` a sa propre migration `0041` ; celle de la démo (suivi des imports) porte désormais `0053`.
-Une base de démo d'avant est donc notée `0041` sans avoir la `0041` de `main`. On la remet à
-`0040` : `alembic upgrade head` applique ensuite tout ce qui lui manque, et `0053` garde les tables
-de suivi déjà là. Lancé par `start-render.sh` avant les migrations ; sans effet partout ailleurs.
+Le suivi des imports a porté `0041`, puis `0053`, deux numéros que `main` a pris ensuite. Il porte
+désormais `0052d` : les numéros de `main` ne changent plus dans la démo. Une base déjà en ligne est
+renotée d'après ce qu'elle contient vraiment, puis `alembic upgrade head` applique ce qui manque :
+- `0041` sans la `0041` de `main` : `0040` ;
+- `0054` sans les corrections de dépense (`0054` de `main`) : elle s'arrête aux sujets, `0053` ;
+- `0053` sans les sujets (`0053` de `main`) : elle s'arrête au suivi des imports, `0052d`.
+Lancé par `start-render.sh` avant les migrations ; sans effet partout ailleurs.
 """
 
 import logging
@@ -20,16 +23,25 @@ def renumber(connection: Connection) -> bool:
     def there(table: str) -> bool:
         return connection.scalar(text("SELECT to_regclass(:t)"), {"t": table}) is not None
 
-    if (
-        not there("jini.alembic_version")
-        or not there("jini.demo_fixture_runs")
-        or there("jini.vault_reading_requests")
-    ):
+    if not there("jini.alembic_version") or not there("jini.demo_fixture_runs"):
         return False
-    changed = connection.execute(
-        text("UPDATE jini.alembic_version SET version_num = '0040' WHERE version_num = '0041'")
+    version = connection.scalar(text("SELECT version_num FROM jini.alembic_version"))
+    titled = connection.scalar(
+        text(
+            "SELECT count(*) FROM pg_attribute WHERE attrelid = to_regclass('jini.messages') "
+            "AND attname = 'title' AND NOT attisdropped"
+        )
     )
-    return changed.rowcount == 1
+    if version == "0041" and not there("jini.vault_reading_requests"):
+        real = "0040"
+    elif version == "0054" and not there("jini.expense_corrections"):
+        real = "0053"
+    elif version == "0053" and not titled:
+        real = "0052d"
+    else:
+        return False
+    connection.execute(text("UPDATE jini.alembic_version SET version_num = :v"), {"v": real})
+    return True
 
 
 def main() -> None:
@@ -41,7 +53,7 @@ def main() -> None:
     try:
         with engine.begin() as connection:
             if renumber(connection):
-                logger.info("Démo : base remise au numéro 0040 avant les migrations de main")
+                logger.info("Démo : base renotée avant les migrations de main")
     finally:
         engine.dispose()
 

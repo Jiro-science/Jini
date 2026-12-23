@@ -29,11 +29,19 @@ from jini.capital.service import (
     positions,
     shareholder_users,
 )
+from jini.commitments.service import outdated_expenses
 from jini.commitments.service import states as commitment_states
 from jini.db.session import db_session
-from jini.expenses.models import Expense, ExpenseEvent, ExpenseFile, ExpensePayment
+from jini.expenses.models import (
+    Expense,
+    ExpenseCorrection,
+    ExpenseCorrectionDecision,
+    ExpenseEvent,
+    ExpenseFile,
+    ExpensePayment,
+)
 from jini.expenses.service import as_policy as expense_as_policy
-from jini.expenses.service import circuit_for
+from jini.expenses.service import circuit_for, corrections_of
 from jini.expenses.service import events_of as expense_events_of
 from jini.expenses.service import threshold as expense_threshold
 from jini.identity.permissions import (
@@ -46,6 +54,7 @@ from jini.identity.permissions import (
 )
 from jini.identity.sessions import CurrentSession, now
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, validated_at
+from jini.policies.expense_corrections import may_decide as may_decide_correction
 from jini.policies.expenses import Circuit as ExpenseCircuit
 from jini.policies.expenses import may_decide as may_decide_expense
 from jini.policies.expenses import may_settle as may_settle_expense
@@ -169,7 +178,8 @@ def todo(
                 )
     tasks += _expense_tasks(db, me, instant, request.app.state.settings)
     # Engagements (§6.D) : « Toujours utile ? » en attente du référent.
-    for state in commitment_states(db):
+    commitments = commitment_states(db)
+    for state in commitments:
         if state.commitment.referent_id == me and state.pending_deadline(instant.date()):
             tasks.append(
                 Task(
@@ -179,6 +189,20 @@ def todo(
                     due_at=None,
                 )
             )
+
+    # Dépenses créées avec un montant remplacé depuis (#213) : la finance les refuse, les annule ou
+    # propose une correction si elles sont payées.
+    if me in (role_holders.finance or role_holders.presidents):
+        tasks += [
+            Task(
+                kind="commitment_expense_outdated",
+                path="/engagements",
+                resource_id=commitment_id,
+                due_at=None,
+            )
+            for commitment_id, expenses in outdated_expenses(db, commitments).items()
+            if any(not e.correcting for e in expenses)
+        ]
 
     # Coffre-fort (#169) : documents à lire, échéance la plus proche d'abord.
     tasks += [
@@ -270,6 +294,30 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
             tasks.append(
                 Task(kind="expense_pay", path="/expenses", resource_id=row.id, due_at=None)
             )
+    # Corrections de dépenses payées, à valider par le Président (ADR-0055).
+    waiting = list(
+        db.scalars(
+            select(Expense).where(
+                Expense.id.in_(
+                    select(ExpenseCorrection.expense_id).where(
+                        ~exists().where(
+                            ExpenseCorrectionDecision.correction_id == ExpenseCorrection.id
+                        )
+                    )
+                )
+            )
+        )
+    )
+    corrections = corrections_of(db, [row.id for row in waiting])
+    presidents = holders(db, at).presidents if waiting else frozenset()
+    tasks += [
+        Task(kind="expense_correction", path="/expenses", resource_id=row.id, due_at=None)
+        for row in waiting
+        if any(
+            may_decide_correction(me, c.policy, row.author_id, presidents).allowed
+            for c in corrections[row.id]
+        )
+    ]
     missing = db.scalars(select(Expense.id).where(Expense.author_id == me, ~rejected, ~has_file))
     tasks += [
         Task(kind="expense_receipt_missing", path="/expenses", resource_id=expense_id, due_at=None)

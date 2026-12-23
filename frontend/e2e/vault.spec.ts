@@ -4,6 +4,8 @@
 // Les règles (public, versions, lien à usage unique, audit) sont vérifiées par test_vault.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -113,7 +115,7 @@ test('an identity document concerns one person, never everyone', async ({ page }
   await page.getByTestId('vault-new').click()
   const form = page.getByTestId('vault-add')
   await form.locator('input[name=title]').fill('Pièce du gérant')
-  await form.getByRole('combobox').first().selectOption('official_id')
+  await choose(form, 'category', 'official_id')
   await page.getByTestId('vault-concerns').selectOption('u-1')
   await expect(page.getByTestId('vault-sensitive')).toHaveCount(0) // toujours sensible
   await expect(page.getByTestId('vault-audience-form').getByLabel('Tout le monde')).toHaveCount(0)
@@ -227,3 +229,34 @@ const EMPTY_VIEW = {
   sensitive_by_default: [],
   alert_days: 30,
 }
+
+test('chips and search narrow the list, with their count', async ({ page }) => {
+  await mock(page, false)
+  await page.route('**/api/vault', (route) =>
+    json(route, 200, {
+      documents: [
+        { ...DOCUMENT, audience: null },
+        { ...DOCUMENT, id: 'v-2', title: 'Bail du dépôt', category: 'contract', expiry: 'ok' },
+        { ...DOCUMENT, id: 'v-3', title: 'Contrat du garage', category: 'contract', expiry: 'ok' },
+      ],
+      can_add: false,
+      categories: [],
+      roles: [],
+      departments: [],
+      people: [],
+      suggested: {},
+      sensitive_by_default: [],
+      alert_days: 30,
+    }),
+  )
+  await page.goto('/coffre-fort')
+  const lines = page.getByTestId('vault-document')
+  await expect(lines).toHaveCount(3)
+  const contracts = page.getByTestId('vault-filters-contract')
+  await expect(contracts).toContainText('2')
+  await contracts.click()
+  await expect(contracts).toHaveAttribute('aria-pressed', 'true')
+  await expect(lines).toHaveCount(2)
+  await page.getByTestId('vault-filters-search').fill('depot')
+  await expect(lines).toHaveText(/Bail du dépôt/)
+})

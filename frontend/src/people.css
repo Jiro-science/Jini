@@ -190,7 +190,16 @@
   }
 
   .org-branches .org-person {
+    gap: 0.6rem;
     margin-top: 1.25rem;
+    padding: 0.7rem 0.6rem;
+  }
+
+  /* Le portrait cède la place au nom : un nom ne se coupe pas au milieu d'un mot. */
+  .org-branches .portrait {
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 0.85rem;
   }
 
   .org-branches .org-person::before {
@@ -227,6 +236,7 @@
 }
 
 .people > li {
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 0.9rem;
