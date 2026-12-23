@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 // Les tests visent la pile complète (Caddy + API) lancée par Docker Compose.
 // JINI_BASE_URL permet de viser une autre adresse (par exemple le serveur de développement Vite).
-const WRITING = '**/messaging-composer.spec.ts'
+const WRITING = '**/messaging-{composer,topics}.spec.ts'
 
 export default defineConfig({
   testDir: './e2e',

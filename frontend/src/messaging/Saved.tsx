@@ -58,6 +58,7 @@ export default function Saved({
                   <small>
                     {titleOf(hit.conversation_id)}, {formatWhen(hit.at)}
                   </small>
+                  {hit.title && <b>{hit.title}</b>}
                   <span>{withoutMarks(hit.excerpt)}</span>
                 </button>
                 <button type="button" onClick={() => letGo(hit)} data-testid="saved-remove">

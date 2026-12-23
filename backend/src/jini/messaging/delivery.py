@@ -8,7 +8,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from jini.messaging import push, service, threads
-from jini.messaging.access import FORMER, names
+from jini.messaging.access import FORMER, headed, names, title_of
+from jini.messaging.cipher import Cipher
 from jini.messaging.models import Mention, Message
 
 PRIORITY_LABELS = {"important": "Important", "urgent": "Urgent"}
@@ -47,7 +48,7 @@ def mention(db: Session, seen: service.Seen, row: Message, body: str, at: dateti
         )
 
 
-def announce(db: Session, seen: service.Seen, row: Message, body: str) -> Notice:
+def announce(db: Session, box: Cipher, seen: service.Seen, row: Message, body: str) -> Notice:
     """Lu par son auteur, annoncé aux pages ouvertes ; la notification part après la validation."""
     where = {}
     if row.thread_id is None:
@@ -65,4 +66,7 @@ def announce(db: Session, seen: service.Seen, row: Message, body: str) -> Notice
         title = f"{PRIORITY_LABELS[row.priority]} · {title}"
     # Une carte ne montre rien de la fiche : la notification part à des droits différents.
     empty = "Élément de Jini partagé" if row.card_kind else "Fichier joint"
-    return Notice(row.id, title, push.plain(body, known) or empty)
+    # Le sujet, ou celui sous lequel on répond.
+    topic = row if row.thread_id is None else db.get(Message, row.thread_id)
+    subject = title_of(box, topic) if topic else None
+    return Notice(row.id, title, push.plain(headed(subject, body or empty), known))

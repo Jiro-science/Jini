@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type PointerEvent } from 'react'
 
 import { formatClock, formatMoment } from './dates'
 import Card from './Card'
@@ -64,6 +64,9 @@ function Files({ files }: { files: Attachment[] }) {
   )
 }
 
+const HOLD = 500
+const QUICK = REACTIONS.slice(0, 3)
+
 export default function MessageItem({
   message,
   author,
@@ -72,6 +75,7 @@ export default function MessageItem({
   first,
   fresh,
   dated = false,
+  channel = false,
   nameOf,
   canAct,
   highlighted,
@@ -90,8 +94,10 @@ export default function MessageItem({
   first: boolean
   /** Arrivé pendant la lecture. */
   fresh: boolean
-  /** Heure avec le jour : réponse d'une publication. */
+  /** Heure avec le jour : réponse sous un message. */
   dated?: boolean
+  /** Dans un canal : réactions rapides au survol, appui long au téléphone. */
+  channel?: boolean
   nameOf: (id: string) => string
   canAct: boolean
   highlighted: boolean
@@ -108,12 +114,41 @@ export default function MessageItem({
     () => new Set(message.reactions.map((r) => `${r.reaction}-${r.people.length}`)),
   )
   const [wasPinned] = useState(message.pinned)
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null)
+  const actionable = !message.deleted || message.author_id !== me
+  function letGo() {
+    if (hold.current) window.clearTimeout(hold.current.timer)
+    hold.current = null
+  }
+  const touch =
+    channel && actionable
+      ? {
+          onPointerDown: (event: PointerEvent) => {
+            letGo()
+            if (event.pointerType !== 'touch' || (event.target as Element).closest('a, button'))
+              return
+            const timer = window.setTimeout(() => {
+              hold.current = null
+              onMore()
+            }, HOLD)
+            hold.current = { timer, x: event.clientX, y: event.clientY }
+          },
+          // Le doigt glisse : la page défile.
+          onPointerMove: (event: PointerEvent) => {
+            const from = hold.current
+            if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 10) letGo()
+          },
+          onPointerUp: letGo,
+          onPointerCancel: letGo,
+        }
+      : {}
   const name = author ? fullName(author) : nameOf(message.author_id)
   return (
     <li
       id={`message-${message.id}`}
       className={`message${first ? ' first' : ''}${highlighted ? ' highlighted' : ''}${fresh ? ' fresh' : ''}`}
       data-testid="message"
+      {...touch}
     >
       {first ? <PersonFace person={author} /> : <span className="message-gap" aria-hidden />}
       <div className="message-main">
@@ -143,6 +178,11 @@ export default function MessageItem({
               <small className="message-forwarded" data-testid="message-forwarded">
                 <Icon name="forward" /> Transféré, écrit par {nameOf(message.forwarded_author)}
               </small>
+            )}
+            {message.title && (
+              <h3 className="message-title" data-testid="message-title">
+                {message.title}
+              </h3>
             )}
             {reply && (
               <button type="button" className="message-reply" onClick={() => onJump(reply.id)}>
@@ -200,12 +240,41 @@ export default function MessageItem({
         )}
       </div>
       {/* Un message supprimé se signale encore : le supprimer ne l'efface pas aussitôt. */}
-      {(!message.deleted || message.author_id !== me) && (
+      {actionable && (
         <div className="message-tools">
           {canAct && !message.deleted && (
-            <button type="button" className="icon-button" aria-label="Répondre" onClick={onReply}>
-              <Icon name="reply" />
-            </button>
+            <>
+              {channel &&
+                QUICK.map(({ code, sign, label }) => {
+                  const mine = message.reactions.some(
+                    (r) => r.reaction === code && r.people.includes(me),
+                  )
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      className="icon-button pointer-only"
+                      aria-label={label}
+                      title={label}
+                      aria-pressed={mine}
+                      onClick={() => onReact(code, !mine)}
+                      data-testid={`quick-${code}`}
+                    >
+                      <span aria-hidden>{sign}</span>
+                    </button>
+                  )
+                })}
+              <button
+                type="button"
+                className={`icon-button pointer-only${channel ? ' written' : ''}`}
+                aria-label="Répondre"
+                onClick={onReply}
+                data-testid="message-answer"
+              >
+                <Icon name={channel ? 'thread' : 'reply'} />
+                {channel && 'Répondre'}
+              </button>
+            </>
           )}
           <button
             type="button"

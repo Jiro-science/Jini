@@ -102,6 +102,22 @@ def _threads(db: Session, me: uuid.UUID, where: ColumnElement[bool]) -> dict[uui
     return {row[0]: Thread(row[0], row[1], row[2], row[3], row[4], row[5]) for row in rows}
 
 
+def repliers(
+    db: Session, roots: Sequence[uuid.UUID], count: int
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Les dernières personnes qui ont répondu sous chaque message."""
+    found: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for root, author in db.execute(
+        select(Message.thread_id, Message.author_id)
+        .where(Message.thread_id.in_(roots), Message.deleted_at.is_(None))
+        .group_by(Message.thread_id, Message.author_id)
+        .order_by(func.max(Message.seq).desc())
+    ):
+        if root is not None and len(people := found.setdefault(root, [])) < count:
+            people.append(author)
+    return found
+
+
 def latest(
     db: Session, roots: Sequence[uuid.UUID], count: int, hidden_until: int
 ) -> Sequence[Message]:

@@ -30,6 +30,7 @@ export default function DetailsPanel({
   nameOf,
   onClose,
   onThread,
+  onTopics,
   onLeft,
   onChanged,
 }: {
@@ -41,6 +42,7 @@ export default function DetailsPanel({
   nameOf: (id: string) => string
   onClose: () => void
   onThread: (root: string) => void
+  onTopics: () => void
   onLeft: () => void
   onChanged: () => void
 }) {
@@ -98,6 +100,12 @@ export default function DetailsPanel({
           >
             Marquer comme non lue
           </button>
+
+          {line.kind === 'channel' && (
+            <button type="button" onClick={onTopics} data-testid="detail-topics">
+              Tous les sujets
+            </button>
+          )}
 
           {detail.threads.length > 0 && (
             <section>

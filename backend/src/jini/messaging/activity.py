@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, aliased
 from jini.http.rate_limit import RateLimit
 from jini.identity.sessions import now
 from jini.messaging import service, threads
-from jini.messaging.access import DB, Reader, Writer, body_of, cipher, names
+from jini.messaging.access import DB, Reader, Writer, body_of, cipher, names, title_of
 from jini.messaging.models import (
     Conversation,
     ConversationState,
@@ -55,6 +55,8 @@ class ActivityItem(BaseModel):
     thread_id: uuid.UUID | None = None
     # Début du message ; vide pour une arrivée.
     excerpt: str | None = None
+    # Titre du sujet, ou de celui sous lequel on a répondu.
+    title: str | None = None
     reaction: str | None = None
     # Arrivée : dans l'équipe, ou dans un groupe avec l'historique d'une conversation à deux.
     team_id: uuid.UUID | None = None
@@ -254,8 +256,18 @@ def activity(request: Request, session: Reader, db: DB) -> ActivityOut:
     box, known = cipher(request), names(db)
     me = service.person(db, session.user_id, at)
     found = []
-    for item, row in items(db, me, at):
+    listed = items(db, me, at)
+    roots = {
+        m.id: m
+        for m in db.scalars(
+            select(Message).where(
+                Message.id.in_({row.thread_id for _, row in listed if row and row.thread_id})
+            )
+        )
+    }
+    for item, row in listed:
         if row is not None:
+            item.title = title_of(box, roots[row.thread_id] if row.thread_id else row)
             text = plain(body_of(box, row) or "", known)
             item.excerpt = text or ("Élément de Jini" if row.card_kind else "Fichier joint")
         found.append(item)

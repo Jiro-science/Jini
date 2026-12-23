@@ -1139,23 +1139,9 @@ label.check > span > small {
   font-size: 0.9rem;
 }
 
-/* Canal en publications : le message et ses réponses dans un même cadre. */
-.thread-messages > ol.posts {
-  display: grid;
-  gap: 0.9rem;
-}
-
-.posts .thread-day,
-.posts .thread-new {
-  margin: 0.3rem 0 0;
-}
-
+/* Canal : des messages simples, et des cartes pour les sujets avec titre (étape F5). */
 .post {
   min-width: 0;
-  padding: 0.5rem 0.5rem 0.7rem;
-  border: 1px solid var(--ligne);
-  border-radius: var(--rayon-panneau);
-  background: var(--surface);
 }
 
 .post ol {
@@ -1164,14 +1150,34 @@ label.check > span > small {
   list-style: none;
 }
 
-.post .message.first {
+.topic {
+  margin: 0.9rem 0;
+  padding: 0.5rem 0.5rem 0.7rem;
+  border: 1px solid var(--ligne);
+  border-left: 0.3rem solid var(--primaire);
+  border-radius: var(--rayon-panneau);
+  background: var(--surface);
+}
+
+.topic > ol > .message.first {
   margin-top: 0;
 }
 
+.message-title {
+  margin: 0.1rem 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+/* Sous le texte du message : son portrait fait 2,5rem. */
+.replies,
+.replies-preview:not(.button, .nav-link) {
+  margin: 0.35rem 0.4rem 0.35rem 3.6rem;
+}
+
 .replies {
-  margin: 0.4rem 0.4rem 0 3.6rem;
-  padding-top: 0.4rem;
-  border-top: 1px solid var(--ligne);
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--ligne);
 }
 
 .replies .portrait {
@@ -1184,29 +1190,72 @@ label.check > span > small {
   padding: 0.3rem 0.2rem;
 }
 
+.replies-preview:not(.button, .nav-link),
 .replies-toggle:not(.button, .nav-link),
 .replies-more:not(.button, .nav-link) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.25rem;
-  margin: 0;
   padding: 0 0.3rem;
   border: 0;
   background: none;
   color: var(--primaire);
   font-size: 0.92rem;
+  font-weight: 400;
 }
 
-.replies-toggle .icon {
+.replies-toggle:not(.button, .nav-link),
+.replies-more:not(.button, .nav-link) {
+  margin: 0;
+}
+
+.replies-preview:not(.button, .nav-link) {
+  max-width: min(40rem, calc(100% - 4rem));
+  padding: 0 0.7rem;
+  background: var(--surface-douce);
+  text-align: left;
+}
+
+.replies-preview > * {
+  flex: none;
+}
+
+.replies-preview .pill {
+  margin: 0;
+}
+
+:is(.replies-toggle, .replies-preview, .reply-notice) .icon {
+  flex: none;
   width: 1.1rem;
   height: 1.1rem;
 }
 
-.replies-toggle .count {
-  margin: 0;
-  background: var(--primaire);
-  color: var(--sur-primaire);
+.replies-faces {
+  display: flex;
+}
+
+.replies-faces .face + .face {
+  margin-left: -0.35rem;
+}
+
+:is(.replies-faces, .reply-notice) .portrait {
+  width: 1.4rem;
+  height: 1.4rem;
+  font-size: 0.55rem;
+}
+
+.replies-last {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--discret);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.replies-last strong {
+  color: var(--texte);
 }
 
 .replies-open {
@@ -1214,25 +1263,186 @@ label.check > span > small {
   transform-origin: top;
 }
 
-.replies-answer:not(.button, .nav-link) {
-  display: block;
-  width: 100%;
-  min-height: 2.5rem;
+.replies .composer {
   margin: 0.3rem 0 0;
-  padding: 0 0.9rem;
-  border-color: var(--ligne);
+}
+
+/* Ligne de rappel : discrète, à l'heure de la réponse. */
+.reply-notice button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.25rem;
+  margin: 0.4rem 0;
+  padding: 0 0.4rem 0 3.6rem;
+  border: 0;
   background: none;
   color: var(--discret);
+  font-size: 0.9rem;
   font-weight: 400;
   text-align: left;
 }
 
-.replies-answer:not(.button, .nav-link):hover {
-  border-color: var(--bord-champ);
+.reply-notice button:not(.button, .nav-link):hover {
+  background: var(--surface-douce);
 }
 
-.replies .composer {
-  margin: 0.3rem 0 0;
+.reply-notice button > span:not(.face) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reply-notice strong {
+  color: var(--texte);
+}
+
+.reply-notice b {
+  color: var(--primaire);
+}
+
+.reply-notice time {
+  flex: none;
+  font-size: 0.78rem;
+}
+
+.topic-band {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--ligne);
+  background: var(--surface-douce);
+}
+
+.topic-band > strong {
+  flex: none;
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.topic-band ul {
+  display: flex;
+  flex: 1;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.15rem;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.topic-band .chip:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 16rem;
+}
+
+.topic-band .chip[data-unread='true']:not(.button, .nav-link) {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+  color: var(--primaire);
+}
+
+.topic-band .chip .icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.topic-band .chip > span:not(.count) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.topic-band, .topic-list) .count {
+  flex: none;
+  margin: 0;
+  background: var(--primaire);
+  color: var(--sur-primaire);
+}
+
+.topic-all:not(.button, .nav-link) {
+  flex: none;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0 0.3rem;
+  border: 0;
+  background: none;
+  color: var(--primaire);
+  font-size: 0.88rem;
+}
+
+.topic-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic-list button:not(.button, .nav-link) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border-color: var(--ligne);
+  background: none;
+  color: var(--texte);
+  text-align: left;
+}
+
+.topic-list strong {
+  overflow-wrap: anywhere;
+}
+
+.topic-list small {
+  flex-basis: 100%;
+  color: var(--discret);
+  font-weight: 400;
+}
+
+input.topic-title {
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.5rem 1rem 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 700;
+  outline: 0;
+}
+
+.title-button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  margin: 0 0.25rem;
+  padding: 0 0.6rem;
+  border: 1px dashed var(--bord-champ);
+  background: none;
+  color: var(--texte);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.title-button[aria-pressed='true']:not(.button, .nav-link) {
+  border: 1px solid var(--primaire);
+  background: var(--primaire-doux);
+  color: var(--primaire);
+}
+
+.title-button .icon {
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .message-mark.new {
@@ -1966,8 +2176,23 @@ a.message-card:hover {
   height: 2.25rem;
 }
 
-.message-tools [aria-label='Répondre'] {
+.message-tools .pointer-only:not(.button, .nav-link) {
   display: none;
+}
+
+.message-tools .written:not(.button, .nav-link) {
+  gap: 0.4rem;
+  padding: 0 0.6rem;
+  color: var(--primaire);
+  font-size: 0.9rem;
+}
+
+/* Au doigt, un appui long ouvre les actions au lieu de choisir du texte. */
+@media (pointer: coarse) {
+  .post .message {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1989,7 +2214,7 @@ a.message-card:hover {
     opacity: 0;
   }
 
-  .message-tools [aria-label='Répondre'] {
+  .message-tools .pointer-only:not(.button, .nav-link) {
     display: inline-flex;
   }
 
@@ -2224,6 +2449,7 @@ a.message-card:hover {
 
 .composer-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   padding: 0.25rem 0.35rem 0.35rem;
 }
@@ -2584,7 +2810,7 @@ a.message-card:hover {
 /* Conversation ouverte au téléphone : par-dessus la barre du bas, donc hors d'un calque à part. */
 /* Téléphone : l'icône seule, le mot reste lu par un lecteur d'écran. */
 @media (max-width: 30rem) {
-  .send-label {
+  :is(.send-label, .title-button > span, .topic-band > strong) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2592,15 +2818,69 @@ a.message-card:hover {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+
+  .replies,
+  .replies-preview:not(.button, .nav-link) {
+    margin-left: 0.9rem;
+  }
+
+  .replies-preview:not(.button, .nav-link) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    max-width: calc(100% - 1.3rem);
+    padding: 0.35rem 0.7rem;
+  }
+
+  .replies-last {
+    flex-basis: 100%;
+  }
+
+  /* La saisie prend toute la largeur de la carte. */
+  .replies {
+    margin-inline: 0.2rem 0;
+    padding-left: 0.4rem;
+  }
+
+  .title-button:not(.button, .nav-link) {
+    gap: 0.2rem;
+    margin: 0;
+  }
+
+  .reply-notice button > span:not(.face) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .reply-notice button:not(.button, .nav-link) {
+    padding-left: 0.4rem;
+  }
 }
 
 @media (max-width: 59.99rem) {
   .composer-tools .icon-button:not(.button, .nav-link) {
-    min-width: 2.5rem;
+    min-width: 2.25rem;
+    padding-inline: 0;
   }
 
   .messaging[data-open='true'] {
     isolation: auto;
+  }
+}
+
+/* Petit téléphone : la barre d'écriture tient sur une ligne. */
+@media (max-width: 23.5rem) {
+  .composer-tools .icon-button:not(.button, .nav-link) {
+    min-width: 2rem;
+  }
+
+  .composer-tools .button {
+    padding-inline: 0.8rem;
+  }
+
+  .priority-button .icon {
+    display: none;
   }
 }
 

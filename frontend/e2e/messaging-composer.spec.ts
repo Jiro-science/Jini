@@ -2,7 +2,7 @@
 // qu'elle écrit, et le texte exact qui part. Les droits sont vérifiés par test_messaging_*.py.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import { ME, OTHER, OVERVIEW, signIn } from './messaging.ts'
+import { ME, message, OTHER, OVERVIEW, signIn } from './messaging.ts'
 
 const TALK = '00000000-0000-4000-8000-0000000000aa'
 const POLL = '00000000-0000-4000-8000-0000000000bb'
@@ -25,28 +25,6 @@ const GROUP = {
   hidden: false,
   notify: 'all',
 }
-
-const message = (id: string, seq: number, body: string, more: object = {}) => ({
-  id,
-  seq,
-  author_id: ME,
-  body,
-  deleted: false,
-  edited: false,
-  pinned: false,
-  at: '2026-12-23T08:00:00Z',
-  reply_to: null,
-  attachments: [],
-  reactions: [],
-  priority: 'normal',
-  card: null,
-  forwarded_author: null,
-  saved: false,
-  poll: null,
-  thread_id: null,
-  thread: null,
-  ...more,
-})
 
 const poll = (first: string[], second: string[], closed_at: string | null = null) => ({
   options: [
@@ -75,6 +53,7 @@ async function open(page: Page, first: object = message('m-1', 1, 'Bonjour')) {
         calls: ['all'],
         pinned: [],
         threads: [],
+        topics: [],
         department_id: null,
         tabs: [],
         read_until: [],
@@ -87,7 +66,7 @@ async function open(page: Page, first: object = message('m-1', 1, 'Bonjour')) {
     const path = new URL(request.url()).pathname.split(`${TALK}/`)[1] ?? ''
     if (request.method() === 'GET')
       return route.fulfill({
-        json: { messages: [first], replies: [], has_older: false, has_newer: false },
+        json: { messages: [first], replies: [], notices: [], has_older: false, has_newer: false },
       })
     const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
     if (path === 'messages') {
@@ -454,7 +433,7 @@ test('a sent or planned message is corrected with its formatting', async ({ page
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type(' jaunes')
   await page.getByTestId('message-send').click()
-  await expect.poll(() => edits).toEqual([{ body: `${body} jaunes` }])
+  await expect.poll(() => edits).toEqual([{ body: `${body} jaunes`, title: '' }])
 
   const planned = {
     id: 'p-1',

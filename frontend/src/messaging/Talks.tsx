@@ -226,7 +226,8 @@ export default function Talks({
                           <span className="conversation-main">
                             <strong>{line && titleOf(line)}</strong>
                             <span>
-                              {nameOf(hit.author_id)} : {withoutMarks(hit.excerpt)}
+                              {nameOf(hit.author_id)} : {hit.title && <b>{hit.title} : </b>}
+                              {withoutMarks(hit.excerpt)}
                             </span>
                           </span>
                           <small>{formatWhen(hit.at)}</small>

@@ -1,7 +1,7 @@
 // Messagerie (SPEC §6.L, #191), sans rien simuler : deux personnes du jeu de démonstration, deux
 // navigateurs, le vrai temps réel à travers Caddy. Les droits et le périmètre sont vérifiés par
 // test_messaging.py ; ici, ce que les deux personnes voient.
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 
 import { signInAtZitadel } from '../zitadel.ts'
 
@@ -299,7 +299,18 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await expect(other.getByTestId('own-status')).not.toContainText('En rendez-vous')
 })
 
-test('a post with its replies, then a poll', async ({ browser }, info) => {
+/** « Répondre » : au survol, ou dans les actions du message au téléphone. */
+async function answer(message: Locator, phone: boolean) {
+  if (!phone) {
+    await message.getByTestId('message').first().hover()
+    await message.getByTestId('message-answer').first().click()
+    return
+  }
+  await message.getByTestId('message-more').first().click()
+  await message.page().getByTestId('message-reply').click()
+}
+
+test('a topic with its replies, then a poll', async ({ browser }, info) => {
   test.setTimeout(180_000)
   const one = await person(browser, 'salarie')
   const other = await person(browser, 'commercial')
@@ -308,18 +319,29 @@ test('a post with its replies, then a poll', async ({ browser }, info) => {
 
   // Le canal de toute l'entreprise, chez les deux personnes.
   await openChannel(one, "Toute l'entreprise")
+  await one.getByTestId('add-title').click()
+  await one.getByTestId('topic-title').fill(`Sujet ${text}`)
   await write(one, text)
-  await expect(post(one)).toBeVisible()
+  await expect(post(one).getByTestId('message-title')).toHaveText(`Sujet ${text}`)
   await openChannel(other, "Toute l'entreprise")
+  await expect(other.getByTestId('topic-chip').filter({ hasText: text })).toBeVisible()
 
-  // Une réponse reste sous la publication, dans son cadre, chez les deux personnes.
-  await post(other).getByTestId('answer').click()
+  // Une réponse reste sous son message, chez les deux personnes, et se signale dans la discussion.
+  await expect(post(other).getByTestId('message-field')).toHaveCount(0)
+  await answer(post(other), info.project.name === 'telephone')
   await post(other).getByTestId('message-field').fill(`Réponse ${text}`)
   await post(other).getByTestId('message-send').click()
   await expect(post(one)).toHaveCount(1)
+  await expect(post(one).getByTestId('replies-toggle')).toContainText(`Réponse ${text}`)
+  await expect(post(one).getByTestId('replies-new')).toHaveText('1 nouvelle')
+  const notice = one.getByTestId('reply-notice').filter({ hasText: `Sujet ${text}` })
+  await expect(notice).toContainText('a répondu dans')
+  await notice.click()
   await expect(post(one).getByTestId('replies')).toContainText(`Réponse ${text}`)
-  await expect(post(one).getByTestId('replies-toggle')).toContainText('1 réponse')
-  await post(one).getByTestId('answer').click()
+  // Lue : la pastille du bandeau disparaît.
+  await expect(
+    one.getByTestId('topic-chip').filter({ hasText: text }).locator('.count'),
+  ).toHaveCount(0)
   await post(one).getByTestId('message-field').fill(`Merci ${text}`)
   await post(one).getByTestId('message-send').click()
   await expect(post(other).getByTestId('replies')).toContainText(`Merci ${text}`)
@@ -327,7 +349,7 @@ test('a post with its replies, then a poll', async ({ browser }, info) => {
 
   // Repliées, puis retrouvées par la recherche.
   await post(other).getByTestId('replies-toggle').click()
-  await expect(post(other)).not.toContainText('Merci')
+  await expect(post(other).getByTestId('replies')).toHaveCount(0)
   await lists(other, 'talks')
   await other.getByTestId('message-search').fill(`Merci ${text}`)
   await other.getByTestId('search-hit').first().click()

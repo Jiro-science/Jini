@@ -122,7 +122,12 @@ export default function Activity({
                         .filter(Boolean)
                         .join(' · ')}
                     </small>
-                    {item.excerpt && <small>« {withoutMarks(item.excerpt)} »</small>}
+                    {item.excerpt && (
+                      <small>
+                        {item.title && item.kind !== 'reply' && <b>{item.title} : </b>}«{' '}
+                        {withoutMarks(item.excerpt)} »
+                      </small>
+                    )}
                   </span>
                   {item.unread && (
                     <span className="activity-new">
@@ -197,6 +202,12 @@ function happened(
     case 'everyone':
       return 'a prévenu tout le monde'
     case 'reply':
+      if (item.thread_id && item.title)
+        return (
+          <>
+            a répondu dans <strong>{item.title}</strong>
+          </>
+        )
       return item.thread_id ? 'a répondu dans un fil que vous suivez' : 'vous a répondu'
     case 'important':
       return 'a envoyé un message important'

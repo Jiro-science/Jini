@@ -31,6 +31,29 @@ export const OVERVIEW = {
   activity: 0,
 }
 
+export const message = (id: string, seq: number, body: string, more: object = {}) => ({
+  id,
+  seq,
+  author_id: ME,
+  title: null as string | null,
+  body,
+  deleted: false,
+  edited: false,
+  pinned: false,
+  at: '2026-12-23T08:00:00Z',
+  reply_to: null,
+  attachments: [],
+  reactions: [],
+  priority: 'normal',
+  card: null,
+  forwarded_author: null,
+  saved: false,
+  poll: null,
+  thread_id: null,
+  thread: null,
+  ...more,
+})
+
 export async function signIn(page: Page, overview: object) {
   await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }))
   await page.route('**/api/auth/session', (route) =>

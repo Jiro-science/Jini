@@ -125,6 +125,7 @@ export function PastMessages({
           <li key={m.id} data-testid="former-message">
             <strong>{nameOf(m.author_id)}</strong> <small>{formatDate(m.at)}</small>
             {m.forwarded_author && <p>Transféré, écrit par {nameOf(m.forwarded_author)}</p>}
+            {m.title && <h3 className="message-title">{m.title}</h3>}
             {m.deleted ? (
               <p className="message-deleted">Message supprimé</p>
             ) : (
