@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from jini.assets.routes import router as assets_router
 from jini.bootstrap.routes import router as bootstrap_router
 from jini.budgets.routes import router as budgets_router
+from jini.capital.amounts import AmountTooSmallError
 from jini.capital.contributions import router as contributions_router
 from jini.capital.export_routes import router as export_router
 from jini.capital.import_routes import router as import_router
@@ -34,7 +35,7 @@ from jini.guide.routes import router as guide_router
 from jini.health.routes import router as health_router
 from jini.http.frontend import Frontend
 from jini.http.origin import OriginCheck
-from jini.http.request import RequestHandling, validation_error_handler
+from jini.http.request import RequestHandling, amount_too_small_handler, validation_error_handler
 from jini.http.route_check import check_routes
 from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
@@ -167,6 +168,7 @@ def create_app(
     app.include_router(messaging_former_router, prefix=API_PREFIX)
     app.include_router(message_reports_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(AmountTooSmallError, amount_too_small_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et
     # erreurs inattendues → contrôle d'origine → routes.

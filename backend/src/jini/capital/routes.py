@@ -48,6 +48,7 @@ from jini.capital.service import (
     shareholder_ranks,
     shareholder_users,
 )
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.files.models import StoredFile
@@ -432,8 +433,8 @@ class MovementIn(BaseModel):
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=2)
     currency: Currency
     amount_original: Decimal = Field(ge=0, max_digits=20, decimal_places=2)
-    due_date: date | None = None
-    occurred_on: date
+    due_date: EntryDate | None = None
+    occurred_on: EntryDate
     rationale: str = Field(max_length=500)
     file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     # Apport en nature valorisé par accord unanime : la décision qui le constate (§6.B).

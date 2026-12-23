@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, record_event
 from jini.budgets.models import DepartmentBudget
 from jini.budgets.service import first_day, history, lines
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.expenses.service import CHAIN, departments_of, heads_of
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
@@ -65,7 +66,7 @@ class HistoryView(BaseModel):
 
 class BudgetIn(BaseModel):
     department_id: uuid.UUID
-    month: date
+    month: EntryDate
     amount_xaf: Decimal = Field(ge=0, max_digits=18, decimal_places=0)
     rationale: str = Field(max_length=500)
 

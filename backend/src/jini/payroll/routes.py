@@ -37,6 +37,7 @@ from jini.audit.journal import Category, record_event
 from jini.budgets.service import budgets_of
 from jini.capital.models import Shareholder
 from jini.capital.notify import notify
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.documents import engine
 from jini.documents.builtin import PAYSLIP
@@ -159,8 +160,8 @@ class ContractIn(BaseModel):
     job_title: str = Field(min_length=2, max_length=120)
     department_id: uuid.UUID | None = None
     contract_type: Literal["permanent", "fixed_term", "internship", "other"]
-    hired_on: date
-    ended_on: date | None = None
+    hired_on: EntryDate
+    ended_on: EntryDate | None = None
     base_salary_xaf: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     rationale: str = Field(min_length=3, max_length=500)
 

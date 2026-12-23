@@ -16,6 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from jini.capital.amounts import AmountTooSmallError
 from jini.http.asgi import replace_headers, send_json
 
 logger = logging.getLogger("jini.request")
@@ -96,3 +97,11 @@ async def validation_error_handler(_request: Request, exc: Exception) -> JSONRes
         for detail in exc.errors()
     ]
     return JSONResponse(status_code=422, content={"detail": fields})
+
+
+async def amount_too_small_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """422 pour un montant qui vaut zéro franc une fois arrondi, quelle que soit la page."""
+    if not isinstance(exc, AmountTooSmallError):
+        raise exc
+    detail = {"code": "amount_invalid", "message": "Le montant vaut moins d'un franc."}
+    return JSONResponse(status_code=422, content={"detail": detail})

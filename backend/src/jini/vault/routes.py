@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.company_settings.service import current
 from jini.config import Settings
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.files.models import FileLink, StoredFile
 from jini.files.routes import _store
@@ -189,7 +190,7 @@ class DocumentIn(BaseModel):
     # Sensible : jamais ouvert à tous ni à tous les employés ; vide : selon la catégorie.
     sensitive: bool | None = None
     file_id: uuid.UUID
-    expires_on: date | None = None
+    expires_on: EntryDate | None = None
     note: str | None = Field(default=None, max_length=1000)
     replaces_id: uuid.UUID | None = None
 
