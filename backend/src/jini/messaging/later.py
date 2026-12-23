@@ -119,7 +119,7 @@ def _send(
             db.add(row)
             db.flush()
             delivery.mention(db, seen, row, body, at)
-            notice = delivery.announce(db, seen, row, body)
+            notice = delivery.announce(db, box, seen, row, body)
             planned.state, planned.body, planned.settled_at = "sent", None, at
         if problem or notice:
             service.announce_person(db, author)

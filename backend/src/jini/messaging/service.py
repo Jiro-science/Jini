@@ -395,16 +395,16 @@ def group_title(
 
 def texts_at(
     db: Session, ids: Collection[uuid.UUID], at: datetime
-) -> dict[uuid.UUID, bytes | None]:
-    """Texte, à cet instant, des messages corrigés depuis : la plus ancienne version remplacée
-    ensuite. Un message absent du résultat n'a pas changé."""
-    found: dict[uuid.UUID, bytes | None] = {}
+) -> dict[uuid.UUID, MessageVersion]:
+    """Texte et titre, à cet instant, des messages corrigés depuis : la plus ancienne version
+    remplacée ensuite. Un message absent du résultat n'a pas changé."""
+    found: dict[uuid.UUID, MessageVersion] = {}
     for version in db.scalars(
         select(MessageVersion)
         .where(MessageVersion.message_id.in_(ids), MessageVersion.replaced_at >= at)
         .order_by(MessageVersion.replaced_at)
     ):
-        found.setdefault(version.message_id, version.body)
+        found.setdefault(version.message_id, version)
     return found
 
 

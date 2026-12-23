@@ -306,7 +306,8 @@ Retour du porteur : la présentation en publications construite à l'étape F (u
 | **F1**, les affichages | Point 7 | Interface seulement |
 | **F2**, les équipes | Points 4, 5, 6 et 3 | Règles d'accès, migrations, logo : le gros du risque |
 | **F3**, le confort | Points 8, 9, 10, 11 et 13 | |
-| **F4**, sondages, zone d'écriture et canaux | Points 14, 15, 16 et 17 | Ajoutés le 23/12/2026 |
+| **F4**, sondages et zone d'écriture (#218) | Points 14, 15 et 16 | Ajoutés le 23/12/2026 |
+| **F5**, canaux mixtes (#222) | Point 17 | Séparé de F4 à la demande du porteur, F4 étant déjà faite |
 
 Puis le **nouveau contrôle de sécurité par un agent distinct** sur toute la messagerie (étapes A à F et corrections de la PR #203), et le staging.
 

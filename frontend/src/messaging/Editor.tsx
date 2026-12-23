@@ -93,9 +93,13 @@ export default function Editor({
   function focus() {
     const root = field.current
     if (!root || document.activeElement === root) return
-    const at = place.current
-    root.focus()
     const selection = getSelection()
+    // Souvent encore là ; `place` date du dernier changement annoncé, parfois avec du retard.
+    const at =
+      selection?.rangeCount && root.contains(selection.anchorNode)
+        ? selection.getRangeAt(0).cloneRange()
+        : place.current
+    root.focus()
     if (!selection) return
     if (at && root.contains(at.startContainer)) {
       selection.removeAllRanges()
@@ -293,6 +297,7 @@ export default function Editor({
           run('styleWithCSS', 'false')
           run('defaultParagraphSeparator', 'div')
         }}
+        onBlur={look}
         onInput={changed}
         onKeyDown={(event) => {
           onKeyDown?.(event)

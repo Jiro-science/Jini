@@ -65,6 +65,29 @@ def body_of(box: Cipher, row: Message) -> str | None:
     return reveal(box, row.body, row.id)
 
 
+def _title_key(message_id: uuid.UUID) -> uuid.UUID:
+    """Le titre est lié à son message, et ne se déchiffre pas à la place du texte."""
+    return uuid.uuid5(message_id, "title")
+
+
+def seal_title(box: Cipher, title: str | None, message_id: uuid.UUID) -> bytes | None:
+    return box.encrypt(title.encode(), _title_key(message_id)) if title else None
+
+
+def reveal_title(box: Cipher, stored: bytes | None, message_id: uuid.UUID) -> str | None:
+    return reveal(box, stored, _title_key(message_id))
+
+
+def title_of(box: Cipher, row: Message) -> str | None:
+    """Titre d'un sujet ; None sans titre, ou si le message est supprimé."""
+    return None if row.deleted_at is not None else reveal_title(box, row.title, row.id)
+
+
+def headed(title: str | None, text: str) -> str:
+    """Un message en une phrase : « titre : texte »."""
+    return " : ".join(part for part in (title, text) if part)
+
+
 def reveal(box: Cipher, stored: bytes | None, bound_to: uuid.UUID) -> str | None:
     if stored is None:
         return None

@@ -50,9 +50,11 @@ export const excerptOf = (text: string, nameOf: (id: string) => string) =>
 
 /** Un message en une ligne. */
 export function summary(
-  message: { body: string | null; card: unknown; deleted: boolean },
+  message: { title: string | null; body: string | null; card: unknown; deleted: boolean },
   nameOf: (id: string) => string,
 ): string {
   if (message.deleted) return 'Message supprimé'
-  return excerptOf(message.body ?? '', nameOf) || (message.card ? 'Élément de Jini' : 'Fichier')
+  const text = excerptOf(message.body ?? '', nameOf)
+  const shown = text || (message.card ? 'Élément de Jini' : 'Fichier')
+  return message.title ? `${message.title} : ${shown}` : shown
 }

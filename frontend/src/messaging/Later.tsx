@@ -161,7 +161,10 @@ export default function Later({
                       <small>{formatDate(remind_at)}</small>
                     </p>
                     {due && <span className="pill attente">C'est l'heure</span>}
-                    <p className="later-text">{withoutMarks(message.excerpt)}</p>
+                    <p className="later-text">
+                      {message.title && <b>{message.title} : </b>}
+                      {withoutMarks(message.excerpt)}
+                    </p>
                     <div className="later-actions">
                       <button
                         type="button"

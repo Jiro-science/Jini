@@ -110,8 +110,10 @@ GUIDE: tuple[Section, ...] = (
             "Le bouton « ! Normal » marque un message Important ou Urgent. Une conversation réglée "
             "sur « Rien » reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
-            "« Répondre à ce message », sous un message d'un canal, garde les réponses avec lui. "
-            "Vous êtes prévenu là où vous avez écrit ou été mentionné.",
+            "Dans un canal, « Répondre » garde les réponses sous le message : cliquez sur leur "
+            "nombre pour les lire. Au téléphone, gardez le doigt sur le message.",
+            "Une annonce à retrouver ? « Ajouter un titre » en fait un sujet, rappelé en haut du "
+            "canal tant qu'on y répond. « Tous les sujets » donne la liste.",
             "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de tous "
             "et modifiable jusqu'à sa fermeture. Seules comptent les personnes qui lisent encore "
             "la conversation. Il ne vaut ni vote, ni décision.",

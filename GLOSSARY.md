@@ -159,8 +159,12 @@ _Avoid_ : supprimer, archiver
 **Masquer** (un canal) :
 Le retirer de sa propre liste, sans rien changer pour les autres.
 
-**Publication** :
-Message de premier niveau d'un canal, montré avec ses réponses.
+**Sujet** :
+Message d'un canal publié avec un titre, montré en carte avec ses réponses.
+_Avoid_ : publication, fil (toutes les réponses à un message, avec ou sans titre)
+
+**Ligne de rappel** :
+Dans la discussion d'un canal, ligne qui signale une réponse à son heure et y mène.
 
 **Activité** :
 Ce qui s'est passé dans la messagerie et me concerne, sur 30 jours.
@@ -263,7 +267,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Épinglé, sourdine, non lu | `pinned`, `muted`, `unread` |
 | Propriétaire, canal privé | `owner`, `private channel` |
 | Fermer, fermé ; masquer un canal | `close`, `closed` ; `hide`, `hidden` |
-| Activité, publication | `activity`, `post` |
+| Activité ; sujet, ligne de rappel | `activity` ; `topic`, `reply_notice` |
 | Présence, « Vu », « est en train d'écrire » | `presence`, `read_receipt`, `typing` |
 | Statut personnalisé | `custom_status` |
 | Transférer, message enregistré | `forward`, `saved_message` |

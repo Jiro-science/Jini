@@ -31,7 +31,7 @@ export function formatWhen(at: string): string {
 
 export const isToday = (at: string) => daysAgo(new Date(at)) === 0
 
-/** Dans une publication, où les jours se suivent sans titre : « Hier 11:02 ». */
+/** Sous un message, où les jours se suivent sans titre : « Hier 11:02 ». */
 export function formatMoment(at: string): string {
   const when = formatWhen(at)
   return daysAgo(new Date(at)) === 0 ? when : `${when} ${formatClock(at)}`

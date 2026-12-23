@@ -23,9 +23,11 @@ import When from './When'
 const MAX_FILES = 10
 const TYPING_EVERY = 4000
 const MAX_LENGTH = 4000
+const MAX_TITLE = 120
 
 // Texte commencé puis laissé : gardé tant que la page est ouverte, jamais écrit sur l'appareil.
-const drafts = new Map<string, { text: string; called: Map<string, string> }>()
+type Draft = { text: string; called: Map<string, string>; title: string | null }
+const drafts = new Map<string, Draft>()
 
 function uploadFailure(error: unknown): string {
   if (error instanceof ApiError) {
@@ -49,7 +51,8 @@ export default function Composer({
   onPoll,
   onSchedule,
   placeholder = 'Écrire un message',
-  focused = false,
+  topics = false,
+  focused = null,
 }: {
   conversation: string
   mentionable: Contact[]
@@ -60,20 +63,24 @@ export default function Composer({
   editing: Message | null
   onCancel: () => void
   /** Vrai si le message est enregistré : le champ se vide. */
-  onSend: (body: string, files: string[], priority: Priority) => Promise<boolean>
+  onSend: (body: string, files: string[], priority: Priority, title: string) => Promise<boolean>
   onTyping: () => void
   /** Ouvre un nouveau sondage ; absent dans un fil. */
   onPoll?: () => void
   onSchedule: (body: string, priority: Priority, at: Date) => Promise<unknown>
   placeholder?: string
-  /** Prend le curseur en s'ouvrant. */
-  focused?: boolean
+  /** Canal : un message peut ouvrir un sujet avec titre. */
+  topics?: boolean
+  /** Prend le curseur, à chaque nouvelle demande. */
+  focused?: object | null
 }) {
   const initial = editing
-    ? decodeMentions(editing.body ?? '', nameOf)
-    : (drafts.get(conversation) ?? { text: '', called: new Map<string, string>() })
+    ? { ...decodeMentions(editing.body ?? '', nameOf), title: editing.title }
+    : (drafts.get(conversation) ?? { text: '', called: new Map<string, string>(), title: null })
   const [text, setText] = useState(initial.text)
   const called = useRef(initial.called)
+  // Vide : le champ attend son titre ; null : un message simple.
+  const [title, setTitle] = useState(initial.title)
   const [files, setFiles] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(0)
   const [failure, setFailure] = useState<string | null>(null)
@@ -87,11 +94,12 @@ export default function Composer({
   const [choice, setChoice] = useState(0)
   const editor = useRef<EditorHandle>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const subject = useRef<HTMLInputElement>(null)
   const typedAt = useRef(0)
 
   useEffect(() => {
-    if (!editing) drafts.set(conversation, { text, called: called.current })
-  }, [conversation, editing, text])
+    if (!editing) drafts.set(conversation, { text, called: called.current, title })
+  }, [conversation, editing, text, title])
 
   useEffect(() => {
     if (replyTo || editing || focused) editor.current?.focus()
@@ -139,7 +147,11 @@ export default function Composer({
 
   const extra = text.length - MAX_LENGTH
   const ready =
-    !sending && uploading === 0 && extra <= 0 && (text.trim() !== '' || files.length > 0)
+    !sending &&
+    uploading === 0 &&
+    extra <= 0 &&
+    (text.trim() !== '' || files.length > 0) &&
+    title?.trim() !== ''
 
   async function submit() {
     if (!ready) return
@@ -148,6 +160,7 @@ export default function Composer({
       encodeMentions(text, called.current, calls),
       files.map((f) => f.id),
       priority,
+      title?.trim() ?? '',
     )
     setSending(false)
     if (!ok) return
@@ -157,10 +170,22 @@ export default function Composer({
   function empty() {
     editor.current?.clear()
     setFiles([])
+    setTitle(null)
     setPriority('normal')
     setFailure(null)
     called.current = new Map()
     editor.current?.focus()
+  }
+
+  function toggleTitle() {
+    if (title !== null) {
+      setTitle(null)
+      editor.current?.focus()
+      return
+    }
+    setTitle('')
+    // Une fois le champ affiché.
+    requestAnimationFrame(() => subject.current?.focus())
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -195,13 +220,13 @@ export default function Composer({
       mark: <Icon name="poll" />,
       onChoose: onPoll,
     })
-  // Un texte seul : ni fichier, ni réponse citée.
-  const alone = !replyTo && files.length === 0 && uploading === 0
+  // Un texte seul : ni fichier, ni réponse citée, ni titre.
+  const alone = !replyTo && files.length === 0 && uploading === 0 && title === null
   more.push({
     key: 'later',
     label: 'Envoyer plus tard',
     help: !alone
-      ? 'Pour un texte seul, sans fichier ni réponse citée.'
+      ? 'Pour un texte seul, sans fichier, titre ni réponse citée.'
       : text.trim()
         ? "Choisir le jour et l'heure d'envoi."
         : "Écrivez d'abord votre message.",
@@ -306,11 +331,29 @@ export default function Composer({
             {uploading > 0 && <li role="status">Envoi du fichier…</li>}
           </ul>
         )}
+        {title !== null && (
+          <input
+            ref={subject}
+            className="topic-title"
+            value={title}
+            maxLength={MAX_TITLE}
+            placeholder="Titre du sujet"
+            aria-label="Titre du sujet"
+            autoComplete="off"
+            onChange={(event) => setTitle(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              editor.current?.focus()
+            }}
+            data-testid="topic-title"
+          />
+        )}
         <Editor
           ref={editor}
           initial={initial.text}
           label="Votre message"
-          placeholder={placeholder}
+          placeholder={title === null ? placeholder : 'Écrivez le sujet…'}
           formatting={formatting}
           suggestions={suggestions.length > 0 ? 'mention-list' : undefined}
           active={picked && `mention-${picked.id}`}
@@ -384,6 +427,21 @@ export default function Composer({
               Aa
             </span>
           </button>
+          {topics && (
+            <button
+              type="button"
+              className="title-button"
+              aria-label={title === null ? 'Ajouter un titre' : 'Retirer le titre'}
+              title={title === null ? 'Ajouter un titre' : 'Retirer le titre'}
+              aria-pressed={title !== null}
+              onClick={toggleTitle}
+              data-testid="add-title"
+            >
+              <Icon name="documents" />
+              <span>{title === null ? 'Ajouter un titre' : 'Sujet avec titre'}</span>
+              {title !== null && <Icon name="close" />}
+            </button>
+          )}
           {!editing && (
             <>
               <Menu
@@ -419,7 +477,7 @@ export default function Composer({
           <button type="submit" className="button" disabled={!ready} data-testid="message-send">
             <Icon name="send" />
             <span className={editing ? undefined : 'send-label'}>
-              {editing ? 'Enregistrer' : 'Envoyer'}
+              {editing ? 'Enregistrer' : title === null ? 'Envoyer' : 'Publier'}
             </span>
           </button>
         </div>

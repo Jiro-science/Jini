@@ -31,6 +31,8 @@ from jini.messaging.access import (
     names,
     refused,
     reveal,
+    seal_title,
+    title_of,
     writable,
 )
 from jini.messaging.cipher import UnreadableContentError
@@ -101,6 +103,10 @@ def forward(
     body = body_of(box, source)
     if body is None:
         raise refused(409, "message_unreadable", "Ce message n'est pas lisible.")
+    title = title_of(box, source)
+    if not target.rule.is_channel:
+        # Pas de sujet dans un groupe : le titre devient la première ligne.
+        title, body = None, "\n".join(part for part in (title, body) if part)
     identifier = uuid.uuid4()
     row = Message(
         id=identifier,
@@ -108,6 +114,7 @@ def forward(
         author_id=me.id,
         kind=source.kind,
         body=box.encrypt(body.encode(), identifier),
+        title=seal_title(box, title, identifier),
         card_kind=source.card_kind,
         card_id=source.card_id,
         forwarded_from=source.forwarded_from or source.id,
@@ -190,6 +197,7 @@ def saved(request: Request, session: Reader, db: DB) -> SavedOut:
                 message_id=m.id,
                 thread_id=m.thread_id,
                 author_id=m.author_id,
+                title=title_of(box, m),
                 excerpt=_excerpt(plain(body_of(box, m) or "", known))
                 or ("Élément de Jini" if m.card_kind else "Fichier joint"),
                 at=m.created_at,

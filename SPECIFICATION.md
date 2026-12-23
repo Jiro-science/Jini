@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 22 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, ADR-0054).
+> Dernière mise à jour : 23 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, canaux mixtes, ADR-0054).
 
 ---
 
@@ -516,7 +516,12 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 **Messages**
 - Texte mis en forme (gras, italique, listes, liens), images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux : plus tard.
 - **Mentions de tous** : @tous dans un groupe ; @canal (qui lit le canal) et @équipe (membres de l'équipe qui lisent ce canal, sauf dans un canal privé). Réservées aux propriétaires dans Toute l'entreprise et les équipes de pôle ; réglables par les propriétaires d'une équipe commune.
-- Dans un canal, chaque message de premier niveau est une **publication** : ses réponses s'affichent dessous, dans le même cadre.
+- **Canal mixte** : une discussion, comme dans un groupe, et des **sujets avec titre**. Présentation la même dans tous les canaux, sans réglage.
+  - Les réponses à un message restent sous lui, repliées avec un aperçu (nombre, nouvelles, dernière réponse) ; elles se déplient sur place. Aucune case de réponse n'est ouverte d'avance.
+  - Un **sujet** est un message avec un titre facultatif (120 caractères au plus), montré en carte à sa place dans le temps. Toute personne qui peut écrire dans le canal peut en publier un. Ni groupe, ni conversation à deux, ni réponse.
+  - Une **ligne de rappel** signale une réponse à son heure dans la discussion ; plusieurs réponses au même message dans la même heure n'en font qu'une.
+  - Les **sujets en cours** (actifs depuis 30 jours) s'affichent en haut du canal ; « Tous les sujets » ouvre la liste, avec une recherche.
+  - Le titre suit le texte en tout : droits de lecture, chiffrement, versions, recherche, signalement, effacement. Ligne de rappel et bandeau se calculent, sans rien enregistrer.
 - **Documents** et **Épinglés** : deux onglets dans chaque conversation. Un fichier est visible exactement comme son message.
 - **Activité** : mentions, réponses, réactions, arrivées et messages mis en avant, sur **30 jours**. Le fil se déduit et se relit avec les droits ; seul le repère « lu jusqu'à » s'enregistre. Séparé de la cloche de Jini.
 - **Carte de profil** : rien de plus que l'annuaire, la présence et le statut ; « En commun » ne montre que ce que les deux personnes lisent.
@@ -554,10 +559,11 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 | F0, petites corrections (#207) | Groupe sans nom, ajouter à une conversation à deux, télécharger une image |
 | F1, les affichages (#208) | Plein écran, panneau, fenêtre à part |
 | F2, les équipes (#209) | Propriétaires, canaux privés, logo, fermer, masquer, notifications par conversation, @tous, @canal, @équipe |
-| F3, le confort (#210) | Recherche, activité, carte de profil, documents et épinglés, publications |
+| F3, le confort (#210) | Recherche, activité, carte de profil, documents et épinglés |
 | F4, l'écriture (#218) | Sondages lisibles, mise en forme visible, zone d'écriture avec Aa, « + » et priorité |
+| F5, les canaux mixtes (#222) | Discussion et sujets avec titre, aperçu des réponses, ligne de rappel, sujets en cours |
 
-Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3 (fait) ; l'étape F4 entre dans le suivant. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
+Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3 (fait) ; les étapes F4 et F5 entrent dans le suivant. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
 
 **Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable d'abord, sur le téléphone et l'ordinateur (Chrome, Edge) ; ensuite application mobile sur la même API, et application de bureau autour du même site. Préparées, pas construites (ADR-0053).
 
