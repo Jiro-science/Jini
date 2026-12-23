@@ -442,8 +442,8 @@ conversion (`conversion_unavailable`, 503), absent de la démo Render : écart a
 
 La branche reprend `main` : messagerie complète (étapes A à F) et corrections du contrôle de sécurité. `main` n'est jamais modifiée par la démo.
 
-**À faire par le porteur, dans cet ordre**, sur le service `jini-demo-api` (*Environment*, en enregistrant sans déployer) :
-1. `JINI_MESSAGE_KEYS` : `1:` suivi d'un secret long, produit par `openssl rand -hex 32`. Sans elle, la messagerie répond « n'est pas configurée ». La garder : la changer rend les messages illisibles.
+**À faire par le porteur, dans cet ordre**, sur le service `jini-demo-api` (*Environment*, puis *Save only* : un redéploiement de l'ancienne version userait le mot de remise à zéro) :
+1. `JINI_MESSAGE_KEYS` : `1:` suivi d'un secret long, produit par `openssl rand -hex 32`. **Obligatoire : sans elle, l'API refuse de démarrer.** La garder : la changer rend les messages illisibles.
 2. `JINI_DEMO_RESET` : un mot nouveau d'au moins 8 caractères (ex. `messagerie-2312`). La base est vidée **une fois** pour ce mot, puis remplie à neuf, équipes et messages compris (accord du porteur, 23/12/2026). Les comptes de connexion restent.
 3. Vérifier que `JINI_DEMO_ACCOUNTS` et `JINI_DEMO_DATA` valent `true`.
 4. *Manual Deploy*, puis *Deploy latest commit*.
