@@ -29,6 +29,7 @@ Les phrases du bas des maquettes 03 à 05 sont des exemples : n'afficher que des
 6. **En bas, une phrase qui dit ce qui va se passer**, et un bouton qui dit ce qu'il fait (« Enregistrer la dépense », « Ajouter au coffre-fort », « Créer l'objectif »). La phrase vient du serveur ou de règles déjà connues (par exemple le prochain valideur, s'il est déjà donné par l'API) ; **jamais de règle recalculée dans le frontend**, et pas de phrase si l'information n'existe pas.
 7. **Sur téléphone**, un long formulaire passe **en étapes** (barre de progression, « Retour » / « Continuer », boutons en bas à portée du pouce), comme la dépense : 1. justificatif et montant, 2. détails, 3. vérifier et envoyer. Un formulaire court reste sur un écran. Clavier adapté (`inputmode="decimal"` pour un montant).
 8. **Dates** : pastilles « Aujourd'hui, 23 déc. », « Hier », « Autre date… » quand la date est presque toujours récente (dépense, recette) ; sinon un champ date au même style. Format français affiché.
+9. **Une fine bande en haut de chaque fenêtre** (ajout du porteur, 23/12/2026) : 3 px, vert, jaune puis bleu fondus l'un dans l'autre, avec une très légère lueur ; voir `INTERFACE.md`, règle 15. Les maquettes ci-dessus ont été refaites avec cette bande.
 
 ## Exigences
 
