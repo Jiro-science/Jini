@@ -50,12 +50,13 @@ GUIDE: tuple[Section, ...] = (
         "Écrire à mes collègues",
         "/messagerie",
         (
-            "Ouvrez « Messagerie », puis le bouton « + ».",
-            "Choisissez une personne pour lui écrire en privé, ou plusieurs pour créer un groupe.",
+            "Ouvrez « Messagerie », puis le crayon : nouveau message, nouveau canal ou nouvelle "
+            "équipe.",
+            "Ajoutez une personne pour lui écrire en privé, ou plusieurs pour créer un groupe.",
             "Écrivez votre message, puis « Envoyer ». Le trombone joint une photo ou un document.",
             "Pour répondre, réagir, corriger ou supprimer, ouvrez les trois points du message.",
-            "Pour être prévenu sur votre téléphone : votre photo, « Réglages », puis « Me prévenir "
-            "sur cet appareil ».",
+            "Pour être prévenu sur votre téléphone : « … » en haut de la liste, « Préférences de "
+            "la messagerie », puis « Me prévenir sur cet appareil ».",
         ),
         tour=(
             "« Messagerie » remplace WhatsApp pour le travail : messages privés, groupes, et des "
@@ -72,7 +73,7 @@ GUIDE: tuple[Section, ...] = (
             "d'une personne, ouvre votre conversation.",
             "Touchez une photo ou un nom : la carte montre la fonction, le pôle et ce que vous "
             "avez en commun.",
-            "« Créer une équipe », dans « Équipes », réunit des personnes autour d'un sujet. Vous "
+            "« Nouvelle équipe » réunit des personnes autour d'un sujet. Vous "
             "en êtes propriétaire et pouvez en nommer d'autres.",
             "Un canal privé n'est lu que par les personnes choisies. Les propriétaires de l'équipe "
             "en voient le nom et peuvent le fermer, sans lire ses messages.",
@@ -85,7 +86,10 @@ GUIDE: tuple[Section, ...] = (
             "Sur ordinateur, choisissez en haut : « Plein écran », « Panneau » à côté d'une page "
             "de Jini, ou « Fenêtre » à part. Jini retient votre choix.",
             "Votre photo ouvre ce qui n'est qu'à vous : statut, messages enregistrés, envois à "
-            "venir, conversations quittées et réglages.",
+            "venir et conversations quittées.",
+            "« Préférences de la messagerie », dans « … », règle la touche Entrée, la densité et "
+            "la liste. Vos choix vous suivent sur tous vos appareils.",
+            "« … » marque aussi tout comme lu, et réduit les sections de la liste.",
             "Un groupe peut rester sans nom : il s'affiche avec les prénoms.",
             "« Ajouter des personnes », dans une conversation à deux, crée un nouveau groupe. Vous "
             "choisissez d'y montrer ou non vos messages d'avant ; l'autre personne le voit.",
@@ -100,7 +104,8 @@ GUIDE: tuple[Section, ...] = (
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
             "« Aa » ouvre la mise en forme : gras, italique, liste, citation. Ctrl+B et Ctrl+I "
-            "marchent aussi. Entrée envoie ; Maj+Entrée va à la ligne.",
+            "marchent aussi. Sur ordinateur, Entrée envoie et Maj+Entrée va à la "
+            "ligne ; au téléphone, Entrée va à la ligne et le bouton envoie.",
             "« + », puis « Envoyer plus tard », prévoit l'envoi d'un texte. Il se change ou "
             "s'annule dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : "
             "vous décidez.",
@@ -125,10 +130,10 @@ GUIDE: tuple[Section, ...] = (
             "Vous avez quitté un groupe, ou on vous en a retiré ? Pendant 30 jours, "
             "« Conversations quittées », sous votre photo, vous laisse relire ce qui s'est écrit "
             "quand vous y étiez, et le signaler.",
-            "Téléphone perdu ou volé ? Dans les réglages, « Couper sur tous mes appareils » arrête "
-            "les notifications partout ; vous les réactivez ensuite sur ceux que vous gardez. "
-            "Demandez aussi au Président de débloquer votre compte : vos sessions se ferment "
-            "partout. Vous déconnecter les arrête sur l'appareil utilisé.",
+            "Téléphone perdu ou volé ? Dans les préférences, « Couper sur tous mes appareils » "
+            "arrête les notifications partout ; vous les réactivez ensuite sur ceux que vous "
+            "gardez. Demandez aussi au Président de débloquer votre compte : vos sessions se "
+            "ferment partout. Vous déconnecter les arrête sur l'appareil utilisé.",
             "Une dépense ou un document officiel se traite dans sa page, pas dans un message.",
         ),
     ),
@@ -172,7 +177,8 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "N'enregistrez jamais de passkey sur un ordinateur partagé.",
             "Fondateurs, Président et finance en ont besoin de deux, sur deux appareils.",
-            "Une connexion que vous ne reconnaissez pas ? Prévenez le Président.",
+            "Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite "
+            "l'administrateur technique.",
         ),
     ),
     Section(
@@ -182,7 +188,7 @@ GUIDE: tuple[Section, ...] = (
         "/directory",
         (
             "Ouvrez « Annuaire et organigramme ».",
-            "Cherchez la personne par son pôle.",
+            "Cherchez un nom, ou choisissez un pôle.",
             "Pour ajouter votre photo, allez dans « Mon compte ».",
         ),
         theme="start",
@@ -196,9 +202,9 @@ GUIDE: tuple[Section, ...] = (
         "/expenses",
         (
             "Ouvrez « Dépenses », puis « Nouvelle dépense ».",
-            "Prenez le reçu en photo.",
-            "Indiquez le montant, la date et pourquoi vous avez dépensé.",
-            "Envoyez. Vous suivez ensuite la réponse dans la même page.",
+            "Indiquez le montant et prenez le reçu en photo.",
+            "Dites pour quoi, pourquoi et quand vous avez dépensé.",
+            "Vérifiez, puis enregistrez. Vous suivez ensuite la réponse dans la même page.",
         ),
         tour=("Une dépense se saisit depuis le téléphone, photo du reçu comprise."),
         theme="work",
@@ -297,7 +303,7 @@ GUIDE: tuple[Section, ...] = (
         "Trouver un document de l'entreprise",
         "/coffre-fort",
         (
-            "Ouvrez « Documents ».",
+            "Ouvrez « Documents ». Cherchez un titre, ou choisissez une catégorie.",
             "Cliquez sur un document pour le lire.",
             "Si une lecture vous est demandée, ouvrez le document, puis cliquez sur « J'ai lu ».",
         ),
@@ -370,7 +376,7 @@ GUIDE: tuple[Section, ...] = (
         "/expenses",
         (
             "Ouvrez « Dépenses ».",
-            "Regardez les totaux par mois et par type.",
+            "Choisissez « Tous les mois » ou « Un seul mois », puis regardez les totaux.",
         ),
         theme="money",
         summary=("Vous voyez les totaux et les dépenses importantes."),
@@ -382,7 +388,7 @@ GUIDE: tuple[Section, ...] = (
         "/revenues",
         (
             "Ouvrez « Recettes ».",
-            "Choisissez un mois pour voir son détail.",
+            "« Tous les mois » montre l'évolution ; « Un seul mois » montre le détail du mois.",
         ),
         theme="money",
         summary=("Ce que l'entreprise a encaissé, mois par mois."),
@@ -396,6 +402,7 @@ GUIDE: tuple[Section, ...] = (
         (
             "Ouvrez « Budgets des pôles ».",
             "Regardez la barre de chaque pôle : elle montre ce qui est utilisé.",
+            "Choisissez un pôle pour ne suivre que lui, sur un mois ou sur tous.",
         ),
         theme="money",
         summary=("Ce que chaque pôle peut dépenser, et ce qu'il a déjà dépensé."),
@@ -505,7 +512,8 @@ GUIDE: tuple[Section, ...] = (
         "/rapport-mensuel",
         (
             "Ouvrez « Rapport mensuel ».",
-            "Choisissez le mois.",
+            "« Un seul mois » ouvre le rapport du mois ; « Tous les mois » réunit les mois "
+            "clôturés.",
         ),
         theme="money",
         summary=("Recettes, dépenses et évolution, en une page."),
@@ -630,7 +638,7 @@ GUIDE: tuple[Section, ...] = (
         "Voir les règles des statuts",
         "/statuts",
         (
-            "Ouvrez « Paramètres statutaires ».",
+            "Ouvrez « Paramètres statutaires » : les règles y sont rangées par sujet.",
             ("Pour en changer une, cliquez dessus et choisissez la décision qui l'autorise."),
         ),
         theme="capital",
@@ -643,7 +651,8 @@ GUIDE: tuple[Section, ...] = (
         "Exporter le registre du capital",
         "/capital/registre",
         (
-            "Ouvrez « Registre des mouvements », puis « Exporter le registre ».",
+            "Ouvrez « Registre des mouvements », « Plus d'actions », puis « Exporter le "
+            "registre ».",
             "Choisissez un mot de passe et gardez-le bien.",
         ),
         theme="capital",

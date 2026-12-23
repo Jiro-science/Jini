@@ -36,6 +36,7 @@ def _line(office: Office, sub: str, name: str = "Ops") -> dict[str, Any]:  # noq
 
 def test_budgets_need_a_session(client: TestClient) -> None:
     assert client.get("/api/budgets").status_code == 401
+    assert client.get("/api/budgets/history").status_code == 401
 
 
 def test_finance_sets_budgets_and_heads_see_theirs(office: Office) -> None:  # noqa: F811
@@ -98,3 +99,37 @@ def test_budgets_are_append_only(office: Office, app_engine: Engine) -> None:  #
             with pytest.raises(Exception, match="permission denied"):
                 c.execute(text(statement))
             c.rollback()
+
+
+def test_days_and_history_stay_in_the_scope_of_the_reader(office: Office) -> None:  # noqa: F811
+    team = office.team
+    today = team.clock.now.date()
+    _set(office, team.finance, "100000")
+    _set(office, team.finance, "50000", office.tech)
+    for amount in ("30000", "20000"):
+        expense = office.submit(team.employee, amount=amount, spent_on=today.isoformat())
+        office.act(office.head, expense.json()["id"], "approve")
+    office.submit(team.employee, amount="7000", spent_on=today.isoformat())  # pas approuvée
+    line = _line(office, team.finance)
+    assert line["days"] == [{"day": today.isoformat(), "amount_xaf": "50000"}]
+    assert line["spent_xaf"] == "50000"
+
+    def past(sub: str) -> Any:
+        client, _ = team.as_(sub)
+        return client.get("/api/budgets/history")
+
+    month = today.replace(day=1).isoformat()
+    ops = [p for p in past(team.finance).json()["lines"] if p["department_id"] == office.ops]
+    # Du premier budget saisi au mois en cours.
+    assert [(p["month"], p["budget_xaf"], p["spent_xaf"]) for p in ops][-1] == (
+        month,
+        "100000",
+        "50000",
+    )
+    # Un responsable ne voit que son pôle ; un employé et un associé, rien.
+    assert {p["department_id"] for p in past(office.head).json()["lines"]} == {office.ops}
+    assert {office.ops, office.tech} <= {
+        p["department_id"] for p in past(team.founder).json()["lines"]
+    }
+    for outsider in (team.employee, team.associate):
+        assert past(outsider).status_code == 403

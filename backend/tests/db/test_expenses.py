@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
+from jini.capital.service import make_effective, objection_period
 from jini.expenses.service import remind_missing_receipts
 from jini.files.storage import MemoryFileStore
 from jini.identity.roles import Function
@@ -19,7 +20,7 @@ from jini.mail import MemorySender
 from jini.monthly.service import months
 from jini.policies import closing
 
-from .capital_support import MESSAGING_TABLES, Team, _code
+from .capital_support import MESSAGING_TABLES, Team, _act, _code, _propose, _register, _subscription
 
 
 class Office:
@@ -374,7 +375,6 @@ def test_external_shareholder_sees_totals_and_large_expenses_only(
     from jini.capital.service import make_effective, objection_period
 
     from .capital_support import _act as capital_act
-    from .capital_support import _propose, _register, _subscription
 
     team = office.team
     # L'associé extérieur n'a de droits qu'avec une action effective (RG-02).
@@ -655,6 +655,30 @@ def test_totals_follow_an_approved_correction(office: Office, settings: Any) -> 
     assert spent() == {k: v - 5000 for k, v in before.items()}
 
 
+def test_daily_spending_is_never_shown_to_an_external_shareholder(
+    office: Office, app_engine: Engine, settings: Any
+) -> None:
+    """Le total d'un jour peut être une seule dépense : un associé n'a que les totaux (RG-17)."""
+    team = office.team
+    shareholder = _register(team, app_engine, team.associate, "external_shareholder")
+    movement = _propose(team, _subscription(shareholder)).json()["id"]
+    assert _act(team, team.president, movement, "validate").status_code == 200
+    period = objection_period(settings.capital_objection_days)
+    make_effective(app_engine, team.clock.now + period, period)
+    _paid(office, team.employee)
+
+    def report(sub: str) -> Any:
+        client, _ = team.as_(sub)
+        return client.get("/api/monthly-report?month=2026-11").json()
+
+    assert sum(int(d["expenses_xaf"]) for d in report(team.finance)["days"]) == int(
+        report(team.finance)["expenses_xaf"]
+    )
+    assert "2026-11-10" in {d["day"] for d in report(team.finance)["days"]}
+    assert int(report(team.associate)["expenses_xaf"]) > 0
+    assert report(team.associate)["days"] == []
+
+
 def test_a_correction_after_closing_counts_in_the_open_month(
     office: Office, app_engine: Engine, settings: Any
 ) -> None:
@@ -669,6 +693,10 @@ def test_a_correction_after_closing_counts_in_the_open_month(
     assert int(found[date(2026, 11, 1)].expenses_xaf) == 25000  # figé
     opened = closing.first_open(team.clock.now.date(), 1)
     assert int(found[opened].expenses_xaf) == 1000
+    # Chaque montant compte un jour du mois où il est rattaché.
+    for month in (date(2026, 11, 1), opened):
+        assert sum(found[month].days.values()) == found[month].expenses_xaf
+        assert all(closing.month_start(day) == month for day in found[month].days)
 
 
 def test_corrections_are_append_only(office: Office, app_engine: Engine) -> None:

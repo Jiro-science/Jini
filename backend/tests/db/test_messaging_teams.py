@@ -136,14 +136,14 @@ def test_owners_manage_and_the_last_one_stays(
         "member_not_found"
     )
     assert chat.post(team.employee, f"{path}/owners", _owner(chat, team.finance)).status_code == 200
-    settings = {"name": "Libreville", "color": "amber", "members_create": False}
+    settings = {"name": "Libreville", "color": "teal", "members_create": False}
     assert chat.post(team.finance, f"{path}/settings", settings).status_code == 200
     assert chat.post(team.employee, f"{path}/members/remove", me).status_code == 200
     assert mine["id"] not in _teams_of(chat, team.employee)
     after = _team(chat, team.finance, mine["id"])
     assert (after["name"], after["color"], after["owners"]) == (
         "Libreville",
-        "amber",
+        "teal",
         [chat.id(team.finance)],
     )
     chat.post(team.finance, f"{path}/members", _member(chat, team.founder))

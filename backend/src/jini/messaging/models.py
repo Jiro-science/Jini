@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    ARRAY,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -48,7 +49,8 @@ class Team(Base):
         ),
         CheckConstraint("(kind = 'shared') = (name IS NOT NULL)", name="name_when_shared"),
         CheckConstraint(
-            "color IN ('green', 'amber', 'blue', 'purple', 'navy')", name="color_known"
+            "color IN ('green', 'amber', 'blue', 'purple', 'orange', 'teal', 'navy')",
+            name="color_known",
         ),
         CheckConstraint(
             "kind = 'shared' OR (logo_file_id IS NULL AND closed_at IS NULL)",
@@ -437,10 +439,24 @@ class MessagingPreference(Base):
     __table_args__ = (
         CheckConstraint("(status IS NULL) = (status_until IS NULL)", name="status_ends"),
         CheckConstraint("activity_read_at > '2020-01-01 00:00:00+00'", name="activity_read_sane"),
+        CheckConstraint("density IN ('airy', 'compact')", name="density_known"),
+        CheckConstraint("opening IN ('last_read', 'newest')", name="opening_known"),
+        CheckConstraint(
+            "folded <@ ARRAY['quick', 'favorites', 'talks']::varchar[]", name="folded_known"
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
     read_receipts: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Écrire et lire, à sa façon, sur tous ses appareils (porteur, 23/12/2026). « Entrée » ne vaut
+    # qu'avec un vrai clavier : au téléphone, elle va toujours à la ligne.
+    enter_sends: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    density: Mapped[str] = mapped_column(String(10), server_default=text("'airy'"))
+    opening: Mapped[str] = mapped_column(String(10), server_default=text("'last_read'"))
+    show_excerpt: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    show_time: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Sections repliées de la liste.
+    folded: Mapped[list[str]] = mapped_column(ARRAY(String(10)), server_default=text("'{}'"))
     # Statut personnalisé, chiffré : le nouveau écrase l'ancien, sans historique.
     status: Mapped[bytes | None] = mapped_column(LargeBinary)
     status_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

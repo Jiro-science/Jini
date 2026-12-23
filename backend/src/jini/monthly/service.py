@@ -43,9 +43,16 @@ class Month:
     by_category: dict[str, Decimal] = field(default_factory=dict)
     by_department: dict[str, Decimal] = field(default_factory=dict)
     revenues_by_category: dict[str, Decimal] = field(default_factory=dict)
+    # Dépenses de chaque jour du mois ; une recette se saisit au mois, sans jour.
+    days: dict[date, Decimal] = field(default_factory=dict)
 
 
-def _add(totals: dict[str, Decimal], key: str, amount: Decimal) -> None:
+def _day(month: date, *candidates: date) -> date:
+    """Jour du mois où compte un montant : sa date, sinon celle du geste qui l'y rattache."""
+    return next((day for day in candidates if closing.month_start(day) == month), month)
+
+
+def _add[K](totals: dict[K, Decimal], key: K, amount: Decimal) -> None:
     totals[key] = totals.get(key, Decimal(0)) + amount
 
 
@@ -69,17 +76,19 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
             continue
         approved = max((e.occurred_at for e in events[row.id] if e.kind == "approved"), default=at)
         month = closing.accounting_month(row.spent_on, approved.date(), lag)
-        counted = [(month, row.amount_xaf)] + [
+        counted = [(month, approved.date(), row.amount_xaf)] + [
             (
                 closing.correction_month(month, c.decision.occurred_at.date(), lag),
+                c.decision.occurred_at.date(),
                 c.row.difference_xaf,
             )
             for c in corrections[row.id]
             if c.decision is not None and c.decision.kind == "approved"
         ]
-        for when, amount in counted:
+        for when, decided, amount in counted:
             entry = result.setdefault(when, Month())
             entry.expenses_xaf += amount
+            _add(entry.days, _day(when, row.spent_on, decided), amount)
             _add(entry.by_category, categories.get(row.category_id, ""), amount)
             _add(entry.by_department, departments.get(row.department_id, ""), amount)
     for revenue in db.scalars(select(Revenue)):

@@ -33,7 +33,7 @@ from jini.policies import messaging as policy
 
 router = APIRouter(prefix="/messaging", tags=["messaging"])
 
-Color = Literal["green", "amber", "blue", "purple", "navy"]
+Color = Literal["green", "amber", "blue", "purple", "orange", "teal", "navy"]
 People = Annotated[list[uuid.UUID], Field(max_length=100)]
 
 
