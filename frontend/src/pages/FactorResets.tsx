@@ -3,9 +3,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   ApiError,
   fetchFactorResets,
-  NotSignedInError,
   resetFactors,
   type FactorResetList,
+  unavailable,
 } from '../api'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
@@ -21,7 +21,7 @@ const METHOD: Record<string, string> = { in_person: 'En face à face', video: 'E
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'accounts_unavailable')
       return 'Zitadel n’a pas tout débloqué. Rien n’est annoncé comme fait : réessayez.'
     if (error.status === 422) return 'Vérifiez les champs : la personne et ce qu’elle a perdu.'
@@ -34,6 +34,7 @@ type State =
   | { type: 'loading' }
   | { type: 'ready'; list: FactorResetList }
   | { type: 'signed-out' }
+  | { type: 'forbidden' }
   | { type: 'error' }
 
 export default function FactorResets() {
@@ -46,7 +47,7 @@ export default function FactorResets() {
       .then((list) => setState({ type: 'ready', list }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+        setState(unavailable(error))
       })
     return () => controller.abort()
   }, [])
@@ -80,6 +81,7 @@ export default function FactorResets() {
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'forbidden' && <p role="alert">Cette page ne vous est pas ouverte.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" className="notice" data-testid="factor-reset-error">
@@ -139,6 +141,7 @@ function UnlockForm({
 
   return (
     <form className="form" onSubmit={submit} data-testid="factor-reset-form">
+      <h2>Débloquer quelqu’un</h2>
       <label>
         Personne
         <select

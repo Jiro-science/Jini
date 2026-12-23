@@ -167,7 +167,9 @@ test('an old authentication asks to sign in again before validating', async ({ p
   await page.goto('/capital/registre')
   await page.getByTestId('capital-movement').getByRole('button').click()
   await page.getByTestId('movement-validate').click()
-  await expect(page.getByTestId('movement-sheet').getByRole('alert')).toContainText('passkey')
+  await expect(page.getByTestId('reconnect')).toBeVisible()
+  await page.getByTestId('reconnect').getByTestId('dialog-close').click()
+  await expect(page.getByTestId('movement-sheet').getByRole('alert')).toBeVisible()
   await expect(page.getByTestId('movement-status')).toHaveText('À valider')
 })
 

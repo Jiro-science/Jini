@@ -48,7 +48,7 @@ const CONTRACT: Record<string, string> = {
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'conversion_unavailable' || error.code === 'conversion_failed')
       return 'La mise en PDF ne répond pas. Aucune fiche n’a été créée ; réessayez.'
     if (error.status === 415 || error.status === 413)

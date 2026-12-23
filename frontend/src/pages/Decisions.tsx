@@ -12,13 +12,13 @@ import {
   fetchAccount,
   fetchPendingPeople,
   fetchStatutes,
-  NotSignedInError,
   recordDecision,
   type CapitalMovement,
   type DecisionItem,
   type Department,
   type PendingPerson,
   type Person,
+  unavailable,
 } from '../api'
 import {
   DECISION_FORMS,
@@ -47,7 +47,7 @@ type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'decision_in_future') return 'Une décision ne peut pas être datée du futur.'
     if (error.code === 'movement_not_suspended') return "Ce mouvement n'est pas suspendu."
     if (error.code === 'target_not_suspended') return "Cet élément n'est pas suspendu."
@@ -71,6 +71,7 @@ type State =
       canWrite: boolean
     }
   | { type: 'signed-out' }
+  | { type: 'forbidden' }
   | { type: 'error' }
 
 async function load(signal?: AbortSignal) {
@@ -125,7 +126,7 @@ export default function Decisions() {
       .then((data) => setState({ type: 'ready', ...data }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+        setState(unavailable(error))
       })
     return () => controller.abort()
   }, [])
@@ -169,6 +170,7 @@ export default function Decisions() {
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'forbidden' && <p role="alert">Les décisions ne vous sont pas ouvertes.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" data-testid="decision-error">

@@ -19,11 +19,11 @@ import {
   fetchCapital,
   fetchContributions,
   fetchCapitalPeople,
-  NotSignedInError,
   proposeMovement,
   registerShareholder,
   type CapitalPerson,
   type CapitalView,
+  unavailable,
 } from '../api'
 import { Overview, Phases, Shareholders, Watch, type Stages } from '../components/CapitalDashboard'
 import { Movements, Reports } from '../components/CapitalRegister'
@@ -47,7 +47,7 @@ const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'shareholder_exists') return 'Cette personne est déjà associée.'
     if (error.code === 'report_window_closed')
       return 'Délai de 30 jours écoulé : demandez une correction à la finance (circuit du capital).'
@@ -61,6 +61,7 @@ type State =
   | { type: 'loading' }
   | { type: 'ready'; view: CapitalView; permissions: string[]; reports: CapitalReport[] }
   | { type: 'signed-out' }
+  | { type: 'forbidden' }
   | { type: 'error' }
 
 function Figures({ view }: { view: CapitalView }) {
@@ -155,7 +156,7 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
       ])
       setState({ type: 'ready', view, permissions: account.permissions, reports })
     } catch (error) {
-      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+      setState(unavailable(error))
     }
   }, [])
 
@@ -171,7 +172,7 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
       )
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+        setState(unavailable(error))
       })
     return () => controller.abort()
   }, [])
@@ -194,6 +195,7 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
         <PageHeader title="Capital" help={<Help section="capital" />} />
         {state.type === 'loading' && <p role="status">Chargement…</p>}
         {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+        {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}
         {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       </main>
     )
@@ -474,7 +476,7 @@ function ProposeForm({
       )}
       {form.type === 'subscription' && rounds.length > 0 && (
         <label>
-          Levée (prix de référence, RG-08)
+          Levée (donne le prix de référence)
           <select
             value={form.funding_round_id}
             onChange={(e) => set('funding_round_id')(e.target.value)}

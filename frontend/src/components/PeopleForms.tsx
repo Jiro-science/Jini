@@ -9,7 +9,7 @@ import { formatLongDay } from '../format'
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'person_exists') return 'Cette adresse a déjà un compte dans Jini.'
     if (error.code === 'person_invalid') return 'Prénom, nom ou adresse invalide.'
     if (error.code === 'accounts_unavailable') return 'Les comptes ne répondent pas. Réessayez.'

@@ -21,7 +21,7 @@ const PART = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'transfer_needs_decision')
       return "Les statuts exigent une décision d'agrément : choisissez-la."
     if (error.status === 422) return 'Vérifiez les champs : actions, prix, date.'
