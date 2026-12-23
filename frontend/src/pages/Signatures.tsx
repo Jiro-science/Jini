@@ -124,6 +124,8 @@ export default function Signatures() {
     state.type === 'ready'
       ? [...state.list.to_sign, ...state.list.sent].find((item) => item.id === openId)
       : undefined
+  // Déjà signés, terminés, ou en attente du tour d'un autre.
+  const followed = state.type === 'ready' ? state.list.to_sign.filter((item) => !item.can_sign) : []
 
   return (
     <main className="page">
@@ -160,9 +162,18 @@ export default function Signatures() {
             title="À signer"
             empty="Rien à signer."
             testId="to-sign"
-            items={state.list.to_sign}
+            items={state.list.to_sign.filter((item) => item.can_sign)}
             onOpen={setOpenId}
           />
+          {followed.length > 0 && (
+            <List
+              title="Mes autres documents"
+              empty=""
+              testId="followed"
+              items={followed}
+              onOpen={setOpenId}
+            />
+          )}
           {state.list.can_send && (
             <List
               title="Envoyées"
