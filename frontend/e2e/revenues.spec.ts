@@ -78,3 +78,17 @@ test('a founder reads without the form', async ({ page }) => {
   await expect(page.getByTestId('revenue')).toHaveCount(1)
   await expect(page.getByTestId('revenue-record')).toHaveCount(0)
 })
+
+test('one month shows the split by type, not a day curve', async ({ page }) => {
+  // Les recettes se saisissent au mois : sur un seul mois, la part de chaque type remplace la
+  // courbe jour par jour, qui ne montrerait qu'un point au 1er.
+  await page.clock.setFixedTime(new Date('2026-10-15T10:00:00'))
+  await mock(page, ['revenues.read'])
+  await page.goto('/revenues')
+  await page.getByText('Un seul mois', { exact: true }).click()
+  const split = page.getByTestId('revenue-split')
+  await expect(split).toContainText("Chiffre d'affaires")
+  await expect(split).toContainText('4 500 000')
+  await expect(page.getByText('Les recettes sont saisies une fois par mois.')).toBeVisible()
+  await expect(page.getByTestId('revenue-days')).toHaveCount(0)
+})

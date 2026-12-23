@@ -10,7 +10,7 @@ import {
   type RevenueItem,
   type RevenueView,
 } from '../api'
-import DayLine from '../components/DayLine'
+import Bars from '../components/Bars'
 import { AmountField, Choice, FormFoot, Optional } from '../components/Fields'
 import FileDrop from '../components/FileDrop'
 import Filters from '../components/Filters'
@@ -21,7 +21,7 @@ import { MonthPicker, PeriodChoice } from '../components/Period'
 import { MoreButton } from '../components/ListTools'
 import { AllMonths, OneMonth } from '../components/Totals'
 import { counted } from '../filters'
-import { formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
+import { formatMonth, formatXaf, isoToday, monthAfter } from '../format'
 import { matches } from '../matches'
 import PageHeader from '../components/PageHeader'
 
@@ -133,6 +133,41 @@ export default function Revenues() {
 
 const PAGE = 12
 
+// Les recettes se saisissent au mois : sur un seul mois, une courbe jour par jour ne dirait
+// rien. On montre la part de chaque type, de la plus grande à la plus petite.
+function MonthSplit({ view, month: period }: { view: RevenueView; month: string }) {
+  const m = view.months.find((x) => x.period.startsWith(period))
+  const rows = [
+    { key: 'sales', label: CATEGORY.sales, amount: Number(m?.sales_xaf ?? 0) },
+    {
+      key: 'funding_round',
+      label: CATEGORY.funding_round,
+      amount: Number(m?.funding_round_xaf ?? 0),
+    },
+    { key: 'other', label: CATEGORY.other, amount: Number(m?.other_xaf ?? 0) },
+  ]
+    .filter((r) => r.amount > 0)
+    .sort((x, y) => y.amount - x.amount)
+  const total = rows.reduce((sum, r) => sum + r.amount, 0)
+  if (rows.length === 0) return <p data-testid="revenue-split">Aucune recette ce mois-ci.</p>
+  return (
+    <Bars
+      tone="green"
+      testId="revenue-split"
+      rows={rows.map((r) => {
+        const part = total > 0 ? r.amount / total : 0
+        const percent = part > 0 && part < 0.01 ? 'moins de 1' : Math.round(part * 100)
+        return {
+          key: r.key,
+          label: r.label,
+          value: `${formatXaf(r.amount)}${rows.length > 1 ? `, ${percent} %` : ''}`,
+          part,
+        }
+      })}
+    />
+  )
+}
+
 function Ready({ view }: { view: RevenueView }) {
   const [period, setPeriod] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -171,25 +206,9 @@ function Ready({ view }: { view: RevenueView }) {
               income
               testId="revenue-month"
             />
-            <h3>Jour par jour</h3>
-            <p className="discreet">
-              Une recette se saisit pour un mois entier : elle est comptée au 1er{' '}
-              {monthName(period)}.
-            </p>
-            <DayLine
-              month={period}
-              label={`Recettes de ${monthName(period)}, jour par jour`}
-              series={[
-                {
-                  label: 'Recettes',
-                  tone: 'income',
-                  rows: rows
-                    .filter((r) => r.period.startsWith(period))
-                    .map((r) => ({ day: r.period, amount: r.amount })),
-                },
-              ]}
-              testId="revenue-days"
-            />
+            <h3>Répartition du mois</h3>
+            <p className="discreet">Les recettes sont saisies une fois par mois.</p>
+            <MonthSplit view={view} month={period} />
           </>
         ) : (
           <>
