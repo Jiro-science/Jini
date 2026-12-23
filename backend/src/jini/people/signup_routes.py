@@ -30,6 +30,7 @@ from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.company_settings.service import current
 from jini.db.session import db_session
+from jini.entries import EntryModel
 from jini.http.rate_limit import RateLimit
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import PUBLIC, Permission, requires, roles_of
@@ -87,7 +88,7 @@ class LinkOut(BaseModel):
     expires_at: datetime
 
 
-class PersonIn(BaseModel):
+class PersonIn(EntryModel):
     given_name: str = Field(min_length=1, max_length=80)
     family_name: str = Field(min_length=1, max_length=80)
     email: str = Field(max_length=254)

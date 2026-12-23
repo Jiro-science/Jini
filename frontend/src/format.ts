@@ -10,6 +10,11 @@ const DAY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', ye
 
 /** Une date en toutes lettres, avec l'année : « 16 décembre 2026 », et « 1er » comme on le dit.
  * Midi : aucun fuseau ne la fait changer de jour. */
+/** Le montant d'origine d'une saisie en euros : « 100,55 EUR ». */
+export function formatOriginal(amount: string, currency: string): string {
+  return `${amount.replace('.', ',')} ${currency}`
+}
+
 export function formatDay(value: string): string {
   return DAY.format(new Date(`${value.slice(0, 10)}T12:00:00`)).replace(/^1 /, '1er ')
 }
@@ -77,6 +82,11 @@ const EUROS = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR
 export function amountOf(text: string): number | null {
   const number = Number(text.replace(/\s/g, '').replace(',', '.'))
   return text.trim() !== '' && Number.isFinite(number) ? number : null
+}
+
+/** Actions × prix, au centime exact (sans les écarts des nombres à virgule). */
+export function sharesTotal(shares: number, price: number): number {
+  return (shares * Math.round(price * 100)) / 100
 }
 
 /** L'équivalent au taux fixe, pour repère seulement : le serveur fait le calcul qui compte. */

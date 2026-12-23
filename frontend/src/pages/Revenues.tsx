@@ -21,7 +21,7 @@ import { MonthPicker, PeriodChoice } from '../components/Period'
 import { MoreButton } from '../components/ListTools'
 import { AllMonths, OneMonth } from '../components/Totals'
 import { counted } from '../filters'
-import { formatMonth, formatXaf, isoToday, monthAfter } from '../format'
+import { formatMonth, formatOriginal, formatXaf, isoToday, monthAfter } from '../format'
 import { matches } from '../matches'
 import PageHeader from '../components/PageHeader'
 
@@ -67,6 +67,7 @@ type State =
 export default function Revenues() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [period, setPeriod] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -111,7 +112,11 @@ export default function Revenues() {
           state.canRecord && (
             <NewItem label="Nouvelle recette" testId="revenue-new" failure={failure}>
               {(closing) => (
-                <RecordForm revenues={state.view.revenues} onSubmit={closing(submit)} />
+                <RecordForm
+                  revenues={state.view.revenues}
+                  month={period}
+                  onSubmit={closing(submit)}
+                />
               )}
             </NewItem>
           )
@@ -126,7 +131,7 @@ export default function Revenues() {
           {failure}
         </p>
       )}
-      {state.type === 'ready' && <Ready view={state.view} />}
+      {state.type === 'ready' && <Ready view={state.view} period={period} setPeriod={setPeriod} />}
     </main>
   )
 }
@@ -168,8 +173,15 @@ function MonthSplit({ view, month: period }: { view: RevenueView; month: string 
   )
 }
 
-function Ready({ view }: { view: RevenueView }) {
-  const [period, setPeriod] = useState<string | null>(null)
+function Ready({
+  view,
+  period,
+  setPeriod,
+}: {
+  view: RevenueView
+  period: string | null
+  setPeriod: (month: string | null) => void
+}) {
   const [search, setSearch] = useState('')
   const [only, setOnly] = useState<RevenueItem['category'] | 'all'>('all')
   const [shown, setShown] = useState(PAGE)
@@ -213,7 +225,9 @@ function Ready({ view }: { view: RevenueView }) {
         ) : (
           <>
             <AllMonths rows={rows} testId="revenue-all" />
-            <MonthLine label="Recettes par mois" testId="revenue-columns" income rows={rows} />
+            {view.months.length > 1 && (
+              <MonthLine label="Recettes par mois" testId="revenue-columns" income rows={rows} />
+            )}
           </>
         )}
       </section>
@@ -253,9 +267,7 @@ function Ready({ view }: { view: RevenueView }) {
                 <span className="amount">
                   {xaf(r.amount_xaf)}
                   {r.currency !== 'XAF' && (
-                    <small>
-                      {r.amount_original} {r.currency}
-                    </small>
+                    <small>{formatOriginal(r.amount_original, r.currency)}</small>
                   )}
                 </span>
               </div>
@@ -270,15 +282,18 @@ function Ready({ view }: { view: RevenueView }) {
 
 function RecordForm({
   revenues,
+  month: seen,
   onSubmit,
 }: {
   revenues: RevenueItem[]
+  /** Le mois affiché derrière : c'est celui qu'on veut compléter. */
+  month: string | null
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
-  // Par défaut, le mois écoulé (saisie mensuelle).
+  // Par défaut, le mois affiché, sinon le mois écoulé (saisie mensuelle).
   const [thisMonth] = useState(() => isoToday().slice(0, 7))
   const initial = () => ({
-    period: monthAfter(thisMonth, -1),
+    period: seen ?? monthAfter(thisMonth, -1),
     category: 'sales',
     amount: '',
     currency: 'XAF',

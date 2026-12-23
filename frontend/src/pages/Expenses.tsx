@@ -46,7 +46,7 @@ import {
   latestFirst,
   monthName,
 } from '../format'
-import type { Amount } from '../months'
+import { monthsOf, type Amount } from '../months'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
 // pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
@@ -296,10 +296,14 @@ const FILTERS = {
     label: 'Payées ce mois-ci',
     keeps: (e: ExpenseItem) => e.paid_on?.startsWith(isoToday().slice(0, 7)) === true,
   },
+  blocked: {
+    label: 'Bloquées',
+    keeps: (e: ExpenseItem) => e.status === 'blocked' || e.payment_status === 'blocked',
+  },
   rejected: { label: 'Refusées', keeps: (e: ExpenseItem) => e.status === 'rejected' },
 }
 type Filter = keyof typeof FILTERS
-const CHIPS: Filter[] = ['all', 'decide', 'pay', 'late', 'paid', 'rejected']
+const CHIPS: Filter[] = ['all', 'decide', 'pay', 'late', 'paid', 'blocked', 'rejected']
 
 /** « /expenses#decide » ouvre directement les dépenses à valider (depuis l'accueil). */
 function fromAddress(): Filter {
@@ -707,7 +711,10 @@ function Trend({ rows, month }: { rows: Amount[]; month: string | null }) {
     <section className="panel" data-testid="expense-trend">
       <h2>Tous les mois</h2>
       <AllMonths rows={rows} testId="expense-all" />
-      <MonthLine label="Dépenses approuvées par mois" testId="expense-line" rows={rows} />
+      {/* Un seul mois : un point isolé n'apprend rien, le total est écrit au-dessus. */}
+      {monthsOf(rows).length > 1 && (
+        <MonthLine label="Dépenses approuvées par mois" testId="expense-line" rows={rows} />
+      )}
     </section>
   )
 }

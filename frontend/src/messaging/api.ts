@@ -436,7 +436,7 @@ export const sendMessage = (
 ) => send<Message>(`/conversations/${id}/messages`, message)
 export const createPoll = (id: string, question: string, options: string[]) =>
   send<Message>(`/conversations/${id}/polls`, { question, options })
-export const votePoll = (id: string, option: string) =>
+export const votePoll = (id: string, option: string | null) =>
   send<Message>(`/messages/${id}/vote`, { option_id: option })
 export const closePoll = (id: string) => send<Message>(`/messages/${id}/close-poll`)
 export const forwardMessage = (id: string, conversation: string) =>

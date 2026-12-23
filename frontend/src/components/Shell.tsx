@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { signOut, type Account } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
@@ -454,12 +454,22 @@ function NavItem({
   path: string
   children?: ReactNode
 }) {
+  const current = entry.path === path
+  const link = useRef<HTMLAnchorElement>(null)
+  // Petit écran : la page ouverte se voit dans le menu, même en bas d'une longue rubrique.
+  useEffect(() => {
+    const menu = link.current?.closest('.nav-scroll')
+    if (!current || !link.current || !menu) return
+    const hidden = link.current.getBoundingClientRect().bottom - menu.getBoundingClientRect().bottom
+    if (hidden > 0) menu.scrollTop += hidden + 12
+  }, [current])
   return (
     <a
+      ref={link}
       className="nav-link"
       href={entry.path}
       data-testid={`nav-${entry.testId}`}
-      aria-current={entry.path === path ? 'page' : undefined}
+      aria-current={current ? 'page' : undefined}
     >
       {children ?? entry.label}
     </a>

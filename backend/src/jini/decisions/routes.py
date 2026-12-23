@@ -34,6 +34,7 @@ from jini.capital.service import (
     record,
     shareholder_users,
 )
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.decisions.models import (
     Decision,
@@ -130,7 +131,7 @@ class LinkOut(BaseModel):
 
 
 class DecisionIn(BaseModel):
-    decided_on: date
+    decided_on: EntryDate
     title: str = Field(max_length=200)
     summary: str = Field(max_length=2000)
     file_id: uuid.UUID | None = None

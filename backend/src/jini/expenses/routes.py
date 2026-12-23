@@ -26,6 +26,7 @@ from jini.capital.amounts import Currency, to_xaf
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.company_settings.service import current as current_settings
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.expenses.models import (
     Expense,
@@ -109,12 +110,12 @@ class ExpenseIn(BaseModel):
     category_id: uuid.UUID
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     currency: Literal["XAF", "EUR"] = "XAF"
-    spent_on: date
+    spent_on: EntryDate
     description: str = Field(max_length=500)
     rationale: str = Field(max_length=500)
     paid_by: Literal["company", "employee"]
     # Dépense à venir : échéance de paiement (facultative), jamais avant la date de la dépense.
-    due_on: date | None = None
+    due_on: EntryDate | None = None
     file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
 
     @field_validator("description", "rationale")
@@ -658,7 +659,7 @@ def reject(
 
 
 class PayIn(BaseModel):
-    paid_on: date
+    paid_on: EntryDate
     # Référence du virement ou du reçu (jamais un RIB), pour le rapprochement à venir.
     reference: str | None = Field(default=None, max_length=100)
 

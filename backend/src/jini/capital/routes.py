@@ -48,6 +48,7 @@ from jini.capital.service import (
     shareholder_ranks,
     shareholder_users,
 )
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.files.models import StoredFile
@@ -64,6 +65,8 @@ from jini.policies.capital import (
     EventKind,
     completes,
     eligible_validators,
+    may_amount,
+    may_date,
     may_oppose,
     may_propose,
     may_validate,
@@ -358,6 +361,8 @@ class Candidate(BaseModel):
     user_id: uuid.UUID
     name: str
     shareholder_id: uuid.UUID | None
+    # Prix fondateur d'une levée (RG-08) : dit seulement à qui propose un mouvement.
+    kind: str | None = None
 
 
 class CandidateList(BaseModel):
@@ -366,15 +371,28 @@ class CandidateList(BaseModel):
 
 @router.get("/capital/people", response_model=CandidateList)
 def people(
-    _session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ)], db: DB
+    request: Request,
+    session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ)],
+    db: DB,
 ) -> CandidateList:
     """Comptes actifs, avec leur fiche d'associé s'ils en ont une (pré-remplissage, §4.6)."""
     users = {uid: sid for sid, uid in shareholder_users(db).items()}
     active = set(db.scalars(select(User.id).where(User.status == "active")))
     names = _names(db, active)
+    permissions = effective_permissions(
+        roles_of(db, session.user_id, now(request)), session.amr, session.passkey_count
+    )
+    kinds: dict[uuid.UUID, str] = {}
+    if Permission.CAPITAL_PROPOSE in permissions:
+        kinds = {
+            r.user_id: r.kind for r in db.execute(select(Shareholder.user_id, Shareholder.kind))
+        }
     return CandidateList(
         people=sorted(
-            (Candidate(user_id=u, name=n, shareholder_id=users.get(u)) for u, n in names.items()),
+            (
+                Candidate(user_id=u, name=n, shareholder_id=users.get(u), kind=kinds.get(u))
+                for u, n in names.items()
+            ),
             key=lambda c: c.name.lower(),
         )
     )
@@ -432,8 +450,8 @@ class MovementIn(BaseModel):
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=2)
     currency: Currency
     amount_original: Decimal = Field(ge=0, max_digits=20, decimal_places=2)
-    due_date: date | None = None
-    occurred_on: date
+    due_date: EntryDate | None = None
+    occurred_on: EntryDate
     rationale: str = Field(max_length=500)
     file_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     # Apport en nature valorisé par accord unanime : la décision qui le constate (§6.B).
@@ -487,6 +505,9 @@ def create_movement(
     """Proposer un mouvement (circuit 5.2) : mêmes contrôles pour une saisie et un import.
     Renvoie le mouvement et s'il est bloqué (personne d'éligible pour valider)."""
     instant = now(request)
+    dated = may_date(body.occurred_on, instant.date())
+    if not dated.allowed:
+        raise _refused(422, "movement_in_future", dated.reason or "Refusé.")
     users = shareholder_users(db)
     for shareholder in (body.shareholder_id, body.from_shareholder_id):
         if shareholder is not None and shareholder not in users:
@@ -519,6 +540,15 @@ def create_movement(
         price_check = round_policy.may_link(terms, holder.kind, body.type, body.unit_price)
         if not price_check.allowed:
             raise _refused(422, "funding_round_price", price_check.reason or "Refusé.")
+        if body.currency is not Currency.XAF:
+            raise _refused(
+                422,
+                "movement_round_currency",
+                "Le prix de la levée est en XAF : le montant aussi.",
+            )
+    priced = may_amount(body.type, body.shares, body.unit_price, body.amount_original)
+    if not priced.allowed:
+        raise _refused(422, "movement_amount_mismatch", priced.reason or "Refusé.")
     # Justificatifs : seulement ses propres fichiers (périmètre, #21).
     owned = set(
         db.scalars(

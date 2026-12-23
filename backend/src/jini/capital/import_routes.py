@@ -58,7 +58,7 @@ def _read(
     if row.kind != "xlsx":
         raise _refused(415, "import_type_refused", "Un fichier Excel (XLSX) est attendu.")
     try:
-        return parse(data, _shareholder_keys(db))
+        return parse(data, _shareholder_keys(db), now(request).date())
     except Exception as exc:  # fichier XLSX valide mais illisible comme registre
         raise _refused(422, "import_unreadable", "Fichier Excel illisible.") from exc
 

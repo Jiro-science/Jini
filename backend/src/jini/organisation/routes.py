@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.db.session import db_session
+from jini.entries import EntryModel
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
@@ -58,14 +59,14 @@ def _clean_name(value: str) -> str:
     return value
 
 
-class DepartmentCreate(BaseModel):
+class DepartmentCreate(EntryModel):
     name: str = Field(max_length=80)
     rationale: str = Field(min_length=3, max_length=500)
 
     _name = field_validator("name")(_clean_name)
 
 
-class DepartmentUpdate(BaseModel):
+class DepartmentUpdate(EntryModel):
     name: str | None = Field(default=None, max_length=80)
     active: bool | None = None
     rationale: str = Field(min_length=3, max_length=500)

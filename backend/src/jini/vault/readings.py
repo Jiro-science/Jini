@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, record_event
 from jini.audit.models import AuditEvent
 from jini.capital.notify import notify
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, requires
@@ -117,7 +118,7 @@ class ReadersOut(BaseModel):
 class ReadingIn(BaseModel):
     kind: Literal["procedure", "information"]
     person_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
-    due_on: date
+    due_on: EntryDate
     message: str | None = Field(default=None, max_length=500)
 
 

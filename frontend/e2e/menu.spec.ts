@@ -178,3 +178,10 @@ test('without motion when the person asks for none', async ({ page }) => {
   )
   expect(moving).toEqual([])
 })
+
+test('on a small screen the menu shows the open page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await signIn(page, [...FOUNDER, 'assets.use', 'partners.use', 'settings.read'], 'Awa', true)
+  await page.goto('/patrimoine')
+  await expect(page.locator('.nav-scroll [aria-current=page]')).toBeInViewport({ ratio: 1 })
+})

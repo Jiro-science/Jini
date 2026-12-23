@@ -18,6 +18,7 @@ from jini.audit.journal import Category, Context, record_event
 from jini.circuits.models import CircuitRuleChange
 from jini.circuits.service import DEFAULTS, rules_for
 from jini.db.session import db_session
+from jini.entries import EntryModel
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import request_anchor
@@ -51,7 +52,7 @@ class CircuitList(BaseModel):
     max_steps: int
 
 
-class CircuitIn(BaseModel):
+class CircuitIn(EntryModel):
     circuit: CircuitName
     steps: list[StepModel] = Field(min_length=1, max_length=circuits.MAX_STEPS)
     rationale: str = Field(min_length=3, max_length=500)

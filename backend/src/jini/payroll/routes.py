@@ -37,10 +37,12 @@ from jini.audit.journal import Category, record_event
 from jini.budgets.service import budgets_of
 from jini.capital.models import Shareholder
 from jini.capital.notify import notify
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.documents import engine
 from jini.documents.builtin import PAYSLIP
 from jini.documents.routes import content, to_pdf
+from jini.entries import EntryModel
 from jini.files.models import StoredFile
 from jini.files.routes import (
     LinkOut,
@@ -154,18 +156,18 @@ class PayrollView(BaseModel):
     totals: Totals
 
 
-class ContractIn(BaseModel):
+class ContractIn(EntryModel):
     user_id: uuid.UUID
     job_title: str = Field(min_length=2, max_length=120)
     department_id: uuid.UUID | None = None
     contract_type: Literal["permanent", "fixed_term", "internship", "other"]
-    hired_on: date
-    ended_on: date | None = None
+    hired_on: EntryDate
+    ended_on: EntryDate | None = None
     base_salary_xaf: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
     rationale: str = Field(min_length=3, max_length=500)
 
 
-class ItemIn(BaseModel):
+class ItemIn(EntryModel):
     user_id: uuid.UUID
     period: Period
     kind: Literal["bonus", "overtime", "absence", "leave", "advance"]
@@ -173,7 +175,7 @@ class ItemIn(BaseModel):
     rationale: str = Field(min_length=3, max_length=500)
 
 
-class ReasonIn(BaseModel):
+class ReasonIn(EntryModel):
     rationale: str = Field(min_length=3, max_length=500)
 
 
@@ -181,7 +183,7 @@ class PeriodIn(BaseModel):
     period: Period
 
 
-class ImportIn(BaseModel):
+class ImportIn(EntryModel):
     period: Period
     file_id: uuid.UUID
 
@@ -215,7 +217,7 @@ class PreviewOut(BaseModel):
     ready: bool
 
 
-class DepositIn(BaseModel):
+class DepositIn(EntryModel):
     period: Period
     user_id: uuid.UUID
     file_id: uuid.UUID
@@ -766,7 +768,7 @@ class MatchOut(BaseModel):
     lines: list[MatchLine]
 
 
-class BatchLine(BaseModel):
+class BatchLine(EntryModel):
     user_id: uuid.UUID
     file_id: uuid.UUID
     rationale: str | None = Field(default=None, min_length=3, max_length=500)

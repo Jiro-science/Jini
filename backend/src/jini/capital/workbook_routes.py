@@ -13,7 +13,6 @@
 import hashlib
 import json
 import uuid
-from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -40,6 +39,7 @@ from jini.capital.workbook_plan import (
     plan_workbook,
 )
 from jini.capital.workbook_preview import Kind, PreviewTable, preview_workbook
+from jini.dates import EntryDate
 from jini.db.session import db_session
 from jini.files.routes import read_own_file
 from jini.identity.permissions import Permission, requires
@@ -81,7 +81,7 @@ class SettingsIn(BaseModel):
     phase_prices: dict[str, Amount] = Field(default_factory=dict, max_length=20)
     charges_nature: ChargesNature | None = None
     charges_rationale: str | None = Field(default=None, max_length=500)
-    occurred_on: date | None = None
+    occurred_on: EntryDate | None = None
     excess: list[ExcessIn] = Field(default_factory=list, max_length=500)
 
     @field_validator("charges_rationale")

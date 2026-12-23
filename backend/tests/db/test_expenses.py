@@ -892,3 +892,10 @@ def test_no_payment_without_a_receipt_when_the_rule_is_on(office: Office, applic
     finally:
         application.state.settings = original
     assert _pay(office, team.finance, expense).status_code == 200  # règle désactivée
+
+
+def test_an_amount_below_one_franc_or_an_absurd_date_is_refused(office: Office) -> None:
+    refused = office.submit(office.team.employee, amount="0.4")
+    assert refused.status_code == 422
+    assert _code(refused) == "amount_invalid"
+    assert office.submit(office.team.employee, spent_on="1900-01-01").status_code == 422

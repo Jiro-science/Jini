@@ -241,6 +241,31 @@ def test_one_answer_per_person_until_the_author_closes(chat: Chat, team: Team) -
     assert _answers(_shown(chat, team.finance, group, poll["id"])) == [[], [finance]]
 
 
+def test_an_answer_can_be_withdrawn(chat: Chat, team: Team) -> None:
+    group = chat.group(team.employee, team.finance)
+    poll = _ask(chat, team.employee, group)
+    monday = poll["poll"]["options"][0]["id"]
+    vote = f"/messages/{poll['id']}/vote"
+    # Rien à retirer : sans effet. Un corps vide n'est pas un retrait.
+    assert _answers(chat.post(team.finance, vote, {"option_id": None}).json()) == [[], []]
+    assert chat.post(team.finance, vote, {}).status_code == 422
+    chat.post(team.finance, vote, {"option_id": monday})
+    chat.post(team.employee, vote, {"option_id": monday})
+    # On ne retire que la sienne ; l'autre participant le voit.
+    withdrawn = chat.post(team.finance, vote, {"option_id": None})
+    assert _answers(withdrawn.json()) == [[chat.id(team.employee)], []]
+    assert _answers(_shown(chat, team.employee, group, poll["id"])) == [
+        [chat.id(team.employee)],
+        [],
+    ]
+    again = chat.post(team.finance, vote, {"option_id": monday})
+    assert len(_answers(again.json())[0]) == 2
+    assert chat.post(team.president, vote, {"option_id": None}).status_code == 404
+    chat.post(team.employee, f"/messages/{poll['id']}/close-poll")
+    late = chat.post(team.finance, vote, {"option_id": None})
+    assert _refusal(late) == (409, "poll_closed")
+
+
 def test_only_a_participant_answers(chat: Chat, team: Team) -> None:
     group = chat.group(team.employee, team.finance)
     poll = _ask(chat, team.employee, group)

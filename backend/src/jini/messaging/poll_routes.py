@@ -42,7 +42,8 @@ class PollIn(BaseModel):
 
 
 class VoteIn(BaseModel):
-    option_id: uuid.UUID
+    # Vide : la personne retire sa réponse.
+    option_id: uuid.UUID | None
 
 
 @router.post(
@@ -115,12 +116,12 @@ def _open_poll(
 def vote(
     request: Request, message_id: uuid.UUID, data: VoteIn, session: Writer, db: DB
 ) -> MessageOut:
-    """Une réponse par personne ; la suivante remplace la précédente."""
+    """Une réponse par personne ; la suivante remplace la précédente, un choix vide la retire."""
     at = now(request)
     me = service.person(db, session.user_id, at)
     row, _, seen = _open_poll(db, me, message_id, at)
     seen = writable(db, me, seen, at)
-    if not db.scalar(
+    if data.option_id is not None and not db.scalar(
         select(PollOption.id).where(
             PollOption.id == data.option_id, PollOption.message_id == row.id
         )

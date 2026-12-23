@@ -36,7 +36,7 @@ import Help from '../components/Help'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
 import FileDrop from '../components/FileDrop'
-import { amountOf, formatDay, formatXaf, isoToday } from '../format'
+import { amountOf, formatDay, formatXaf, groupDigits, isoToday, sharesTotal } from '../format'
 import { MOVEMENT_TYPES } from '../labels'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
@@ -52,6 +52,7 @@ function message(error: unknown): string {
     if (error.code === 'shareholder_exists') return 'Cette personne est déjà associée.'
     if (error.code === 'report_window_closed')
       return 'Délai de 30 jours écoulé : demandez une correction à la finance (circuit du capital).'
+    if (error.code?.startsWith('movement_') && error.reason) return error.reason
     if (error.status === 422) return 'Vérifiez les champs : une valeur est refusée.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte pour ce mouvement.'
   }
@@ -373,6 +374,21 @@ function ProposeForm({
       m.status === 'effective' &&
       m.shareholder_id === form.shareholder_id,
   )
+  // RG-07, RG-08 : une levée donne le prix, en XAF ; le serveur le vérifie.
+  const round =
+    form.type === 'subscription' ? rounds.find((r) => r.id === form.funding_round_id) : undefined
+  const founder = people.find((p) => p.shareholder_id === form.shareholder_id)?.kind === 'founder'
+  const price = payment
+    ? ''
+    : round
+      ? String(Number((founder && round.founder_price) || round.reference_price))
+      : form.unit_price
+  const currency = round ? 'XAF' : form.currency
+  // RG-47 : avec un prix, le montant est calculé et ne se saisit pas.
+  const unit = amountOf(price)
+  const total = unit === null ? null : sharesTotal(amountOf(form.shares) ?? 0, unit)
+  const amount =
+    total === null ? form.amount_original : groupDigits(String(total).replace('.', ','))
   const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value })
 
   async function submit(event: FormEvent) {
@@ -381,13 +397,13 @@ function ProposeForm({
       type: form.type,
       shareholder_id: form.shareholder_id,
       shares: payment ? 0 : (amountOf(form.shares) ?? 0),
-      currency: form.currency,
-      amount_original: plain(form.amount_original) || '0',
+      currency,
+      amount_original: plain(amount) || '0',
       occurred_on: form.occurred_on,
       rationale: form.rationale,
     }
     if (payment) body.subscription_id = form.subscription_id
-    if (form.unit_price && !payment) body.unit_price = plain(form.unit_price)
+    if (unit !== null) body.unit_price = plain(price)
     if (form.type === 'subscription' && form.due_date) body.due_date = form.due_date
     if (form.type === 'share_transfer') body.from_shareholder_id = form.from_shareholder_id
     if (form.type === 'in_kind_contribution' && form.valuation_decision_id)
@@ -421,10 +437,12 @@ function ProposeForm({
       <AmountField
         label={payment ? 'Montant versé' : 'Montant'}
         name="amount_original"
-        value={form.amount_original}
+        value={amount}
         onChange={set('amount_original')}
-        currency={form.currency}
-        onCurrency={set('currency')}
+        readOnly={total !== null}
+        hint={total !== null && "Calculé : nombre d'actions × prix"}
+        currency={currency}
+        {...(!round && { onCurrency: set('currency') })}
       />
       {!payment && (
         <div className="field-row">
@@ -444,7 +462,10 @@ function ProposeForm({
             Prix par action (facultatif)
             <input
               inputMode="decimal"
-              value={form.unit_price}
+              pattern="[0-9 ]+([.,][0-9]{1,2})?"
+              title="Un montant, par exemple 10 000"
+              readOnly={round !== undefined}
+              value={round ? groupDigits(price.replace('.', ',')) : form.unit_price}
               onChange={(e) => set('unit_price')(e.target.value)}
               name="unit_price"
             />
@@ -562,6 +583,7 @@ function ProposeForm({
         label="Date"
         name="occurred_on"
         required
+        max={isoToday()}
         value={form.occurred_on}
         onChange={set('occurred_on')}
       />

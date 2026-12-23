@@ -432,3 +432,36 @@ test('a refused expense keeps the window open with what was typed', async ({ pag
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('datée du futur')
   await expect(form.locator('input[name=description]')).toHaveValue('Essai')
 })
+
+test('blocked expenses have their own filter', async ({ page }) => {
+  await mock(page, [
+    EXPENSE,
+    { ...EXPENSE, id: 'e-2', status: 'rejected', can_decide: false },
+    { ...EXPENSE, id: 'e-3', description: 'Loyer', status: 'blocked', can_decide: false },
+    {
+      ...EXPENSE,
+      id: 'e-4',
+      description: 'Carburant',
+      status: 'approved',
+      can_decide: false,
+      payment_status: 'blocked',
+    },
+  ])
+  await page.goto('/expenses')
+  await page.getByRole('button', { name: 'Bloquées 2' }).click()
+  await expect(page.getByTestId('expense')).toHaveCount(2)
+})
+
+test('the page behind an open window does not scroll', async ({ page }) => {
+  await mock(
+    page,
+    Array.from({ length: 12 }, (_, i) => ({ ...EXPENSE, id: `e-${i}` })),
+  )
+  await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
+  await expect(page.locator('dialog:modal')).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog:modal')).toHaveCount(0)
+  await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden')
+})

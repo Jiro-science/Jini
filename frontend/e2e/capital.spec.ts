@@ -532,3 +532,88 @@ test('with many shareholders, the page stays short: groups, search and more', as
   await page.getByPlaceholder('Chercher un actionnaire').fill('associe 17')
   await expect(page.getByTestId('capital-position')).toHaveCount(1)
 })
+
+test('a filled price fixes the amount of a movement, and the date is never in the future', async ({
+  page,
+}) => {
+  await mock(page)
+  await page.route('**/api/me', (route) =>
+    json(route, 200, {
+      connected_at: '2026-11-17T09:00:00Z',
+      session_expires_at: '2026-11-17T17:00:00Z',
+      previous_login_at: null,
+      functions: ['finance'],
+      capacities: [],
+      permissions: ['capital.read', 'capital.read_own', 'capital.propose'],
+      passkey_required: false,
+      passkey_count: 2,
+      second_passkey_required: false,
+      bootstrap_review_pending: false,
+    }),
+  )
+  await page.route('**/api/capital/people', (route) =>
+    json(route, 200, {
+      people: [
+        { user_id: 'u-1', name: 'Awa Exemple', shareholder_id: 's-1', kind: 'founder' },
+        { user_id: 'u-2', name: 'Bilal Exemple', shareholder_id: 's-2', kind: null },
+      ],
+    }),
+  )
+  await page.route('**/api/capital/programs', (route) =>
+    json(route, 200, {
+      programs: [],
+      can_manage: false,
+      rounds: [
+        {
+          id: 'r-1',
+          name: 'Phase 2',
+          decision_title: 'Prix',
+          program_id: null,
+          phase_id: null,
+          reference_price: '12000.00',
+          founder_price: '5000.00',
+          valuation_xaf: null,
+          opened_on: '2026-11-01',
+          rationale: 'Essai',
+        },
+      ],
+    }),
+  )
+  const sent: Record<string, unknown>[] = []
+  await page.route('**/api/capital/movements', (route) => {
+    sent.push(route.request().postDataJSON() as Record<string, unknown>)
+    return json(route, 422, {
+      detail: { code: 'movement_in_future', message: 'Date du futur refusée.' },
+    })
+  })
+  await page.goto('/capital/registre')
+  await page.getByTestId('movement-new').click()
+  const form = page.getByTestId('movement-propose')
+  const amount = form.locator('input[name=amount_original]')
+  const price = form.locator('input[name=unit_price]')
+
+  // Sans prix : le montant se saisit.
+  await amount.fill('5')
+  await expect(amount).toBeEditable()
+  // Avec un prix : il est calculé, au centime exact.
+  await form.locator('input[name=shares]').fill('7')
+  await price.fill('1000,1')
+  await expect(amount).toHaveValue(/^7\s000,7$/)
+  await expect(amount).not.toBeEditable()
+  // Le prix effacé : le montant saisi revient.
+  await price.fill('')
+  await expect(amount).toHaveValue('5')
+  // Une levée donne le prix : celui des fondateurs pour l'une, « tous » pour l'autre.
+  await form.locator('select[name=funding_round_id]').selectOption('r-1')
+  await form.locator('select[name=shareholder_id]').selectOption('s-1')
+  await expect(amount).toHaveValue(/^35\s000$/)
+  await form.locator('select[name=shareholder_id]').selectOption('s-2')
+  await expect(amount).toHaveValue(/^84\s000$/)
+  await expect(price).not.toBeEditable()
+
+  await expect(form.locator('input[name=occurred_on]')).toHaveAttribute('max', /^\d{4}-\d\d-\d\d$/)
+  await form.locator('[name=rationale]').fill('Essai')
+  await page.getByTestId('movement-submit').click()
+  await expect(page.getByRole('dialog').getByText('Date du futur refusée.')).toBeVisible()
+  expect(sent[0]).toMatchObject({ unit_price: '12000', amount_original: '84000', currency: 'XAF' })
+})

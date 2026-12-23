@@ -9,7 +9,7 @@ import {
   type ExpenseItem,
 } from '../api'
 import { expenseState } from '../expenseState'
-import { formatDay, formatXaf } from '../format'
+import { formatDay, formatOriginal, formatXaf } from '../format'
 import ShareButton from '../messaging/ShareButton'
 import { CorrectionActions, CorrectionHistory } from './Corrections'
 import Dialog from './Dialog'
@@ -42,10 +42,7 @@ export default function ExpenseSheet({
   const facts: [string, string | null][] = [
     ['Pourquoi', e.rationale],
     ['Date', formatDay(e.spent_on)],
-    [
-      'Montant payé',
-      e.currency === 'XAF' ? null : `${e.amount_original.replace('.', ',')} ${e.currency}`,
-    ],
+    ['Montant payé', e.currency === 'XAF' ? null : formatOriginal(e.amount_original, e.currency)],
     ['Montant avant correction', e.initial_xaf && formatXaf(e.initial_xaf)],
     ['Demandée par', author],
     ['Catégorie', e.category],
