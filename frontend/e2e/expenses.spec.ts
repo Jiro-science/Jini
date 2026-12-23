@@ -14,6 +14,7 @@ const EXPENSE = {
   amount_original: '25000.00',
   currency: 'XAF',
   amount_xaf: '25000',
+  initial_xaf: null as string | null,
   spent_on: '2026-11-10',
   due_on: null,
   description: 'Taxi pour le rendez-vous client',
@@ -30,6 +31,8 @@ const EXPENSE = {
   paid_on: null,
   cancel_reason: null,
   can_settle: false,
+  corrections: [] as object[],
+  can_correct: false,
 }
 
 function view(expenses: unknown[]) {
@@ -272,6 +275,76 @@ test('finance shows the payout method of an employee advance before paying', asy
   await page.getByTestId('expense').getByRole('button').click()
   await page.getByTestId('expense-payout-show').click()
   await expect(page.getByTestId('expense-payout')).toContainText('GA0214000101234567890AB')
+})
+
+const PAID = {
+  ...EXPENSE,
+  status: 'approved',
+  can_decide: false,
+  payment_status: 'paid',
+  paid_on: '2026-11-12',
+}
+const CORRECTION = {
+  id: 'x-1',
+  difference_xaf: '-5000',
+  rationale: 'Reçu relu : 20 000',
+  by: 'Fania Finance',
+  at: '2026-11-14T09:00:00Z',
+  status: 'proposed',
+  rejection_reason: null,
+  can_decide: false,
+}
+const shot = (page: Page, name: string) =>
+  process.env.JINI_SCREENSHOTS
+    ? page.screenshot({
+        path: `${process.env.JINI_SCREENSHOTS}/${name}-${test.info().project.name}.png`,
+      })
+    : null
+
+test('finance proposes the exact amount of a paid expense', async ({ page }) => {
+  const calls = await mock(page, [{ ...PAID, can_correct: true }])
+  await page.goto('/expenses')
+  await page.getByTestId('expense').getByRole('button').click()
+  await page.getByTestId('expense-correct').click()
+  await page.locator('input[name=exact_amount]').fill('20 000')
+  await page.locator('input[name=correction_rationale]').fill('Reçu relu')
+  await shot(page, 'correction-propose')
+  await page.getByTestId('expense-correct-confirm').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/corrections')
+  expect(calls.at(-1)?.body).toEqual({ amount_xaf: '20000', rationale: 'Reçu relu' })
+})
+
+test('the president approves or refuses a correction, with a reason', async ({ page }) => {
+  const calls = await mock(page, [{ ...PAID, corrections: [{ ...CORRECTION, can_decide: true }] }])
+  await page.goto('/expenses')
+  await page.getByTestId('expense').getByRole('button').click()
+  await expect(page.getByTestId('expense-corrections')).toContainText(/-5\s000/)
+  await shot(page, 'correction-decide')
+  await page.getByTestId('correction-approve').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/e-1/corrections/x-1/approve')
+  await page.getByTestId('correction-reject').click()
+  await page.locator('input[name=correction_reason]').fill('Le reçu dit 25 000')
+  await page.getByTestId('correction-reject-confirm').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/e-1/corrections/x-1/reject')
+  expect(calls.at(-1)?.body).toEqual({ reason: 'Le reçu dit 25 000' })
+})
+
+test('everyone who sees the expense reads both amounts, without any action', async ({ page }) => {
+  await mock(page, [
+    {
+      ...PAID,
+      mine: true,
+      amount_xaf: '20000',
+      initial_xaf: '25000',
+      corrections: [{ ...CORRECTION, status: 'approved' }],
+    },
+  ])
+  await page.goto('/expenses')
+  await page.getByTestId('expense').getByRole('button').click()
+  await expect(page.locator('.sheet-amount')).toContainText(/20\s000/)
+  await expect(page.locator('.details')).toContainText(/25\s000/)
+  await expect(page.getByTestId('expense-correct')).toHaveCount(0)
+  await expect(page.getByTestId('correction-approve')).toHaveCount(0)
 })
 
 test('an upcoming expense shows its due date and turns overdue', async ({ page }) => {

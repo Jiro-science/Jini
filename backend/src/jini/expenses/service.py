@@ -3,6 +3,7 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -15,6 +16,8 @@ from jini.capital.service import holders
 from jini.circuits.service import rules_for
 from jini.expenses.models import (
     Expense,
+    ExpenseCorrection,
+    ExpenseCorrectionDecision,
     ExpenseEvent,
     ExpenseFile,
     ExpensePayment,
@@ -24,6 +27,7 @@ from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import roles_of
 from jini.identity.roles import Function
 from jini.mail import MailSender, NotificationTitle
+from jini.policies import expense_corrections as correction_policy
 from jini.policies import expenses as policy
 
 # Chaîne des événements de validation (SPEC §8.1 : « validations »).
@@ -107,6 +111,44 @@ def payments_of(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Expens
         p.expense_id: p
         for p in db.scalars(select(ExpensePayment).where(ExpensePayment.expense_id.in_(ids)))
     }
+
+
+@dataclass(frozen=True)
+class Correction:
+    row: ExpenseCorrection
+    decision: ExpenseCorrectionDecision | None
+
+    @property
+    def policy(self) -> correction_policy.Correction:
+        return correction_policy.Correction(
+            self.row.proposed_by,
+            self.row.difference_xaf,
+            self.decision.kind if self.decision else None,
+        )
+
+
+def corrections_of(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[Correction]]:
+    """Corrections de chaque dépense payée, dans l'ordre, avec leur décision (ADR-0055)."""
+    found: dict[uuid.UUID, list[Correction]] = defaultdict(list)
+    ids = list(ids)
+    if not ids:
+        return found
+    for row, decision in db.execute(
+        select(ExpenseCorrection, ExpenseCorrectionDecision)
+        .outerjoin(
+            ExpenseCorrectionDecision,
+            ExpenseCorrectionDecision.correction_id == ExpenseCorrection.id,
+        )
+        .where(ExpenseCorrection.expense_id.in_(ids))
+        .order_by(ExpenseCorrection.proposed_at, ExpenseCorrection.id)
+    ):
+        found[row.expense_id].append(Correction(row, decision))
+    return found
+
+
+def corrected(amount: Decimal, corrections: Iterable[Correction]) -> Decimal:
+    """Montant qui compte : celui de la dépense et ses corrections validées."""
+    return correction_policy.corrected_amount(amount, [c.policy for c in corrections])
 
 
 def as_policy(row: Expense, events: list[ExpenseEvent]) -> policy.Expense:

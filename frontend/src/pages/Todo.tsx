@@ -82,12 +82,26 @@ const LABELS: Record<
     icon: 'expenses',
     tone: 'info',
   },
+  expense_correction: {
+    one: "La correction d'une dépense payée attend votre décision",
+    many: (n) => `${n} corrections de dépenses payées attendent votre décision`,
+    action: 'Décider',
+    icon: 'expenses',
+    tone: 'attente',
+  },
   commitment_renewal: {
     one: 'Un engagement arrive à renouvellement : toujours utile ?',
     many: (n) => `${n} engagements arrivent à renouvellement : toujours utiles ?`,
     action: 'Répondre',
     icon: 'clock',
     tone: 'info',
+  },
+  commitment_expense_outdated: {
+    one: "Un engagement a des dépenses à l'ancien montant",
+    many: (n) => `${n} engagements ont des dépenses à l'ancien montant`,
+    action: 'Voir',
+    icon: 'alert',
+    tone: 'attente',
   },
   report_escalated: {
     one: 'Un signalement sans réponse est à trancher au registre des décisions',

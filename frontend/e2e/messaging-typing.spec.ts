@@ -1,0 +1,147 @@
+// « Est en train d'écrire » (SPEC §6.L), API et événements simulés : visible dans la discussion et
+// dans la liste, à deux ou en groupe, jamais envoyé depuis un canal. Le serveur : test_messaging_*.
+import { expect, test, type Page } from '@playwright/test'
+
+import { ME, message, OTHER, OVERVIEW, signIn, TEAM } from './messaging.ts'
+
+const DIRECT = '00000000-0000-4000-8000-0000000000d1'
+const GROUP = '00000000-0000-4000-8000-0000000000d2'
+const CHANNEL = '00000000-0000-4000-8000-0000000000d3'
+const last = { excerpt: 'Bonjour', author_id: OTHER, at: '2026-12-23T08:00:00Z' }
+const line = (id: string, kind: string, more: object) => ({
+  id,
+  kind,
+  name: '',
+  named: true,
+  team_id: null,
+  general: false,
+  person_id: null,
+  last: { ...last, has_files: false, has_card: false },
+  unread: 0,
+  mentions: 0,
+  threads_unread: 0,
+  marked_unread: false,
+  pinned: false,
+  private: false,
+  closed: false,
+  hidden: false,
+  notify: 'all',
+  ...more,
+})
+
+async function open(page: Page, id: string) {
+  const told: string[] = []
+  // Le flux du serveur, remplacé : le test dit lui-même ce qui arrive.
+  await page.addInitScript(() => {
+    class Stream extends EventTarget {
+      static readonly CLOSED = 2
+      readyState = 1
+      onmessage: ((event: { data: string }) => void) | null = null
+      onerror = null
+      constructor() {
+        super()
+        Object.assign(window, {
+          deliver: (event: object) => this.onmessage?.({ data: JSON.stringify(event) }),
+        })
+      }
+      close() {}
+    }
+    Object.assign(window, { EventSource: Stream })
+  })
+  const team = { id: TEAM, name: 'Atelier', description: null, icon: null, color: null }
+  await signIn(page, {
+    ...OVERVIEW,
+    teams: [{ ...team, member: true, owner: false, members: 2, everyone: false }],
+    conversations: [
+      line(DIRECT, 'direct', { name: 'Marc Ndong', person_id: OTHER }),
+      line(GROUP, 'group', { name: 'Dépôt' }),
+      line(CHANNEL, 'channel', { name: 'Général', team_id: TEAM, general: true }),
+    ],
+  })
+  await page.route('**/api/messaging/conversations/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/typing')) told.push(path)
+    if (path.endsWith('/messages'))
+      return route.fulfill({
+        json: {
+          messages: [message('m-1', 1, 'Bonjour')],
+          replies: [],
+          notices: [],
+          has_older: false,
+          has_newer: false,
+        },
+      })
+    if (route.request().method() !== 'GET') return route.fulfill({ json: { done: true } })
+    return route.fulfill({
+      json: {
+        participants: [ME, OTHER],
+        can_write: true,
+        why_not: null,
+        can_change: true,
+        can_pin: true,
+        can_close: false,
+        owners: [],
+        calls: ['all'],
+        pinned: [],
+        threads: [],
+        topics: [],
+        department_id: null,
+        tabs: [],
+        read_until: [],
+        shared: null,
+      },
+    })
+  })
+  await page.goto(`/messagerie#${id}`)
+  await expect(page.getByTestId('message-field').first()).toBeVisible()
+  return told
+}
+
+const deliver = (page: Page, event: object) =>
+  page.evaluate((e) => (window as unknown as { deliver: (e: object) => void }).deliver(e), event)
+
+test('typing shows in the open discussion, then goes away', async ({ page }) => {
+  await open(page, DIRECT)
+  await deliver(page, { kind: 'typing', conversation: DIRECT, by: OTHER })
+  await expect(page.getByTestId('typing')).toContainText('Marc')
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/typing-${test.info().project.name}.png`,
+    })
+  await deliver(page, { kind: 'message', conversation: DIRECT, by: OTHER })
+  await expect(page.getByTestId('typing')).toBeEmpty()
+  await deliver(page, { kind: 'typing', conversation: DIRECT, by: OTHER })
+  await expect(page.getByTestId('typing')).toContainText('Marc')
+  // Plus rien n'est tapé : l'indication s'efface seule.
+  await expect(page.getByTestId('typing')).toBeEmpty({ timeout: 8000 })
+})
+
+test('typing replaces the preview in the list, for the right discussion', async ({ page }) => {
+  await open(page, DIRECT)
+  // Au téléphone, la liste remplace la discussion.
+  if (await page.getByTestId('thread-back').isVisible())
+    await page.getByTestId('thread-back').click()
+  await deliver(page, { kind: 'typing', conversation: GROUP, by: OTHER })
+  await expect(page.getByTestId('conversation-typing')).toHaveCount(1)
+  await expect(
+    page
+      .getByTestId('conversation')
+      .filter({ hasText: 'Dépôt' })
+      .getByTestId('conversation-typing'),
+  ).toContainText('Marc')
+  // Ma propre frappe, sur un autre appareil, ne m'est pas annoncée.
+  await deliver(page, { kind: 'typing', conversation: DIRECT, by: ME })
+  await expect(page.getByTestId('conversation-typing')).toHaveCount(1)
+})
+
+test('writing tells the discussion, never a channel', async ({ page }) => {
+  const told = await open(page, GROUP)
+  await page.getByTestId('message-field').first().pressSequentially('Oui')
+  await expect.poll(() => told.length).toBe(1)
+  const silent = await open(page, CHANNEL)
+  await page.reload()
+  await page.getByTestId('message-field').first().pressSequentially('Oui')
+  await page.waitForTimeout(500)
+  expect(silent).toEqual([])
+  expect(told).toHaveLength(1)
+})

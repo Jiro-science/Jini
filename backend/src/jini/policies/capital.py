@@ -153,6 +153,14 @@ def validated_at(movement: Movement) -> datetime | None:
     return next((e.at for e in movement.events if e.kind is EventKind.VALIDATED), None)
 
 
+def objection_until(movement: Movement, now: datetime, period: timedelta) -> datetime | None:
+    """Fin du délai d'opposition d'un mouvement validé ; None s'il n'est pas ouvert."""
+    start = validated_at(movement)
+    if start is None or status(movement, now, period) is not MovementStatus.VALIDATED:
+        return None
+    return start + period
+
+
 def may_validate(
     actor: uuid.UUID, movement: Movement, holders: Holders, now: datetime, period: timedelta
 ) -> PolicyDecision:

@@ -141,6 +141,12 @@
   background: var(--surface);
 }
 
+/* Un long formulaire sur un écran bas défile dans son volet : le titre et la croix restent. */
+.sheet-actions:has(> .form) {
+  max-height: calc(100dvh - 4.75rem);
+  overflow-y: auto;
+}
+
 .sheet-actions > .actions {
   flex: 1;
   margin: 0;

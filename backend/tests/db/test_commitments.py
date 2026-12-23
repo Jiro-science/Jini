@@ -11,6 +11,7 @@ from sqlalchemy import Engine, text
 from jini.commitments.models import KINDS
 from jini.commitments.routes import Kind
 from jini.commitments.service import ask_still_useful, generate_expenses
+from jini.identity.roles import Function
 from jini.mail import MemorySender
 
 from .capital_support import _code
@@ -65,6 +66,7 @@ def test_finance_manages_and_each_sees_its_scope(
     assert created.status_code == 201, created.text
     assert created.json()["status"] == "active"
     assert created.json()["current_amount_xaf"] is None  # le montant vaut dès la 1re échéance
+    assert created.json()["next_amount_xaf"] == "300000"  # mais il est déjà connu
     # Le référent voit le sien ; un autre employé rien ; fondateurs et Président tout.
     assert [c["mine"] for c in _list(office, team.employee).json()["commitments"]] == [True]
     assert _list(office, office.other).json()["commitments"] == []
@@ -114,6 +116,153 @@ def test_expenses_are_generated_once_with_the_amount_in_force(
     client, _ = team.as_(office.head)
     tasks = [t["kind"] for t in client.get("/api/todo").json()["tasks"]]
     assert tasks.count("expense_validate") == 2
+
+
+def test_a_corrected_amount_replaces_and_flags_the_expense(
+    office: Office,  # noqa: F811
+    app_engine: Engine,
+    settings: Any,
+    migrator_engine: Engine,
+) -> None:
+    team = office.team
+    commitment = _post(office, team.finance, "/api/commitments", _body(office, app_engine)).json()
+    path, first = f"/api/commitments/{commitment['id']}/amounts", commitment["first_due_on"]
+    sender = MemorySender(settings)
+    assert (
+        generate_expenses(app_engine, sender, team.clock.now, lead_days=15, settings=settings) == 1
+    )
+
+    def flagged(sub: str) -> bool:
+        client, _ = team.as_(sub)
+        tasks = client.get("/api/todo").json()["tasks"]
+        return "commitment_expense_outdated" in [t["kind"] for t in tasks]
+
+    assert not flagged(team.finance)
+    fix = {"amount": "350000", "valid_from": first, "rationale": "Erreur de saisie"}
+    assert _post(office, team.employee, path, fix).status_code == 403
+    assert _post(office, team.finance, path, {**fix, "rationale": " "}).status_code == 422
+    # L'horloge du test est arrêtée : même au même instant, la dernière saisie gagne.
+    corrected = _post(office, team.finance, path, fix).json()
+    history = [(a["amount_xaf"], a["replaced"]) for a in corrected["amounts"]]
+    assert history == [("300000", True), ("350000", False)]
+    assert corrected["amounts"][0]["rationale"] == "Bureau de l'équipe opérations"
+    assert corrected["outdated_expenses"] == [
+        {
+            "due_on": first,
+            "amount_xaf": "300000",
+            "expected_xaf": "350000",
+            "paid": False,
+            "correcting": False,
+        }
+    ]
+    # La finance seule est avertie ; le référent ne voit pas ce signalement.
+    assert flagged(team.finance)
+    assert not flagged(team.employee) and not flagged(team.founder)
+    for sub in (team.employee, team.founder):
+        assert _list(office, sub).json()["commitments"][0]["outdated_expenses"] == []
+    # La dépense, elle, n'a pas bougé.
+    with migrator_engine.begin() as c:
+        rows = c.execute(
+            text(
+                "SELECT e.id, e.amount_xaf FROM jini.expenses e "
+                "JOIN jini.commitment_occurrences o ON o.expense_id = e.id"
+            )
+        ).all()
+    assert [int(r[1]) for r in rows] == [300000]
+    # Refusée par le circuit habituel : plus rien à signaler.
+    refused = office.act(office.head, str(rows[0][0]), "reject", "Ancien montant")
+    assert refused.status_code == 200, refused.text
+    assert not flagged(team.finance)
+
+
+def test_a_paid_expense_is_flagged_until_its_correction_is_approved(
+    office: Office,  # noqa: F811
+    app_engine: Engine,
+    settings: Any,
+    migrator_engine: Engine,
+) -> None:
+    team = office.team
+    commitment = _post(office, team.finance, "/api/commitments", _body(office, app_engine)).json()
+    generate_expenses(
+        app_engine, MemorySender(settings), team.clock.now, lead_days=15, settings=settings
+    )
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.expense_payments "
+                "(expense_id, kind, paid_on, actor_id, occurred_at) "
+                "SELECT o.expense_id, 'paid', CAST(:d AS date), "
+                "(SELECT id FROM jini.users WHERE idp_subject = :s), :at "
+                "FROM jini.commitment_occurrences o"
+            ),
+            {"d": team.clock.now.date(), "s": team.finance, "at": team.clock.now},
+        )
+    fix = {
+        "amount": "350000",
+        "valid_from": commitment["first_due_on"],
+        "rationale": "Erreur de saisie",
+    }
+    path = f"/api/commitments/{commitment['id']}/amounts"
+    corrected = _post(office, team.finance, path, fix).json()
+    assert [e["paid"] for e in corrected["outdated_expenses"]] == [True]
+
+    def flagged() -> bool:
+        client, _ = team.as_(team.finance)
+        tasks = client.get("/api/todo").json()["tasks"]
+        return "commitment_expense_outdated" in [t["kind"] for t in tasks]
+
+    def outdated() -> list[Any]:
+        listed = _list(office, team.finance).json()["commitments"][0]
+        return [e["correcting"] for e in listed["outdated_expenses"]]
+
+    assert flagged() and outdated() == [False]
+    with migrator_engine.begin() as c:
+        expense = c.execute(text("SELECT expense_id FROM jini.commitment_occurrences")).scalar_one()
+    exact = {"amount_xaf": "350000", "rationale": "Loyer corrigé"}
+    proposed = _post(office, team.finance, f"/api/expenses/{expense}/corrections", exact)
+    assert proposed.status_code == 201, proposed.text
+    assert not flagged() and outdated() == [True]  # au Président de décider
+    correction = proposed.json()["corrections"][0]["id"]
+    approved = office.act(team.president, str(expense), f"corrections/{correction}/approve")
+    assert approved.status_code == 200, approved.text
+    assert not flagged() and outdated() == []
+
+
+def test_other_finance_members_are_told_by_mail(
+    office: Office,  # noqa: F811
+    application: Any,
+    app_engine: Engine,
+    settings: Any,
+    migrator_engine: Engine,
+    create_user: Any,
+    assign: Any,
+) -> None:
+    team = office.team
+    second = create_user()
+    assign(second, function=Function.FINANCE)
+    with migrator_engine.begin() as c:
+        for sub, email in ((team.finance, "finance"), (second, "seconde")):
+            c.execute(
+                text(
+                    "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                    "SELECT id, 'Ada', 'Fictive', :m FROM jini.users WHERE idp_subject = :s "
+                    "ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email"
+                ),
+                {"m": f"{email}@example.org", "s": sub},
+            )
+    commitment = _post(office, team.finance, "/api/commitments", _body(office, app_engine)).json()
+    sender = MemorySender(settings)
+    application.state.mail_sender = sender
+    path = f"/api/commitments/{commitment['id']}/amounts"
+    fix = {"amount": "350000", "valid_from": commitment["first_due_on"], "rationale": "Erreur"}
+    _post(office, team.finance, path, fix)
+    assert sender.sent == []  # aucune dépense créée : personne à déranger
+    generate_expenses(
+        app_engine, MemorySender(settings), team.clock.now, lead_days=15, settings=settings
+    )
+    _post(office, team.finance, path, {**fix, "amount": "360000"})
+    assert [m.recipients for m in sender.sent] == [("seconde@example.org",)]
+    assert "360" not in sender.sent[0].text
 
 
 def test_suspended_or_stopped_commitments_generate_nothing(

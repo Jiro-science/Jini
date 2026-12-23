@@ -36,7 +36,12 @@ const PAGE_SIZE = 25
 
 // Ce qui attend un geste de la personne : décider, payer, ou fournir un justificatif.
 function needsMe(e: ExpenseItem): boolean {
-  return e.can_decide || e.can_settle || (e.mine && e.files === 0 && e.status !== 'rejected')
+  return (
+    e.can_decide ||
+    e.can_settle ||
+    e.corrections.some((c) => c.can_decide) ||
+    (e.mine && e.files === 0 && e.status !== 'rejected')
+  )
 }
 
 function matches(e: ExpenseItem, search: string): boolean {

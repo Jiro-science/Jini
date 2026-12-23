@@ -464,3 +464,54 @@ test('a sent or planned message is corrected with its formatting', async ({ page
   await expect.poll(() => edits.length).toBe(2)
   expect(edits[1]).toMatchObject({ body })
 })
+
+test('what is typed while a message leaves is the next message', async ({ page }) => {
+  const sent = await open(page)
+  let leave = () => {}
+  const held = new Promise<void>((resolve) => (leave = resolve))
+  await page.route(`**/api/messaging/conversations/${TALK}/messages`, async (route) => {
+    if (route.request().method() === 'POST') await held
+    await route.fallback()
+  })
+  await field(page).click()
+  await page.keyboard.type('Premier')
+  await page.getByTestId('message-send').click()
+  await expect(field(page)).toHaveText('')
+  await field(page).click()
+  await page.keyboard.type('Deuxième')
+  // Un seul envoi à la fois : l'ordre des messages est gardé.
+  await expect(page.getByTestId('message-send')).toBeDisabled()
+  leave()
+  await expect.poll(() => bodyOf(sent)).toBe('Premier')
+  await expect(page.getByTestId('message-send')).toBeEnabled()
+  await expect(field(page)).toHaveText('Deuxième')
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('Deuxième')
+})
+
+test('a message that did not leave comes back, before what was typed since', async ({ page }) => {
+  const sent = await open(page)
+  let leave = () => {}
+  const held = new Promise<void>((resolve) => (leave = resolve))
+  const path = `**/api/messaging/conversations/${TALK}/messages`
+  await page.route(path, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    return route.fulfill({ status: 503, json: {} })
+  })
+  await field(page).click()
+  await page.keyboard.type('Rendez-vous @nd')
+  await page.getByTestId('mention-option').first().click()
+  await page.getByTestId('message-send').click()
+  await expect(field(page)).toHaveText('')
+  await field(page).click()
+  await page.keyboard.type('à midi')
+  leave()
+  await expect(page.getByRole('alert').first()).toBeVisible()
+  await expect(field(page)).toContainText('Rendez-vous @')
+  await expect(field(page)).toContainText('à midi')
+  await page.unroute(path)
+  await send(page, sent)
+  // La mention vise toujours la personne, pas seulement son nom.
+  expect(bodyOf(sent)).toMatch(/^Rendez-vous @\S*[0-9a-f-]{36}\S*\s*\nà midi$/)
+})

@@ -2,7 +2,7 @@
 effet après le délai, répartition, refus et opposition motivés, chaîne « capital », ajout seul.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -69,6 +69,11 @@ def test_validation_requires_recent_authentication(team: Team, app_engine: Engin
     assert refused.status_code == 403 and _code(refused) == "reauthentication_required"
 
 
+def _line(team: Team, sub: str, movement: str) -> Any:
+    client, _ = team.as_(sub)
+    return next(m for m in client.get("/api/capital").json()["movements"] if m["id"] == movement)
+
+
 def test_opposition_suspends_and_needs_a_reason(
     team: Team, app_engine: Engine, settings: Any
 ) -> None:
@@ -77,12 +82,21 @@ def test_opposition_suspends_and_needs_a_reason(
     assert _act(team, team.founder, movement, "oppose", "x").status_code == 422
     # Pas d'opposition avant la validation.
     assert _act(team, team.founder, movement, "oppose", "Prix contestable").status_code == 403
+    assert _line(team, team.founder, movement)["objection_until"] is None
     _act(team, team.president, movement, "validate")
+    until = _line(team, team.founder, movement)["objection_until"]
+    limit = team.clock.now + objection_period(settings.capital_objection_days)
+    assert datetime.fromisoformat(until) == limit
     assert (
         _act(team, team.finance, movement, "oppose", "Je ne suis pas fondateur").status_code == 403
     )
     opposed = _act(team, team.founder, movement, "oppose", "Prix contestable")
     assert opposed.status_code == 200 and opposed.json()["status"] == "suspended"
+    # La fiche dit pourquoi ; plus de date limite tant que le mouvement est suspendu.
+    for sub in (team.president, team.finance):
+        line = _line(team, sub, movement)
+        assert line["refusal"]["reason"] == "Prix contestable"
+        assert line["objection_until"] is None
     period = objection_period(settings.capital_objection_days)
     assert make_effective(app_engine, team.clock.now + 2 * period, period) == 0
 
@@ -93,6 +107,8 @@ def test_rejection_needs_a_reason_and_is_final(team: Team, app_engine: Engine) -
     assert _act(team, team.president, movement, "reject", "  ").status_code == 422
     rejected = _act(team, team.president, movement, "reject", "Montant différent du justificatif")
     assert rejected.json()["status"] == "rejected"
+    refusal = _line(team, team.founder, movement)["refusal"]
+    assert refusal["reason"] == "Montant différent du justificatif"
     assert _act(team, team.president, movement, "validate").status_code == 403
 
 

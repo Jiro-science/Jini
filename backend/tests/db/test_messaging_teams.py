@@ -191,6 +191,23 @@ def test_teams_made_by_jini_are_not_managed_by_hand(chat: Chat, team: Team) -> N
 # --- Canal privé ---
 
 
+def test_typing_is_told_in_discussions_never_in_channels(
+    chat: Chat, team: Team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine = _create(chat, team.finance)
+    channel = _channel(chat, team.finance, mine["id"], private=False)
+    group = chat.group(team.finance, team.founder)
+    direct = chat.direct(team.finance, team.founder)
+    told: list[str] = []
+    monkeypatch.setattr(
+        service, "announce", lambda _db, kind, conversation, **_: told.append(str(conversation))
+    )
+    for conversation in (channel, group, direct):
+        answer = chat.post(team.finance, f"/conversations/{conversation}/typing")
+        assert answer.status_code == 200, answer.text
+    assert told == [group, direct]
+
+
 def test_nothing_of_a_private_channel_appears_to_others(
     chat: Chat, team: Team, app_engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

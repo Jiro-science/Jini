@@ -57,6 +57,9 @@ export function expenseFailure(error: unknown): string {
       return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'expense_paid_on_future')
       return 'La date de paiement ne peut pas être dans le futur.'
+    if (error.code === 'expense_correction_same') return 'Ce montant est déjà celui de la dépense.'
+    if (error.code === 'expense_correction_refused')
+      return 'Cette correction est déjà décidée, ou une autre attend le Président.'
     if (error.status === 409)
       return 'Paiement déjà réglé : une erreur se corrige par une écriture liée.'
     if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'

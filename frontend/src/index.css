@@ -3374,9 +3374,21 @@ i.swatch {
   list-style: none;
 }
 
+.watch li {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+/* Lien et bouton ont la même boîte : leurs textes restent sur la même ligne. */
 .watch a,
 .watch .link-button:not(.button, .nav-link) {
   display: inline-flex;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1.4;
   align-items: center;
   gap: 0.5rem;
   color: var(--texte);

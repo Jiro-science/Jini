@@ -30,6 +30,7 @@ import Talks from '../messaging/Talks'
 import { TeamChannels, TeamGrid } from '../messaging/Teams'
 import TeamSettings from '../messaging/TeamSettings'
 import Thread from '../messaging/Thread'
+import { useTyping } from '../messaging/typing'
 
 // Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
 // l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur ; dans
@@ -120,6 +121,8 @@ export default function Messaging({
       refresh()
     } else if (event.kind !== 'typing' && event.kind !== 'read') refresh()
   })
+
+  const typingIn = useTyping(overview !== null, overview?.me)
 
   const people = useMemo(
     () => new Map(overview?.people.map((p): [string, Contact] => [p.id, p])),
@@ -346,6 +349,7 @@ export default function Messaging({
               people={people}
               nameOf={nameOf}
               online={online}
+              typingIn={typingIn}
               onChoose={choose}
               onOpened={openNew}
             />
@@ -391,6 +395,7 @@ export default function Messaging({
             people={people}
             nameOf={nameOf}
             online={online}
+            typing={typingIn(line.id)}
             target={target}
             root={chosen.thread}
             onThread={(root, message) => choose(line.id, message, root)}

@@ -1168,12 +1168,14 @@ def mark_read(
     dependencies=[Depends(typing_limit)],
 )
 def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB) -> Done:
-    """« … est en train d'écrire » : un événement, rien en base."""
+    """« … est en train d'écrire » : un événement, rien en base. À deux ou en groupe
+    seulement : dans un canal, il dérangerait toute l'équipe (porteur, 23/12/2026)."""
     at = now(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
     seen = writable(db, me, seen, at)
-    service.announce(db, "typing", seen.row.id, by=me.id)
+    if not seen.rule.is_channel:
+        service.announce(db, "typing", seen.row.id, by=me.id)
     return Done()
 
 

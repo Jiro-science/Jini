@@ -245,6 +245,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Décision (registre des décisions), procès-verbal | `decision`, `minutes` |
 | Consultation écrite | `written_resolution` |
 | Dépense, recette | `expense`, `revenue` |
+| Correction d'une dépense payée | `expense_correction` |
 | Note de frais | `expense_claim` |
 | Engagement récurrent | `recurring_commitment` |
 | Rapprochement (bancaire) | `bank_reconciliation` |

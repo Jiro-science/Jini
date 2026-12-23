@@ -10,7 +10,7 @@ import {
   type CapitalReport,
   type CapitalView,
 } from '../api'
-import { formatDay, formatLongDay, formatXaf } from '../format'
+import { formatDay, formatLongDay, formatMoment, formatXaf } from '../format'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 import CircuitActions from './CircuitActions'
 import DeedButton from './DeedButton'
@@ -153,6 +153,20 @@ export function Movements({
             ['Date', formatLongDay(open.occurred_on)],
             ['Échéance de libération', open.due_date && formatLongDay(open.due_date)],
             ['Pourquoi', open.rationale],
+            [
+              'Opposition',
+              open.objection_until && `Possible jusqu'au ${formatMoment(open.objection_until)}`,
+            ],
+            [
+              open.status === 'rejected' ? 'Refusé par' : 'Opposition de',
+              open.refusal && `${open.refusal.by}, le ${formatMoment(open.refusal.at)}`,
+            ],
+            ['Motif', open.refusal?.reason],
+            [
+              'Suite',
+              open.status === 'suspended' &&
+                'Une décision du registre lève la suspension ou annule le mouvement.',
+            ],
             ['Bloqué', open.blocked && 'Personne ne peut le valider. Les fondateurs sont alertés.'],
           ]}
           actions={<MovementActions movement={open} founder={founder} run={run} />}

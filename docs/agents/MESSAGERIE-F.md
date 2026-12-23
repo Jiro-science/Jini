@@ -342,7 +342,8 @@ Le porteur veut une messagerie, et plus largement un Jini, un peu plus vivants, 
 - une réaction ajoutée grossit brièvement ; un message épinglé ou envoyé le confirme d'un court retour visuel ;
 - le panneau, le passage en plein écran et le dépliage des réponses sous un message se font par une transition courte qui montre d'où vient le contenu ;
 - le compteur de non lus change sans clignoter ;
-- « … est en train d'écrire » : trois points animés, discrets.
+- « … est en train d'écrire » : trois points animés, discrets, dans la discussion et dans la liste ;
+  jamais dans un canal (porteur, 23/12/2026).
 
 Jamais d'animation en boucle hors de ce dernier cas, jamais d'animation qui retarde une action, et tout est coupé avec `prefers-reduced-motion`.
 

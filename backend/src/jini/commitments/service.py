@@ -24,8 +24,16 @@ from jini.commitments.models import (
     CommitmentOccurrence,
     CommitmentReminder,
 )
-from jini.expenses.models import Expense
-from jini.expenses.service import CHAIN, as_policy, circuit_for, events_of, threshold
+from jini.expenses.models import Expense, ExpenseEvent, ExpensePayment
+from jini.expenses.service import (
+    CHAIN,
+    as_policy,
+    circuit_for,
+    corrected,
+    corrections_of,
+    events_of,
+    threshold,
+)
 from jini.mail import MailSender, NotificationTitle
 from jini.policies import commitments as policy
 from jini.policies import expenses as expense_policy
@@ -49,9 +57,11 @@ class State:
         return {e.deadline for e in self.events if e.deadline is not None}
 
     def amount_at(self, on: date) -> Decimal | None:
-        return policy.amount_at(
-            [policy.DatedAmount(a.valid_from, a.amount_xaf) for a in self.amounts], on
-        )
+        return policy.amount_at(self.dated, on)
+
+    @property
+    def dated(self) -> list[policy.DatedAmount]:
+        return [policy.DatedAmount(a.valid_from, a.amount_xaf, a.recorded_at) for a in self.amounts]
 
     def pending_deadline(self, today: date) -> date | None:
         c = self.commitment
@@ -87,7 +97,11 @@ def states(db: Session, ids: list[uuid.UUID] | None = None) -> list[State]:
     occurrences: dict[uuid.UUID, list[CommitmentOccurrence]] = defaultdict(list)
     if keys:
         for a in db.scalars(
-            select(CommitmentAmount).where(CommitmentAmount.commitment_id.in_(keys))
+            select(CommitmentAmount)
+            .where(CommitmentAmount.commitment_id.in_(keys))
+            .order_by(
+                CommitmentAmount.valid_from, CommitmentAmount.recorded_at, CommitmentAmount.id
+            )
         ):
             amounts[a.commitment_id].append(a)
         for e in db.scalars(
@@ -97,10 +111,71 @@ def states(db: Session, ids: list[uuid.UUID] | None = None) -> list[State]:
         ):
             events[e.commitment_id].append(e)
         for o in db.scalars(
-            select(CommitmentOccurrence).where(CommitmentOccurrence.commitment_id.in_(keys))
+            select(CommitmentOccurrence)
+            .where(CommitmentOccurrence.commitment_id.in_(keys))
+            .order_by(CommitmentOccurrence.due_on)
         ):
             occurrences[o.commitment_id].append(o)
     return [State(r, amounts[r.id], events[r.id], occurrences[r.id]) for r in rows]
+
+
+@dataclass(frozen=True)
+class Outdated:
+    """Dépense créée avec un montant remplacé depuis (RG-15)."""
+
+    due_on: date
+    amount_xaf: Decimal
+    expected_xaf: Decimal
+    paid: bool
+    # Une correction attend déjà le Président : la finance n'a plus rien à faire.
+    correcting: bool
+
+
+def outdated_expenses(db: Session, items: list[State]) -> dict[uuid.UUID, list[Outdated]]:
+    """Par engagement, les dépenses à revoir par la finance. Lecture seule : rien n'est modifié."""
+    ids = [o.expense_id for state in items for o in state.occurrences]
+    found: dict[uuid.UUID, list[Outdated]] = defaultdict(list)
+    if not ids:
+        return found
+    corrections = corrections_of(db, ids)
+    charged = {
+        row_id: corrected(amount, corrections[row_id])
+        for row_id, amount in db.execute(
+            select(Expense.id, Expense.amount_xaf).where(Expense.id.in_(ids))
+        )
+    }
+    rejected = set(
+        db.scalars(
+            select(ExpenseEvent.expense_id).where(
+                ExpenseEvent.expense_id.in_(ids), ExpenseEvent.kind == "rejected"
+            )
+        )
+    )
+    settled = {
+        expense_id: kind
+        for expense_id, kind in db.execute(
+            select(ExpensePayment.expense_id, ExpensePayment.kind).where(
+                ExpensePayment.expense_id.in_(ids)
+            )
+        )
+    }
+    for state in items:
+        for o in state.occurrences:
+            payment = settled.get(o.expense_id)
+            closed = o.expense_id in rejected or payment == "cancelled"
+            amount = charged[o.expense_id]
+            expected = state.amount_at(o.due_on)
+            if expected is not None and policy.is_outdated(amount, state.dated, o.due_on, closed):
+                found[state.commitment.id].append(
+                    Outdated(
+                        o.due_on,
+                        amount,
+                        expected,
+                        paid=payment == "paid",
+                        correcting=any(c.decision is None for c in corrections[o.expense_id]),
+                    )
+                )
+    return found
 
 
 def generate_expenses(

@@ -10,6 +10,7 @@ import { withoutMarks } from './markup'
 import { excerptOf } from './mentions'
 import { fullName, statusOf, unreadOf } from './names'
 import { Face, PersonFace, PersonName } from './people'
+import TypingDots from './TypingDots'
 
 type Found = { hits: Hit[]; complete: boolean } | 'failed'
 type Filter = 'all' | 'unread' | 'mentions' | 'groups' | 'channels'
@@ -41,6 +42,7 @@ export default function Talks({
   people,
   nameOf,
   online,
+  typingIn,
   onChoose,
   onOpened,
 }: {
@@ -49,6 +51,8 @@ export default function Talks({
   people: ReadonlyMap<string, Contact>
   nameOf: (id: string) => string
   online: ReadonlySet<string>
+  /** Qui écrit en ce moment dans une conversation. */
+  typingIn: (id: string) => string[]
   onChoose: (id: string, message?: string | null, thread?: string | null) => void
   /** Une conversation à deux qui vient peut-être de naître. */
   onOpened: (id: string) => void
@@ -111,6 +115,7 @@ export default function Talks({
             current={item.id === chosen}
             person={people.get(item.person_id ?? '')}
             online={online.has(item.person_id ?? '')}
+            typing={typingIn(item.id)}
             me={overview.me}
             nameOf={nameOf}
             onClick={() => onChoose(item.id)}
@@ -275,6 +280,7 @@ function Entry({
   current,
   person,
   online,
+  typing,
   me,
   nameOf,
   onClick,
@@ -284,6 +290,7 @@ function Entry({
   current: boolean
   person: Contact | undefined
   online: boolean
+  typing: string[]
   me: string
   nameOf: (id: string) => string
   onClick: () => void
@@ -327,10 +334,21 @@ function Entry({
           {title}
           {status && <small className="person-status">{status}</small>}
         </strong>
-        <span>
-          {author}
-          {text}
-        </span>
+        {typing.length > 0 ? (
+          <span className="conversation-typing" data-testid="conversation-typing">
+            <TypingDots />
+            {line.kind === 'direct'
+              ? "Est en train d'écrire"
+              : typing.length === 1
+                ? `${nameOf(typing[0] ?? '')} écrit`
+                : `${typing.length} personnes écrivent`}
+          </span>
+        ) : (
+          <span>
+            {author}
+            {text}
+          </span>
+        )}
       </span>
       <span className="conversation-side">
         {last && <small>{formatWhen(last.at)}</small>}

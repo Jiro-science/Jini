@@ -1,6 +1,6 @@
 """Engagements récurrents (SPEC §6.D, RG-15) : tableaux de cas (D24)."""
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -10,8 +10,10 @@ from jini.policies.commitments import (
     DatedAmount,
     Periodicity,
     amount_at,
+    is_outdated,
     occurrences,
     pending_deadline,
+    recording_time,
     renewal_question_due,
     status,
     to_generate,
@@ -58,10 +60,15 @@ def test_occurrences(
     assert occurrences(first, periodicity, until) == expected
 
 
-AMOUNTS = [
-    DatedAmount(date(2026, 1, 1), Decimal(100_000)),
-    DatedAmount(date(2026, 6, 1), Decimal(120_000)),
-]
+T0 = datetime(2026, 1, 1, 9, tzinfo=UTC)
+
+
+def _dated(month: int, amount: int, order: int) -> DatedAmount:
+    """Montant qui vaut dès le 1er du mois, enregistré en `order`-ième."""
+    return DatedAmount(date(2026, month, 1), Decimal(amount), T0 + timedelta(days=order))
+
+
+AMOUNTS = [_dated(1, 100_000, 1), _dated(6, 120_000, 2)]
 
 
 @pytest.mark.parametrize(
@@ -75,6 +82,45 @@ AMOUNTS = [
 )
 def test_amount_at(on: date, expected: Decimal | None) -> None:
     assert amount_at(AMOUNTS, on) == expected
+
+
+@pytest.mark.parametrize(
+    ("amounts", "on", "expected"),
+    [
+        # Même date de début : le dernier enregistré gagne (#213).
+        ([_dated(1, 300, 1), _dated(1, 350, 2)], date(2026, 1, 1), 350),
+        # Plusieurs corrections de suite, même en revenant au premier montant.
+        ([_dated(1, 300, 1), _dated(1, 350, 2), _dated(1, 300, 3)], date(2026, 2, 1), 300),
+        # Dates différentes : la date de début compte d'abord, jamais l'ordre de saisie.
+        ([_dated(6, 400, 1), _dated(1, 350, 2)], date(2026, 6, 1), 400),
+        ([_dated(6, 400, 1), _dated(1, 350, 2)], date(2026, 5, 31), 350),
+        # Corriger le premier ne touche pas le suivant.
+        ([_dated(1, 300, 1), _dated(6, 400, 2), _dated(1, 350, 3)], date(2026, 7, 1), 400),
+    ],
+)
+def test_the_last_recorded_amount_wins(amounts: list[DatedAmount], on: date, expected: int) -> None:
+    assert amount_at(amounts, on) == expected
+    assert amount_at(amounts[::-1], on) == expected  # quel que soit l'ordre de lecture
+
+
+def test_a_new_amount_is_always_recorded_after_the_last_one() -> None:
+    assert recording_time(T0, None) == T0
+    assert recording_time(T0 + timedelta(hours=1), T0) == T0 + timedelta(hours=1)
+    assert recording_time(T0, T0) > T0  # même instant
+    assert recording_time(T0 - timedelta(hours=1), T0) > T0  # horloge recalée
+
+
+@pytest.mark.parametrize(
+    ("charged", "due", "closed", "expected"),
+    [
+        (100_000, date(2026, 5, 1), False, False),
+        (100_000, date(2026, 6, 1), False, True),
+        (100_000, date(2026, 6, 1), True, False),  # refusée ou annulée : déjà corrigée
+        (100_000, date(2025, 12, 1), False, False),  # aucun montant en vigueur : rien à comparer
+    ],
+)
+def test_outdated_expense(charged: int, due: date, closed: bool, expected: bool) -> None:
+    assert is_outdated(Decimal(charged), AMOUNTS, due, closed) is expected
 
 
 @pytest.mark.parametrize(

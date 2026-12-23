@@ -32,6 +32,16 @@ export function formatLongDay(day: string, today = new Date()): string {
   return format.format(date).replace(/^1 /, '1er ')
 }
 
+const CLOCK = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
+
+/** Un instant, à l'heure de l'appareil : « 16 décembre à 14:05 ». */
+export function formatMoment(at: string): string {
+  const date = new Date(at)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return `${formatLongDay(day)} à ${CLOCK.format(date)}`
+}
+
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 /** « 2026-12 » écrit « Décembre 2026 ». */

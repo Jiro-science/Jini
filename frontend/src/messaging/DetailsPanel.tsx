@@ -240,7 +240,13 @@ export default function DetailsPanel({
           {detail.can_close && (
             <section>
               <h3>Pour tout le monde</h3>
-              <CloseChannel channel={line.id} name={line.name} closed={line.closed} run={run} />
+              <CloseChannel
+                channel={line.id}
+                name={line.name}
+                closed={line.closed}
+                restricted={line.private}
+                run={run}
+              />
             </section>
           )}
 

@@ -49,8 +49,8 @@ import { withoutMarks } from './markup'
 import { decodeMentions, summary } from './mentions'
 import { NewPoll } from './Poll'
 import { AllTopics, NoticeLine, TopicBand } from './Topics'
+import TypingDots from './TypingDots'
 
-const TYPING_SHOWN = 6000
 const SAME_BURST = 5 * 60_000
 type View = 'talk' | 'documents' | 'pinned' | 'budget' | 'expenses'
 const VIEWS: Record<View, string> = {
@@ -113,6 +113,7 @@ export default function Thread({
   people,
   nameOf,
   online,
+  typing,
   target,
   root,
   tools,
@@ -126,6 +127,8 @@ export default function Thread({
   people: ReadonlyMap<string, Contact>
   nameOf: (id: string) => string
   online: ReadonlySet<string>
+  /** Qui écrit en ce moment (jamais dans un canal). */
+  typing: string[]
   /** Message à montrer (recherche) ; sinon les derniers. */
   target: string | null
   /** Message à montrer avec toutes ses réponses ; null : les derniers messages. */
@@ -167,7 +170,6 @@ export default function Thread({
   const [polling, setPolling] = useState(false)
   const [reminding, setReminding] = useState<Message | null>(null)
   const [view, setView] = useState<View>('talk')
-  const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
   const scroller = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
@@ -331,10 +333,6 @@ export default function Thread({
     setMessages((before) => merge(before ?? [], found))
   }, [load, loadDetail, messages, more.newer])
 
-  function stopTyping(id: string) {
-    setTyping((before) => (before.has(id) ? without(before, id) : before))
-  }
-
   /** Le message dont ce message affiché est une réponse. */
   function postOf(id: string): string | null {
     for (const [post, found] of replies) if (found.some((m) => m.id === id)) return post
@@ -416,7 +414,6 @@ export default function Thread({
       void loadDetail(true)
     } else if (event.kind === 'message') {
       catchUp().catch(() => undefined)
-      if (event.by) stopTyping(event.by)
     } else if (event.kind === 'changed' && event.message) {
       refreshShown(event.message)
       // Une réponse supprimée change aussi le compte de son message.
@@ -425,15 +422,6 @@ export default function Thread({
       refreshNotices(event.message).catch(() => undefined)
       void loadDetail(true)
     } else if (event.kind === 'read' || event.kind === 'conversation') void loadDetail(true)
-    else if (event.kind === 'typing' && event.by && event.by !== me) {
-      const by = event.by
-      setTyping((before) => new Map(before).set(by, Date.now()))
-      window.setTimeout(() => {
-        setTyping((before) =>
-          Date.now() - (before.get(by) ?? 0) >= TYPING_SHOWN - 100 ? without(before, by) : before,
-        )
-      }, TYPING_SHOWN)
-    }
   })
 
   async function page(where: 'before' | 'after') {
@@ -582,7 +570,6 @@ export default function Thread({
   const other = line.person_id ? people.get(line.person_id) : undefined
   const team = overview.teams.find((t) => t.id === line.team_id)
   const participants = detail?.participants ?? []
-  const typists = [...typing.keys()].map(nameOf)
   const canWrite = detail?.can_write ?? false
   // Un sujet avec titre est déjà dans le bandeau.
   const waiting = detail?.threads.filter((m) => m.thread?.unread && !m.title) ?? []
@@ -629,7 +616,10 @@ export default function Thread({
         onSchedule={(body, priority, at) =>
           scheduleMessage(line.id, { body, priority, thread_id: post }, at)
         }
-        onTyping={() => void sayTyping(line.id).catch(() => undefined)}
+        // Dans un canal, toute l'équipe serait prévenue pour rien.
+        onTyping={() => {
+          if (!posts) void sayTyping(line.id).catch(() => undefined)
+        }}
       />
     )
   }
@@ -960,17 +950,11 @@ export default function Thread({
           </div>
 
           <p className="thread-typing" aria-live="polite" data-testid="typing">
-            {typists.length > 0 && (
-              <span className="typing-dots" aria-hidden>
-                <i />
-                <i />
-                <i />
-              </span>
-            )}
-            {typists.length > 0 &&
-              (typists.length === 1
-                ? `${typists[0]} est en train d'écrire`
-                : `${typists.length} personnes sont en train d'écrire`)}
+            {typing.length > 0 && <TypingDots />}
+            {typing.length > 0 &&
+              (typing.length === 1
+                ? `${nameOf(typing[0] ?? '')} est en train d'écrire`
+                : `${typing.length} personnes sont en train d'écrire`)}
           </p>
           {notice && (
             <p className="notice info" role="status">
@@ -1322,12 +1306,6 @@ export default function Thread({
       )}
     </section>
   )
-}
-
-function without(map: ReadonlyMap<string, number>, key: string): ReadonlyMap<string, number> {
-  const next = new Map(map)
-  next.delete(key)
-  return next
 }
 
 function MenuButton({

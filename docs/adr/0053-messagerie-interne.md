@@ -23,7 +23,7 @@ n'est pas professionnel, et un seul outil pour tout facilite la vie de l'entrepr
 | Historique | Un nouveau membre voit tout l'historique d'un canal ; dans un groupe, la personne qui l'ajoute choisit. |
 | Contenu | Texte mis en forme (gras, italique, listes, liens), images avec aperçu et fichiers (règles de SPEC §4.7), mentions, recherche, messages non lus, réactions, réponse à un message précis (citation), message épinglé, cartes d'objets Jini. Vocaux plus tard. |
 | Ranger ses conversations | Mettre en sourdine, épingler en haut, marquer comme non lue. |
-| « … est en train d'écrire » | Oui ; jamais enregistré. |
+| « … est en train d'écrire » | Oui ; jamais enregistré. À deux ou en groupe seulement, pas dans les canaux (porteur, 23/12/2026). |
 | Aperçu des liens | **Non pour l'instant** : le serveur irait lire des adresses envoyées par les utilisateurs (risque de faille SSRF). |
 | Carte d'un objet | Une dépense, un document ou un objectif se partage par une carte. Elle **ne donne aucun droit** : le détail n'apparaît qu'à qui le voit déjà. |
 | Confidentialité | Une conversation privée ou de groupe n'est lisible que de ses participants ; ni le Président ni l'administrateur technique n'y ont accès dans Jini. |
