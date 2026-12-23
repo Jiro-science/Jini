@@ -1,0 +1,111 @@
+// Bugs trouvés en simulant l'usage de la démo (23/12/2026), API simulée : double clic, action
+// sensible sans connexion récente, erreur hors de vue, page fermée, adresse inconnue.
+import { expect, test, type Page, type Route } from '@playwright/test'
+
+function json(route: Route, status: number, body: unknown) {
+  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+}
+
+/** Page des engagements ; `answer` répond à chaque création, un peu tard. */
+async function commitments(page: Page, answer: (route: Route) => Promise<void>) {
+  let created = 0
+  await page.route('**/api/auth/session', (route) =>
+    json(route, 200, { csrf_token: 'csrf', expires_at: '2030-01-01T00:00:00Z' }),
+  )
+  await page.route('**/api/commitments**', async (route) => {
+    if (route.request().method() === 'POST') {
+      created += 1
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      return answer(route)
+    }
+    return json(route, 200, {
+      commitments: [],
+      can_manage: true,
+      departments: [{ id: 'd-1', name: 'Opérations' }],
+      categories: [{ id: 'k-1', name: 'Loyer' }],
+      people: [{ id: 'u-1', name: 'Eli Fictif' }],
+    })
+  })
+  await page.goto('/engagements')
+  await page.getByTestId('commitment-new').click()
+  const form = page.getByTestId('commitment-create')
+  await form.locator('input[name=name]').fill('Loyer')
+  await form.locator('input[name=amount]').fill('45 000')
+  await form.locator('input[name=first_due_on]').fill('2026-12-01')
+  await form.locator('input[name=rationale]').fill('Bureau')
+  return { form, created: () => created }
+}
+
+test('a double click creates only one record', async ({ page }) => {
+  const { form, created } = await commitments(page, (route) => json(route, 200, {}))
+  await page.getByTestId('commitment-create-submit').dblclick()
+  await expect(form).toHaveCount(0)
+  expect(created()).toBe(1)
+})
+
+test('the same request can be sent again after a refusal', async ({ page }) => {
+  const { form, created } = await commitments(page, (route) => json(route, 500, {}))
+  const submit = page.getByTestId('commitment-create-submit')
+  await submit.click()
+  await expect(form.locator('xpath=..').getByRole('alert')).toBeVisible()
+  await submit.click()
+  await expect.poll(created).toBe(2)
+})
+
+test('a refusal is brought into view, and gone when the window reopens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 420 })
+  const { form } = await commitments(page, (route) => json(route, 422, {}))
+  await page.getByTestId('commitment-create-submit').click()
+  const alert = form.locator('xpath=..').getByRole('alert')
+  await expect(alert).toBeInViewport()
+  await page.getByTestId('dialog-close').click()
+  await page.getByTestId('commitment-new').click()
+  await expect(form).toBeVisible()
+  await expect(alert).toHaveCount(0)
+})
+
+test('an amount that is not a number is refused before sending', async ({ page }) => {
+  const { form, created } = await commitments(page, (route) => json(route, 200, {}))
+  await form.locator('input[name=amount]').fill('abc')
+  await page.getByTestId('commitment-create-submit').click()
+  await expect(form.locator('input[name=amount]:invalid')).toHaveCount(1)
+  expect(created()).toBe(0)
+})
+
+test('a sensitive action offers to sign in again and keeps the form', async ({ page }) => {
+  const { form } = await commitments(page, (route) =>
+    json(route, 403, { detail: { code: 'reauthentication_required', message: '…' } }),
+  )
+  await page.getByTestId('commitment-create-submit').click()
+  const reconnect = page.getByTestId('reconnect')
+  const link = reconnect.locator('a[href="/api/auth/login"]')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await reconnect.getByTestId('dialog-close').click()
+  await expect(reconnect).toHaveCount(0)
+  await expect(form.locator('input[name=name]')).toHaveValue('Loyer')
+})
+
+test('a closed page says so', async ({ page }) => {
+  await page.route('**/api/**', (route) => json(route, 403, { detail: { code: 'forbidden' } }))
+  for (const path of ['/capital', '/capital/registre', '/decisions', '/reinitialisations']) {
+    await page.goto(path)
+    await expect(page.getByRole('alert')).toContainText('ouvert')
+  }
+})
+
+test('departments are read-only without the permission', async ({ page }) => {
+  await page.route('**/api/departments', (route) =>
+    json(route, 200, {
+      departments: [{ id: 'd-1', code: 'ops', name: 'Opérations', active: true }],
+    }),
+  )
+  await page.goto('/departments')
+  await expect(page.getByTestId('department')).toHaveCount(1)
+  await expect(page.getByTestId('department-new')).toHaveCount(0)
+  await expect(page.getByTestId('department-edit')).toHaveCount(0)
+})
+
+test('an unknown address says so', async ({ page }) => {
+  await page.goto('/nulle-part')
+  await expect(page.getByTestId('not-found')).toBeVisible()
+})

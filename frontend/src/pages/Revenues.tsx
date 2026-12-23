@@ -44,7 +44,8 @@ function message(error: unknown): string {
     if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
     if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
     if (error.status === 403) return 'Seule la finance saisit les recettes.'
-    if (error.status === 422) return 'Vérifiez les champs : un texte est trop court ou vide.'
+    if (error.status === 422)
+      return 'Vérifiez les champs : un montant, un mois ou un texte est refusé.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -285,6 +286,7 @@ function RecordForm({
           required
           inputMode="decimal"
           pattern="-?[0-9 ]+([.,][0-9]{1,2})?"
+          title="Un nombre, par exemple 25 000"
           value={form.amount}
           onChange={(e) => set('amount')(e.target.value)}
           name="amount"

@@ -28,9 +28,12 @@ export default function NewItem({
   children: (closing: Closing) => ReactNode
 }) {
   const [open, setOpen] = useState(initiallyOpen)
+  // Une fenêtre rouverte ne montre pas l'erreur d'un essai précédent.
+  const [tried, setTried] = useState(false)
   const closing: Closing =
     (action) =>
     async (...args) => {
+      setTried(true)
       const ok = await action(...args)
       if (ok) setOpen(false)
       return ok
@@ -40,7 +43,10 @@ export default function NewItem({
       <button
         type="button"
         className={secondary ? 'button secondary' : 'button'}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setTried(false)
+          setOpen(true)
+        }}
         data-testid={testId}
       >
         {!secondary && <Icon name="plus" />}
@@ -48,7 +54,7 @@ export default function NewItem({
       </button>
       {open && (
         <Dialog label={label} onClose={() => setOpen(false)}>
-          {failure && (
+          {tried && failure && (
             <p role="alert" className="notice">
               {failure}
             </p>

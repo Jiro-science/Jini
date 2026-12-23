@@ -169,6 +169,7 @@ export default function Thread({
   const [view, setView] = useState<View>('talk')
   const [typing, setTyping] = useState<ReadonlyMap<string, number>>(new Map())
   const scroller = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLOListElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
   const place = useRef<
     { kind: 'bottom' } | { kind: 'message'; id: string } | { kind: 'keep'; height: number } | null
@@ -289,6 +290,8 @@ export default function Thread({
       if (nearBottom.current && !answeringInPlace()) area.scrollTop = area.scrollHeight
     })
     watch.observe(area)
+    // Un sondage ou une image, chargés après, allongent aussi la discussion.
+    if (list.current) watch.observe(list.current)
     return () => watch.disconnect()
   }, [view])
 
@@ -530,6 +533,7 @@ export default function Thread({
   /** Montre un message de la discussion ; `post` : le message dont il est une réponse. */
   function jump(id: string, post: string | null = null) {
     setPanel(false)
+    nearBottom.current = false
     const here = (post ? replies.get(post) : messages)?.some((m) => m.id === id)
     if (post) unfold(post)
     if (view !== 'talk' || !here) {
@@ -544,6 +548,8 @@ export default function Thread({
 
   /** Déplie ou replie les réponses d'un message. */
   function toggleReplies(post: string) {
+    // On lit ici : la discussion, qui s'allonge, ne redescend pas.
+    nearBottom.current = false
     setAnswering(null)
     setUnfolded((before) => {
       const next = new Set(before)
@@ -879,7 +885,7 @@ export default function Thread({
           ses messages.
         </p>
       )}
-      {detail?.shared && (
+      {view === 'talk' && detail?.shared && (
         <p className="thread-shared" data-testid="shared-notice">
           {nameOf(detail.shared.by)} a partagé l'historique de sa conversation avec{' '}
           {nameOf(detail.shared.other)}.{' '}
@@ -931,7 +937,7 @@ export default function Thread({
                 Messages plus anciens
               </button>
             )}
-            <ol>{timeline()}</ol>
+            <ol ref={list}>{timeline()}</ol>
             {messages && !more.newer && !posts && (
               <Receipt
                 messages={messages}

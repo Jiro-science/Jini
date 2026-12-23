@@ -42,6 +42,8 @@ import SettingsPage from './pages/Settings'
 import Sheet from './pages/Sheet'
 import SignIn from './pages/SignIn'
 import Signup from './pages/Signup'
+import NotFound from './pages/NotFound'
+import Reconnect from './components/Reconnect'
 import Statutes from './pages/Statutes'
 import Templates from './pages/Templates'
 import Vault from './pages/Vault'
@@ -82,6 +84,7 @@ export default function App() {
       unreadCount={unreadCount}
     >
       <Welcome />
+      <Reconnect />
       <Page path={path} account={account} todo={todo} />
     </Shell>
   )
@@ -168,7 +171,9 @@ function Page({
     case '/directory':
       return <Directory />
     case '/departments':
-      return <Departments />
+      return (
+        <Departments canManage={account?.permissions.includes('departments.manage') ?? false} />
+      )
     case '/messagerie':
       return <Messaging account={account} />
     case '/capital':
@@ -227,7 +232,9 @@ function Page({
       return <Guide />
     case '/initialisation':
       return <BootstrapReview />
-    default:
+    case '/':
       return <Home account={account} todo={todo} />
+    default:
+      return <NotFound />
   }
 }

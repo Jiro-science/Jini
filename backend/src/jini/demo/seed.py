@@ -366,7 +366,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 {
                     "decided_on": day,
                     "title": f"Prix de l'action, {phase['name'].split(' :')[0].lower()}",
-                    "summary": f"Prix de l'action fixé à {price} FCFA",
+                    "summary": f"Prix de l'action fixé à {price:,} XAF".replace(",", " "),
                 },
             )
             name = f"Levée {phase['name'].split(' :')[0].lower()}"

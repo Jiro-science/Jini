@@ -35,7 +35,7 @@ type State =
   | { type: 'signed-out' }
   | { type: 'error' }
 
-export default function Departments() {
+export default function Departments({ canManage }: { canManage: boolean }) {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
 
@@ -76,7 +76,8 @@ export default function Departments() {
         title="Pôles"
         lead="Les équipes de l'entreprise."
         action={
-          state.type === 'ready' && (
+          state.type === 'ready' &&
+          canManage && (
             <NewItem label="Nouveau pôle" testId="department-new" failure={failure}>
               {(closing) => (
                 <CreateForm
@@ -106,6 +107,7 @@ export default function Departments() {
                   key={department.id}
                   department={department}
                   failure={failure}
+                  canManage={canManage}
                   onChange={(change, why) =>
                     run(() => updateDepartment(department.id, change, why))
                   }
@@ -169,10 +171,12 @@ function CreateForm({ onCreate }: { onCreate: (name: string, why: string) => Pro
 function DepartmentRow({
   department,
   failure,
+  canManage,
   onChange,
 }: {
   department: Department
   failure: string | null
+  canManage: boolean
   onChange: (change: { name?: string; active?: boolean }, why: string) => Promise<boolean>
 }) {
   const [open, setOpen] = useState(false)
@@ -186,7 +190,7 @@ function DepartmentRow({
 
   return (
     <li data-testid="department" data-code={department.code} data-active={department.active}>
-      <Row editable onOpen={() => setOpen(true)} testId="department-edit">
+      <Row editable={canManage} onOpen={() => setOpen(true)} testId="department-edit">
         <span className="record-main">
           <strong>{department.name}</strong>
         </span>

@@ -144,6 +144,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Pourquoi une page ne s'affiche pas : hors session, fermée à cette personne, ou en panne. */
+export function unavailable(error: unknown): { type: 'signed-out' | 'forbidden' | 'error' } {
+  if (error instanceof NotSignedInError) return { type: 'signed-out' }
+  return { type: error instanceof ApiError && error.status === 403 ? 'forbidden' : 'error' }
+}
+
 async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   const response = await fetch(path, { signal, credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
@@ -154,7 +160,35 @@ async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
 /** Émis après chaque action enregistrée par le serveur : les compteurs se relisent. */
 export const CHANGE_EVENT = 'jini:change'
 
-async function sendJson(
+/** Émis quand une action sensible demande une connexion récente : `Reconnect` propose de se
+ * reconnecter. */
+export const REAUTHENTICATION_EVENT = 'jini:reauthentication'
+
+/** L'erreur à lever pour une réponse refusée, avec le code et la phrase du serveur. */
+async function refusal(response: Response): Promise<Error> {
+  if (response.status === 401) return new NotSignedInError()
+  const payload: unknown = await response.json().catch(() => null)
+  const detail = isObject(payload) ? payload.detail : null
+  const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
+  const reason = isObject(detail) && typeof detail.message === 'string' ? detail.message : null
+  if (code === 'reauthentication_required') window.dispatchEvent(new Event(REAUTHENTICATION_EVENT))
+  return new ApiError(response.status, code, reason)
+}
+
+// Envois en cours. Rien ne s'efface dans Jini : un double clic ne doit rien créer en double, donc
+// la même demande, refaite avant la réponse, attend la première.
+const sending = new Map<string, Promise<unknown>>()
+
+function sendJson(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown): Promise<unknown> {
+  const key = `${method} ${path} ${JSON.stringify(body)}`
+  const same = sending.get(key)
+  if (same) return same
+  const request = sendOnce(method, path, body).finally(() => sending.delete(key))
+  sending.set(key, request)
+  return request
+}
+
+async function sendOnce(
   method: 'POST' | 'PATCH' | 'PUT',
   path: string,
   body: unknown,
@@ -165,14 +199,8 @@ async function sendJson(
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
     body: JSON.stringify(body),
   })
-  if (response.status === 401) throw new NotSignedInError()
+  if (!response.ok) throw await refusal(response)
   const payload: unknown = await response.json().catch(() => null)
-  if (!response.ok) {
-    const detail = isObject(payload) ? payload.detail : null
-    const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
-    const reason = isObject(detail) && typeof detail.message === 'string' ? detail.message : null
-    throw new ApiError(response.status, code, reason)
-  }
   window.dispatchEvent(new Event(CHANGE_EVENT))
   return payload
 }
@@ -389,7 +417,7 @@ export async function uploadFile(file: File): Promise<StoredFile> {
 
 /** Lien temporaire à usage unique vers le fichier (RG-19). */
 export async function fileLink(id: string): Promise<string> {
-  const body = await sendJson('POST', `/api/files/${encodeURIComponent(id)}/link`, {})
+  const body = await sendOnce('POST', `/api/files/${encodeURIComponent(id)}/link`, {})
   if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith('/api/files/'))
     throw new Error('Réponse inattendue')
   return body.url
@@ -411,7 +439,7 @@ export async function fetchReceipts(
 
 export async function receiptLink(module: ReceiptModule, id: string, file: string) {
   const path = `/api/${module}/${encodeURIComponent(id)}/files/${encodeURIComponent(file)}/link`
-  const body = await sendJson('POST', path, {})
+  const body = await sendOnce('POST', path, {})
   const base = `/api/${module}/files/download/`
   if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith(base))
     throw new Error('Réponse inattendue')
@@ -1280,13 +1308,7 @@ export async function exportRegister(password: string): Promise<Blob> {
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
     body: JSON.stringify({ password }),
   })
-  if (response.status === 401) throw new NotSignedInError()
-  if (!response.ok) {
-    const payload: unknown = await response.json().catch(() => null)
-    const detail = isObject(payload) ? payload.detail : null
-    const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
-    throw new ApiError(response.status, code)
-  }
+  if (!response.ok) throw await refusal(response)
   return response.blob()
 }
 
@@ -1626,7 +1648,7 @@ export async function addVaultDocument(body: Record<string, unknown>): Promise<v
 }
 
 export async function vaultLink(id: string): Promise<string> {
-  const body = await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/link`, {})
+  const body = await sendOnce('POST', `/api/vault/${encodeURIComponent(id)}/link`, {})
   if (!isObject(body) || typeof body.url !== 'string') throw new Error('Réponse inattendue')
   return body.url
 }
@@ -2069,13 +2091,7 @@ export async function exportPayroll(period: string): Promise<Blob> {
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
     body: JSON.stringify({ period }),
   })
-  if (response.status === 401) throw new NotSignedInError()
-  if (!response.ok) {
-    const payload: unknown = await response.json().catch(() => null)
-    const detail = isObject(payload) ? payload.detail : null
-    const reason = isObject(detail) && typeof detail.message === 'string' ? detail.message : null
-    throw new ApiError(response.status, null, reason)
-  }
+  if (!response.ok) throw await refusal(response)
   return response.blob()
 }
 
@@ -2086,7 +2102,7 @@ export async function fetchMyPayslips(signal?: AbortSignal): Promise<PayslipItem
 }
 
 export async function payslipLink(id: string): Promise<string> {
-  const body = await sendJson('POST', `/api/payslips/${encodeURIComponent(id)}/link`, {})
+  const body = await sendOnce('POST', `/api/payslips/${encodeURIComponent(id)}/link`, {})
   if (!isObject(body) || typeof body.url !== 'string' || !body.url.startsWith('/api/payslips/'))
     throw new Error('Réponse inattendue')
   return body.url

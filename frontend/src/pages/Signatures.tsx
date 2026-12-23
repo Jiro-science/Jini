@@ -39,7 +39,7 @@ const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Signer est une action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+      return 'Signer est une action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'partner_signature_refused')
       return 'Seul le référent envoie un partenariat en discussion à la signature.'
     if (error.code === 'partner_not_found') return 'Ce partenaire est introuvable.'
@@ -124,6 +124,8 @@ export default function Signatures() {
     state.type === 'ready'
       ? [...state.list.to_sign, ...state.list.sent].find((item) => item.id === openId)
       : undefined
+  // Déjà signés, terminés, ou en attente du tour d'un autre.
+  const followed = state.type === 'ready' ? state.list.to_sign.filter((item) => !item.can_sign) : []
 
   return (
     <main className="page">
@@ -160,9 +162,18 @@ export default function Signatures() {
             title="À signer"
             empty="Rien à signer."
             testId="to-sign"
-            items={state.list.to_sign}
+            items={state.list.to_sign.filter((item) => item.can_sign)}
             onOpen={setOpenId}
           />
+          {followed.length > 0 && (
+            <List
+              title="Mes autres documents"
+              empty=""
+              testId="followed"
+              items={followed}
+              onOpen={setOpenId}
+            />
+          )}
           {state.list.can_send && (
             <List
               title="Envoyées"

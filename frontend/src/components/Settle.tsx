@@ -75,7 +75,7 @@ export default function Settle({
         onClick={() => setMode('cancel')}
         data-testid="expense-cancel"
       >
-        Annuler le paiement
+        Ne pas payer
       </button>
       <button
         type="button"

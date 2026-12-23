@@ -351,3 +351,14 @@ test('a field can be for everyone, and the sender writes their own before sendin
   expect(calls[0]?.sender_fields).toMatchObject([{ kind: 'amount', value: '1500' }])
   await noOverflow(page)
 })
+
+test('a document I have signed leaves the list to sign', async ({ page }) => {
+  await session(page)
+  const signed = { ...REQUEST, id: 'r-2', my_status: 'signed', can_sign: false }
+  await page.route('**/api/signatures**', (route) =>
+    json(route, 200, { sent: [], to_sign: [REQUEST, signed], can_send: false }),
+  )
+  await page.goto('/signatures')
+  await expect(page.getByTestId('to-sign').getByTestId('signature')).toHaveCount(1)
+  await expect(page.getByTestId('followed').getByTestId('signature')).toHaveCount(1)
+})

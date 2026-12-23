@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import type { Account } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
-import { GROUPS, visibleEntries, type MenuEntry } from '../menu'
+import { GROUPS, MENU, visibleEntries, type MenuEntry } from '../menu'
 import { backPage } from '../messaging/display'
 import { find } from '../search'
 import Icon, { type IconName } from './Icon'
@@ -97,13 +97,19 @@ function TopBar({
   account: Account
   taskCount: number
 }) {
-  const entry = visibleEntries(account).find((e) => e.path === path)
+  const entry =
+    visibleEntries(account).find((e) => e.path === path) ?? MENU.find((e) => e.path === path)
   const group = GROUPS.find((g) => g.id === entry?.group)
+  const page = entry?.label ?? (path === '/' ? 'Accueil' : 'Jini')
+  // Plusieurs onglets ouverts : chacun porte le nom de sa page.
+  useEffect(() => {
+    document.title = page === 'Jini' ? page : `${page} · Jini`
+  }, [page])
   return (
     <div className="topbar">
       <p className="crumbs">
         {group && group.label !== entry?.label && <span>{group.label}</span>}
-        <strong>{entry?.label ?? 'Accueil'}</strong>
+        <strong>{page}</strong>
       </p>
       <a className="bell" href="/" data-testid="task-bell">
         <Icon name="bell" />
@@ -165,7 +171,7 @@ function Sidebar({
       <nav id="navigation" aria-label="Navigation">
         {account && (
           <SearchBox
-            label="Chercher"
+            label="Chercher une page"
             value={query}
             onChange={setQuery}
             onSubmit={() => found[0] && window.location.assign(found[0].href)}
