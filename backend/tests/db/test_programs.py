@@ -116,6 +116,12 @@ def test_subscriptions_carry_the_round_price_and_fund_the_program(
         },
     )
     assert good.status_code == 201, good.text
+    # RG-47 : le prix copié de la levée (RG-07) fixe aussi le montant, en XAF comme lui.
+    linked = {**_subscription(associate, 10, "5"), "funding_round_id": funding}
+    del linked["unit_price"]
+    assert _code(_propose(team, linked)) == "movement_amount_mismatch"
+    euros = {**linked, "currency": "EUR", "amount_original": "100000"}
+    assert _code(_propose(team, euros)) == "movement_round_currency"
     subscription = good.json()["id"]
     payment = _propose(
         team,

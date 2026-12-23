@@ -9,7 +9,7 @@ import {
   type CapitalPosition,
   type DecisionItem,
 } from '../api'
-import { amountOf, formatDay, formatXaf, isoToday } from '../format'
+import { amountOf, formatDay, formatXaf, isoToday, sharesTotal } from '../format'
 import DeedButton from './DeedButton'
 import { AmountField, FormFoot, Optional } from './Fields'
 
@@ -25,6 +25,7 @@ function message(error: unknown): string {
       return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'transfer_needs_decision')
       return "Les statuts exigent une décision d'agrément : choisissez-la."
+    if (error.code?.startsWith('movement_') && error.reason) return error.reason
     if (error.status === 422) return 'Vérifiez les champs : actions, prix, date.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
   }
@@ -64,7 +65,7 @@ export default function TransferForm({
 
   const max = positions.find((p) => p.shareholder_id === seller)?.shares ?? 0
   const count = amountOf(shares) ?? 0
-  const total = count * (amountOf(price) ?? 0)
+  const total = sharesTotal(count, amountOf(price) ?? 0)
   const all = positions.reduce((sum, p) => sum + p.shares, 0)
   const signers = [seller, buyer]
     .map((id) => people.find((p) => p.shareholder_id === id)?.user_id)

@@ -1,7 +1,8 @@
 """Circuit des mouvements de capital (SPEC §5.2) : tableaux de cas (D24)."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -12,6 +13,8 @@ from jini.policies.capital import (
     MovementEvent,
     MovementStatus,
     becomes_effective,
+    may_amount,
+    may_date,
     may_oppose,
     may_propose,
     may_resolve,
@@ -202,3 +205,38 @@ def test_decision_lifts_or_cancels_a_suspension(
 def test_only_a_suspended_movement_is_resolved() -> None:
     assert may_resolve(_movement(FIN, {ASSOC}, *OPPOSED), T0, WEEK).allowed
     assert not may_resolve(VALIDATED, T0, WEEK).allowed
+
+
+@pytest.mark.parametrize(
+    ("day", "allowed"),
+    [(date(2026, 12, 22), True), (date(2026, 12, 23), True), (date(2026, 12, 24), False)],
+)
+def test_a_movement_is_never_dated_in_the_future(day: date, allowed: bool) -> None:
+    assert may_date(day, date(2026, 12, 23)).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("kind", "shares", "price", "amount", "allowed"),
+    [
+        ("subscription", 10, "10000", "100000", True),
+        ("subscription", 10, "10000", "100000.00", True),
+        ("subscription", 10, "10000", "5", False),
+        ("subscription", 10, "10000", "100001", False),
+        ("subscription", 3, "333.33", "999.99", True),
+        ("subscription", 3, "333.33", "1000", False),  # jamais d'arrondi
+        ("share_transfer", 10, "0", "0", True),
+        ("share_transfer", 10, "0", "1", False),
+        ("share_transfer", 10, None, "0", True),  # cession gratuite
+        ("share_transfer", 10, None, "12345", True),  # prix inconnu
+        ("in_kind_contribution", 10, "10000", "90000", False),
+        ("cash_contribution", 10, "10000", "100000", True),
+        ("correction", -10, "10000", "100000", True),
+        ("correction", -10, "10000", "1", False),
+        ("capital_payment", 0, "10000", "40000", True),  # versement partiel
+    ],
+)
+def test_a_filled_price_fixes_the_amount(
+    kind: str, shares: int, price: str | None, amount: str, allowed: bool
+) -> None:
+    unit_price = None if price is None else Decimal(price)
+    assert may_amount(kind, shares, unit_price, Decimal(amount)).allowed is allowed

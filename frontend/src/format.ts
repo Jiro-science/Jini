@@ -84,6 +84,11 @@ export function amountOf(text: string): number | null {
   return text.trim() !== '' && Number.isFinite(number) ? number : null
 }
 
+/** Actions × prix, au centime exact (sans les écarts des nombres à virgule). */
+export function sharesTotal(shares: number, price: number): number {
+  return (shares * Math.round(price * 100)) / 100
+}
+
 /** L'équivalent au taux fixe, pour repère seulement : le serveur fait le calcul qui compte. */
 export function equivalent(amount: string, currency: string): string | null {
   const number = amountOf(amount)

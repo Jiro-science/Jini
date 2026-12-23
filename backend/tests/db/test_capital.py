@@ -152,6 +152,7 @@ def test_only_finance_proposes_and_inputs_are_checked(team: Team, app_engine: En
 def test_euro_amount_is_converted_at_the_fixed_rate(team: Team, app_engine: Engine) -> None:
     associate = _register(team, app_engine, team.associate, "external_shareholder")
     body = {**_subscription(associate), "currency": "EUR", "amount_original": "1000.00"}
+    body["unit_price"] = "10.00"
     _propose(team, body)
     [movement] = _view(team, team.president).json()["movements"]
     assert movement["amount_original"] == "1000.00" and movement["amount_xaf"] == "655957"
@@ -214,7 +215,7 @@ def test_transfer_cannot_exceed_the_sellers_effective_shares(
     seller = _register(team, app_engine, team.associate, "external_shareholder")
     buyer = _register(team, app_engine, team.founder, "founder")
     transfer = {
-        **_subscription(buyer, shares=10),
+        **_subscription(buyer, 10, "100000"),
         "type": "share_transfer",
         "from_shareholder_id": seller,
         "due_date": None,
@@ -226,3 +227,38 @@ def test_transfer_cannot_exceed_the_sellers_effective_shares(
     period = objection_period(settings.capital_objection_days)
     make_effective(app_engine, team.clock.now + period, period)
     assert _propose(team, transfer).status_code == 201
+
+
+def test_a_future_date_and_a_wrong_amount_are_refused(team: Team, app_engine: Engine) -> None:
+    associate = _register(team, app_engine, team.associate, "external_shareholder")
+    today = team.clock.now.date()
+    body = {**_subscription(associate, 10, "100000"), "occurred_on": today.isoformat()}
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    assert _code(_propose(team, {**body, "occurred_on": tomorrow})) == "movement_in_future"
+    for amount in ("5", "99999", "100001"):
+        wrong = _propose(team, {**body, "amount_original": amount})
+        assert wrong.status_code == 422 and _code(wrong) == "movement_amount_mismatch"
+    assert _propose(team, body).status_code == 201
+    # Sans prix, le montant reste libre.
+    free = {**body, "unit_price": None, "amount_original": "5"}
+    assert _propose(team, free).status_code == 201
+
+
+def test_only_a_proposer_learns_who_pays_the_founder_price(team: Team, app_engine: Engine) -> None:
+    _register(team, app_engine, team.founder, "founder")
+    with app_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles "
+                "(user_id, given_name, family_name, created_at, updated_at) "
+                "VALUES (:u, 'Awa', 'Exemple', now(), now())"
+            ),
+            {"u": team.user_id(app_engine, team.founder)},
+        )
+
+    def kinds(sub: str) -> set[str | None]:
+        client, _ = team.as_(sub)
+        return {p["kind"] for p in client.get("/api/capital/people").json()["people"]}
+
+    assert "founder" in kinds(team.finance)
+    assert kinds(team.founder) == {None}
