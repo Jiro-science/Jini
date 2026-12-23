@@ -110,7 +110,7 @@
 }
 
 .org.tall .org-level .org-person {
-  flex: 1 1 100%;
+  flex: 0 1 28rem;
 }
 
 .org.tall .org-level::after {

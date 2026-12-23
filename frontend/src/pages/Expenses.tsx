@@ -47,6 +47,7 @@ import {
   monthName,
 } from '../format'
 import { monthsOf, type Amount } from '../months'
+import SignedOut from '../components/SignedOut'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
 // pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
@@ -116,7 +117,7 @@ export default function Expenses() {
     <main className="page">
       {state.type !== 'ready' && <PageHeader title="Dépenses" help={<Help section="depenses" />} />}
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les dépenses ne vous sont pas ouvertes.</p>}
       {state.type === 'summary' && <Summary summary={state.summary} />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

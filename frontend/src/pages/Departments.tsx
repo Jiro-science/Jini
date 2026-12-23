@@ -13,6 +13,7 @@ import { FormFoot, Why } from '../components/Fields'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import { Row } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Messages affichés selon le code stable renvoyé par l'API.
 const ERRORS: Record<string, string> = {
@@ -92,7 +93,7 @@ export default function Departments({ canManage }: { canManage: boolean }) {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" data-testid="department-error">

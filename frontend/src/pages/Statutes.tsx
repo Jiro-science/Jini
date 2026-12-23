@@ -29,6 +29,7 @@ import Help from '../components/Help'
 import { formatDay } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet, Row } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Paramètres statutaires (SPEC §7.1, circuit 5.5) : Jini applique les mécanismes, la société
 // en définit les valeurs. Une valeur se propose avec la décision qui l'a adoptée (finance),
@@ -90,7 +91,7 @@ export default function Statutes() {
         lead="Les règles adoptées dans vos statuts, votre pacte et vos décisions."
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && (
         <p role="alert">Les paramètres statutaires ne vous sont pas ouverts.</p>
       )}

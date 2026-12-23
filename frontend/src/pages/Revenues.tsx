@@ -24,6 +24,7 @@ import { counted } from '../filters'
 import { formatMonth, formatOriginal, formatXaf, isoToday, monthAfter } from '../format'
 import { matches } from '../matches'
 import PageHeader from '../components/PageHeader'
+import SignedOut from '../components/SignedOut'
 
 // Recettes (SPEC §6.C) : chaque mois, la finance saisit le chiffre d'affaires, les levées et le
 // reste. Rien ne s'efface : une erreur se corrige par une écriture liée qui dit pourquoi.
@@ -123,7 +124,7 @@ export default function Revenues() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les recettes ne vous sont pas ouvertes.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

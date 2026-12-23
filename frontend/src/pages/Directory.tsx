@@ -17,6 +17,7 @@ import {
 import { functionLabel as label } from '../labels'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
+import SignedOut from '../components/SignedOut'
 
 type State =
   | { type: 'loading' }
@@ -89,11 +90,7 @@ export default function Directory() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && (
-        <p data-testid="signed-out">
-          Vous n'êtes pas connecté. <a href="/api/auth/login">Se connecter</a>
-        </p>
-      )}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && (
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>
       )}

@@ -20,6 +20,7 @@ import { Facts } from '../components/Totals'
 import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Prêts à l'entreprise (SPEC §6.B) : par un associé (compte courant) ou un tiers. La finance
 // enregistre prêts et remboursements ; le capital restant dû se calcule à partir des
@@ -106,7 +107,7 @@ export default function Loans() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les prêts ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

@@ -15,6 +15,7 @@ import Help from '../components/Help'
 import { formatDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Programmes d'investissement et levées (SPEC §6.B) : ce que finance l'argent levé, découpé en
 // phases ; chaque levée fixe son prix par une décision effective (prix « tous », et prix
@@ -108,7 +109,7 @@ export default function Programs() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

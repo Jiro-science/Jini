@@ -20,6 +20,7 @@ import { AmountField, ShortChoice } from '../components/Fields'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Dividendes (SPEC §6.B, RG-09). Rien n'est figé : taux et plafond de la réserve légale et règle
 // de répartition sont des paramètres statutaires ; tant qu'ils manquent, aucune distribution.
@@ -100,7 +101,7 @@ export default function Dividends() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les dividendes ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

@@ -7,6 +7,7 @@ import { formatDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
+import SignedOut from '../components/SignedOut'
 
 // Fiche par associé (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 // échéance, part actuelle, mouvements, programmes financés et prêts. Sa propre fiche par
@@ -63,7 +64,7 @@ export default function Sheet() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'missing' && (
         <p data-testid="sheet-missing">
           Vous n'avez pas d'actions. La part de chacun est dans le tableau de bord du capital.

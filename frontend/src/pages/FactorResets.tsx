@@ -12,6 +12,7 @@ import { Choice, FormFoot } from '../components/Fields'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import { formatDay } from '../format'
+import SignedOut from '../components/SignedOut'
 
 // Débloquer une personne qui a perdu toutes ses passkeys (ADR-0052, porteur 22/12/2026) : le
 // Président ou un fondateur vérifie son identité en face à face ou en visio, puis la débloque en
@@ -81,7 +82,7 @@ export default function FactorResets() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Cette page ne vous est pas ouverte.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

@@ -25,6 +25,7 @@ import Icon, { type IconName } from '../components/Icon'
 import SearchBox from '../components/SearchBox'
 import { matches } from '../search'
 import PageHeader from '../components/PageHeader'
+import SignedOut from '../components/SignedOut'
 
 // Réglages courants (SPEC §7.2, RG-18) : ce qui n'est pas encore décidé reste réglable. Le
 // Président change une valeur avec un pourquoi ; chaque changement est audité et ancré, et
@@ -120,7 +121,7 @@ export default function SettingsPage() {
         lead="Les règles du quotidien de Jini, rangées par sujet."
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les réglages ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {state.type === 'ready' && (
