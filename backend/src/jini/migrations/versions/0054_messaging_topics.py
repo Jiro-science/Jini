@@ -42,17 +42,20 @@ def upgrade() -> None:
         "CREATE FUNCTION jini.erase_title_with_body() RETURNS trigger LANGUAGE plpgsql "
         "SET search_path = '' AS $$ BEGIN NEW.title := NULL; RETURN NEW; END $$"
     )
-    for table in TABLES:
-        op.execute(
-            f"CREATE TRIGGER erase_title BEFORE UPDATE ON jini.{table} FOR EACH ROW "
-            "WHEN (NEW.body IS NULL) EXECUTE FUNCTION jini.erase_title_with_body()"
-        )
+    op.execute(
+        "CREATE TRIGGER erase_title BEFORE UPDATE ON jini.messages FOR EACH ROW "
+        "WHEN (NEW.body IS NULL) EXECUTE FUNCTION jini.erase_title_with_body()"
+    )
+    op.execute(
+        "CREATE TRIGGER erase_title BEFORE UPDATE ON jini.message_versions FOR EACH ROW "
+        "WHEN (NEW.body IS NULL) EXECUTE FUNCTION jini.erase_title_with_body()"
+    )
     op.execute("GRANT UPDATE (title) ON TABLE jini.messages TO jini_app")
 
 
 def downgrade() -> None:
-    for table in TABLES:
-        op.execute(f"DROP TRIGGER erase_title ON jini.{table}")
+    op.execute("DROP TRIGGER erase_title ON jini.messages")
+    op.execute("DROP TRIGGER erase_title ON jini.message_versions")
     op.execute("DROP FUNCTION jini.erase_title_with_body()")
     op.drop_constraint(op.f("ck_messages_title_on_topic"), "messages", schema="jini")
     for table in reversed(TABLES):
