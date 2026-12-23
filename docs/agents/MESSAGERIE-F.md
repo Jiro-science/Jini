@@ -18,9 +18,9 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 24 images. 
 | `01-discussions-conversation-a-deux.png` | Liste des discussions, recherche, filtres, conversation à deux, « Ajouter des personnes » | 1, 2, 7, 8, 10 |
 | `02-groupe-sans-nom.png` | Groupe sans nom affiché par les prénoms, @tous, document envoyé | 1, 3, 11 |
 | `03-equipes.png` | Onglet Équipes : tuiles, propriétaires, « Créer une équipe », équipes fermées | 4, 6 |
-| `04-equipe-canal-et-menu-du-canal.png` | Une équipe ouverte, ses canaux, menu d'un canal (notifications, masquer, fermer), @canal | 3, 5, 6, 13 |
+| `04-equipe-canal-et-menu-du-canal.png` | Une équipe ouverte, ses canaux, menu d'un canal (notifications, masquer, fermer), @canal | 3, 5, 6 |
 | `05-canal-prive.png` | Canal privé, son propriétaire, bandeau | 5 |
-| `06-fil-de-discussion.png` | Canal présenté en publications, réponses sous chaque publication | 13 |
+| `06-canal-en-fils.png` | Canal présenté comme une discussion, bouton « Répondre » au survol, réponses dépliées sur place (remplace l'ancienne présentation en publications) | 17 |
 | `07-nouveau-canal.png` | Créer un canal ouvert ou privé | 5 |
 | `08-reglages-equipe.png` | Réglages : logo, nom, propriétaires, associée extérieure, réglages, fermer | 3, 4, 5, 6 |
 | `09-onglet-documents-canal-de-pole.png` | Onglet Documents d'un canal de pôle : « Envoyés ici » et « Coffre-fort du pôle » | 11 |
@@ -237,13 +237,8 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 24 images. 
 ### Point 12 : télécharger une image
 - Un bouton **« Télécharger »** sur les images, dans la discussion et dans l'onglet Documents. Il passe par les mêmes contrôles et le même journal qu'aujourd'hui.
 
-### Point 13 : les canaux présentés en publications
-- Dans un **canal**, comme dans Teams :
-  - chaque message de premier niveau est une **publication**, dans son cadre ;
-  - ses réponses (le fil) s'affichent **sous elle, dans le même cadre**, repliables (« 4 réponses · Masquer »), avec une case « Répondre à ce message » ;
-  - la zone du bas crée une nouvelle publication (maquette 06).
-- Le modèle de données ne change pas. Un fil garde ses règles actuelles : aucune règle de lecture à lui, et le suivi se déduit.
-- Dans les **groupes et les conversations à deux**, rien ne change : on écrit à la suite, et on répond en citant un message.
+### Point 13 : remplacé par le point 17
+La présentation en **publications** (un cadre par message, une case « Répondre à ce message » ouverte sous chacun) a été construite à l'étape F. Le porteur l'a trouvée lourde le 23/12/2026 : elle est remplacée par le point 17.
 
 ### Point 14 : des sondages plus lisibles (ajouté le 23/12/2026)
 Retour du porteur : sur l'écran actuel, les barres vides, les résultats et le nom des votants se mélangent. Décision (images 17 à 19) :
@@ -272,6 +267,17 @@ Retour du porteur : l'icône ⚠ (priorité, qui passe à chaque clic de normal 
 - **Une priorité choisie se voit avant l'envoi** : le bouton prend la couleur, et un bandeau en haut de la zone dit « Ce message sera marqué Important », avec « Retirer ».
 - Chaque bouton a son nom pour le lecteur d'écran et une infobulle.
 
+### Point 17 : les canaux présentés comme une discussion (ajouté le 23/12/2026)
+Retour du porteur : une case « Répondre à ce message » ouverte sous chaque message encombre, et on ne sait plus où écrire. On suit la présentation en **fils** du Teams actuel, qui ressemble à une conversation de groupe (image 06) :
+- **Le canal s'affiche comme une discussion** : plus de cadres autour des messages, et **aucune case de réponse ouverte en permanence**. On écrit naturellement dans la zone du bas.
+- **Répondre à un message précis** : au survol (ou par un appui long sur téléphone), une petite barre apparaît avec les réactions rapides, un bouton **« Répondre »** et « … ». « Répondre » ouvre une case **sous ce message seulement**.
+- **Un message qui a des réponses** affiche juste en dessous une ligne « 💬 4 réponses », avec les photos de ceux qui ont répondu et l'heure de la dernière réponse. Un clic **déplie les réponses sur place**, en retrait, avec la case « Répondre à … » ; « Masquer » les replie. Pas de deuxième colonne.
+- Les réponses dépliées restent dépliées pendant la visite, pas d'une fois sur l'autre.
+- La réponse citée reste possible, comme dans les groupes.
+- **Le modèle de données et les règles des fils ne changent pas** (ADR-0053 : aucune règle de lecture propre à un fil, suivi déduit). Le fil d'activité et les notifications de « réponse dans un fil que je suis » restent identiques.
+- La zone d'écriture de l'image 06 est l'ancienne : on applique le point 16 (images 20 à 24).
+- Mettre à jour la SPEC §6.L, l'ADR-0054 et le `GLOSSARY.md` là où ils décrivent la présentation en publications.
+
 ## 4. Découpage en tickets
 
 | Ticket | Contenu | Remarque |
@@ -280,7 +286,7 @@ Retour du porteur : l'icône ⚠ (priorité, qui passe à chaque clic de normal 
 | **F1**, les affichages | Point 7 | Interface seulement |
 | **F2**, les équipes | Points 4, 5, 6 et 3 | Règles d'accès, migrations, logo : le gros du risque |
 | **F3**, le confort | Points 8, 9, 10, 11 et 13 | |
-| **F4**, sondages et zone d'écriture | Points 14, 15 et 16 | Ajoutés le 23/12/2026 |
+| **F4**, sondages, zone d'écriture et canaux | Points 14, 15, 16 et 17 | Ajoutés le 23/12/2026 |
 
 Puis le **nouveau contrôle de sécurité par un agent distinct** sur toute la messagerie (étapes A à F et corrections de la PR #203), et le staging.
 
@@ -298,7 +304,7 @@ Chaque ticket suit la « Définition de terminé » de `CLAUDE.md`. En particuli
   - passer en plein écran, en panneau, puis en fenêtre ;
   - chercher une personne et lui écrire ;
   - ouvrir un élément d'activité ;
-  - répondre sous une publication.
+  - répondre à un message dans un canal (bouton « Répondre », réponses dépliées sur place, point 17).
 - **Jeu de démonstration** (`demo-seed`) complété : une équipe commune avec deux propriétaires, un logo et une associée extérieure invitée, un canal privé, un groupe sans nom, des éléments d'activité.
 
 ## 5. Réponses du porteur (22/12/2026, 23 h 31)
@@ -313,7 +319,7 @@ Chaque ticket suit la « Définition de terminé » de `CLAUDE.md`. En particuli
 Le porteur veut une messagerie, et plus largement un Jini, un peu plus vivants, **sans abus et sans perte de lisibilité ni de confort**. La demande générale pour tout Jini fait l'objet d'un ticket à part (issue #205, « Animations discrètes dans tout Jini »). Dans la messagerie, chaque ticket F applique ces règles aux moments suivants :
 - un nouveau message qui arrive glisse doucement en place ; la liste ne saute pas ;
 - une réaction ajoutée grossit brièvement ; un message épinglé ou envoyé le confirme d'un court retour visuel ;
-- le panneau, le passage en plein écran et l'ouverture d'un fil sous une publication se font par une transition courte qui montre d'où vient le contenu ;
+- le panneau, le passage en plein écran et le dépliage des réponses sous un message se font par une transition courte qui montre d'où vient le contenu ;
 - le compteur de non lus change sans clignoter ;
 - « … est en train d'écrire » : trois points animés, discrets.
 
