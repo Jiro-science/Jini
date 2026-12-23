@@ -1,6 +1,7 @@
 """Recettes (SPEC §6.C) : saisie par la finance, lecture réservée, corrections liées, ajout seul."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
@@ -90,6 +91,45 @@ def test_correction_is_a_linked_entry(clean_revenues: Team) -> None:
     assert fix.json()["period"] == f"{MONTH}-01"
     client, _ = team.as_(team.finance)
     assert client.get("/api/revenues").json()["months"][0]["sales_xaf"] == "4000000"
+
+
+def _correct(team: Team, original: str, amount: str, **extra: Any) -> Any:
+    return _record(
+        team,
+        team.finance,
+        amount=amount,
+        description="Correction",
+        corrects_id=original,
+        **extra,
+    )
+
+
+def test_corrections_never_go_below_zero(clean_revenues: Team) -> None:
+    team = clean_revenues
+    original = _record(team, team.finance, amount="100.55", currency="EUR").json()["id"]
+    over = _correct(team, original, "-65957")
+    assert _code(over) == "revenue_below_zero"
+    assert "65 956 XAF" in over.json()["detail"]["message"]
+    # Plusieurs corrections successives : c'est ce qui reste qui compte.
+    first = _correct(team, original, "-60000")
+    assert first.status_code == 201
+    assert _code(_correct(team, original, "-5957")) == "revenue_below_zero"
+    # Corriger une correction ne contourne pas la règle.
+    assert _code(_correct(team, first.json()["id"], "-5957")) == "revenue_below_zero"
+    assert _correct(team, original, "-5956").status_code == 201  # à zéro pile
+    assert _code(_correct(team, original, "-1")) == "revenue_below_zero"
+    assert _correct(team, original, "1000").status_code == 201  # à la hausse
+    assert _correct(team, original, "-1000").status_code == 201
+
+
+def test_simultaneous_corrections_cannot_both_pass(clean_revenues: Team) -> None:
+    team = clean_revenues
+    original = _record(team, team.finance, amount="1000").json()["id"]
+    with ThreadPoolExecutor(4) as pool:
+        codes = [
+            r.status_code for r in pool.map(lambda _: _correct(team, original, "-700"), range(4))
+        ]
+    assert sorted(codes) == [201, 422, 422, 422]
 
 
 def test_append_only(clean_revenues: Team, app_engine: Engine) -> None:
