@@ -615,5 +615,7 @@ test('a filled price fixes the amount of a movement, and the date is never in th
   await form.locator('[name=rationale]').fill('Essai')
   await page.getByTestId('movement-submit').click()
   await expect(page.getByRole('dialog').getByText('Date du futur refusée.')).toBeVisible()
+  // Dit une fois, dans la fenêtre : pas aussi sur la page derrière.
+  await expect(page.getByTestId('capital-error')).toBeHidden()
   expect(sent[0]).toMatchObject({ unit_price: '12000', amount_original: '84000', currency: 'XAF' })
 })

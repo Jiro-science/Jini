@@ -22,6 +22,7 @@ export const OVERVIEW = {
   can_create_group: true,
   can_create_team: true,
   team_rules: [],
+  rule_covers: {},
   rule_departments: [],
   read_receipts: true,
   preferences: {

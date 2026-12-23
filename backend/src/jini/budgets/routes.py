@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, record_event
 from jini.budgets.models import DepartmentBudget
 from jini.budgets.service import first_day, history, lines
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.expenses.service import CHAIN, departments_of, heads_of
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
@@ -104,7 +104,7 @@ def view(
     month: Annotated[date | None, Query()] = None,
 ) -> BudgetView:
     instant = now(request)
-    chosen = first_day(month or instant.date())
+    chosen = first_day(month or local_day(instant))
     permissions, own = _own(db, request, session)
     found = [
         line
@@ -137,7 +137,7 @@ def past(
     """Tous les mois, du premier budget saisi au mois en cours, dans le même périmètre."""
     instant = now(request)
     _, own = _own(db, request, session)
-    found = history(db, first_day(instant.date()), instant, request.app.state.settings)
+    found = history(db, first_day(local_day(instant)), instant, request.app.state.settings)
     return HistoryView(
         lines=[
             PastOut(

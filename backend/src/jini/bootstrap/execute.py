@@ -18,7 +18,7 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time
 
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session
@@ -27,6 +27,7 @@ from jini.audit.journal import Category, record_event
 from jini.bootstrap.models import BootstrapRun
 from jini.bootstrap.plan import PersonPlan, Plan
 from jini.bootstrap.status import blocking_run
+from jini.dates import LIBREVILLE
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.zitadel_accounts import IdentityAccounts
 from jini.identity.zitadel_config import ZitadelConfigError
@@ -37,8 +38,6 @@ from jini.organisation.routes import slug, unique_code
 
 logger = logging.getLogger("jini.bootstrap")
 
-# Le Gabon vit à UTC+1 toute l'année : une date du fichier commence à minuit, heure de Libreville.
-LIBREVILLE = timezone(timedelta(hours=1))
 RATIONALE = "Initialisation à partir du fichier relu par le Président et un fondateur (ADR-0022)"
 
 

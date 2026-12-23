@@ -37,7 +37,7 @@ from jini.audit.journal import Category, record_event
 from jini.budgets.service import budgets_of
 from jini.capital.models import Shareholder
 from jini.capital.notify import notify
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.documents import engine
 from jini.documents.builtin import PAYSLIP
@@ -92,6 +92,14 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
 
 def _period(value: str) -> date:
     return date(int(value[:4]), int(value[5:]), 1)
+
+
+def _written(value: str, at: datetime) -> date:
+    """Mois où l'on écrit : au plus douze mois d'avance, au-delà c'est une faute de frappe."""
+    period, today = _period(value), local_day(at)
+    if period > date(today.year + 1, today.month, 1):
+        raise _refused(422, "period_too_far", "Douze mois d'avance au plus.")
+    return period
 
 
 def reference(user_id: uuid.UUID) -> str:
@@ -464,7 +472,7 @@ def add_item(request: Request, body: ItemIn, session: ManagerWrite, db: DB) -> I
     at = now(request)
     _active(db, body.user_id)
     row = PayrollItem(
-        period=_period(body.period),
+        period=_written(body.period, at),
         user_id=body.user_id,
         kind=body.kind,
         quantity=body.quantity,
@@ -626,7 +634,8 @@ def _rectified(
 )
 def commit(request: Request, body: CommitIn, session: ManagerSensitive, db: DB) -> Done:
     """Une fiche par ligne, toutes ou aucune. Les contrôles sont refaits ici."""
-    at, period = now(request), _period(body.period)
+    at = now(request)
+    period = _written(body.period, at)
     _lock(db)
     checked, problem, _ = _checked(request, db, session, body)
     if problem or any(c.problems for c in checked):
@@ -741,7 +750,8 @@ def _deposit_one(
 @router.post("/payroll/payslips", response_model=PayslipOut, status_code=201)
 def deposit(request: Request, body: DepositIn, session: ManagerWrite, db: DB) -> PayslipOut:
     """Fiche produite par l'outil du comptable, déposée telle quelle."""
-    at, period = now(request), _period(body.period)
+    at = now(request)
+    period = _written(body.period, at)
     _lock(db)
     row = _deposit_one(request, db, session, period, body, at)
     _notify(request, db, {body.user_id})
@@ -801,7 +811,8 @@ def match(body: MatchIn, _session: ManagerWrite, db: DB) -> MatchOut:
 @router.post("/payroll/payslips/batch", response_model=Done, status_code=201)
 def deposit_batch(request: Request, body: BatchIn, session: ManagerWrite, db: DB) -> Done:
     """Toutes les fiches confirmées d'un mois, ensemble : une erreur et rien n'est déposé."""
-    at, period = now(request), _period(body.period)
+    at = now(request)
+    period = _written(body.period, at)
     users = [line.user_id for line in body.lines]
     files = [line.file_id for line in body.lines]
     if len(set(users)) != len(users):

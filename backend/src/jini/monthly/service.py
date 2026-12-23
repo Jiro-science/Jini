@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from jini.capital.models import Shareholder
 from jini.capital.notify import notify
 from jini.capital.service import holders
+from jini.dates import local_day
 from jini.expenses.models import Expense, ExpenseCategory
 from jini.expenses.service import (
     as_policy,
@@ -75,11 +76,11 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
         if state is not expense_policy.ExpenseStatus.APPROVED:
             continue
         approved = max((e.occurred_at for e in events[row.id] if e.kind == "approved"), default=at)
-        month = closing.accounting_month(row.spent_on, approved.date(), lag)
-        counted = [(month, approved.date(), row.amount_xaf)] + [
+        month = closing.accounting_month(row.spent_on, local_day(approved), lag)
+        counted = [(month, local_day(approved), row.amount_xaf)] + [
             (
-                closing.correction_month(month, c.decision.occurred_at.date(), lag),
-                c.decision.occurred_at.date(),
+                closing.correction_month(month, local_day(c.decision.occurred_at), lag),
+                local_day(c.decision.occurred_at),
                 c.row.difference_xaf,
             )
             for c in corrections[row.id]
@@ -109,7 +110,7 @@ def announce(engine: Engine, sender: MailSender, at: datetime) -> int:
     """Worker : le 1er du mois, un avis (lien seulement) annonce le rapport du mois écoulé."""
     if at.day != 1:
         return 0
-    month = closing.add_months(closing.month_start(at.date()), -1)
+    month = closing.add_months(closing.month_start(local_day(at)), -1)
     with Session(engine) as db, db.begin():
         done = db.scalar(select(MonthlyReportNotice.id).where(MonthlyReportNotice.month == month))
         if done is not None:

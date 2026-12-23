@@ -81,6 +81,7 @@ const LEFT = 52
 const RIGHT = 20
 const TOP = 24
 const BOTTOM = 28
+const SHORT_DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
 const DAY = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' })
 
 /** Un point par jour : plusieurs effets du même jour n'en font qu'un. */
@@ -149,7 +150,7 @@ function Evolution({ steps, caption, testId }: { steps: Step[]; caption: string;
           )
         })}
         <text x={LEFT} y={HEIGHT - 6} className="chart-label">
-          {DAY.format(new Date(start))}
+          {(width < 400 ? SHORT_DAY : DAY).format(new Date(start))}
         </text>
         <text x={width - 2} y={HEIGHT - 6} className="chart-label" textAnchor="end">
           Aujourd'hui

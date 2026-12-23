@@ -15,9 +15,10 @@ from pathlib import Path
 
 from sqlalchemy import create_engine
 
-from jini.bootstrap.execute import LIBREVILLE, BootstrapRefusedError, execute
+from jini.bootstrap.execute import BootstrapRefusedError, execute
 from jini.bootstrap.plan import MAX_FILE_BYTES, InvalidPlanError, parse_plan, preview
 from jini.config import Settings
+from jini.dates import local_day
 from jini.identity.zitadel_accounts import ZitadelAccounts
 from jini.identity.zitadel_config import ZitadelConfigError
 from jini.log_config import configure_logging
@@ -42,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         _out("Fichier introuvable ou illisible.")
         return 2
     try:
-        plan = parse_plan(content, datetime.now(LIBREVILLE).date())
+        plan = parse_plan(content, local_day(datetime.now(UTC)))
     except InvalidPlanError as exc:
         _out(str(exc) + " :")
         for error in exc.errors:

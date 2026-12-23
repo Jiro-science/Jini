@@ -13,7 +13,14 @@ import { FormFoot, Why } from './Fields'
 // Départ d'un collaborateur (#24), pour le Président : Jini liste ce qu'il faut réattribuer, puis
 // clôt le compte (Zitadel et Jini). Une fonction de direction prend d'abord fin par une décision.
 
-export default function DepartureForm({ people }: { people: Person[] }) {
+export default function DepartureForm({
+  people,
+  onDone,
+}: {
+  people: Person[]
+  /** Compte clos : la page derrière se relit. */
+  onDone: () => void
+}) {
   const [userId, setUserId] = useState('')
   const [checklist, setChecklist] = useState<DepartureChecklist | null>(null)
   const [rationale, setRationale] = useState('')
@@ -34,6 +41,7 @@ export default function DepartureForm({ people }: { people: Person[] }) {
       await closeAccount(userId, rationale)
       setChecklist(await fetchDeparture(userId))
       setMessage('Compte clos.')
+      onDone()
     } catch (error) {
       setMessage(
         error instanceof ApiError && error.code === 'functions_to_end'

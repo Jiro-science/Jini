@@ -28,7 +28,7 @@ import PageHeader from '../components/PageHeader'
 import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { MonthPicker } from '../components/Period'
-import { formatDay, formatMonth, formatXaf, isoToday } from '../format'
+import { formatDay, formatMonth, formatXaf, isoToday, monthAfter } from '../format'
 
 // Paie (SPEC §6.J, RG-25 à RG-28, ADR-0048) : Jini prépare le mois, le comptable calcule, chacun
 // reçoit sa fiche. Aucun calcul de cotisation ni d'impôt ici. Rien ne s'efface : un élément
@@ -58,6 +58,8 @@ function message(error: unknown): string {
       return 'Fichier refusé : un Excel (.xlsx) ou un PDF, 20 Mo au plus.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
     if (error.reason) return error.reason
+    if (error.code === 'period_too_far')
+      return 'Ce mois est trop loin : douze mois d’avance au plus.'
     if (error.status === 422) return 'Vérifiez les champs, et un pourquoi d’au moins 3 caractères.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -163,7 +165,14 @@ export default function Payroll() {
         title="Paie"
         help={<Help section="paie" />}
         lead="Jini prépare, le comptable calcule, chacun reçoit sa fiche."
-        action={<MonthPicker value={period} onChange={setPeriod} testId="payroll-month" />}
+        action={
+          <MonthPicker
+            value={period}
+            onChange={setPeriod}
+            max={monthAfter(isoToday().slice(0, 7), 12)}
+            testId="payroll-month"
+          />
+        }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}

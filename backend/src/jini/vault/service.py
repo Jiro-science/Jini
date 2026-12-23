@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, aliased
 
 from jini.capital.notify import notify
 from jini.capital.service import holders
+from jini.dates import local_day
 from jini.mail import JiniPath, MailSender, NotificationTitle
 from jini.policies.vault import expiry_status
 from jini.vault.models import VaultDocument, VaultExpiryNotice
@@ -32,7 +33,7 @@ def current_documents(db: Session) -> list[VaultDocument]:
 
 
 def alert_expiries(engine: Engine, sender: MailSender, at: datetime, alert_days: int) -> int:
-    today = at.date()
+    today = local_day(at)
     sent = 0
     with Session(engine) as db, db.begin():
         done = {(n.document_id, n.kind) for n in db.scalars(select(VaultExpiryNotice))}
