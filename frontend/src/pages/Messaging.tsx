@@ -5,7 +5,13 @@ import Help from '../components/Help'
 import Icon from '../components/Icon'
 import { Light } from '../components/PageHeader'
 import Activity from '../messaging/Activity'
-import { fetchOverview, fetchPresence, type Contact, type Overview } from '../messaging/api'
+import {
+  fetchOverview,
+  fetchPresence,
+  type Contact,
+  type Line,
+  type Overview,
+} from '../messaging/api'
 import { currentPlace, openInMain, savePlace, type Display } from '../messaging/display'
 import DisplayTools from '../messaging/DisplayTools'
 import Former from '../messaging/Former'
@@ -89,7 +95,9 @@ export default function Messaging({
     const move = () => {
       setTarget(null)
       setTurn((n) => n + 1)
-      setChosen(currentPlace(display))
+      const place = currentPlace(display)
+      setChosen(place)
+      if (place.conversation && covered.current) setSection('talks')
     }
     // Notification touchée alors que la page est déjà ouverte.
     const opened = (event: MessageEvent<{ open?: string }>) => {
@@ -117,6 +125,14 @@ export default function Messaging({
     () => new Map(overview?.people.map((p): [string, Contact] => [p.id, p])),
     [overview],
   )
+  const team = overview?.teams.find((t) => t.id === teamId)
+  // Les tuiles prennent toute la largeur : la conversation ne s'affiche pas à côté, donc ne se lit
+  // pas à l'insu de la personne.
+  const tiles = section === 'teams' && !team
+  const covered = useRef(tiles)
+  useEffect(() => {
+    covered.current = tiles
+  }, [tiles])
   const nameOf = useCallback(
     (id: string) => {
       const person = people.get(id)
@@ -132,9 +148,14 @@ export default function Messaging({
     setTarget(message)
     if (message || thread) setTurn((n) => n + 1)
     setChosen({ conversation: id, thread })
-    // Une page large montre les équipes sur toute sa largeur : place à la conversation.
-    if (id && section === 'teams' && !teamId)
-      setTeamId(overview?.conversations.find((c) => c.id === id)?.team_id ?? null)
+    if (id && tiles) reveal(overview?.conversations.find((c) => c.id === id))
+  }
+
+  /** Les équipes prennent toute la largeur : place à la conversation, dans son équipe ou parmi les
+   * discussions. */
+  function reveal(line: Line | undefined) {
+    setTeamId(line?.team_id ?? null)
+    setSection(line?.team_id ? 'teams' : 'talks')
   }
 
   /** Une conversation qui vient de naître, ou une équipe avec son canal « Général ». */
@@ -144,12 +165,10 @@ export default function Messaging({
     void fetchOverview().then(
       (found) => {
         setOverview(found)
-        const made = found.conversations.find((c) => c.id === id)
-        if (start?.mode === 'team' || start?.mode === 'channel') {
-          setSection('teams')
-          setTeamId(made?.team_id ?? null)
-        }
         choose(id)
+        // Après `choose`, qui ne connaît que la liste d'avant.
+        if (tiles || start?.mode === 'team' || start?.mode === 'channel')
+          reveal(found.conversations.find((c) => c.id === id))
       },
       () => setProblem('error'),
     )
@@ -180,10 +199,6 @@ export default function Messaging({
 
   const line = overview.conversations.find((c) => c.id === chosen.conversation)
   const mine = people.get(overview.me)
-  const team = overview.teams.find((t) => t.id === teamId)
-  // Les tuiles prennent toute la largeur : la conversation ne s'affiche pas à côté, donc ne se lit
-  // pas à l'insu de la personne.
-  const tiles = section === 'teams' && !team
   const shownPerson = card ? people.get(card) : undefined
   const teamsWaiting = overview.conversations.some(
     (c) => c.kind === 'channel' && !c.hidden && c.mentions > 0,
