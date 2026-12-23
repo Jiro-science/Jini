@@ -14,7 +14,6 @@ import { RecordRow } from '../components/Records'
 import { expenseFailure, expenseState } from '../expenseState'
 import { formatDay, formatMonth, formatXaf } from '../format'
 import { VAULT_LABELS } from '../labels'
-import type { Tab } from './api'
 import { cardPath } from './share'
 
 // Onglets de Jini dans le canal d'un pôle (RG-40). Chaque onglet relit la route de son module, avec
@@ -41,19 +40,9 @@ function Waiting({ state }: { state: { type: string } }) {
   return <p role="alert">Cet onglet ne répond pas. Réessayez dans un instant.</p>
 }
 
-export default function DepartmentTab({ tab, department }: { tab: Tab; department: string }) {
-  return (
-    <div className="thread-tab" data-testid={`tab-${tab}-content`}>
-      {tab === 'budget' && <Budget department={department} />}
-      {tab === 'expenses' && <ToValidate department={department} />}
-      {tab === 'documents' && <Documents department={department} />}
-    </div>
-  )
-}
-
 const readBudget = (signal?: AbortSignal) => fetchBudgets(undefined, signal)
 
-function Budget({ department }: { department: string }) {
+export function Budget({ department }: { department: string }) {
   const [state] = useLoaded<BudgetView>(readBudget)
   if (state.type !== 'ready') return <Waiting state={state} />
   const line = state.value.lines.find((l) => l.department_id === department)
@@ -89,7 +78,7 @@ function Budget({ department }: { department: string }) {
   )
 }
 
-function ToValidate({ department }: { department: string }) {
+export function ToValidate({ department }: { department: string }) {
   const read = useCallback(
     (signal?: AbortSignal) =>
       fetchExpenses(signal, department).then((view) => view.expenses.filter((e) => e.can_decide)),
@@ -149,7 +138,8 @@ function ToValidate({ department }: { department: string }) {
   )
 }
 
-function Documents({ department }: { department: string }) {
+/** Partie « Coffre-fort du pôle » de l'onglet Documents, pour qui a accès au coffre-fort. */
+export function DepartmentVault({ department }: { department: string }) {
   const read = useCallback(
     (signal?: AbortSignal) => fetchVault(signal, department).then((view) => view.documents),
     [department],
@@ -158,7 +148,8 @@ function Documents({ department }: { department: string }) {
   if (state.type !== 'ready') return <Waiting state={state} />
   return (
     <>
-      <h2>Documents du pôle</h2>
+      <h2>Coffre-fort du pôle</h2>
+      <p className="discreet">Vous voyez cette partie parce que vous avez accès au coffre-fort.</p>
       {state.value.length === 0 && <p>Aucun document partagé avec ce pôle.</p>}
       <ul className="records">
         {state.value.map((doc) => (

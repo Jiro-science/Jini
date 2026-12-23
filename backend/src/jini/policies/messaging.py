@@ -1,11 +1,13 @@
-"""Messagerie (SPEC §6.L, ADR-0053, RG-39 à RG-42) : qui écrit à qui, qui crée, ajoute, lit,
-épingle et traite un signalement.
+"""Messagerie (SPEC §6.L, ADR-0053, ADR-0054, RG-39 à RG-43) : qui écrit à qui, qui crée, ajoute,
+lit, gère, ferme, épingle et traite un signalement.
 
 - **Interne** : toute personne qui a une fonction en cours ou la qualité de fondateur, même si
   elle est aussi associée extérieure (RG-42 : les droits s'additionnent).
 - **Associée extérieure seulement** : elle n'échange en privé qu'avec la direction et les
-  fondateurs, et parle dans les groupes où on l'ajoute. Ni équipe, ni canal.
-- Aucun rôle n'ouvre une conversation dont on n'est pas participant (RG-39).
+  fondateurs, et parle dans les groupes et les équipes communes où on l'invite. Elle ne crée rien
+  et n'est jamais propriétaire.
+- Aucun rôle n'ouvre une conversation dont on n'est pas participant (RG-39), ni un canal privé : le
+  propriétaire de l'équipe peut le fermer, sans le lire (RG-43).
 Interface pure ; tests/test_policies_messaging.py en est la spécification.
 """
 
@@ -28,6 +30,8 @@ ERASED_AFTER = timedelta(days=30)
 FORMER_ACCESS = timedelta(days=30)
 # Motif et suite d'un signalement clos (durée à faire vérifier par un juriste, SPEC §15).
 REPORT_KEPT_MONTHS = 12
+# Fil d'activité : au-delà, rien n'y apparaît (porteur, 22/12/2026).
+ACTIVITY_KEPT = timedelta(days=30)
 # Appareil qui ne reçoit plus de notification.
 DEVICE_KEPT = timedelta(days=30)
 # Envoi prévu : une heure de retard (serveur arrêté), et c'est l'auteur qui décide.
@@ -67,39 +71,69 @@ class Person:
 
 @dataclass(frozen=True)
 class Team:
-    """`company` : toute l'entreprise ; `department` : un pôle ; `shared` : créée par la
-    direction, avec une liste de membres."""
+    """`company` : toute l'entreprise ; `department` : un pôle ; `shared` : équipe commune, avec
+    une liste de membres et des propriétaires."""
 
     kind: str
     department: uuid.UUID | None = None
     active: bool = True
     members: frozenset[uuid.UUID] = frozenset()
+    # Équipe commune seulement ; ailleurs, les propriétaires se déduisent des fonctions.
+    owners: frozenset[uuid.UUID] = frozenset()
+    closed: bool = False
+    # Réglages des propriétaires : créer un canal, prévenir tout le monde.
+    members_create: bool = True
+    members_call: bool = True
 
 
 @dataclass(frozen=True)
 class Conversation:
-    kind: str  # direct, group, channel
-    # Participants présents (privé et groupe) ; vide pour un canal, ouvert à son équipe.
+    # `private` : canal privé. Un genre à part, pour qu'une règle qui l'oublierait se ferme.
+    kind: str  # direct, group, channel, private
+    # Participants présents ; vide pour un canal ouvert, lu par son équipe.
     participants: frozenset[uuid.UUID] = frozenset()
     team: Team | None = None
+    owners: frozenset[uuid.UUID] = frozenset()
+    general: bool = False
+    closed: bool = False
+
+    @property
+    def is_channel(self) -> bool:
+        return self.kind in CHANNELS
+
+
+CHANNELS = ("channel", "private")
 
 
 def in_team(person: Person, team: Team) -> bool:
+    if team.kind == "shared":
+        return person.member and person.id in team.members
     if not person.internal:
         return False
     if team.kind == "company":
         return True
-    if team.kind == "department":
-        return team.department is not None and team.department in person.departments
-    return person.id in team.members
+    return team.department is not None and team.department in person.departments
+
+
+def owns_team(person: Person, team: Team) -> bool:
+    """Un propriétaire est d'abord membre : ce rôle n'ouvre pas une équipe où l'on n'est pas."""
+    if not person.internal or not in_team(person, team):
+        return False
+    if team.kind == "shared":
+        return person.id in team.owners
+    if team.kind == "company":
+        return bool(person.roles & DIRECTION)
+    return team.department in person.heads or bool(person.roles & (DIRECTION - {HEAD}))
 
 
 def may_read(person: Person, conversation: Conversation) -> bool:
     if not person.member:
         return False
-    if conversation.kind == "channel":
-        return conversation.team is not None and in_team(person, conversation.team)
-    return person.id in conversation.participants
+    if conversation.is_channel and (
+        conversation.team is None or not in_team(person, conversation.team)
+    ):
+        return False
+    return conversation.kind == "channel" or person.id in conversation.participants
 
 
 def may_contact(person: Person, other: Person) -> bool:
@@ -122,6 +156,10 @@ def may_write(
         return block("Vous ne pouvez plus écrire à cette personne")
     if conversation.team is not None and not conversation.team.active:
         return block("Ce pôle est fermé : le canal se lit seulement")
+    if conversation.team is not None and conversation.team.closed:
+        return block("Cette équipe est fermée : elle se lit seulement")
+    if conversation.closed:
+        return block("Ce canal est fermé : il se lit seulement")
     return allow()
 
 
@@ -134,13 +172,13 @@ def may_forward(source: Conversation, *, same: bool) -> PolicyDecision:
     """`source` : conversation que la personne lit ; `same` : vers cette même conversation. Écrire
     dans la conversation d'arrivée se vérifie à part (`may_write`)."""
     if source.kind != "channel" and not same:
-        return block("Un message privé ou de groupe ne sort pas de sa conversation")
+        return block("Un message privé, de groupe ou de canal privé ne sort pas de sa conversation")
     return allow()
 
 
 def may_open_thread(conversation: Conversation) -> PolicyDecision:
     """Un fil range les réponses d'un canal ; ailleurs, on répond dans la conversation."""
-    if conversation.kind != "channel":
+    if not conversation.is_channel:
         return block("Les fils n'existent que dans les canaux")
     return allow()
 
@@ -185,9 +223,14 @@ def may_read_shared(person: Person, conversation: Conversation, *, hidden_until:
 
 
 def may_change_participants(person: Person, conversation: Conversation) -> PolicyDecision:
-    """Ajouter, retirer quelqu'un d'autre, renommer un groupe (usage de Teams)."""
+    """Ajouter, retirer quelqu'un d'autre ; renommer un groupe (usage de Teams). Dans un canal
+    privé, ses propriétaires seulement."""
     if not may_read(person, conversation):
         return block("Conversation introuvable")
+    if conversation.kind == "private":
+        if not owns_channel(person, conversation):
+            return block("Les propriétaires du canal privé choisissent ses membres")
+        return allow()
     if conversation.kind != "group":
         return block("Seul un groupe change de participants")
     if not person.internal:
@@ -202,28 +245,137 @@ def may_join_group(person: Person) -> PolicyDecision:
 
 
 def may_create_team(person: Person) -> PolicyDecision:
-    if not person.roles & DIRECTION:
-        return block("La direction crée les équipes communes")
+    if not person.internal:
+        return block("Un associé extérieur ne crée pas d'équipe")
     return allow()
 
 
-def may_change_team(person: Person, team: Team) -> PolicyDecision:
-    """Membres d'une équipe commune."""
-    if team.kind != "shared" or not in_team(person, team):
+def may_manage_team(person: Person, team: Team) -> PolicyDecision:
+    """Nom, logo, membres, propriétaires, réglages et fermeture d'une équipe commune. Les autres
+    équipes suivent les pôles et les fonctions : personne ne les change à la main."""
+    if not in_team(person, team):
         return block("Équipe introuvable")
-    if not person.roles & DIRECTION:
-        return block("La direction gère les membres d'une équipe commune")
+    if team.kind != "shared":
+        return block("Jini gère cette équipe d'après les fonctions")
+    if not owns_team(person, team):
+        return block("Les propriétaires gèrent l'équipe")
     return allow()
 
 
-def may_create_channel(person: Person, team: Team) -> PolicyDecision:
+def may_join_team(person: Person) -> PolicyDecision:
+    if not person.member:
+        return block("Cette personne n'a pas accès à la messagerie")
+    return allow()
+
+
+def may_be_owner(person: Person) -> PolicyDecision:
+    """D'une équipe commune ou d'un canal privé, parmi leurs membres."""
+    if not person.internal:
+        return block("Un associé extérieur n'est pas propriétaire")
+    return allow()
+
+
+def may_step_down(person: uuid.UUID, owners: frozenset[uuid.UUID]) -> PolicyDecision:
+    """Quitter l'équipe, en être retiré ou n'en être plus propriétaire. `owners` : ceux qui ont
+    encore accès à la messagerie."""
+    if owners == {person}:
+        return block("Nommez d'abord un autre propriétaire")
+    return allow()
+
+
+def next_owners(people: Iterable[Person]) -> frozenset[uuid.UUID]:
+    """Équipe commune sans propriétaire : le Président le devient."""
+    return frozenset(p.id for p in people if PRESIDENT in p.roles)
+
+
+def may_create_channel(person: Person, team: Team, *, private: bool = False) -> PolicyDecision:
     if not in_team(person, team) or not team.active:
         return block("Équipe introuvable")
-    if team.kind == "department" and team.department in person.heads:
+    if team.closed:
+        return block("Cette équipe est fermée")
+    if team.kind == "company":
+        return block("Toute l'entreprise n'a que son canal général")
+    if not person.internal:
+        return block("Un associé extérieur ne crée pas de canal")
+    if owns_team(person, team) or (team.kind == "shared" and team.members_create):
         return allow()
-    if team.kind == "shared" and person.roles & DIRECTION:
+    what = "un canal privé" if private else "un canal"
+    return block(f"Les propriétaires de l'équipe y créent {what}")
+
+
+def owns_channel(person: Person, conversation: Conversation) -> bool:
+    return (
+        conversation.kind == "private"
+        and person.internal
+        and may_read(person, conversation)
+        and person.id in conversation.owners
+    )
+
+
+def may_close_channel(person: Person, conversation: Conversation) -> PolicyDecision:
+    """Fermer ou rouvrir. Le propriétaire de l'équipe ferme aussi un canal privé qu'il ne lit
+    pas : la même réponse qu'une conversation inconnue pour tout autre non-membre."""
+    team = conversation.team
+    if not conversation.is_channel or team is None:
+        return block("Conversation introuvable")
+    owner = owns_team(person, team) or owns_channel(person, conversation)
+    if not owner and not may_read(person, conversation):
+        return block("Conversation introuvable")
+    if conversation.general:
+        return block("Le canal Général ne se ferme pas")
+    if not owner:
+        return block("Un propriétaire ferme le canal")
+    if team.closed:
+        return block("Rouvrez d'abord l'équipe")
+    return allow()
+
+
+def channel_heir(present: Sequence[Person]) -> uuid.UUID | None:
+    """Canal privé sans propriétaire : son plus ancien membre interne. `present` : les membres,
+    du plus ancien au plus récent. Personne : le canal se ferme."""
+    return next((p.id for p in present if p.internal), None)
+
+
+# Mentions de tous : `all` dans un groupe, `channel` et `team` dans un canal.
+CALLS = ("all", "channel", "team")
+
+
+def may_call(person: Person, conversation: Conversation, word: str) -> PolicyDecision:
+    if not may_read(person, conversation):
+        return block("Conversation introuvable")
+    if conversation.kind == "group" and word == "all":
         return allow()
-    return block("Le responsable du pôle ajoute les canaux de son équipe")
+    team = conversation.team
+    if not conversation.is_channel or team is None or word == "all":
+        return block("Cette mention n'existe pas ici")
+    if conversation.kind == "private":
+        if word == "team":
+            return block("Dans un canal privé, seul @canal existe")
+        if owns_channel(person, conversation):
+            return allow()
+    if owns_team(person, team) or (team.kind == "shared" and team.members_call):
+        return allow()
+    return block("Ici, les propriétaires seuls préviennent tout le monde")
+
+
+# Notifications d'une conversation : tout, mentions et réponses, rien.
+LEVELS = ("all", "mentions", "none")
+
+
+def default_level(kind: str) -> str:
+    return "mentions" if kind in CHANNELS else "all"
+
+
+def notified(
+    level: str, *, hidden: bool = False, named: bool, called: bool = False, replied: bool = False
+) -> bool:
+    """`named` : mentionnée en personne ; `called` : par une mention de tous. Un canal masqué ne
+    prévient que d'une mention en personne."""
+    if level == "none":
+        return False
+    if hidden:
+        return named
+    return level == "all" or named or called or replied
 
 
 def may_pin(person: Person, conversation: Conversation) -> PolicyDecision:
@@ -232,11 +384,13 @@ def may_pin(person: Person, conversation: Conversation) -> PolicyDecision:
     team = conversation.team
     if team is None:
         return allow()
+    if owns_team(person, team) or owns_channel(person, conversation):
+        return allow()
     if person.roles & (DIRECTION - {HEAD}):
         return allow()
     if HEAD in person.roles and (team.kind != "department" or team.department in person.heads):
         return allow()
-    return block("Dans un canal, le responsable du pôle et la direction épinglent un message")
+    return block("Dans un canal, ses propriétaires et la direction épinglent un message")
 
 
 def report_handlers(

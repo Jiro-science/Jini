@@ -1,7 +1,8 @@
 """Messagerie : qui écrit à qui, crée, ajoute, lit, épingle et traite un signalement (SPEC §6.L,
-RG-39 à RG-42). Tableaux de cas."""
+RG-39 à RG-43). Tableaux de cas."""
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -81,11 +82,12 @@ def test_who_may_write_to_whom(one: Person, other: Person, allowed: bool) -> Non
 @pytest.mark.parametrize(
     ("person", "group", "team"),
     [
-        (EMPLOYEE, True, False),
-        (BOTH, True, False),
+        (EMPLOYEE, True, True),
+        (BOTH, True, True),
+        # Seulement associé extérieur : on l'invite, il ne crée rien.
         (OUTSIDER, False, False),
         (NOBODY, False, False),
-        (FOUNDER, True, False),
+        (FOUNDER, True, True),
         (HEAD, True, True),
         (PRESIDENT, True, True),
         (who("finance"), True, True),
@@ -114,7 +116,11 @@ def test_no_role_opens_a_conversation_one_is_not_part_of(person: Person, kind: s
 
 COMPANY = Team("company")
 DEPARTMENT = Team("department", department=TECH)
-SHARED = Team("shared", members=frozenset({EMPLOYEE.id, PRESIDENT.id, OUTSIDER.id, HEAD.id}))
+SHARED = Team(
+    "shared",
+    members=frozenset({EMPLOYEE.id, PRESIDENT.id, OUTSIDER.id, HEAD.id, NOBODY.id}),
+    owners=frozenset({HEAD.id, OUTSIDER.id}),
+)
 
 
 @pytest.mark.parametrize(
@@ -126,8 +132,8 @@ SHARED = Team("shared", members=frozenset({EMPLOYEE.id, PRESIDENT.id, OUTSIDER.i
         # Aucun rôle n'ouvre le canal d'un pôle dont on n'est pas membre.
         (PRESIDENT, True, False, True),
         (FOUNDER, True, False, False),
-        # Un associé extérieur n'entre dans aucune équipe, même inscrit par erreur.
-        (OUTSIDER, False, False, False),
+        # Un associé extérieur ne voit que l'équipe commune où on l'invite.
+        (OUTSIDER, False, False, True),
         (NOBODY, False, False, False),
     ],
 )
@@ -174,15 +180,23 @@ def test_only_a_group_changes_participants(kind: str) -> None:
         (EMPLOYEE, DEPARTMENT, False),
         (PRESIDENT, DEPARTMENT, False),
         (who("department_head", dept=FINANCE_DEPT, heads=True), DEPARTMENT, False),
+        # Équipe commune : tout membre interne, sauf si les propriétaires se le réservent.
         (PRESIDENT, SHARED, True),
         (HEAD, SHARED, True),
-        (EMPLOYEE, SHARED, False),
+        (EMPLOYEE, SHARED, True),
+        (OUTSIDER, SHARED, False),
+        (BOTH, SHARED, False),
+        (EMPLOYEE, replace(SHARED, members_create=False), False),
+        (PRESIDENT, replace(SHARED, members_create=False), False),
+        (HEAD, replace(SHARED, members_create=False), True),
+        (HEAD, replace(SHARED, closed=True), False),
         (PRESIDENT, COMPANY, False),
         (HEAD, Team("department", department=TECH, active=False), False),
     ],
 )
 def test_who_adds_a_channel(person: Person, team: Team, allowed: bool) -> None:
-    assert may_create_channel(person, team).allowed is allowed
+    for private in (False, True):
+        assert may_create_channel(person, team, private=private).allowed is allowed
 
 
 FINANCE_OF_TECH = who("finance", dept=TECH)
@@ -254,6 +268,8 @@ def test_without_president_a_founder_handles_the_report() -> None:
         ("direct", True, True),
         ("group", False, False),
         ("group", True, True),
+        ("private", False, False),
+        ("private", True, True),
     ],
 )
 def test_what_may_be_forwarded(kind: str, same: bool, allowed: bool) -> None:
@@ -262,7 +278,7 @@ def test_what_may_be_forwarded(kind: str, same: bool, allowed: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "allowed"), [("channel", True), ("group", False), ("direct", False)]
+    ("kind", "allowed"), [("channel", True), ("private", True), ("group", False), ("direct", False)]
 )
 def test_threads_belong_to_channels(kind: str, allowed: bool) -> None:
     assert may_open_thread(Conversation(kind=kind)).allowed is allowed
@@ -329,3 +345,153 @@ def test_who_reads_a_shared_history(
     person = policy.Person(roles=frozenset({"employee"}))
     row = policy.Conversation(kind, frozenset({person.id}) if present else frozenset())
     assert policy.may_read_shared(person, row, hidden_until=hidden_until) is allowed
+
+
+# --- Étape F2 (#209) : propriétaires, canaux privés, mentions de tous ---
+
+
+@pytest.mark.parametrize(
+    ("person", "team", "owner", "manages"),
+    [
+        (HEAD, SHARED, True, True),
+        (EMPLOYEE, SHARED, False, False),
+        # Ni le Président ni un associé extérieur nommé par erreur.
+        (PRESIDENT, SHARED, False, False),
+        (OUTSIDER, SHARED, False, False),
+        # Propriétaires déduits : jamais gérée à la main.
+        (HEAD, DEPARTMENT, True, False),
+        (FINANCE_OF_TECH, DEPARTMENT, True, False),
+        (OTHER_HEAD_IN_TECH, DEPARTMENT, False, False),
+        (EMPLOYEE, DEPARTMENT, False, False),
+        # La direction n'ouvre pas l'équipe d'un pôle où elle n'est pas (RG-39).
+        (PRESIDENT, DEPARTMENT, False, False),
+        (PRESIDENT, COMPANY, True, False),
+        (HEAD, COMPANY, True, False),
+        (FOUNDER, COMPANY, False, False),
+    ],
+)
+def test_who_owns_and_manages_a_team(
+    person: Person, team: Team, owner: bool, manages: bool
+) -> None:
+    assert policy.owns_team(person, team) is owner
+    assert policy.may_manage_team(person, team).allowed is manages
+
+
+def test_the_last_owner_does_not_step_down() -> None:
+    one, two = uuid.uuid4(), uuid.uuid4()
+    assert not policy.may_step_down(one, frozenset({one})).allowed
+    assert policy.may_step_down(one, frozenset({one, two})).allowed
+    assert policy.may_step_down(two, frozenset({one})).allowed
+    assert not policy.may_be_owner(OUTSIDER).allowed
+    assert policy.may_be_owner(BOTH).allowed
+    assert policy.next_owners([EMPLOYEE, FOUNDER, PRESIDENT]) == {PRESIDENT.id}
+    assert policy.next_owners([EMPLOYEE, FOUNDER]) == frozenset()
+
+
+PRIVATE = Conversation(
+    "private",
+    participants=frozenset({EMPLOYEE.id, OUTSIDER.id, BOTH.id}),
+    team=SHARED,
+    owners=frozenset({EMPLOYEE.id}),
+)
+
+
+@pytest.mark.parametrize(
+    ("person", "reads", "changes", "closes"),
+    [
+        (EMPLOYEE, True, True, True),
+        (OUTSIDER, True, False, False),
+        # Propriétaire de l'équipe : ferme le canal sans le lire (RG-43).
+        (HEAD, False, False, True),
+        # Membre de l'équipe, pas du canal ; puis invité au canal, mais sorti de l'équipe.
+        (PRESIDENT, False, False, False),
+        (BOTH, False, False, False),
+        (FOUNDER, False, False, False),
+    ],
+)
+def test_a_private_channel_belongs_to_its_members(
+    person: Person, reads: bool, changes: bool, closes: bool
+) -> None:
+    assert may_read(person, PRIVATE) is reads
+    assert may_write(person, PRIVATE).allowed is reads
+    assert may_change_participants(person, PRIVATE).allowed is changes
+    assert policy.may_close_channel(person, PRIVATE).allowed is closes
+    assert may_pin(person, PRIVATE).allowed is (reads and person in (EMPLOYEE,))
+
+
+def test_what_is_closed_is_read_only() -> None:
+    for closed in (
+        Conversation("channel", team=replace(SHARED, closed=True)),
+        Conversation("channel", team=SHARED, closed=True),
+        replace(PRIVATE, closed=True),
+    ):
+        assert may_read(EMPLOYEE, closed)
+        assert not may_write(EMPLOYEE, closed).allowed
+    # « Général » ne se ferme pas ; dans une équipe fermée, on rouvre d'abord l'équipe.
+    general = Conversation("channel", team=SHARED, general=True)
+    assert not policy.may_close_channel(HEAD, general).allowed
+    shut = Conversation("channel", team=replace(SHARED, closed=True))
+    assert not policy.may_close_channel(HEAD, shut).allowed
+    assert not policy.may_close_channel(EMPLOYEE, Conversation("channel", team=SHARED)).allowed
+
+
+def test_the_oldest_internal_member_inherits_a_private_channel() -> None:
+    assert policy.channel_heir([OUTSIDER, BOTH, EMPLOYEE]) == BOTH.id
+    assert policy.channel_heir([OUTSIDER]) is None
+    assert policy.channel_heir([]) is None
+
+
+GROUP = Conversation("group", participants=frozenset({EMPLOYEE.id, OUTSIDER.id}))
+RESERVED = replace(SHARED, members_call=False)
+
+
+@pytest.mark.parametrize(
+    ("person", "conversation", "allowed"),
+    [
+        (EMPLOYEE, GROUP, {"all"}),
+        (OUTSIDER, GROUP, {"all"}),
+        (PRESIDENT, GROUP, set()),
+        (EMPLOYEE, Conversation("direct", participants=frozenset({EMPLOYEE.id})), set()),
+        (EMPLOYEE, Conversation("channel", team=SHARED), {"channel", "team"}),
+        (EMPLOYEE, Conversation("channel", team=RESERVED), set()),
+        (HEAD, Conversation("channel", team=RESERVED), {"channel", "team"}),
+        (EMPLOYEE, Conversation("channel", team=DEPARTMENT), set()),
+        (HEAD, Conversation("channel", team=DEPARTMENT), {"channel", "team"}),
+        (EMPLOYEE, Conversation("channel", team=COMPANY), set()),
+        (PRESIDENT, Conversation("channel", team=COMPANY), {"channel", "team"}),
+        # Canal privé : @canal seulement, et seulement pour ses membres.
+        (EMPLOYEE, PRIVATE, {"channel"}),
+        (OUTSIDER, replace(PRIVATE, team=RESERVED), set()),
+        (EMPLOYEE, replace(PRIVATE, team=RESERVED), {"channel"}),
+        (HEAD, PRIVATE, set()),
+    ],
+)
+def test_who_calls_everyone(person: Person, conversation: Conversation, allowed: set[str]) -> None:
+    found = {w for w in policy.CALLS if policy.may_call(person, conversation, w).allowed}
+    assert found == allowed
+
+
+@pytest.mark.parametrize(
+    ("level", "hidden", "nothing", "replied", "called", "named"),
+    [
+        ("all", False, True, True, True, True),
+        ("mentions", False, False, True, True, True),
+        ("none", False, False, False, False, False),
+        # Masqué : seulement une mention en personne.
+        ("all", True, False, False, False, True),
+        ("mentions", True, False, False, False, True),
+        ("none", True, False, False, False, False),
+    ],
+)
+def test_when_a_device_rings(
+    level: str, hidden: bool, nothing: bool, replied: bool, called: bool, named: bool
+) -> None:
+    def rings(**why: bool) -> bool:
+        return policy.notified(level, hidden=hidden, **{"named": False, **why})
+
+    assert [rings(), rings(replied=True), rings(called=True), rings(named=True)] == [
+        nothing,
+        replied,
+        called,
+        named,
+    ]

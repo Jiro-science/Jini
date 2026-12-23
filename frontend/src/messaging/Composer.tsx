@@ -1,14 +1,28 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from 'react'
 
 import { ApiError, FILE_ACCEPT } from '../api'
 import Icon from '../components/Icon'
 import { matches } from '../search'
-import { uploadAttachment, type Attachment, type Contact, type Message, type Priority } from './api'
+import {
+  uploadAttachment,
+  type Attachment,
+  type Call,
+  type Contact,
+  type Message,
+  type Priority,
+} from './api'
 import { formatDate } from './dates'
 import { PRIORITY_LABELS } from './priority'
 import { fullName } from './names'
 import { Face } from './people'
-import { decodeMentions, encodeMentions } from './mentions'
+import { CALL_HELP, CALLS, decodeMentions, encodeMentions } from './mentions'
 import When from './When'
 
 const MAX_FILES = 10
@@ -34,6 +48,7 @@ function uploadFailure(error: unknown): string {
 export default function Composer({
   conversation,
   mentionable,
+  calls,
   nameOf,
   replyTo,
   editing,
@@ -43,9 +58,12 @@ export default function Composer({
   onPoll,
   onSchedule,
   placeholder = 'Écrire un message',
+  focused = false,
 }: {
   conversation: string
   mentionable: Contact[]
+  /** Mentions de tous permises ici. */
+  calls: Call[]
   nameOf: (id: string) => string
   replyTo: Message | null
   editing: Message | null
@@ -57,6 +75,8 @@ export default function Composer({
   onPoll?: () => void
   onSchedule: (body: string, priority: Priority, at: Date) => Promise<unknown>
   placeholder?: string
+  /** Prend le curseur en s'ouvrant. */
+  focused?: boolean
 }) {
   const initial = editing
     ? decodeMentions(editing.body ?? '', nameOf)
@@ -75,14 +95,23 @@ export default function Composer({
   const field = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const typedAt = useRef(0)
+  const selection = useRef<[number, number] | null>(null)
 
   useEffect(() => {
     if (!editing) drafts.set(conversation, { text, called: called.current })
   }, [conversation, editing, text])
 
   useEffect(() => {
-    if (replyTo || editing) field.current?.focus()
-  }, [replyTo, editing])
+    if (replyTo || editing || focused) field.current?.focus()
+  }, [replyTo, editing, focused])
+
+  // Le curseur se place avec le texte, avant la prochaine touche.
+  useLayoutEffect(() => {
+    if (!selection.current) return
+    field.current?.focus()
+    field.current?.setSelectionRange(...selection.current)
+    selection.current = null
+  }, [text])
 
   // Le champ grandit avec le texte.
   useEffect(() => {
@@ -95,27 +124,34 @@ export default function Composer({
   const asked = /(?:^|\s)@([\p{L}\p{M}'’-]*(?: [\p{L}\p{M}'’-]*)?)$/u.exec(
     text.slice(0, caret),
   )?.[1]
-  const suggestions =
+  const suggestions: { id: string; name: string; person?: Contact }[] =
     asked === undefined
       ? []
-      : mentionable
-          .filter((p) => matches(asked, fullName(p)) && !text.includes(`@${fullName(p)}`))
-          .slice(0, 5)
+      : [
+          ...calls.map((c) => ({ id: c, name: CALLS[c] })),
+          ...mentionable.map((person) => ({ id: person.id, name: fullName(person), person })),
+        ]
+          .filter((s) => matches(asked, s.name) && !text.includes(`@${s.name}`))
+          .slice(0, 6)
 
-  function mention(person: Contact) {
+  function mention({ id, name }: { id: string; name: string }) {
     const start = caret - (asked?.length ?? 0)
-    const name = fullName(person)
-    called.current.set(name, person.id)
+    called.current.set(name, id)
     setText(`${text.slice(0, start)}${name} ${text.slice(caret)}`)
     moveTo(start + name.length + 1)
   }
 
+  /** « @ » : ouvre la liste sans chercher la touche. */
+  function callSomeone() {
+    const before = text.slice(0, caret)
+    const added = /(^|\s)$/.test(before) ? '@' : ' @'
+    setText(before + added + text.slice(caret))
+    moveTo(caret + added.length)
+  }
+
   function moveTo(position: number, end = position) {
     setCaret(end)
-    requestAnimationFrame(() => {
-      field.current?.focus()
-      field.current?.setSelectionRange(position, end)
-    })
+    selection.current = [position, end]
   }
 
   function wrap(mark: string) {
@@ -160,7 +196,7 @@ export default function Composer({
     if (sending || uploading > 0 || (!text.trim() && files.length === 0)) return
     setSending(true)
     const ok = await onSend(
-      encodeMentions(text, called.current),
+      encodeMentions(text, called.current, calls),
       files.map((f) => f.id),
       priority,
     )
@@ -187,10 +223,10 @@ export default function Composer({
         setChoice((choice + step + suggestions.length) % suggestions.length)
         return
       }
-      const person = suggestions[Math.min(choice, suggestions.length - 1)]
-      if ((event.key === 'Enter' || event.key === 'Tab') && person) {
+      const picked = suggestions[Math.min(choice, suggestions.length - 1)]
+      if ((event.key === 'Enter' || event.key === 'Tab') && picked) {
         event.preventDefault()
-        mention(person)
+        mention(picked)
         return
       }
     }
@@ -254,20 +290,29 @@ export default function Composer({
         )}
         {suggestions.length > 0 && (
           <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mentionner">
-            {suggestions.map((person, n) => (
+            {suggestions.map((s, n) => (
               <li
-                key={person.id}
-                id={`mention-${person.id}`}
+                key={s.id}
+                id={`mention-${s.id}`}
                 role="option"
                 aria-selected={n === choice}
                 data-testid="mention-option"
                 onPointerDown={(event) => {
                   event.preventDefault()
-                  mention(person)
+                  mention(s)
                 }}
               >
-                <Face person={person} />
-                {fullName(person)}
+                {s.person ? (
+                  <Face person={s.person} />
+                ) : (
+                  <span className="portrait neutral" aria-hidden>
+                    <Icon name="people" />
+                  </span>
+                )}
+                <span>
+                  {s.person ? s.name : `@${s.name}`}
+                  {s.id in CALL_HELP && <small>{CALL_HELP[s.id as Call]}</small>}
+                </span>
               </li>
             ))}
           </ul>
@@ -350,6 +395,18 @@ export default function Composer({
               <Icon name="alert" />
             </button>
           )}
+          {(calls.length > 0 || mentionable.length > 0) && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Mentionner quelqu'un"
+              title="Mentionner quelqu'un"
+              onClick={callSomeone}
+              data-testid="open-mentions"
+            >
+              <span aria-hidden>@</span>
+            </button>
+          )}
           {!editing && onPoll && (
             <button
               type="button"
@@ -415,7 +472,7 @@ export default function Composer({
           testId="schedule"
           onClose={() => setTiming(false)}
           onChoose={async (at) => {
-            await onSchedule(encodeMentions(text, called.current), priority, at)
+            await onSchedule(encodeMentions(text, called.current, calls), priority, at)
             setTiming(false)
             setPlanned(formatDate(at.toISOString()))
             empty()

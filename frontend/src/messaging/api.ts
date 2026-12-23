@@ -46,16 +46,44 @@ export type Line = {
   /** Fils suivis qui ont une nouveauté. */
   threads_unread: number
   marked_unread: boolean
-  muted: boolean
   pinned: boolean
+  private: boolean
+  /** Le canal ou son équipe : lecture seule. */
+  closed: boolean
+  /** Canal masqué pour soi. */
+  hidden: boolean
+  notify: Notify
 }
+export type Notify = 'all' | 'mentions' | 'none'
+export type TeamColor = 'green' | 'amber' | 'blue' | 'purple' | 'navy'
+/** Mention de tous : dans un groupe, dans un canal, dans l'équipe du canal. */
+export type Call = 'all' | 'channel' | 'team'
 export type Team = {
   id: string
   kind: 'company' | 'department' | 'shared'
   name: string
+  color: TeamColor
+  /** Change avec l'image ; vide : l'initiale. */
+  logo: string | null
+  closed: boolean
   can_add_channel: boolean
+  /** Voit les réglages et tous les canaux. */
+  owner: boolean
   can_manage: boolean
+  can_leave: boolean
+  members_create: boolean
+  members_call: boolean
   members: string[]
+  owners: string[]
+}
+export type ChannelLine = {
+  id: string
+  name: string
+  general: boolean
+  private: boolean
+  closed: boolean
+  members: number
+  owners: string[]
 }
 /** Groupe quitté depuis 30 jours au plus : lisible jusqu'au départ, rien d'autre. */
 export type FormerGroup = { id: string; name: string; left_at: string; until: string }
@@ -84,6 +112,8 @@ export type Overview = {
   reports_to_handle: number
   /** Rappels arrivés, et envois prévus qui attendent une décision. */
   later: number
+  /** Éléments non lus du fil d'activité. */
+  activity: number
 }
 export type Attachment = {
   id: string
@@ -121,7 +151,13 @@ export type Message = {
   /** Fil ouvert sous ce message. */
   thread: { replies: number; unread: number; last_at: string } | null
 }
-export type MessagePage = { messages: Message[]; has_older: boolean; has_newer: boolean }
+export type MessagePage = {
+  messages: Message[]
+  /** Dernières réponses des publications de la page. */
+  replies: Message[]
+  has_older: boolean
+  has_newer: boolean
+}
 export type Tab = 'budget' | 'expenses' | 'documents'
 export type Detail = {
   id: string
@@ -130,6 +166,12 @@ export type Detail = {
   why_not: string | null
   can_change: boolean
   can_pin: boolean
+  /** Fermer ou rouvrir ce canal. */
+  can_close: boolean
+  /** Propriétaires d'un canal privé. */
+  owners: string[]
+  /** Mentions de tous permises ici. */
+  calls: Call[]
   pinned: Message[]
   threads: Message[]
   /** Canal d'un pôle : le pôle, et les onglets ouverts à la personne. */
@@ -229,6 +271,7 @@ function send<T = unknown>(path: string, body: unknown = {}, passive = false): P
 }
 
 type Ref = { id: string }
+const earlier = (before?: number) => (before === undefined ? '' : `?before=${before}`)
 
 export const fetchOverview = (passive = false, signal?: AbortSignal) =>
   get<Overview>('', passive, signal)
@@ -252,9 +295,30 @@ export const createGroup = (name: string, people: string[]) =>
   send<Ref>('/groups', { name: name.trim() || null, people })
 export const extendConversation = (id: string, people: string[], share_history: boolean) =>
   send<Ref>(`/conversations/${id}/extend`, { people, share_history })
-export const createTeam = (name: string, people: string[]) => send<Ref>('/teams', { name, people })
-export const createChannel = (team: string, name: string) =>
-  send<Ref>(`/teams/${team}/channels`, { name })
+/** Renvoie le canal « Général » de l'équipe. */
+export const createTeam = (name: string, people: string[], color: TeamColor) =>
+  send<Ref>('/teams', { name, people, color })
+export const createChannel = (
+  team: string,
+  channel: { name: string; private: boolean; people: string[] },
+) => send<Ref>(`/teams/${team}/channels`, channel)
+export const changeTeam = (
+  team: string,
+  settings: { name?: string; color?: TeamColor; members_create?: boolean; members_call?: boolean },
+) => send(`/teams/${team}/settings`, settings)
+export const setTeamLogo = (team: string, file: string | null) =>
+  send(`/teams/${team}/logo`, { file_id: file })
+export const logoUrl = (team: Team) => `${BASE}/teams/${team.id}/logo?v=${team.logo}`
+export const closeTeam = (team: string, closed: boolean) =>
+  send(`/teams/${team}/closed`, { closed })
+export const setTeamOwner = (team: string, person: string, owner: boolean) =>
+  send(`/teams/${team}/owners`, { person_id: person, owner })
+export const fetchChannels = (team: string) =>
+  get<{ channels: ChannelLine[] }>(`/teams/${team}/channels`)
+export const closeChannel = (id: string, closed: boolean) =>
+  send(`/conversations/${id}/closed`, { closed })
+export const setChannelOwner = (id: string, person: string, owner: boolean) =>
+  send(`/conversations/${id}/owners`, { person_id: person, owner })
 export const addMember = (team: string, person: string) =>
   send(`/teams/${team}/members`, { person_id: person })
 export const removeMember = (team: string, person: string) =>
@@ -266,7 +330,7 @@ export const removeParticipant = (id: string, person: string) =>
   send(`/conversations/${id}/participants/remove`, { person_id: person })
 export const changeState = (
   id: string,
-  state: { muted?: boolean; pinned?: boolean; unread?: boolean },
+  state: { notify?: Notify; hidden?: boolean; pinned?: boolean; unread?: boolean },
 ) => send(`/conversations/${id}/state`, state)
 // Lu parce que la conversation est affichée : pas une action qui prolonge la session.
 export const markRead = (id: string, seq: number, thread: string | null) =>
@@ -334,9 +398,48 @@ export const reportMessage = (id: string, reason: string) =>
   send<{ handled: boolean }>(`/messages/${id}/report`, { reason })
 export const searchMessages = (query: string) =>
   send<{ hits: Hit[]; complete: boolean }>('/search', { query })
+
+export type ActivityItem = {
+  kind: 'mention' | 'everyone' | 'reply' | 'reaction' | 'added' | 'important' | 'pinned'
+  at: string
+  by: string
+  conversation_id: string
+  message_id: string | null
+  thread_id: string | null
+  excerpt: string | null
+  reaction: ReactionCode | null
+  /** Arrivée dans une équipe. */
+  team_id: string | null
+  /** Arrivée dans un groupe qui relit l'historique de ma conversation à deux. */
+  shared_history: boolean
+  unread: boolean
+}
+export const fetchActivity = (passive = false) =>
+  get<{ items: ActivityItem[] }>('/activity', passive)
+export const readActivity = (until: string) => send('/activity/read', { until })
+
+export type PersonCard = {
+  id: string
+  functions: { function: string; department: string | null }[]
+  manager: string | null
+  can_write: boolean
+  /** Groupes et canaux privés que nous lisons tous les deux. */
+  common: string[]
+  teams: string[]
+}
+export const fetchCard = (person: string) => get<PersonCard>(`/people/${person}/card`)
+
+export type SentFile = Attachment & {
+  seq: number
+  author_id: string
+  at: string
+  message_id: string
+  thread_id: string | null
+}
+export const fetchFiles = (id: string, before?: number) =>
+  get<{ files: SentFile[]; has_older: boolean }>(`/conversations/${id}/files${earlier(before)}`)
 export const setReceipts = (on: boolean) => send('/preferences', { read_receipts: on })
 type PastPage = { messages: FormerMessage[]; has_older: boolean }
-const earlier = (before?: number) => (before === undefined ? '' : `?before=${before}`)
 export const fetchFormer = (id: string, before?: number) =>
   get<PastPage>(`/former/${id}${earlier(before)}`)
 export const fetchShared = (group: string, before?: number) =>

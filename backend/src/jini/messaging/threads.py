@@ -2,7 +2,8 @@
 canal. Un fil a exactement les lecteurs de son canal : aucune règle de lecture ne lui est propre.
 
 **Suivre** un fil ne s'enregistre pas : l'auteur du premier message, qui y a répondu, qui y est
-mentionné. Ce sont les seules personnes pour qui il compte comme non lu ou qu'il prévient.
+mentionné en personne (@canal n'abonne pas tout le canal). Ce sont les seules personnes pour qui il
+compte comme non lu ou qu'il prévient.
 """
 
 import uuid
@@ -35,7 +36,7 @@ def followed_by(me: uuid.UUID, root: type[Message]) -> ColumnElement[bool]:
         select(said.id).where(said.thread_id == root.id, said.author_id == me).exists(),
         select(called.id)
         .join(Mention, Mention.message_id == called.id)
-        .where(called.thread_id == root.id, Mention.user_id == me)
+        .where(called.thread_id == root.id, Mention.user_id == me, ~Mention.everyone)
         .exists(),
     )
 
@@ -47,7 +48,7 @@ def followers(db: Session, root_id: uuid.UUID) -> set[uuid.UUID]:
         *db.scalars(
             select(Mention.user_id)
             .join(Message, Message.id == Mention.message_id)
-            .where(Message.thread_id == root_id)
+            .where(Message.thread_id == root_id, ~Mention.everyone)
         ),
     }
 
@@ -99,6 +100,43 @@ def _threads(db: Session, me: uuid.UUID, where: ColumnElement[bool]) -> dict[uui
         .group_by(root.id, Message.conversation_id)
     )
     return {row[0]: Thread(row[0], row[1], row[2], row[3], row[4], row[5]) for row in rows}
+
+
+def latest(
+    db: Session, roots: Sequence[uuid.UUID], count: int, hidden_until: int
+) -> Sequence[Message]:
+    """Les `count` dernières réponses de chaque fil, de la plus ancienne à la plus récente."""
+    ranked = (
+        select(
+            Message.id,
+            func.row_number()
+            .over(partition_by=Message.thread_id, order_by=Message.seq.desc())
+            .label("rank"),
+        )
+        .where(
+            Message.thread_id.in_(roots),
+            Message.deleted_at.is_(None),
+            Message.seq > hidden_until,
+        )
+        .subquery()
+    )
+    return db.scalars(
+        select(Message)
+        .join(ranked, ranked.c.id == Message.id)
+        .where(ranked.c.rank <= count)
+        .order_by(Message.seq)
+    ).all()
+
+
+def read_until(db: Session, me: uuid.UUID, roots: set[uuid.UUID]) -> dict[uuid.UUID, int]:
+    return {
+        root: seq
+        for root, seq in db.execute(
+            select(ThreadState.root_id, ThreadState.read_until).where(
+                ThreadState.user_id == me, ThreadState.root_id.in_(roots)
+            )
+        )
+    }
 
 
 def mark_read(db: Session, me: uuid.UUID, root_id: uuid.UUID, seq: int) -> None:

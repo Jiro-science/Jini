@@ -1,7 +1,7 @@
 """Engagements récurrents (SPEC §6.D) : gestion, périmètre, génération des dépenses (circuit
 5.3), montants datés (RG-15), statut, « Toujours utile ? », ajout seul. Noms inventés."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any, get_args
 
 import pytest
@@ -83,12 +83,13 @@ def test_expenses_are_generated_once_with_the_amount_in_force(
     team = office.team
     commitment = _post(office, team.finance, "/api/commitments", _body(office, app_engine)).json()
     first = commitment["first_due_on"]
-    # Nouveau montant à partir de la 2e échéance (RG-15).
+    # Nouveau montant après la 1re échéance, donc dès la 2e, quel que soit le jour (RG-15).
+    after = (date.fromisoformat(first) + timedelta(days=1)).isoformat()
     raised = _post(
         office,
         team.finance,
         f"/api/commitments/{commitment['id']}/amounts",
-        {"amount": "350000", "valid_from": first[:8] + "28", "rationale": "Hausse du loyer"},
+        {"amount": "350000", "valid_from": after, "rationale": "Hausse du loyer"},
     )
     assert raised.status_code == 200, raised.text
     sender = MemorySender(settings)

@@ -3,12 +3,15 @@ import Icon from './Icon'
 /** Champ de recherche ; Entrée ouvre le premier résultat. */
 export default function SearchBox({
   label,
+  placeholder = label,
   value,
   onChange,
   onSubmit,
   testId,
 }: {
   label: string
+  /** Texte plus court dans le champ, quand la place manque. */
+  placeholder?: string
   value: string
   onChange: (value: string) => void
   onSubmit?: () => void
@@ -27,7 +30,7 @@ export default function SearchBox({
       <input
         type="search"
         aria-label={label}
-        placeholder={label}
+        placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         data-testid={testId}

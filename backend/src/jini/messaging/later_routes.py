@@ -22,6 +22,7 @@ from jini.messaging.access import (
     Reader,
     Writer,
     body_of,
+    check,
     cipher,
     conversation,
     message,
@@ -134,6 +135,7 @@ def schedule(
     seen = conversation(db, me, conversation_id)
     seen = writable(db, me, seen, at)
     body = _text(data.body)
+    check(service.may_call(me, seen, body))
     _moment(data.send_at, at)
     root = _root(db, me, seen, data.thread_id) if data.thread_id else None
     # Un seul compte à la fois par personne : deux envois simultanés ne dépassent pas la limite.

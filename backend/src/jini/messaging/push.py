@@ -40,6 +40,7 @@ from jini.messaging.models import (
     Message,
     PushSubscription,
 )
+from jini.policies import messaging as policy
 
 logger = logging.getLogger("jini.messaging")
 
@@ -151,9 +152,7 @@ def authorization(settings: Settings, endpoint: str) -> str:
 
 def plain(body: str, names: dict[uuid.UUID, str]) -> str:
     """Début du message, sur une ligne, mentions remplacées par les noms."""
-    text = service.MENTION.sub(
-        lambda m: "@" + names.get(uuid.UUID(m.group(1)), "Ancien compte"), body
-    )
+    text = service.with_names(body, names, "Ancien compte")
     text = " ".join(re.sub(r"[*_]{1,2}(?=\S)|(?<=\S)[*_]{1,2}", "", text).split())
     return text if len(text) <= PREVIEW else text[: PREVIEW - 1].rstrip() + "…"
 
@@ -200,28 +199,42 @@ def keep_latest(db: Session, user_id: uuid.UUID, at: datetime) -> None:
 
 
 def recipients(db: Session, message: Message, at: datetime) -> set[uuid.UUID]:
-    """Les participants, sauf l'auteur et les conversations en sourdine. Dans un canal, comme sur
-    Teams : seulement les personnes mentionnées, ou à qui l'on répond."""
-    row = db.get(Conversation, message.conversation_id)
+    """Les lecteurs, sauf l'auteur, selon le choix de chacun pour cette conversation. Dans un
+    canal, par défaut comme sur Teams : les personnes mentionnées, ou à qui l'on répond."""
+    row = db.get_one(Conversation, message.conversation_id)
     readers = service.readers(db, message.conversation_id, at) - {message.author_id}
-    if row is not None and row.kind == "channel":
-        called = set(db.scalars(select(Mention.user_id).where(Mention.message_id == message.id)))
-        if message.reply_to is not None:
-            called |= set(
-                db.scalars(select(Message.author_id).where(Message.id == message.reply_to))
-            )
-        if message.thread_id is not None:
-            called |= threads.followers(db, message.thread_id)
-        readers &= called
-    muted = set(
-        db.scalars(
-            select(ConversationState.user_id).where(
+    everyone = {
+        uid: by_all
+        for uid, by_all in db.execute(
+            select(Mention.user_id, Mention.everyone).where(Mention.message_id == message.id)
+        )
+    }
+    replied: set[uuid.UUID] = set()
+    if message.reply_to is not None:
+        replied |= set(db.scalars(select(Message.author_id).where(Message.id == message.reply_to)))
+    if message.thread_id is not None:
+        replied |= threads.followers(db, message.thread_id)
+    chosen = {
+        s.user_id: s
+        for s in db.scalars(
+            select(ConversationState).where(
                 ConversationState.conversation_id == message.conversation_id,
-                ConversationState.muted,
+                ConversationState.user_id.in_(readers),
             )
         )
-    )
-    return readers - muted
+    }
+
+    def told(uid: uuid.UUID) -> bool:
+        state = chosen.get(uid)
+        return policy.notified(
+            (state and state.notify) or policy.default_level(row.kind),
+            hidden=state is not None and state.hidden,
+            named=everyone.get(uid) is False,
+            called=uid in everyone,
+            replied=uid in replied,
+        )
+
+    return {uid for uid in readers if told(uid)}
 
 
 def send_message(

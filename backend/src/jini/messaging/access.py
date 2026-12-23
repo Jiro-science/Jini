@@ -12,7 +12,7 @@ from jini.db.session import db_session, engine_for
 from jini.http.rate_limit import RateLimit
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession
-from jini.messaging import service
+from jini.messaging import ownership, service
 from jini.messaging.cipher import Cipher, UnreadableContentError
 from jini.messaging.models import Message
 from jini.messaging.realtime import Hub
@@ -113,7 +113,7 @@ def writable(db: Session, me: policy.Person, seen: service.Seen, at: datetime) -
     """Peut-elle écrire ici ? Répond après les arrivées et les départs en cours. L'instant d'une
     écriture se prend ensuite : l'attente a pu durer."""
     act_limit.hit(str(me.id))
-    service.hold(db, seen.row.id)
+    ownership.before_writing(db, seen.row.id, at)
     seen = conversation(db, me, seen.row.id)
     check(service.may_write(db, me, seen, at))
     return seen

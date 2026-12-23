@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 
+import type { Call } from './api'
+import { CALLS } from './mentions'
+
 // Mise en forme d'un message : gras, italique, listes, liens http(s) et mentions. Le texte reste
 // du texte : aucun HTML n'est interprété, React échappe tout.
 
 const INLINE =
-  /(\*\*(?=\S)(?:.+?)(?<=\S)\*\*)|(\*(?=\S)(?:[^*]+?)(?<=\S)\*)|(https?:\/\/[^\s<>"]+)|(@\{[0-9a-f-]{36}\})/g
+  /(\*\*(?=\S)(?:.+?)(?<=\S)\*\*)|(\*(?=\S)(?:[^*]+?)(?<=\S)\*)|(https?:\/\/[^\s<>"]+)|(@\{(?:[0-9a-f-]{36}|all|channel|team)\})/g
 
 function inline(text: string, nameOf: (id: string) => string, me: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -27,9 +30,10 @@ function inline(text: string, nameOf: (id: string) => string, me: string): React
       )
     } else if (mention) {
       const id = mention.slice(2, -1)
+      const everyone = id in CALLS
       out.push(
-        <span key={key} className={id === me ? 'mention me' : 'mention'}>
-          @{nameOf(id)}
+        <span key={key} className={everyone || id === me ? 'mention me' : 'mention'}>
+          @{everyone ? CALLS[id as Call] : nameOf(id)}
         </span>,
       )
     }

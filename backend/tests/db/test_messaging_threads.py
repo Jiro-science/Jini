@@ -25,6 +25,7 @@ from .test_messaging import chat as chat
 from .test_messaging import hub as hub
 from .test_messaging import shares as shares
 from .test_messaging_comfort import _general
+from .test_messaging_teams import _create
 from .test_vault import store as store
 
 POLL = {"question": "Quel jour pour la réunion ?", "options": ["Lundi", "Mardi"]}
@@ -175,7 +176,7 @@ def test_a_reply_notifies_those_who_follow(chat: Chat, team: Team, app_engine: E
     assert called(first) == {employee}
     second = chat.say(team.president, general, "Merci", thread_id=root)["id"]
     assert called(second) == {employee, finance}
-    chat.post(team.finance, f"/conversations/{general}/state", {"muted": True})
+    chat.post(team.finance, f"/conversations/{general}/state", {"notify": "none"})
     assert called(second) == {employee}
 
 
@@ -365,3 +366,20 @@ def test_choices_are_stored_encrypted(chat: Chat, team: Team, migrator_engine: E
 def test_the_application_role_cannot_rewrite_answers(app_engine: Engine, statement: str) -> None:
     with pytest.raises(DBAPIError, match=r"permission denied|droit refus"), app_engine.begin() as c:
         c.execute(text(statement))
+
+
+def test_a_page_of_a_channel_brings_the_last_replies(chat: Chat, team: Team) -> None:
+    mine = _create(chat, team.employee, team.finance)
+    general = mine["general"]
+    post = chat.say(team.employee, general, "Une idée ?")
+    alone = chat.say(team.employee, general, "Sans réponse")
+    said = [
+        chat.say(team.finance, general, f"Réponse {n}", thread_id=post["id"])["id"]
+        for n in range(5)
+    ]
+    chat.post(team.finance, f"/messages/{said[4]}/delete")
+    page = chat.get(team.employee, f"/conversations/{general}/messages").json()
+    assert [m["id"] for m in page["messages"]] == [post["id"], alone["id"]]
+    assert [m["id"] for m in page["replies"]] == said[1:4]
+    thread = chat.get(team.employee, f"/conversations/{general}/messages?thread={post['id']}")
+    assert thread.json()["replies"] == [] and len(thread.json()["messages"]) == 6

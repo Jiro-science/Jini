@@ -29,6 +29,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from jini.db.base import Base
 from jini.files.models import KINDS as FILE_KINDS
+from jini.files.models import StoredFile
 from jini.identity.models import User
 from jini.organisation.models import Department
 from jini.policies.messaging import REACTIONS
@@ -46,6 +47,13 @@ class Team(Base):
             "(kind = 'department') = (department_id IS NOT NULL)", name="department_when_needed"
         ),
         CheckConstraint("(kind = 'shared') = (name IS NOT NULL)", name="name_when_shared"),
+        CheckConstraint(
+            "color IN ('green', 'amber', 'blue', 'purple', 'navy')", name="color_known"
+        ),
+        CheckConstraint(
+            "kind = 'shared' OR (logo_file_id IS NULL AND closed_at IS NULL)",
+            name="managed_when_shared",
+        ),
         # Une seule équipe de l'entreprise, une seule par pôle.
         Index(
             "uq_message_teams_company",
@@ -60,6 +68,13 @@ class Team(Base):
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Department.id), unique=True)
     # Équipe commune seulement : le nom d'un pôle se lit dans `departments`.
     name: Mapped[str | None] = mapped_column(String(80))
+    # Équipe commune : réglée par ses propriétaires. Sans logo, l'initiale sur cette couleur.
+    color: Mapped[str | None] = mapped_column(String(10))
+    logo_file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(StoredFile.id))
+    members_create: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    members_call: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -84,18 +99,28 @@ class TeamMember(Base):
     added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    owner: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class Conversation(Base):
     __tablename__ = "conversations"
     __table_args__ = (
-        CheckConstraint("kind IN ('direct', 'group', 'channel')", name="kind_known"),
-        CheckConstraint("(kind = 'channel') = (team_id IS NOT NULL)", name="team_of_a_channel"),
+        # `private` : canal privé, lu de ses seuls participants (RG-43).
+        CheckConstraint("kind IN ('direct', 'group', 'channel', 'private')", name="kind_known"),
+        CheckConstraint(
+            "(kind IN ('channel', 'private')) = (team_id IS NOT NULL)", name="team_of_a_channel"
+        ),
+        CheckConstraint(
+            "NOT general OR (kind = 'channel' AND closed_at IS NULL)", name="general_is_open"
+        ),
+        CheckConstraint(
+            "closed_at IS NULL OR kind IN ('channel', 'private')", name="only_a_channel_closes"
+        ),
         CheckConstraint("(kind = 'direct') = (direct_key IS NOT NULL)", name="key_of_a_direct"),
         # Un groupe sans nom s'affiche avec les prénoms de ses participants.
         CheckConstraint(
-            "CASE kind WHEN 'direct' THEN name IS NULL WHEN 'channel' THEN name IS NOT NULL "
-            "ELSE true END",
+            "CASE WHEN kind = 'direct' THEN name IS NULL "
+            "WHEN kind IN ('channel', 'private') THEN name IS NOT NULL ELSE true END",
             name="name_by_kind",
         ),
         CheckConstraint(
@@ -125,13 +150,16 @@ class Conversation(Base):
         ForeignKey("jini.conversations.id"), index=True
     )
     shared_until: Mapped[int | None] = mapped_column(BigInteger)
+    # Canal fermé : lecture seule, jamais supprimé.
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Participant(Base):
-    """Passage d'une personne dans une conversation privée ou un groupe. Un retour crée une
-    nouvelle ligne."""
+    """Passage d'une personne dans une conversation privée, un groupe ou un canal privé. Un retour
+    crée une nouvelle ligne."""
 
     __tablename__ = "conversation_participants"
     __table_args__ = (
@@ -157,6 +185,8 @@ class Participant(Base):
     joined_seq: Mapped[int | None] = mapped_column(BigInteger)
     left_seq: Mapped[int | None] = mapped_column(BigInteger)
     left_name: Mapped[str | None] = mapped_column(String(80))
+    # Canal privé seulement.
+    owner: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class Message(Base):
@@ -247,6 +277,8 @@ class Mention(Base):
 
     message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Message.id), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
+    # Par @tous, @canal ou @équipe, pas en personne.
+    everyone: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class Reaction(Base):
@@ -259,19 +291,29 @@ class Reaction(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
     reaction: Mapped[str] = mapped_column(String(16), primary_key=True)
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Pour le fil d'activité ; vide pour une réaction d'avant l'étape F3.
+    reacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ConversationState(Base):
     """Ce qu'une personne a lu, et comment elle range la conversation."""
 
     __tablename__ = "conversation_states"
+    __table_args__ = (
+        CheckConstraint("notify IN ('all', 'mentions', 'none')", name="notify_known"),
+    )
 
     conversation_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(Conversation.id), primary_key=True
     )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
     read_until: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    # Vide : le choix par défaut du genre de conversation (`policies.messaging.default_level`).
+    notify: Mapped[str | None] = mapped_column(String(10))
+    # Lue seulement par la version précédente du code ; à retirer dans une livraison ultérieure.
     muted: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Canal masqué pour soi.
+    hidden: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     pinned: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     unread: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
@@ -395,6 +437,8 @@ class MessagingPreference(Base):
     # Statut personnalisé, chiffré : le nouveau écrase l'ancien, sans historique.
     status: Mapped[bytes | None] = mapped_column(LargeBinary)
     status_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fil d'activité « lu jusqu'à » : le fil lui-même n'est pas enregistré.
+    activity_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PushSubscription(Base):

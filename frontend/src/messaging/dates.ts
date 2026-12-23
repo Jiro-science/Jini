@@ -29,6 +29,14 @@ export function formatWhen(at: string): string {
   return ago === 1 ? 'Hier' : short.format(date)
 }
 
+export const isToday = (at: string) => daysAgo(new Date(at)) === 0
+
+/** Dans une publication, où les jours se suivent sans titre : « Hier 11:02 ». */
+export function formatMoment(at: string): string {
+  const when = formatWhen(at)
+  return daysAgo(new Date(at)) === 0 ? when : `${when} ${formatClock(at)}`
+}
+
 /** « jusqu'à 14:30 », « jusqu'au 3 janv. » */
 export function formatUntil(at: string): string {
   const date = new Date(at)

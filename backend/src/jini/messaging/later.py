@@ -17,7 +17,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from jini.config import Settings
-from jini.messaging import delivery, push, service
+from jini.messaging import delivery, ownership, push, service
 from jini.messaging.access import FORMER, body_of, names, reveal
 from jini.messaging.cipher import Cipher
 from jini.messaging.models import Message, Reminder, ScheduledMessage
@@ -28,6 +28,7 @@ logger = logging.getLogger("jini.messaging")
 NOT_SENT = {
     "late": "Il a trop de retard. Ouvrez « À venir » pour l'envoyer ou l'annuler.",
     "refused": "Vous ne pouvez plus écrire dans cette conversation.",
+    "call": "Vous ne pouvez plus y prévenir tout le monde.",
 }
 
 
@@ -98,8 +99,13 @@ def _send(
         elif policy.too_late(planned.send_at, at):
             planned.state, planned.settled_at = "late", at
             problem = "late"
+        elif not service.may_call(
+            me, seen, body := box.decrypt(planned.body or b"", planned.id).decode()
+        ).allowed:
+            # Prévenir tout le monde ne lui est plus permis : l'auteur décide.
+            planned.state, planned.settled_at = "refused", at
+            problem = "call"
         else:
-            body = box.decrypt(planned.body or b"", planned.id).decode()
             row = Message(
                 id=planned.id,
                 conversation_id=planned.conversation_id,
@@ -145,7 +151,7 @@ def _open(
 ) -> service.Seen | None:
     """La conversation, si l'auteur peut encore y écrire, dans ce fil compris."""
     # Verrou d'abord : un départ en cours est pris en compte.
-    service.hold(db, planned.conversation_id)
+    ownership.before_writing(db, planned.conversation_id, at)
     seen = service.conversation_for(db, me, planned.conversation_id)
     if seen is None or not service.may_write(db, me, seen, at).allowed:
         return None
