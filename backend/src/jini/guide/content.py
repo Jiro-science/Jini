@@ -602,6 +602,10 @@ GUIDE: tuple[Section, ...] = (
                 "Un versement s'inscrit dans « Nouveau mouvement », type « Versement "
                 "(libération) », avec l'avis de virement en justificatif."
             ),
+            (
+                "Avec un prix par action, Jini calcule le montant. Sans prix (don, prix inconnu), "
+                "vous le saisissez."
+            ),
             "Personne ne valide sa propre opération.",
             "Si personne ne peut valider, les fondateurs sont prévenus.",
         ),

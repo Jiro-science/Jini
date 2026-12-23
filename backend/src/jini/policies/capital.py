@@ -15,6 +15,9 @@ réglage `capital`). Tant que toutes les validations exigées ne sont pas réuni
 un **visa** (`endorsed`) ; la dernière valide le mouvement et ouvre le délai d'opposition.
 Par défaut : une validation, comme ci-dessus.
 
+Une saisie ne porte pas de date future (RG-46), et son montant est actions par prix quand le
+prix par action est rempli (RG-47).
+
 Un refus de validation et une opposition exigent un motif (RG-11). Interface pure ; les tableaux de
 cas de tests/test_policies_capital.py en sont la spécification (D24).
 """
@@ -22,7 +25,8 @@ cas de tests/test_policies_capital.py en sont la spécification (D24).
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
 
 from jini.policies import circuits
@@ -202,4 +206,25 @@ def may_resolve(movement: Movement, now: datetime, period: timedelta) -> PolicyD
     """Une décision du registre lève ou annule un mouvement suspendu, et lui seul (§5.2)."""
     if status(movement, now, period) is not MovementStatus.SUSPENDED:
         return block("Seul un mouvement suspendu par une opposition se lève ou s'annule")
+    return allow()
+
+
+def may_date(occurred_on: date, today: date) -> PolicyDecision:
+    """RG-46 : un mouvement constate ce qui a eu lieu."""
+    if occurred_on > today:
+        return block("Un mouvement de capital ne peut pas être daté du futur.")
+    return allow()
+
+
+def may_amount(
+    kind: str, shares: int, unit_price: Decimal | None, amount: Decimal
+) -> PolicyDecision:
+    """RG-47 : prix rempli → montant exact, sans arrondi ; prix vide → montant libre.
+    Une libération ne porte pas d'actions : son montant est ce qui est versé. Une correction qui
+    retire des actions porte un montant positif."""
+    if unit_price is None or kind == "capital_payment":
+        return allow()
+    expected = abs(shares) * unit_price
+    if amount != expected:
+        return block(f"Montant attendu : {expected}, pour {abs(shares)} actions à {unit_price}.")
     return allow()

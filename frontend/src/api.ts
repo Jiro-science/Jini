@@ -541,7 +541,13 @@ export async function fetchContributions(
   return body as unknown as { everyone: boolean; stages: ContributionStage[] }
 }
 
-export type CapitalPerson = { user_id: string; name: string; shareholder_id: string | null }
+export type CapitalPerson = {
+  user_id: string
+  name: string
+  shareholder_id: string | null
+  // Donné à qui propose un mouvement : le prix fondateur d'une levée.
+  kind?: string | null
+}
 
 export async function fetchCapital(signal?: AbortSignal): Promise<CapitalView> {
   const body = await getJson('/api/capital', signal)

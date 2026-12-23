@@ -17,6 +17,8 @@ from typing import Any
 
 from openpyxl import load_workbook
 
+from jini.policies.capital import may_amount, may_date
+
 MAX_ROWS = 2000
 NBSP = chr(0xA0)
 
@@ -93,7 +95,9 @@ def _columns(header: tuple[object, ...]) -> dict[str, int]:
     return found
 
 
-def parse(data: bytes, shareholders: dict[str, uuid.UUID]) -> tuple[list[ImportRow], list[str]]:
+def parse(
+    data: bytes, shareholders: dict[str, uuid.UUID], today: date
+) -> tuple[list[ImportRow], list[str]]:
     """Lignes à proposer et problèmes du fichier. `shareholders` : nom ou adresse normalisés →
     identifiant d'associé (« prénom nom », « nom prénom » et adresse)."""
     workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -114,7 +118,7 @@ def parse(data: bytes, shareholders: dict[str, uuid.UUID]) -> tuple[list[ImportR
                 continue
             if len(result) >= MAX_ROWS:
                 return result, [f"Plus de {MAX_ROWS} lignes : fichier tronqué"]
-            result.append(_row(number, raw, columns, shareholders))
+            result.append(_row(number, raw, columns, shareholders, today))
         return result, []
     finally:
         workbook.close()
@@ -130,6 +134,7 @@ def _row(
     raw: tuple[object, ...],
     columns: dict[str, int],
     shareholders: dict[str, uuid.UUID],
+    today: date,
 ) -> ImportRow:
     row = ImportRow(line=number)
 
@@ -145,6 +150,8 @@ def _row(
     occurred = _date(get("occurred_on"))
     if occurred is None:
         row.problems.append("Date manquante ou illisible")
+    elif not (dated := may_date(occurred, today)).allowed:
+        row.problems.append(dated.reason or "Date refusée")
     amount = _decimal(get("amount"))
     if amount is None or amount < 0:
         row.problems.append("Montant manquant ou illisible")
@@ -152,6 +159,11 @@ def _row(
     shares = int(shares_value) if shares_value is not None else 0
     if kind not in (None, "capital_payment") and shares <= 0:
         row.problems.append("Nombre d'actions manquant")
+    price = _decimal(get("unit_price")) or None
+    if kind is not None and amount is not None:
+        priced = may_amount(kind, shares, price, amount)
+        if not priced.allowed:
+            row.problems.append(priced.reason or "Montant refusé")
     seller = None
     if kind == "share_transfer":
         seller = shareholders.get(normalize(get("seller")))
@@ -170,7 +182,7 @@ def _row(
         "shareholder_id": str(owner) if owner else None,
         "from_shareholder_id": str(seller) if seller else None,
         "shares": 0 if kind == "capital_payment" else shares,
-        "unit_price": str(_decimal(get("unit_price"))) if _decimal(get("unit_price")) else None,
+        "unit_price": str(price) if price is not None else None,
         "currency": currency,
         "amount_original": str(amount) if amount is not None else None,
         "due_date": (

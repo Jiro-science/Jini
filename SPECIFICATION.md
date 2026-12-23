@@ -702,6 +702,8 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-43 | Un canal privé ne laisse rien paraître à qui n'en est pas membre ; seuls les propriétaires de son équipe en voient le nom, dans les réglages, sans lire ses messages. | ADR-0054 |
 | RG-44 | L'accès à une équipe automatique suit sa règle à chaque lecture ; une personne exclue par la direction n'y revient que par la direction. | ADR-0056 |
 | RG-45 | Une correction ne rend jamais une recette négative : la recette d'origine plus toutes ses corrections reste supérieure ou égale à zéro ; une correction à la hausse reste permise. | RG-03, porteur (23/12/2026) |
+| RG-46 | Un mouvement de capital ne peut pas avoir une date future. | porteur (23/12/2026) |
+| RG-47 | Quand le prix par action d'un mouvement de capital est rempli, son montant est calculé (nombre d'actions × prix) et tout autre montant est refusé ; quand il ne l'est pas (cession gratuite, prix inconnu), le montant reste libre. | RG-07, porteur (23/12/2026) |
 
 ---
 

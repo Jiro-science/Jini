@@ -113,6 +113,7 @@ export function AmountField({
   first = true,
   integer = false,
   negative = false,
+  readOnly = false,
   unit,
   hint,
 }: {
@@ -130,6 +131,8 @@ export function AmountField({
   integer?: boolean
   /** Une correction peut diminuer. */
   negative?: boolean
+  /** Calculé par Jini : se lit, ne se saisit pas. */
+  readOnly?: boolean
   /** Autre chose que de l'argent (« actions ») : pas d'équivalent. */
   unit?: string
   hint?: ReactNode
@@ -156,9 +159,10 @@ export function AmountField({
             title="Un nombre, par exemple 25 000"
             placeholder="0"
             value={shown}
+            readOnly={readOnly}
             size={Math.max(shown.length, 1)}
             onChange={(event) => set(event.target.value)}
-            onBlur={() => set(groupDigits(shown))}
+            onBlur={() => !readOnly && set(groupDigits(shown))}
             {...(first && { 'data-first': true })}
           />
           <span aria-hidden="true">{unit ?? currency}</span>
