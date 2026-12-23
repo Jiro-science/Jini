@@ -290,6 +290,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Engagement récurrent | actif → `active` ; suspendu → `suspended` ; arrêté → `stopped` |
 | Bien (état) | neuf → `new` ; bon → `good` ; à réparer → `needs_repair` ; hors service → `out_of_service` ; vendu → `sold` |
 | Bien (origine) | achat → `purchase` ; don → `donation` ; apport en nature → `in_kind_contribution` |
+| Étape d'un objectif (« déclinaison » dans la SPEC) | `objective_item` |
 | Objectif (statut) | à faire → `to_do` ; en cours → `in_progress` ; bloqué → `blocked` ; atteint → `achieved` ; abandonné → `abandoned` |
 | Objectif (priorité) | basse → `low` ; moyenne → `medium` ; haute → `high` ; urgente → `urgent` |
 | Confidentialité | tous → `all` ; direction et associés → `management_and_shareholders` ; fondateurs → `founders` |

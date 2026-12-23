@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 23 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, canaux mixtes, ADR-0054).
+> Dernière mise à jour : 23 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, canaux mixtes, ADR-0054 ; préférences dans le compte).
 
 ---
 
@@ -533,6 +533,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
 - « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré, à deux ou en groupe seulement, pas dans les canaux des équipes (porteur, 23/12/2026).
+- **Préférences** personnelles, gardées dans le compte et valables sur tous les appareils : touche Entrée, densité, ouverture au dernier message lu ou au plus récent, aperçu et heure dans la liste. Au téléphone, Entrée va toujours à la ligne et le bouton envoie ; sur ordinateur, elle envoie, sauf autre choix (porteur, 23/12/2026).
 - Notifications sur l'appareil (§4.10), réglées par conversation : tout, mentions et réponses (défaut d'un canal), ou rien. Chacun peut masquer un canal pour soi, épingler une conversation en haut ou la marquer comme non lue.
 - Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
 
