@@ -26,6 +26,7 @@ from jini.commitments.models import Commitment, CommitmentAmount, CommitmentEven
 from jini.commitments.service import State, outdated_expenses, states
 from jini.dates import EntryDate
 from jini.db.session import db_session
+from jini.entries import EntryModel
 from jini.expenses.models import ExpenseCategory
 from jini.expenses.service import CHAIN
 from jini.identity.models import User
@@ -77,7 +78,7 @@ class AmountIn(BaseModel):
         return _why(value)
 
 
-class CommitmentIn(BaseModel):
+class CommitmentIn(EntryModel):
     name: str = Field(min_length=3, max_length=120)
     kind: Kind
     referent_id: uuid.UUID

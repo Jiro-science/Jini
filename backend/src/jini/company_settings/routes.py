@@ -7,6 +7,7 @@
   (§5.5 : seuls les paramètres statutaires suivent le circuit).
 """
 
+import hashlib
 from datetime import datetime
 from typing import Annotated
 
@@ -24,7 +25,7 @@ from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import request_anchor
 from jini.organisation.models import PersonProfile
-from jini.policies.settings import CATALOG, consistent, normalize, typed
+from jini.policies.settings import CATALOG, SettingKind, consistent, normalize, typed
 
 router = APIRouter(tags=["settings"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -123,6 +124,15 @@ class SettingSaved(BaseModel):
     value: str
 
 
+def _trace(key: str, value: str) -> dict[str, str]:
+    """Ce que le journal retient de la valeur : jamais de texte libre. Un texte y laisse son
+    empreinte, qui prouve la valeur de la ligne du réglage ; une adresse mail, rien."""
+    kind = next(s.kind for s in CATALOG if s.key == key)
+    if kind is SettingKind.TEXT:
+        return {"value_sha256": hashlib.sha256(value.encode()).hexdigest()}
+    return {} if kind is SettingKind.EMAIL else {"value": value}
+
+
 @router.post("/settings", response_model=SettingSaved)
 def change_setting(
     request: Request,
@@ -167,7 +177,7 @@ def change_setting(
         resource_type="setting",
         resource_id=row.id,
         occurred_at=instant,
-        after={"key": body.key, "value": value},
+        after={"key": body.key} | _trace(body.key, value),
         rationale=body.rationale,
         context=Context(
             ip_address=request.client.host if request.client else None,

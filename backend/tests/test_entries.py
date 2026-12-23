@@ -1,10 +1,12 @@
-"""Toute date saisie passe par `EntryDate` : une année invraisemblable est refusée."""
+"""Toute saisie, sur toutes les routes : une date passe par `EntryDate` (une année invraisemblable
+est refusée), et un texte obligatoire ne se remplit pas avec des espaces."""
 
 import types
 from datetime import date
 from typing import Annotated, Any, Union, get_args, get_origin
 
 import pytest
+from annotated_types import MinLen
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from jini.config import Settings
@@ -54,3 +56,33 @@ def test_an_absurd_year_is_refused(value: str) -> None:
 
 def test_an_ordinary_date_is_kept() -> None:
     assert TypeAdapter(EntryDate).validate_python("2000-01-01") == date(2000, 1, 1)
+
+
+# Un mot de passe se garde tel quel ; un message d'espaces est refusé par la route (message_empty).
+AS_TYPED = {"ExportIn.password"}
+
+
+def _refuses_blank(model: type[BaseModel], name: str) -> bool:
+    try:
+        model.__pydantic_validator__.validate_assignment(model.model_construct(), name, " " * 12)
+    except ValidationError:
+        return True
+    return False
+
+
+def test_a_required_text_is_never_blank() -> None:
+    checked = 0
+    blank = []
+    for model in _bodies():
+        if model.__module__.startswith("jini.messaging"):
+            continue
+        for name, field in model.model_fields.items():
+            label = f"{model.__name__}.{name}"
+            required = any(isinstance(m, MinLen) for m in field.metadata)
+            if "str" not in str(field.annotation) or not required or label in AS_TYPED:
+                continue
+            checked += 1
+            if not _refuses_blank(model, name):
+                blank.append(label)
+    assert checked > 15
+    assert blank == []
