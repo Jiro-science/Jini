@@ -99,18 +99,22 @@ GUIDE: tuple[Section, ...] = (
             "responsable, le budget du mois et les dépenses à valider.",
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
-            "L'horloge, à côté d'« Envoyer », prévoit l'envoi d'un texte. Il se change ou s'annule "
-            "dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : vous décidez.",
+            "« Aa » ouvre la mise en forme : gras, italique, liste, citation. Ctrl+B et Ctrl+I "
+            "marchent aussi. Entrée envoie ; Maj+Entrée va à la ligne.",
+            "« + », puis « Envoyer plus tard », prévoit l'envoi d'un texte. Il se change ou "
+            "s'annule dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : "
+            "vous décidez.",
             "« Me le rappeler », dans les actions d'un message, vous prévient à l'heure choisie.",
             "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "
             "conversation.",
-            "Le triangle marque un message important, puis urgent. Une conversation réglée sur "
-            "« Rien » reste silencieuse.",
+            "Le bouton « ! Normal » marque un message Important ou Urgent. Une conversation réglée "
+            "sur « Rien » reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
             "« Répondre à ce message », sous un message d'un canal, garde les réponses avec lui. "
             "Vous êtes prévenu là où vous avez écrit ou été mentionné.",
-            "Un sondage demande un avis rapide : une réponse par personne, visible de tous et "
-            "modifiable jusqu'à la clôture. Il ne vaut ni vote, ni décision.",
+            "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de tous "
+            "et modifiable jusqu'à sa fermeture. Seules comptent les personnes qui lisent encore "
+            "la conversation. Il ne vaut ni vote, ni décision.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
             "Une correction garde l'ancien texte 30 jours. Personne ne le voit, sauf la personne "
             "qui traite un signalement de ce message ou d'un message voisin.",
@@ -741,9 +745,18 @@ TOUR_LENGTH = 4
 _BY_ID = {section.id: section for section in GUIDE}
 
 
+def _addressed(parts: tuple[tuple[str, str], ...], contact: str | None) -> list[tuple[str, str]]:
+    return [(title, text.replace("{contact}", contact or CONTACT_UNSET)) for title, text in parts]
+
+
 def notice(contact: str | None) -> list[tuple[str, str]]:
     """La notice, avec l'adresse dédiée réglée par le Président (porteur, 18/11/2026)."""
-    return [(title, text.replace("{contact}", contact or CONTACT_UNSET)) for title, text in NOTICE]
+    return _addressed(NOTICE, contact)
+
+
+def notice_summary(contact: str | None) -> list[tuple[str, str]]:
+    """L'essentiel, montré à la première connexion ; le texte complet se déplie dessous."""
+    return _addressed(NOTICE_SUMMARY, contact)
 
 
 def sections_for(permissions: Iterable[str]) -> list[Section]:
@@ -761,9 +774,33 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-23-1"
+NOTICE_VERSION = "2026-12-23-2"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
+# Version courte (porteur, 23/12/2026) : mêmes titres que la notice, à tenir d'accord avec elle.
+NOTICE_SUMMARY: tuple[tuple[str, str], ...] = (
+    ("Qui traite vos données", "TaxiPay SAS, pour gérer l'entreprise."),
+    (
+        "Quelles données",
+        "Votre identité, vos rôles, vos opérations et justificatifs, vos messages, et l'adresse "
+        "IP et l'appareil de vos connexions.",
+    ),
+    (
+        "Qui les voit",
+        "Chacun selon son rôle. Vos conversations : leurs participants, sauf message signalé ou "
+        "échange à deux que l'autre personne partage avec un groupe.",
+    ),
+    (
+        "Où elles sont hébergées",
+        "En France. Cloudflare, qui protège le site, peut passer par les États-Unis.",
+    ),
+    (
+        "Combien de temps",
+        "Pièces comptables 10 ans, connexions 12 mois, messages sans limite ; un message que vous "
+        "supprimez est effacé après 30 jours.",
+    ),
+    ("Vos droits", "Pour consulter ou corriger vos données, écrivez à {contact}."),
+)
 NOTICE: tuple[tuple[str, str], ...] = (
     (
         "Qui traite vos données",

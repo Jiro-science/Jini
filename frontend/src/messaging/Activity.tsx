@@ -4,6 +4,7 @@ import Icon, { type IconName } from '../components/Icon'
 import { fetchActivity, readActivity, type ActivityItem, type Contact, type Overview } from './api'
 import { formatWhen, isToday } from './dates'
 import { failureOf } from './failure'
+import { withoutMarks } from './markup'
 import { Face } from './people'
 import { REACTIONS } from './reactions'
 
@@ -121,7 +122,7 @@ export default function Activity({
                         .filter(Boolean)
                         .join(' · ')}
                     </small>
-                    {item.excerpt && <small>« {item.excerpt} »</small>}
+                    {item.excerpt && <small>« {withoutMarks(item.excerpt)} »</small>}
                   </span>
                   {item.unread && (
                     <span className="activity-new">

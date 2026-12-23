@@ -14,7 +14,7 @@ import { fullName } from './names'
 import { PersonFace, PersonName } from './people'
 import { PRIORITY_LABELS } from './priority'
 import { REACTIONS } from './reactions'
-import { decodeMentions } from './mentions'
+import { excerptOf } from './mentions'
 import { formatSize } from './size'
 import { MessageText } from './text'
 import Icon from '../components/Icon'
@@ -67,6 +67,7 @@ function Files({ files }: { files: Attachment[] }) {
 export default function MessageItem({
   message,
   author,
+  people,
   me,
   first,
   fresh,
@@ -83,6 +84,7 @@ export default function MessageItem({
 }: {
   message: Message
   author: Contact | undefined
+  people: ReadonlyMap<string, Contact>
   me: string
   /** Premier d'une suite du même auteur : avec son nom et son portrait. */
   first: boolean
@@ -146,17 +148,19 @@ export default function MessageItem({
               <button type="button" className="message-reply" onClick={() => onJump(reply.id)}>
                 <strong>{nameOf(reply.author_id)}</strong>
                 <span>
-                  {reply.excerpt
-                    ? decodeMentions(reply.excerpt, nameOf).text
-                    : 'Message non disponible'}
+                  {reply.excerpt ? excerptOf(reply.excerpt, nameOf) : 'Message non disponible'}
                 </span>
               </button>
             )}
-            {message.body && <MessageText body={message.body} nameOf={nameOf} me={me} />}
+            {message.body && !message.poll && (
+              <MessageText body={message.body} nameOf={nameOf} me={me} />
+            )}
             {message.card && <Card content={message.card.content} />}
             {message.poll && (
               <Poll
                 poll={message.poll}
+                question={<MessageText body={message.body ?? ''} nameOf={nameOf} me={me} />}
+                people={people}
                 me={me}
                 mine={message.author_id === me}
                 nameOf={nameOf}
@@ -169,23 +173,23 @@ export default function MessageItem({
             {message.attachments.length > 0 && <Files files={message.attachments} />}
             {message.reactions.length > 0 && (
               <ul className="reactions">
-                {message.reactions.map(({ reaction, people }) => {
+                {message.reactions.map(({ reaction, people: from }) => {
                   const known = REACTIONS.find((r) => r.code === reaction)
-                  const mine = people.includes(me)
-                  const count = `${reaction}-${people.length}`
+                  const mine = from.includes(me)
+                  const count = `${reaction}-${from.length}`
                   return (
                     <li key={count}>
                       <button
                         type="button"
                         className={settled.has(count) ? 'reaction' : 'reaction new'}
                         aria-pressed={mine}
-                        aria-label={`${known?.label} : ${people.map(nameOf).join(', ')}`}
-                        title={people.map(nameOf).join(', ')}
+                        aria-label={`${known?.label} : ${from.map(nameOf).join(', ')}`}
+                        title={from.map(nameOf).join(', ')}
                         disabled={!canAct}
                         onClick={() => onReact(reaction, !mine)}
                         data-testid={`reaction-${reaction}`}
                       >
-                        <span aria-hidden>{known?.sign}</span> {people.length}
+                        <span aria-hidden>{known?.sign}</span> {from.length}
                       </button>
                     </li>
                   )

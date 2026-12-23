@@ -44,6 +44,7 @@ import SendTo from './SendTo'
 import SharedHistory from './SharedHistory'
 import { PersonFace } from './people'
 import { REACTIONS } from './reactions'
+import { withoutMarks } from './markup'
 import { decodeMentions, summary } from './mentions'
 import { NewPoll } from './Poll'
 
@@ -531,6 +532,7 @@ export default function Thread({
       key={message.id}
       message={message}
       author={people.get(message.author_id)}
+      people={people}
       me={me}
       first={first}
       fresh={new Date(message.at).getTime() > openedAt}
@@ -939,7 +941,10 @@ export default function Thread({
                   testId="message-copy"
                   onClick={() => {
                     void navigator.clipboard.writeText(
-                      decodeMentions(acting.body ?? '', nameOf).text,
+                      decodeMentions(acting.body ?? '', nameOf)
+                        .text.split('\n')
+                        .map(withoutMarks)
+                        .join('\n'),
                     )
                     setActing(null)
                   }}

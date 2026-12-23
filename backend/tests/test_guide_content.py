@@ -76,3 +76,9 @@ def test_the_notice_covers_d47() -> None:
     for word in ("OVHcloud", "Cloudflare", "États-Unis", "Netim", "Scaleway", "10 ans", "12 mois"):
         assert word in text
     assert content.NOTICE_PROVISIONAL
+
+
+def test_the_short_notice_keeps_every_title_and_stays_short() -> None:
+    assert [t for t, _ in content.NOTICE_SUMMARY] == [t for t, _ in content.NOTICE]
+    assert sum(len(x) for _, x in content.NOTICE_SUMMARY) < 700
+    assert "privacy@example.org" in content.notice_summary("privacy@example.org")[-1][1]

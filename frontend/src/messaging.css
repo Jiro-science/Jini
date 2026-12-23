@@ -32,7 +32,9 @@
   padding: 0 1rem;
 }
 
+/* position: relative : un texte .sr-only d'une ligne hors de vue n'allonge pas la page. */
 .conversations-list {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: 0 0.5rem 1rem;
@@ -666,6 +668,7 @@
 }
 
 .teams {
+  position: relative;
   container-type: inline-size;
   flex: 1;
   min-height: 0;
@@ -1381,6 +1384,7 @@ label.check > span > small {
 }
 
 .thread-messages {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1616,6 +1620,7 @@ label.check > span > small {
 }
 
 .thread-tab {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1661,60 +1666,212 @@ a.record {
   white-space: nowrap;
 }
 
+/* Sondage (étape F4) : le score remplit le fond de la ligne. */
 .poll {
-  max-width: 28rem;
+  container-type: inline-size;
+  max-width: 34rem;
   margin: 0.4rem 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-panneau);
+  background: var(--surface);
 }
 
-.poll ul {
+.poll p {
+  margin: 0;
+}
+
+.poll-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--discret);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.poll-head .icon {
+  color: var(--primaire);
+}
+
+.poll-question {
+  margin-top: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.poll-hint,
+.poll-foot,
+.poll-rule {
+  color: var(--discret);
+  font-size: 0.9rem;
+}
+
+.poll > ul {
   display: grid;
   gap: 0.5rem;
-  margin: 0;
+  margin: 0.7rem 0;
   padding: 0;
   list-style: none;
 }
 
 .poll-option:not(.button, .nav-link) {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.75rem;
+  align-items: center;
+  gap: 0.6rem;
   width: 100%;
-  padding: 0.6rem 0.9rem;
-  border-color: var(--ligne);
+  min-height: 2.9rem;
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  overflow: hidden;
+  border: 2px solid var(--ligne);
+  border-radius: var(--rayon);
   background: var(--surface);
   color: var(--texte);
+  font-weight: 400;
   text-align: left;
-  overflow-wrap: anywhere;
 }
 
-.poll-option > span {
-  flex: 1;
-  min-width: 0;
+button.poll-option:not(.button, .nav-link, [aria-pressed='true']):hover {
+  border-color: var(--bord-champ);
 }
 
-.poll-option:not(.button, .nav-link)[aria-pressed='true'] {
-  border-color: var(--primaire);
+.poll-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  background: var(--piste);
+  transition: width 0.25s ease-out;
+}
+
+.poll[data-answered='true'] .poll-fill {
   background: var(--primaire-doux);
 }
 
-.poll-option progress {
-  width: 100%;
-  height: 0.35rem;
-  accent-color: var(--primaire);
+.poll-option:is([aria-pressed='true'], [data-chosen], [data-leads]):not(.button, .nav-link) {
+  border-color: var(--primaire);
 }
 
-.poll small,
-.poll .discreet {
+.poll-option:is([aria-pressed='true'], [data-chosen], [data-leads]) .poll-fill {
+  background: var(--ok-doux);
+}
+
+.poll-option:is([aria-pressed='true'], [data-chosen], [data-leads]) .poll-label {
+  font-weight: 600;
+}
+
+.poll-mark {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  border: 2px solid var(--bord-champ);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.poll-option:is([aria-pressed='true'], [data-chosen]) .poll-mark {
+  border: 0.38rem solid var(--primaire);
+}
+
+.poll-option > .icon {
+  flex: none;
+  color: var(--primaire);
+}
+
+.poll-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.poll-faces {
+  display: flex;
+  flex: none;
+}
+
+.poll-faces .face .portrait {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--surface);
+  font-size: 0.6rem;
+}
+
+.poll-faces .face + .face {
+  margin-left: -0.45rem;
+}
+
+.poll-count {
+  flex: none;
+  min-width: 3.4rem;
   color: var(--discret);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  text-align: right;
 }
 
-.poll .discreet {
+.poll-option strong {
+  flex: none;
+  min-width: 3rem;
+  text-align: right;
+}
+
+/* Étroit : les photos passent, « Voir qui a voté » les montre. */
+@container (max-width: 22rem) {
+  .poll-faces {
+    display: none;
+  }
+
+  .poll-option:not(.button, .nav-link) {
+    gap: 0.45rem;
+    padding: 0.5rem 0.6rem;
+  }
+
+  .poll-option :is(.poll-count, strong) {
+    min-width: 0;
+  }
+}
+
+.poll-foot,
+.poll-rule {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
-  margin: 0.5rem 0 0;
+  justify-content: space-between;
+  gap: 0 0.8rem;
+}
+
+.poll .poll-rule {
+  margin-top: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--ligne);
+}
+
+:is(.poll-foot, .poll-rule) button:not(.button, .nav-link) {
+  margin: 0;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--primaire);
+}
+
+.poll-voters h3 small {
+  color: var(--discret);
+  font-weight: 400;
+}
+
+.poll-voters ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poll-voters li {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.3rem 0;
 }
 
 a.message-card:hover {
@@ -1882,15 +2039,187 @@ a.message-card:hover {
   box-shadow: 0 0 0 1px var(--primaire);
 }
 
-.composer textarea {
-  display: block;
-  width: 100%;
-  max-height: 180px;
-  padding: 0.7rem 1rem 0.2rem;
-  border: 0;
+/* Champ qui montre la mise en forme ; les mêmes règles qu'un message (.message-text). */
+.editor {
+  min-height: 2.75rem;
+  max-height: 11.5rem;
+  overflow-y: auto;
+  padding: 0.7rem 1rem 0.4rem;
   outline: 0;
+  white-space: pre-wrap;
+}
+
+.editor[data-empty='true']::before {
+  float: left;
+  height: 0;
+  color: var(--discret);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+.message-text blockquote {
+  margin: 0.2rem 0;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--bord-action);
+  color: var(--discret);
+  white-space: pre-wrap;
+}
+
+.format-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.35rem;
+  border-bottom: 1px solid var(--ligne);
+}
+
+.format-bar button:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.4rem;
+  margin: 0;
+  padding: 0.2rem 0.7rem;
+  border-color: transparent;
   background: none;
-  resize: none;
+  color: var(--texte);
+  font-weight: 400;
+}
+
+.format-bar button:not(.button, .nav-link):hover {
+  background: var(--surface-douce);
+}
+
+:is(.format-bar button, .composer-tools .icon-button):not(.button, .nav-link)[aria-pressed='true'] {
+  background: var(--actif);
+  color: var(--sur-actif);
+}
+
+.planned-editor {
+  border: 1px solid var(--bord-champ);
+  border-radius: var(--rayon);
+}
+
+.planned-editor:focus-within {
+  border-color: var(--primaire);
+  box-shadow: 0 0 0 1px var(--primaire);
+}
+
+.planned-editor .editor {
+  min-height: 7rem;
+}
+
+.letters {
+  font-family: Georgia, serif;
+  font-weight: 700;
+}
+
+.priority-button:not(.button, .nav-link) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  margin: 0 0 0 0.25rem;
+  padding: 0.2rem 0.6rem;
+  border-color: var(--ligne);
+  background: var(--surface);
+  color: var(--texte);
+  font-weight: 400;
+}
+
+.priority-button .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  transform: rotate(90deg);
+}
+
+.priority-button.important:not(.button, .nav-link) {
+  border-color: var(--attente);
+  background: var(--attente-doux);
+  color: var(--attente);
+}
+
+.priority-button.urgent:not(.button, .nav-link) {
+  border-color: var(--ko);
+  background: var(--ko-doux);
+  color: var(--ko);
+}
+
+.choice-menu {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 1rem));
+  margin: 0;
+  padding: 0.4rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-panneau);
+  background: var(--surface);
+  box-shadow: 0 0.8rem 2rem rgb(22 38 59 / 18%);
+  color: var(--texte);
+}
+
+.choice-menu button:not(.button, .nav-link) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-color: transparent;
+  background: none;
+  color: var(--texte);
+  font-weight: 400;
+  text-align: left;
+}
+
+.choice-menu button:not(.button, .nav-link):is(:hover, :focus-visible, [aria-checked='true']) {
+  background: var(--surface-douce);
+}
+
+.choice-menu button[aria-disabled='true']:not(.button, .nav-link) {
+  color: var(--discret);
+  cursor: default;
+}
+
+.choice-menu button .icon {
+  flex: none;
+  color: var(--primaire);
+}
+
+.choice-menu strong,
+.choice-menu small {
+  display: block;
+}
+
+.choice-menu small,
+.choice-menu p {
+  color: var(--discret);
+  font-size: 0.85rem;
+}
+
+.choice-menu p {
+  margin: 0;
+  padding: 0.5rem 0.7rem 0.3rem;
+  border-top: 1px solid var(--ligne);
+}
+
+.priority-dot {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-top: 0.3rem;
+  border-radius: 50%;
+  background: var(--bord-champ);
+}
+
+.priority-dot.important {
+  background: var(--soleil);
+}
+
+.priority-dot.urgent {
+  background: var(--alerte);
 }
 
 .composer-tools {
@@ -1928,11 +2257,36 @@ a.message-card:hover {
 .composer-priority {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.6rem;
   margin: 0;
-  padding: 0.6rem 1rem 0;
-  color: var(--discret);
-  font-size: 0.85rem;
+  padding: 0.15rem 0.5rem 0.15rem 1rem;
+  border-radius: var(--rayon-panneau) var(--rayon-panneau) 0 0;
+  background: var(--attente-doux);
+  color: var(--attente);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.composer-priority[data-priority='urgent'] {
+  background: var(--ko-doux);
+  color: var(--ko);
+}
+
+.composer-priority button:not(.button, .nav-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.composer-priority .icon {
+  width: 0.9rem;
+  height: 0.9rem;
 }
 
 .composer-files {
@@ -2051,6 +2405,7 @@ a.message-card:hover {
 }
 
 .people-choice {
+  position: relative;
   max-height: min(19rem, 42vh);
   overflow-y: auto;
 }
@@ -2112,14 +2467,6 @@ a.message-card:hover {
   margin: 0;
   padding: 0.5rem 1rem 0;
   color: var(--discret);
-}
-
-.composer-tools .later {
-  margin-left: auto;
-}
-
-.composer-tools .later + .button {
-  margin-left: 0.35rem;
 }
 
 .later-list {

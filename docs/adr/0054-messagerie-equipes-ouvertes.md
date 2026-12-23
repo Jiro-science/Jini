@@ -97,6 +97,18 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
   parce qu'ils ne se suppriment pas.
 - Rapport : `docs/security/2026-12-23-audit-messagerie-etape-f.md`.
 
+## Choix faits à l'étape F4 (#218, 23/12/2026)
+
+- **Champ de saisie sans bibliothèque** : un `contenteditable` que le navigateur gère (curseur, Ctrl+Z,
+  clavier du téléphone). Il n'y entre que du texte brut ; à l'envoi, seul le balisage connu en ressort.
+  Il repose sur `document.execCommand`, ancien mais seul à garder l'annulation.
+- **Citation** : une ligne qui commence par « > ». Le serveur et le format stocké ne changent pas ; seul
+  l'affichage reconnaît cette ligne. Un ancien message qui commençait ainsi s'affiche en citation.
+- **Sondage** : la réponse d'une personne qui ne lit plus la conversation n'est ni montrée ni comptée,
+  même après la fermeture. Elle reste en base. À égalité, toutes les réponses en tête sont marquées.
+- Entrée envoie, Maj+Entrée va à la ligne, y compris dans une liste. Une ligne vide termine la liste ou
+  la citation.
+
 ## Conséquences
 
 - La règle de lecture des canaux change à l'étape F2 : un **nouveau contrôle de sécurité par un agent

@@ -259,8 +259,8 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await other.getByTestId('dialog-close').click()
 
   // Un message urgent, visible en face avec le statut de son auteur.
-  await other.getByTestId('message-priority-toggle').click()
-  await other.getByTestId('message-priority-toggle').click()
+  await other.getByTestId('message-priority-choice').click()
+  await other.getByTestId('message-priority-choice-urgent').click()
   await write(other, `Urgent ${text}`)
   await expect(last(other).getByTestId('message-priority')).toHaveText('Urgent')
   if (phone) await other.getByTestId('thread-back').click()
@@ -334,7 +334,8 @@ test('a post with its replies, then a poll', async ({ browser }, info) => {
   await expect(other.locator('.message.highlighted')).toContainText('Merci')
 
   // Un sondage : une réponse par personne, visible en face, puis la clôture.
-  await one.getByTestId('open-poll').click()
+  await one.getByTestId('message-plus').last().click()
+  await one.getByTestId('message-plus-poll').last().click()
   const form = one.getByTestId('new-poll')
   await form.locator('input[name=poll-question]').fill(`Quel jour ? ${text}`)
   await form.locator('input[name=poll-option-1]').fill('Lundi')
@@ -349,15 +350,19 @@ test('a post with its replies, then a poll', async ({ browser }, info) => {
   await expect(options(other).nth(0)).toHaveAttribute('aria-pressed', 'true')
   await options(other).nth(1).click()
   await expect(options(other).nth(0)).toHaveAttribute('aria-pressed', 'false')
-  await expect(last(one).getByTestId('poll')).toContainText('Nadège Mouele')
+  await last(one).getByTestId('poll-voters').click()
+  await expect(one.getByTestId('poll-voters-list')).toContainText('Nadège Mouele')
+  await one.getByTestId('dialog-close').click()
   await options(one).nth(1).click()
-  await expect(options(other).nth(1)).toContainText('2')
+  await expect(options(other).nth(1)).toContainText('100 %')
   await expect(last(other).getByTestId('poll-close')).toHaveCount(0)
   await other.screenshot({ path: `test-results/sondage-${info.project.name}.png` })
   await last(one).getByTestId('poll-close').click()
   await last(one).getByTestId('poll-close-confirm').click()
-  await expect(options(other).nth(2)).toBeDisabled()
-  await expect(last(other).getByTestId('poll')).toContainText('Sondage clos')
+  await expect(last(other).getByTestId('poll-closed')).toBeVisible()
+  await expect(last(other).getByTestId('poll').getByRole('button', { pressed: true })).toHaveCount(
+    0,
+  )
 })
 
 test('the tabs of a department show each person what they may see', async ({ browser }, info) => {
@@ -417,11 +422,12 @@ test('a message planned for later, then a reminder', async ({ browser }, info) =
 
   // Prévu pour demain : rien ne part.
   await one.getByTestId('message-field').fill(text)
-  await one.getByTestId('message-later').click()
+  await one.getByTestId('message-plus').last().click()
+  await one.getByTestId('message-plus-later').last().click()
   await one.screenshot({ path: `test-results/plus-tard-${info.project.name}.png` })
   await one.getByTestId('when-tomorrow').click()
   await expect(one.getByTestId('planned')).toBeVisible()
-  await expect(one.getByTestId('message-field')).toHaveValue('')
+  await expect(one.getByTestId('message-field')).toHaveText('')
 
   // Finalement tout de suite : le worker l'envoie dans la minute.
   await one.goto('/messagerie')

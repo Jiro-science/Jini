@@ -1,15 +1,26 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
-import { createPoll, type Message, type Poll as PollContent } from './api'
+import Icon from '../components/Icon'
+import { createPoll, type Contact, type Message, type Poll as PollContent } from './api'
+import { formatInstant } from './dates'
+import { Face } from './people'
 
 const MAX_OPTIONS = 10
+/** Photos montrées sur une ligne. */
+const FACES = 3
 const NOT_A_VOTE = 'Simple avis : ce sondage ne vaut ni vote, ni décision.'
 
-/** Un sondage et ses réponses : chacun voit qui a répondu quoi. */
+const both = new Intl.ListFormat('fr-FR')
+const quoted = (labels: string[]) => both.format(labels.map((l) => `«\u00a0${l}\u00a0»`))
+const several = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`
+
+/** Un sondage : les résultats restent visibles, et on répond en touchant une ligne. */
 export default function Poll({
   poll,
+  question,
+  people,
   me,
   mine,
   nameOf,
@@ -18,6 +29,8 @@ export default function Poll({
   onClose,
 }: {
   poll: PollContent
+  question: ReactNode
+  people: ReadonlyMap<string, Contact>
   me: string
   /** La personne connectée a posé la question. */
   mine: boolean
@@ -27,40 +40,110 @@ export default function Poll({
   onClose: () => void
 }) {
   const [closing, setClosing] = useState(false)
+  const [detailed, setDetailed] = useState(false)
   const total = poll.options.reduce((sum, o) => sum + o.people.length, 0)
+  const most = Math.max(1, ...poll.options.map((o) => o.people.length))
   const open = poll.closed_at === null
+  const answered = poll.options.find((o) => o.people.includes(me))
+  const leaders = open ? [] : poll.options.filter((o) => o.people.length === most)
+
+  let hint: string
+  if (!open)
+    hint =
+      leaders.length === 0
+        ? "Personne n'a voté."
+        : leaders.length === 1
+          ? `Résultat : ${quoted([leaders[0]?.label ?? ''])} arrive en tête.`
+          : `Égalité entre ${quoted(leaders.map((o) => o.label))}.`
+  else if (answered) hint = `Vous avez choisi ${quoted([answered.label])}.`
+  else if (canAnswer) hint = 'Choisissez une réponse. Vous pourrez la changer.'
+  else hint = 'Cette conversation est en lecture seule.'
+
   return (
-    <div className="poll" data-testid="poll">
+    <section
+      className="poll"
+      aria-label="Sondage"
+      data-answered={open && !!answered}
+      data-testid="poll"
+    >
+      <p className="poll-head">
+        <Icon name="poll" />
+        {open ? 'Sondage · un seul choix' : 'Sondage'}
+        {poll.closed_at && (
+          <span className="pill" data-testid="poll-closed">
+            Fermé le {formatInstant(poll.closed_at)}
+          </span>
+        )}
+      </p>
+      <div className="poll-question">{question}</div>
+      <p className="poll-hint" role="status" data-testid="poll-hint">
+        {hint}
+      </p>
       <ul>
         {poll.options.map((option) => {
-          const chosen = option.people.includes(me)
+          const count = option.people.length
+          const chosen = open && option === answered
+          const leads = leaders.includes(option)
+          const share = total ? Math.round((count / total) * 100) : 0
+          const line = (
+            <>
+              <span className="poll-fill" style={{ width: `${share}%` }} aria-hidden />
+              {open && <span className="poll-mark" aria-hidden />}
+              {leads && <Icon name="check" />}
+              <span className="poll-label">
+                {option.label}
+                {leads && <span className="sr-only"> (en tête)</span>}
+              </span>
+              <span className="poll-faces" aria-hidden>
+                {option.people.slice(0, FACES).map((id) => (
+                  <Face key={id} person={people.get(id)} />
+                ))}
+              </span>
+              <span className="poll-count">{several(count, 'vote', 'votes')}</span>
+              <strong>{share} %</strong>
+            </>
+          )
           return (
             <li key={option.id}>
-              <button
-                type="button"
-                className="poll-option"
-                aria-pressed={chosen}
-                disabled={!open || !canAnswer}
-                onClick={() => !chosen && onVote(option.id)}
-                data-testid="poll-option"
-              >
-                <span>{option.label}</span>
-                <strong>
-                  {option.people.length}
-                  <span className="sr-only"> réponses</span>
-                </strong>
-                <progress aria-hidden max={Math.max(total, 1)} value={option.people.length} />
-              </button>
-              {option.people.length > 0 && <small>{option.people.map(nameOf).join(', ')}</small>}
+              {open && canAnswer ? (
+                <button
+                  type="button"
+                  className="poll-option"
+                  aria-pressed={chosen}
+                  onClick={() => !chosen && onVote(option.id)}
+                  data-testid="poll-option"
+                >
+                  {line}
+                </button>
+              ) : (
+                <div
+                  className="poll-option"
+                  data-chosen={chosen || undefined}
+                  data-leads={leads || undefined}
+                  data-testid="poll-option"
+                >
+                  {line}
+                </div>
+              )}
             </li>
           )
         })}
       </ul>
-      <p className="discreet">
-        {open ? NOT_A_VOTE : `Sondage clos. ${NOT_A_VOTE}`}
-        {open && mine && !closing && (
+      <p className="poll-foot">
+        <span data-testid="poll-turnout">
+          {several(total, 'personne a voté', 'personnes ont voté')} sur {poll.readers}
+        </span>
+        {total > 0 && (
+          <button type="button" onClick={() => setDetailed(true)} data-testid="poll-voters">
+            Voir qui a voté
+          </button>
+        )}
+      </p>
+      <p className="poll-rule">
+        <span>{NOT_A_VOTE}</span>
+        {open && mine && canAnswer && !closing && (
           <button type="button" onClick={() => setClosing(true)} data-testid="poll-close">
-            Clore
+            Fermer le sondage
           </button>
         )}
       </p>
@@ -79,11 +162,32 @@ export default function Poll({
             }}
             data-testid="poll-close-confirm"
           >
-            Clore le sondage
+            Fermer
           </button>
         </div>
       )}
-    </div>
+      {detailed && (
+        <Dialog label="Qui a voté" onClose={() => setDetailed(false)} testId="poll-voters-list">
+          <div className="form poll-voters">
+            <h2>Qui a voté</h2>
+            {poll.options.map((option) => (
+              <section key={option.id}>
+                <h3>
+                  {option.label} <small>{several(option.people.length, 'vote', 'votes')}</small>
+                </h3>
+                <ul>
+                  {option.people.map((id) => (
+                    <li key={id}>
+                      <Face person={people.get(id)} /> {nameOf(id)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </Dialog>
+      )}
+    </section>
   )
 }
 

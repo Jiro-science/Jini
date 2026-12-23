@@ -125,7 +125,9 @@ export type Attachment = {
 export type ReactionCode =
   'like' | 'heart' | 'laugh' | 'surprise' | 'sad' | 'thanks' | 'done' | 'seen'
 export type Poll = {
+  /** Votes des seules personnes qui lisent encore la conversation, comptées dans `readers`. */
   options: { id: string; label: string; people: string[] }[]
+  readers: number
   closed_at: string | null
 }
 export type Message = {

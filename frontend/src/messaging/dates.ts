@@ -37,6 +37,10 @@ export function formatMoment(at: string): string {
   return daysAgo(new Date(at)) === 0 ? when : `${when} ${formatClock(at)}`
 }
 
+/** « 23 déc. à 18:00 » */
+export const formatInstant = (at: string) =>
+  `${short.format(new Date(at))} à ${clock.format(new Date(at))}`
+
 /** « jusqu'à 14:30 », « jusqu'au 3 janv. » */
 export function formatUntil(at: string): string {
   const date = new Date(at)

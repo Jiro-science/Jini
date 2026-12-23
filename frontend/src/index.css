@@ -2372,6 +2372,11 @@ figure.charts {
   background: var(--surface);
 }
 
+.welcome-full {
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
 .welcome-count {
   margin: 0 0 0.25rem;
   color: var(--discret);

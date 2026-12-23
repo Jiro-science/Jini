@@ -58,6 +58,8 @@ class NoticePart(BaseModel):
 class NoticeOut(BaseModel):
     version: str
     provisional: bool
+    # L'essentiel, puis le texte complet.
+    summary: list[NoticePart]
     parts: list[NoticePart]
     acknowledged: bool
 
@@ -96,6 +98,7 @@ def guide(
     # Pas de fiches de paie pour un associé qui n'est pas salarié.
     if not employed(db, session.user_id, roles):
         granted.discard(str(Permission.PAYSLIPS_READ_OWN))
+    contact = current(request, db).privacy_contact_email
     return GuideOut(
         themes=[ThemeOut(id=i, title=t) for i, t in content.THEMES],
         sections=[
@@ -117,10 +120,8 @@ def guide(
         notice=NoticeOut(
             version=content.NOTICE_VERSION,
             provisional=content.NOTICE_PROVISIONAL,
-            parts=[
-                NoticePart(title=t, text=x)
-                for t, x in content.notice(current(request, db).privacy_contact_email)
-            ],
+            summary=[NoticePart(title=t, text=x) for t, x in content.notice_summary(contact)],
+            parts=[NoticePart(title=t, text=x) for t, x in content.notice(contact)],
             acknowledged=_acknowledged(db, session),
         ),
     )

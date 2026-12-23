@@ -522,6 +522,9 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Carte de profil** : rien de plus que l'annuaire, la présence et le statut ; « En commun » ne montre que ce que les deux personnes lisent.
 - Réactions, réponse à un message précis (citation), message épinglé dans la conversation.
 - **Pas d'aperçu automatique des liens** pour l'instant : le serveur n'ouvre jamais une adresse envoyée par un utilisateur.
+- **Mise en forme** : gras, italique, liste et citation, visibles pendant qu'on écrit. Un collage ne garde que le texte brut.
+- **Priorité** écrite en toutes lettres : Normal, Important ou Urgent, visible avant l'envoi.
+- **Sondage** : résultats toujours visibles, une réponse par personne, modifiable jusqu'à la fermeture. Seules apparaissent et comptent les personnes qui lisent encore la conversation.
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
 - « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré.
@@ -552,8 +555,9 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 | F1, les affichages (#208) | Plein écran, panneau, fenêtre à part |
 | F2, les équipes (#209) | Propriétaires, canaux privés, logo, fermer, masquer, notifications par conversation, @tous, @canal, @équipe |
 | F3, le confort (#210) | Recherche, activité, carte de profil, documents et épinglés, publications |
+| F4, l'écriture (#218) | Sondages lisibles, mise en forme visible, zone d'écriture avec Aa, « + » et priorité |
 
-Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
+Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3 (fait) ; l'étape F4 entre dans le suivant. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
 
 **Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable d'abord, sur le téléphone et l'ordinateur (Chrome, Edge) ; ensuite application mobile sur la même API, et application de bureau autour du même site. Préparées, pas construites (ADR-0053).
 
