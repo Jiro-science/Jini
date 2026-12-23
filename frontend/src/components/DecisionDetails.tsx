@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import { fetchAssets, fetchObjectives, fetchSignatures, fetchVault, type Person } from '../api'
 import type { Details } from '../decisionDetails'
 import { DECISION_FORMS, DECISION_LINKS } from '../labels'
+import { CheckList, Choice } from './Fields'
 
-type Choice = { type: string; id: string; label: string }
+type Linked = { type: string; id: string; label: string }
 
 /** Forme, motifs, participants et lien : utiles au procès-verbal, jamais obligatoires. */
 export default function DecisionDetails({
@@ -16,12 +17,12 @@ export default function DecisionDetails({
   value: Details
   onChange: (value: Details) => void
 }) {
-  const [choices, setChoices] = useState<Choice[]>([])
+  const [choices, setChoices] = useState<Linked[]>([])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     // Chaque liste selon les droits : celle qui est refusée manque, sans message.
-    const none = (): Choice[] => []
+    const none = (): Linked[] => []
     Promise.all([
       fetchObjectives(signal)
         .then((v) => v.objectives.map((o) => ({ type: 'objective', id: o.id, label: o.title })))
@@ -39,31 +40,21 @@ export default function DecisionDetails({
     return () => controller.abort()
   }, [])
   const set = (patch: Partial<Details>) => onChange({ ...value, ...patch })
-  const toggle = (id: string) =>
-    set({
-      participants: value.participants.includes(id)
-        ? value.participants.filter((p) => p !== id)
-        : [...value.participants, id],
-    })
   return (
     <details className="more" data-testid="decision-details">
       <summary>Forme, motifs et participants</summary>
-      <label>
-        Forme
-        <select
-          name="form"
-          value={value.form}
-          onChange={(e) => set({ form: e.target.value })}
-          data-testid="decision-form"
-        >
-          <option value="">Non précisée</option>
-          {Object.entries(DECISION_FORMS).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Choice
+        legend="Forme"
+        name="form"
+        value={value.form}
+        onChange={(form) => set({ form })}
+        required={false}
+        options={[
+          { value: '', label: 'Non précisée' },
+          ...Object.entries(DECISION_FORMS).map(([id, label]) => ({ value: id, label })),
+        ]}
+        testId="decision-form"
+      />
       <label>
         Motifs
         <textarea
@@ -74,19 +65,16 @@ export default function DecisionDetails({
         />
       </label>
       {people.length > 0 && (
-        <fieldset className="choices">
-          <legend>Participants</legend>
-          {people.map((p) => (
-            <label key={p.user_id} className="check">
-              <input
-                type="checkbox"
-                checked={value.participants.includes(p.user_id)}
-                onChange={() => toggle(p.user_id)}
-              />{' '}
-              {p.given_name} {p.family_name}
-            </label>
-          ))}
-        </fieldset>
+        <CheckList
+          legend="Participants"
+          options={people.map((p) => ({
+            id: p.user_id,
+            name: `${p.given_name} ${p.family_name}`,
+          }))}
+          value={value.participants}
+          onChange={(participants) => set({ participants })}
+          itemTestId="decision-participant"
+        />
       )}
       <label>
         Autres participants, séparés par une virgule

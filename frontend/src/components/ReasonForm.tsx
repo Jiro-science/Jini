@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { FormFoot } from './Fields'
+
 /** « Pourquoi » obligatoire avant un geste qui compte (refuser, annuler). */
 export default function ReasonForm({
   label,
@@ -40,14 +42,11 @@ export default function ReasonForm({
           name={name}
         />
       </label>
-      <div className="actions">
+      <FormFoot submit={submit} testId={testId}>
         <button type="button" className="button secondary" onClick={onBack}>
           Revenir
         </button>
-        <button type="submit" className="button" data-testid={testId}>
-          {submit}
-        </button>
-      </div>
+      </FormFoot>
     </form>
   )
 }

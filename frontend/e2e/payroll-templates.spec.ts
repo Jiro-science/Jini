@@ -2,6 +2,8 @@
 // signer, lire le fichier du comptable avant de créer les fiches, ouvrir sa propre fiche.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { chooseMonth } from './forms.ts'
+
 const MADE = '11111111-2222-4333-8444-555555555555'
 
 function json(route: Route, status: number, body: unknown) {
@@ -176,7 +178,7 @@ test('the accountant file is checked before any payslip exists', async ({ page }
     buffer: Buffer.from('abc'),
   }
   await page.goto('/paie')
-  await page.getByTestId('payroll-month').fill('2026-12')
+  await chooseMonth(page, 'payroll-month', '2026-12')
   await page.getByTestId('payroll-file').setInputFiles(file)
   await expect(page.getByTestId('payroll-row')).toContainText('Le net ne correspond pas')
   await expect(page.getByTestId('payroll-commit')).toHaveCount(0)
@@ -199,12 +201,12 @@ test('a monthly item goes out with its reason', async ({ page }) => {
     return json(route, 201, {})
   })
   await page.goto('/paie')
-  await page.getByTestId('payroll-month').fill('2026-12')
+  await chooseMonth(page, 'payroll-month', '2026-12')
   await page.getByTestId('payroll-person').getByRole('button').click()
   await page.getByTestId('payroll-add-item').click()
   await page.getByLabel('Montant (XAF)').fill('50 000')
   await page.getByLabel('Pourquoi').fill('Prime de lancement')
-  await page.getByRole('button', { name: 'Ajouter', exact: true }).click()
+  await page.getByRole('button', { name: "Ajouter l'élément" }).click()
   await expect(page.getByTestId('payroll-item-form')).toHaveCount(0)
   expect(sent).toEqual({
     kind: 'bonus',

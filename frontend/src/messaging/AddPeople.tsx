@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
-import SearchBox from '../components/SearchBox'
+import { Choice, FormFoot } from '../components/Fields'
 import { extendConversation, type Overview } from './api'
-import { PeopleChoice } from './people'
+import { PeopleField } from './people'
 
 /** Ajouter des personnes à une conversation à deux : un nouveau groupe, avec ou sans l'historique.
  * La conversation à deux ne change pas. */
@@ -24,7 +24,6 @@ export default function AddPeople({
   onOpened: (group: string) => void
 }) {
   const [chosen, setChosen] = useState<string[]>([])
-  const [query, setQuery] = useState('')
   const [share, setShare] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -32,7 +31,9 @@ export default function AddPeople({
     (p) => p.member && p.id !== overview.me && p.id !== other,
   )
 
-  async function submit() {
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (chosen.length === 0 || busy) return
     setBusy(true)
     setFailure(null)
     try {
@@ -49,63 +50,45 @@ export default function AddPeople({
 
   return (
     <Dialog label="Ajouter des personnes" onClose={onClose} testId="add-people">
-      <div className="form new-conversation">
+      <form className="form new-conversation" onSubmit={(event) => void submit(event)}>
         <h2>Ajouter des personnes</h2>
-        <p>
-          Un nouveau groupe est créé avec {otherName} et les personnes choisies. Votre conversation
-          à deux reste comme elle est.
-        </p>
-        <SearchBox
-          label="Chercher une personne"
-          value={query}
-          onChange={setQuery}
-          testId="people-search"
+        <p>Un nouveau groupe naît, avec {otherName} et les personnes choisies.</p>
+        <PeopleField
+          label="Personnes"
+          people={candidates}
+          chosen={chosen}
+          onChange={setChosen}
+          first
         />
-        <PeopleChoice people={candidates} chosen={chosen} query={query} onChange={setChosen} />
-        <fieldset className="history-choice">
-          <legend>Historique</legend>
-          <label className="check">
-            <input
-              type="radio"
-              name="history"
-              checked={!share}
-              onChange={() => setShare(false)}
-              data-testid="history-none"
-            />
-            Sans l'historique
-          </label>
-          <label className="check">
-            <input
-              type="radio"
-              name="history"
-              checked={share}
-              onChange={() => setShare(true)}
-              data-testid="history-shared"
-            />
-            Avec l'historique de notre conversation
-          </label>
-          {share && (
-            <p className="discreet">
-              Tout le groupe pourra relire vos messages jusqu'à maintenant, sans y répondre, et
-              verra que vous les avez partagés.
-            </p>
-          )}
-        </fieldset>
+        <Choice
+          legend="Historique"
+          name="history"
+          cards
+          options={[
+            { value: 'none', label: "Sans l'historique", help: 'Le groupe part de zéro' },
+            {
+              value: 'shared',
+              label: "Avec l'historique",
+              help: "Tout le groupe relit vos messages jusqu'à maintenant, sans y répondre, et voit que vous les avez partagés",
+            },
+          ]}
+          value={share ? 'shared' : 'none'}
+          onChange={(next) => setShare(next === 'shared')}
+          testId="history-choice"
+        />
         {failure && (
           <p className="notice" role="alert">
             {failure}
           </p>
         )}
-        <button
-          type="button"
-          className="button"
-          disabled={chosen.length === 0 || busy}
-          onClick={() => void submit()}
-          data-testid="add-people-send"
-        >
-          Créer le groupe
-        </button>
-      </div>
+        <FormFoot
+          outcome={`Un nouveau groupe de ${chosen.length + 2} personnes ; votre conversation à deux ne change pas.`}
+          submit="Créer le groupe"
+          busy={busy}
+          disabled={chosen.length === 0}
+          testId="add-people-send"
+        />
+      </form>
     </Dialog>
   )
 }

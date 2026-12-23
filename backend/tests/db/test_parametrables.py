@@ -45,6 +45,7 @@ def test_the_president_changes_a_setting_with_a_reason(team: Team, app_engine: E
         "choices": [],
         "value": "15",
         "source": "config",
+        "origin": "15",
     }
     body = {"key": "commitment_lead_days", "value": "10", "rationale": "Trésorerie serrée"}
     # Seul le Président change un réglage ; la finance et les fondateurs le voient.
@@ -62,6 +63,8 @@ def test_the_president_changes_a_setting_with_a_reason(team: Team, app_engine: E
     assert saved.status_code == 200, saved.text
     assert _setting(team, "commitment_lead_days")["value"] == "10"
     assert _setting(team, "commitment_lead_days")["source"] == "jini"
+    # La valeur d'origine reste connue : on peut y revenir.
+    assert _setting(team, "commitment_lead_days")["origin"] == "15"
     # Règle croisée : la remontée d'un signalement vient après son rappel.
     late = {"key": "report_reminder_days", "value": "20", "rationale": "Plus de temps"}
     assert _code(_post(team, team.president, "/api/settings", late)) == "setting_inconsistent"

@@ -9,10 +9,12 @@ import {
   addMember,
   changeTeam,
   closeTeam,
+  excludeMember,
   fetchChannels,
   removeMember,
   setTeamLogo,
   setTeamOwner,
+  setTeamRule,
   type ChannelLine,
   type Contact,
   type Overview,
@@ -23,6 +25,8 @@ import ColorChoice from './ColorChoice'
 import { failureOf } from './failure'
 import { fullName } from './names'
 import { PersonFace, PersonName, TeamLogo } from './people'
+import { ruleLabel } from './rule'
+import { ChangeRule, ExcludeForm, Exclusions } from './TeamRule'
 
 /** Une équipe : ses membres pour tous, ses réglages pour ses propriétaires. */
 export default function TeamSettings({
@@ -47,6 +51,8 @@ export default function TeamSettings({
   const [query, setQuery] = useState('')
   const [channels, setChannels] = useState<ChannelLine[] | null>(null)
   const [asking, setAsking] = useState<'leave' | 'close' | null>(null)
+  const [changingRule, setChangingRule] = useState(false)
+  const [excluding, setExcluding] = useState<string | null>(null)
 
   const loadChannels = useCallback(
     () =>
@@ -187,6 +193,32 @@ export default function TeamSettings({
             </section>
           )}
 
+          {team.kind === 'shared' &&
+            (team.rule || (team.can_change_rule && overview.team_rules.length > 0)) && (
+              <section>
+                <h3>Qui en fait partie ?</h3>
+                <p data-testid="team-rule-now">
+                  {team.rule ? (
+                    <>
+                      <strong>Automatique</strong> · {ruleLabel(team.rule)}
+                    </>
+                  ) : (
+                    'Les personnes ajoutées par ses propriétaires.'
+                  )}
+                </p>
+                {team.can_change_rule && !team.closed && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => setChangingRule(true)}
+                    data-testid="rule-change"
+                  >
+                    Changer
+                  </button>
+                )}
+              </section>
+            )}
+
           <section>
             <h3>Membres · {team.members.length}</h3>
             {team.can_manage && !team.closed && (
@@ -240,7 +272,7 @@ export default function TeamSettings({
                           {owner ? 'Redevient membre' : 'Nommer propriétaire'}
                           <span className="sr-only"> : {nameOf(id)}</span>
                         </button>
-                        {id !== overview.me && (
+                        {id !== overview.me && !team.by_rule.includes(id) && (
                           <button
                             type="button"
                             onClick={() => void run(() => removeMember(team.id, id))}
@@ -252,11 +284,25 @@ export default function TeamSettings({
                         )}
                       </>
                     )}
+                    {team.can_exclude && id !== overview.me && team.by_rule.includes(id) && (
+                      <button
+                        type="button"
+                        onClick={() => setExcluding(id)}
+                        data-testid="member-exclude"
+                      >
+                        Exclure…
+                        <span className="sr-only"> {nameOf(id)}</span>
+                      </button>
+                    )}
                   </li>
                 )
               })}
             </ul>
           </section>
+
+          {team.can_exclude && (
+            <Exclusions team={team} mark={team.members.join()} nameOf={nameOf} run={run} />
+          )}
 
           {channels && (
             <section>
@@ -366,6 +412,21 @@ export default function TeamSettings({
           )}
         </div>
       </div>
+      {changingRule && (
+        <ChangeRule
+          team={team}
+          overview={overview}
+          onSave={(rule) => run(() => setTeamRule(team.id, rule))}
+          onClose={() => setChangingRule(false)}
+        />
+      )}
+      {excluding !== null && (
+        <ExcludeForm
+          name={nameOf(excluding)}
+          onSave={(reason) => run(() => excludeMember(team.id, excluding, reason))}
+          onClose={() => setExcluding(null)}
+        />
+      )}
     </Dialog>
   )
 }

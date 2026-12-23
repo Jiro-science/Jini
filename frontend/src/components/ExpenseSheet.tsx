@@ -9,7 +9,7 @@ import {
   type ExpenseItem,
 } from '../api'
 import { expenseState } from '../expenseState'
-import { formatLongDay, formatXaf } from '../format'
+import { formatDay, formatXaf } from '../format'
 import ShareButton from '../messaging/ShareButton'
 import { CorrectionActions, CorrectionHistory } from './Corrections'
 import Dialog from './Dialog'
@@ -41,7 +41,7 @@ export default function ExpenseSheet({
   const author = e.mine ? 'Vous' : e.author
   const facts: [string, string | null][] = [
     ['Pourquoi', e.rationale],
-    ['Date', formatLongDay(e.spent_on)],
+    ['Date', formatDay(e.spent_on)],
     [
       'Montant payé',
       e.currency === 'XAF' ? null : `${e.amount_original.replace('.', ',')} ${e.currency}`,
@@ -53,7 +53,7 @@ export default function ExpenseSheet({
     ['Payée par', e.paid_by === 'employee' ? `${author}, à rembourser` : "L'entreprise"],
     ['Suite', state.detail ?? null],
     ['Motif du refus', e.rejection_reason],
-    ['Payée le', e.paid_on ? formatLongDay(e.paid_on) : null],
+    ['Payée le', e.paid_on ? formatDay(e.paid_on) : null],
     ['Annulée car', e.cancel_reason],
   ]
 
@@ -84,7 +84,7 @@ export default function ExpenseSheet({
             {e.due_on && unpaid && (
               <div className="fact">
                 <dt>À payer avant</dt>
-                <dd data-testid="expense-due">le {formatLongDay(e.due_on)}</dd>
+                <dd data-testid="expense-due">le {formatDay(e.due_on)}</dd>
               </div>
             )}
           </dl>

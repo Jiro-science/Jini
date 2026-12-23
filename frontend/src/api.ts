@@ -1069,6 +1069,7 @@ export type BudgetLine = {
   budget_xaf: string | null
   spent_xaf: string
   level: 'none' | 'ok' | 'warning' | 'over'
+  days: { day: string; amount_xaf: string }[]
 }
 export type BudgetView = { month: string; lines: BudgetLine[]; can_manage: boolean }
 
@@ -1077,6 +1078,21 @@ export async function fetchBudgets(month?: string, signal?: AbortSignal): Promis
   const body = await getJson(`/api/budgets${query}`, signal)
   if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
   return body as unknown as BudgetView
+}
+
+export type PastBudget = {
+  month: string
+  department_id: string
+  department: string
+  budget_xaf: string | null
+  spent_xaf: string
+}
+
+/** Tous les mois, du premier budget saisi au mois en cours. */
+export async function fetchBudgetHistory(signal?: AbortSignal): Promise<PastBudget[]> {
+  const body = await getJson('/api/budgets/history', signal)
+  if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
+  return body.lines as PastBudget[]
 }
 
 export async function recordBudget(body: Record<string, unknown>): Promise<void> {
@@ -1383,6 +1399,7 @@ export type SettingItem = {
   choices?: string[]
   value: string | null
   source: 'jini' | 'config'
+  origin?: string | null
 }
 export type SettingsView = {
   settings: SettingItem[]
@@ -1439,8 +1456,27 @@ export type MonthlyReport = {
   revenues_by_category: MonthlyAmount[]
   expenses_by_department: MonthlyAmount[]
   decisions: string[]
+  // Vide pour un associé : le total d'un jour peut être une seule dépense.
+  days: { day: string; expenses_xaf: string }[]
   series: { month: string; expenses_xaf: string; revenues_xaf: string }[]
   detail: boolean
+}
+/** Le même rapport sur tous les mois clôturés. */
+export type ClosedReport = Pick<
+  MonthlyReport,
+  | 'expenses_xaf'
+  | 'revenues_xaf'
+  | 'expenses_by_category'
+  | 'revenues_by_category'
+  | 'expenses_by_department'
+  | 'series'
+  | 'detail'
+>
+
+export async function fetchClosedReport(signal?: AbortSignal): Promise<ClosedReport> {
+  const body = await getJson('/api/monthly-report/closed', signal)
+  if (!isObject(body) || !Array.isArray(body.series)) throw new Error('Réponse inattendue')
+  return body as unknown as ClosedReport
 }
 
 export async function fetchMonthlyReport(

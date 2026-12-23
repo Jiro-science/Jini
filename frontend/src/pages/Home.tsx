@@ -12,6 +12,7 @@ import ExpenseStatus from '../components/ExpenseStatus'
 import FlowChart from '../components/FlowChart'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
+import { Variation } from '../components/Totals'
 import { formatDay, formatXaf, latestFirst } from '../format'
 import TodoList from './Todo'
 
@@ -26,7 +27,12 @@ const API_LABELS: Record<ApiStatus, string> = {
   down: 'Service indisponible',
 }
 
-const TODAY = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+const TODAY = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long' })
 const NUMBER = new Intl.NumberFormat('fr-FR')
 const RECENT = 5
@@ -185,7 +191,6 @@ function Figures({
   const series = report?.series.slice(-MONTHS) ?? []
   const before = series.at(-2)
   const month = report ? MONTH.format(new Date(`${report.month.slice(0, 10)}T12:00:00`)) : ''
-  const previous = before ? MONTH.format(new Date(`${before.month.slice(0, 10)}T12:00:00`)) : ''
   const toDecide = expenses?.filter((e) => e.can_decide) ?? []
   const late = expenses?.filter((e) => e.payment_status === 'overdue') ?? []
   return (
@@ -197,7 +202,17 @@ function Figures({
             tone="ok"
             label={`Recettes, ${month}`}
             value={formatXaf(report.revenues_xaf)}
-            note={before && `${capitalized(previous)} : ${formatXaf(before.revenues_xaf)}`}
+            note={
+              before && (
+                <Variation
+                  now={Number(report.revenues_xaf)}
+                  before={Number(before.revenues_xaf)}
+                  month={before.month.slice(0, 7)}
+                  income
+                  testId="home-variation"
+                />
+              )
+            }
             trend={series.map((p) => Number(p.revenues_xaf))}
           />
           <KeyFigure
@@ -205,7 +220,16 @@ function Figures({
             tone="info"
             label={`Dépenses, ${month}`}
             value={formatXaf(report.expenses_xaf)}
-            note={before && `${capitalized(previous)} : ${formatXaf(before.expenses_xaf)}`}
+            note={
+              before && (
+                <Variation
+                  now={Number(report.expenses_xaf)}
+                  before={Number(before.expenses_xaf)}
+                  month={before.month.slice(0, 7)}
+                  testId="home-variation"
+                />
+              )
+            }
             trend={series.map((p) => Number(p.expenses_xaf))}
           />
         </>

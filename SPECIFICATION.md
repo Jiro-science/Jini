@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 23 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, canaux mixtes, ADR-0054).
+> Dernière mise à jour : 23 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, canaux mixtes, ADR-0054 ; préférences dans le compte ; équipes automatiques, ADR-0056).
 
 ---
 
@@ -494,6 +494,12 @@ Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsAp
 - Toute personne interne en crée une et en devient **propriétaire**. Les propriétaires gèrent nom, logo, membres, propriétaires, réglages, et la fermeture des canaux et de l'équipe.
 - Le dernier propriétaire ne quitte pas l'équipe sans en nommer un autre. S'il perd l'accès à la messagerie, le Président devient propriétaire (audité).
 - Propriétaires **déduits**, sans enregistrement : responsable du pôle et direction pour une équipe de pôle ; direction pour Toute l'entreprise.
+- **Équipe manuelle ou automatique** (porteur, 23/12/2026, ADR-0056), au choix pour chaque équipe commune :
+  - *manuelle* : ses propriétaires ajoutent les personnes ;
+  - *automatique* : tout le monde dans Jini (associés extérieurs compris), tous les employés (une fonction en cours, ou fondateur), tous les associés, ou un ou plusieurs pôles. Qui correspond entre seul et lit l'historique des canaux ouverts, jamais un canal privé ; qui ne correspond plus sort seul. On peut ajouter quelqu'un à la main en plus.
+  - La règle est choisie par le Président, le directeur général ou la finance ; un responsable de pôle ne choisit que son propre pôle.
+  - Changer de mode garde les membres présents. Règle posée, entrées et sorties sont auditées.
+  - Qui correspond à la règle ne part pas et n'est pas retiré. **Exclusion exceptionnelle** : Président, directeur général ou finance, « pourquoi » obligatoire au journal d'audit, jusqu'à ce que la direction réintègre la personne. Elle vaut aussi pour les équipes créées par Jini. Le blocage du compte reste la voie normale.
 - **Fermer, jamais supprimer** : un canal (sauf « Général ») ou une équipe commune passe en lecture seule, reste lisible de ses membres, et peut rouvrir. Audité.
 - Logo : PNG ou JPG, règles de fichiers du §4.7 ; sinon l'initiale sur une couleur.
 
@@ -533,6 +539,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
 - « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré, à deux ou en groupe seulement, pas dans les canaux des équipes (porteur, 23/12/2026).
+- **Préférences** personnelles, gardées dans le compte et valables sur tous les appareils : touche Entrée, densité, ouverture au dernier message lu ou au plus récent, aperçu et heure dans la liste. Au téléphone, Entrée va toujours à la ligne et le bouton envoie ; sur ordinateur, elle envoie, sauf autre choix (porteur, 23/12/2026).
 - Notifications sur l'appareil (§4.10), réglées par conversation : tout, mentions et réponses (défaut d'un canal), ou rien. Chacun peut masquer un canal pour soi, épingler une conversation en haut ou la marquer comme non lue.
 - Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
 
@@ -561,6 +568,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 | F2, les équipes (#209) | Propriétaires, canaux privés, logo, fermer, masquer, notifications par conversation, @tous, @canal, @équipe |
 | F3, le confort (#210) | Recherche, activité, carte de profil, documents et épinglés |
 | F4, l'écriture (#218) | Sondages lisibles, mise en forme visible, zone d'écriture avec Aa, « + » et priorité |
+| Équipes automatiques (#231) | Règle d'appartenance par équipe, exclusion par la direction |
 | F5, les canaux mixtes (#222) | Discussion et sujets avec titre, aperçu des réponses, ligne de rappel, sujets en cours |
 
 Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3 (fait) ; les étapes F4 et F5 entrent dans le suivant. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
@@ -692,6 +700,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
 | RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
 | RG-43 | Un canal privé ne laisse rien paraître à qui n'en est pas membre ; seuls les propriétaires de son équipe en voient le nom, dans les réglages, sans lire ses messages. | ADR-0054 |
+| RG-44 | L'accès à une équipe automatique suit sa règle à chaque lecture ; une personne exclue par la direction n'y revient que par la direction. | ADR-0056 |
 
 ---
 

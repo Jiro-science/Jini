@@ -430,3 +430,38 @@ def test_the_technical_administrator_gains_nothing_from_a_card(
     general = _general(chat, office.team.employee)
     chat.say(office.team.employee, general, "", card={"kind": "expense", "id": expense})
     assert _card(chat, admin, general) == HIDDEN
+
+
+def test_reading_preferences_follow_the_person_only(chat: Chat, team: Team) -> None:
+    usual = {
+        "enter_sends": True,
+        "density": "airy",
+        "opening": "last_read",
+        "show_excerpt": True,
+        "show_time": True,
+        "folded": [],
+    }
+    assert chat.get(team.employee).json()["preferences"] == usual
+    chat.post(team.employee, "/preferences", {"read_receipts": False})
+    mine = {"enter_sends": False, "density": "compact", "folded": ["quick", "talks"]}
+    assert chat.post(team.employee, "/preferences", mine).status_code == 200
+    # Un seul choix à la fois ne remet pas les autres à leur valeur habituelle.
+    assert chat.post(team.employee, "/preferences", {"opening": "newest"}).status_code == 200
+    seen = chat.get(team.employee).json()
+    assert seen["preferences"] == {**usual, **mine, "opening": "newest"}
+    assert seen["read_receipts"] is False
+    assert chat.get(team.finance).json()["preferences"] == usual
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"density": "huge"},
+        {"opening": "last-read"},
+        {"folded": ["elsewhere"]},
+        {"folded": ["quick"] * 4},
+        {"user_id": str(uuid.uuid4()), "enter_sends": False},
+    ],
+)
+def test_unknown_preferences_are_refused(chat: Chat, team: Team, body: dict[str, object]) -> None:
+    assert chat.post(team.employee, "/preferences", body).status_code == 422

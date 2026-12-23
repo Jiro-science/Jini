@@ -48,13 +48,6 @@
   background: var(--voile);
 }
 
-/* Liseré aux couleurs du drapeau gabonais, repris du site TaxiPay. */
-.dialog.window {
-  background:
-    linear-gradient(90deg, #009e60 33.3%, #fcd116 0 66.6%, #3a75c4 0) top / 100% 4px no-repeat,
-    var(--surface);
-}
-
 .dialog-close:not(.button, .nav-link) {
   position: absolute;
   z-index: 2;

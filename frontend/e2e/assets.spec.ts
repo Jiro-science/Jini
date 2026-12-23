@@ -3,6 +3,8 @@
 // Les règles (réglage du Président, RG-14, statut, périmètre) sont vérifiées par test_assets.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -70,7 +72,7 @@ test('finance records a purchase and puts an asset out of service', async ({ pag
   })
   await page.getByTestId('asset').getByRole('button').click()
   await page.getByTestId('asset-state').click()
-  await page.locator('select[name=state]').selectOption('out_of_service')
+  await choose(page, 'state', 'out_of_service')
   await page.locator('input[name=reason]').fill('Écran cassé')
   await page.getByTestId('asset-state-submit').click()
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/assets/a-1/state')

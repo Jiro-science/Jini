@@ -20,12 +20,15 @@ import {
   type StoredFile,
 } from '../api'
 import Dialog from '../components/Dialog'
+import { AmountField, Choice, DateField, FormFoot, Optional } from '../components/Fields'
+import FilteredList from '../components/FilteredList'
 import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
-import { formatLongDay, formatMonth, formatXaf } from '../format'
+import { MonthPicker } from '../components/Period'
+import { formatDay, formatMonth, formatXaf, isoToday } from '../format'
 
 // Paie (SPEC §6.J, RG-25 à RG-28, ADR-0048) : Jini prépare le mois, le comptable calcule, chacun
 // reçoit sa fiche. Aucun calcul de cotisation ni d'impôt ici. Rien ne s'efface : un élément
@@ -66,11 +69,6 @@ function quantity(kind: PayrollItemKind, value: string): string {
   return kind === 'overtime' ? `${count} h` : `${count} j`
 }
 
-function thisMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
 type State =
   | { type: 'loading' }
   | { type: 'ready'; view: PayrollView }
@@ -79,7 +77,7 @@ type State =
   | { type: 'error' }
 
 export default function Payroll() {
-  const [period, setPeriod] = useState(thisMonth)
+  const [period, setPeriod] = useState(() => isoToday().slice(0, 7))
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
@@ -165,18 +163,7 @@ export default function Payroll() {
         title="Paie"
         help={<Help section="paie" />}
         lead="Jini prépare, le comptable calcule, chacun reçoit sa fiche."
-        action={
-          <label className="month">
-            <span className="sr-only">Mois</span>
-            <input
-              type="month"
-              value={period}
-              required
-              onChange={(e) => e.target.value && setPeriod(e.target.value)}
-              data-testid="payroll-month"
-            />
-          </label>
-        }
+        action={<MonthPicker value={period} onChange={setPeriod} testId="payroll-month" />}
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
@@ -240,22 +227,37 @@ export default function Payroll() {
               )}
             </div>
             {view.employees.length === 0 && <p>Personne dans l'annuaire pour l'instant.</p>}
-            <ul className="records" data-testid="payroll">
-              {view.employees.map((e) => (
-                <RecordRow
-                  key={e.user_id}
-                  testId="payroll-person"
-                  title={e.name}
-                  note={[e.contract?.job_title, e.department].filter(Boolean).join(', ')}
-                  status={statusOf(e)}
-                  amount={e.contract && formatXaf(e.contract.base_salary_xaf)}
-                  onOpen={() => {
-                    setFailure(null)
-                    setOpenId(e.user_id)
-                  }}
-                />
-              ))}
-            </ul>
+            {view.employees.length > 0 && (
+              <FilteredList
+                rows={view.employees}
+                text={(e) => `${e.name} ${e.contract?.job_title ?? ''} ${e.department ?? ''}`}
+                placeholder="Chercher une personne"
+                all="Tous"
+                kinds={['Fiche à venir', 'Contrat à saisir', 'Fiche envoyée'].map((label) => ({
+                  key: label,
+                  label,
+                  keeps: (e: PayrollEmployee) => statusOf(e).label === label,
+                }))}
+                label="Filtrer par état"
+                testId="payroll-filters"
+                listTestId="payroll"
+              >
+                {(e) => (
+                  <RecordRow
+                    key={e.user_id}
+                    testId="payroll-person"
+                    title={e.name}
+                    note={[e.contract?.job_title, e.department].filter(Boolean).join(', ')}
+                    status={statusOf(e)}
+                    amount={e.contract && formatXaf(e.contract.base_salary_xaf)}
+                    onOpen={() => {
+                      setFailure(null)
+                      setOpenId(e.user_id)
+                    }}
+                  />
+                )}
+              </FilteredList>
+            )}
           </section>
         </>
       )}
@@ -367,8 +369,8 @@ function Employee({
               ['Poste', contract.job_title],
               ['Pôle', e.department],
               ['Contrat', CONTRACT[contract.contract_type] ?? contract.contract_type],
-              ['Embauche', formatLongDay(contract.hired_on)],
-              ['Fin', contract.ended_on && formatLongDay(contract.ended_on)],
+              ['Embauche', formatDay(contract.hired_on)],
+              ['Fin', contract.ended_on && formatDay(contract.ended_on)],
             ]
           : []
       }
@@ -478,7 +480,7 @@ function Employee({
               <li key={p.id}>
                 <span>
                   <strong>{index === 0 ? 'Fiche en vigueur' : 'Fiche corrigée depuis'}</strong>
-                  <small>{p.rationale ?? `Envoyée le ${formatLongDay(p.created_at)}`}</small>
+                  <small>{p.rationale ?? `Envoyée le ${formatDay(p.created_at)}`}</small>
                 </span>
                 <button type="button" className="link" onClick={() => void open(p.id)}>
                   Ouvrir le PDF
@@ -496,16 +498,23 @@ function text(data: FormData, name: string): string {
   return String(data.get(name) ?? '').trim()
 }
 
-function Buttons({ label, onCancel }: { label: string; onCancel: () => void }) {
+function Buttons({
+  label,
+  outcome,
+  disabled,
+  onCancel,
+}: {
+  label: string
+  outcome?: string
+  disabled?: boolean
+  onCancel: () => void
+}) {
   return (
-    <div className="actions">
-      <button type="submit" className="button">
-        {label}
-      </button>
+    <FormFoot submit={label} outcome={outcome} disabled={disabled}>
       <button type="button" className="button secondary" onClick={onCancel}>
         Revenir
       </button>
-    </div>
+    </FormFoot>
   )
 }
 
@@ -537,6 +546,12 @@ function ContractForm({
   }
   return (
     <form className="form" onSubmit={submit} data-testid="payroll-contract-form">
+      <AmountField
+        label="Salaire de base, par mois"
+        name="base_salary"
+        integer
+        defaultValue={c ? String(Math.round(Number(c.base_salary_xaf))) : ''}
+      />
       <label>
         Poste
         <input
@@ -544,9 +559,17 @@ function ContractForm({
           required
           minLength={2}
           maxLength={120}
+          placeholder="Ex. : coordinateur des chauffeurs"
           defaultValue={c?.job_title}
         />
       </label>
+      <Choice
+        legend="Contrat"
+        name="contract_type"
+        defaultValue={c?.contract_type ?? 'permanent'}
+        options={Object.entries(CONTRACT).map(([value, label]) => ({ value, label }))}
+      />
+      <DateField label="Embauché le" name="hired_on" required defaultValue={c?.hired_on} />
       <label>
         Pôle
         <select name="department_id" defaultValue={c?.department_id ?? ''}>
@@ -559,34 +582,6 @@ function ContractForm({
         </select>
       </label>
       <label>
-        Contrat
-        <select name="contract_type" defaultValue={c?.contract_type ?? 'permanent'}>
-          {Object.entries(CONTRACT).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Date d'embauche
-        <input type="date" name="hired_on" required defaultValue={c?.hired_on} />
-      </label>
-      <label>
-        Date de fin (facultative)
-        <input type="date" name="ended_on" defaultValue={c?.ended_on ?? ''} />
-      </label>
-      <label>
-        Salaire de base (XAF par mois)
-        <input
-          name="base_salary"
-          inputMode="numeric"
-          pattern="[0-9\s]+"
-          required
-          defaultValue={c ? String(Math.round(Number(c.base_salary_xaf))) : ''}
-        />
-      </label>
-      <label>
         Pourquoi
         <input
           name="rationale"
@@ -596,6 +591,13 @@ function ContractForm({
           defaultValue={c ? '' : 'Embauche'}
         />
       </label>
+      <Optional
+        label="Ajouter une date de fin"
+        open={Boolean(c?.ended_on)}
+        testId="payroll-contract-end"
+      >
+        <DateField label="Fin du contrat" name="ended_on" defaultValue={c?.ended_on ?? ''} />
+      </Optional>
       <Buttons label="Enregistrer le contrat" onCancel={onCancel} />
     </form>
   )
@@ -620,29 +622,28 @@ function ItemForm({
   }
   return (
     <form className="form" onSubmit={submit} data-testid="payroll-item-form">
-      <label>
-        Élément
-        <select
-          name="kind"
-          value={kind}
-          onChange={(e) => setKind(e.target.value as PayrollItemKind)}
-        >
-          {Object.entries(KIND).map(([value, [label]]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {KIND[kind][1]}
-        <input name="quantity" inputMode="decimal" pattern="[0-9\s]+([.,][0-9]{1,2})?" required />
-      </label>
+      <Choice
+        legend="Élément"
+        name="kind"
+        value={kind}
+        onChange={(value) => setKind(value as PayrollItemKind)}
+        options={Object.entries(KIND).map(([value, [label]]) => ({ value, label }))}
+      />
+      <AmountField
+        key={kind}
+        label={KIND[kind][1]}
+        name="quantity"
+        unit={kind === 'overtime' ? 'h' : kind === 'absence' || kind === 'leave' ? 'j' : undefined}
+      />
       <label>
         Pourquoi
         <input name="rationale" required minLength={3} maxLength={500} />
       </label>
-      <Buttons label="Ajouter" onCancel={onCancel} />
+      <Buttons
+        label="Ajouter l'élément"
+        outcome="Il figurera dans le fichier du mois, pour le comptable."
+        onCancel={onCancel}
+      />
     </form>
   )
 }
@@ -656,26 +657,35 @@ function DepositForm({
   onSubmit: (file: File, rationale: string | null) => Promise<void>
   onCancel: () => void
 }) {
+  const [file, setFile] = useState<File | null>(null)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const file = data.get('file')
-    if (!(file instanceof File) || file.size === 0) return
+    if (!file) return
     void onSubmit(file, text(data, 'rationale') || null)
   }
   return (
     <form className="form" onSubmit={submit} data-testid="payroll-deposit-form">
-      <label>
-        Fiche de paie (PDF)
-        <input type="file" name="file" accept=".pdf" required data-testid="payroll-pdf" />
-      </label>
+      <FileDrop
+        label="Choisir la fiche de paie"
+        hint="Un PDF"
+        accept=".pdf"
+        icon="files"
+        onFiles={(files) => setFile(files[0] ?? null)}
+        testId="payroll-pdf"
+      />
       {exists && (
         <label>
           Pourquoi corriger la fiche précédente
           <input name="rationale" required minLength={3} maxLength={500} />
         </label>
       )}
-      <Buttons label="Envoyer la fiche" onCancel={onCancel} />
+      <Buttons
+        label="Envoyer la fiche"
+        outcome="La personne sera prévenue par mail."
+        disabled={!file}
+        onCancel={onCancel}
+      />
     </form>
   )
 }

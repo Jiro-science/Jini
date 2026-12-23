@@ -26,6 +26,7 @@ from jini.messaging.models import (
     MessageVersion,
     Participant,
     Team,
+    TeamExclusion,
     TeamMember,
 )
 from jini.organisation.models import Department, PersonProfile
@@ -175,13 +176,22 @@ def teams(
     departments = {d.id: d for d in db.scalars(select(Department))}
     members: dict[uuid.UUID, set[uuid.UUID]] = {}
     owners: dict[uuid.UUID, set[uuid.UUID]] = {}
-    for team_id, user_id, owner in db.execute(
-        select(TeamMember.team_id, TeamMember.user_id, TeamMember.owner).where(
+    recorded: dict[uuid.UUID, set[uuid.UUID]] = {}
+    excluded: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for team_id, user_id in db.execute(
+        select(TeamExclusion.team_id, TeamExclusion.user_id).where(
+            TeamExclusion.readmitted_at.is_(None),
+            *([] if ids is None else [TeamExclusion.team_id.in_(ids)]),
+        )
+    ):
+        excluded.setdefault(team_id, set()).add(user_id)
+    for team_id, user_id, owner, by_rule in db.execute(
+        select(TeamMember.team_id, TeamMember.user_id, TeamMember.owner, TeamMember.by_rule).where(
             TeamMember.removed_at.is_(None),
             *([] if ids is None else [TeamMember.team_id.in_(ids)]),
         )
     ):
-        members.setdefault(team_id, set()).add(user_id)
+        (recorded if by_rule else members).setdefault(team_id, set()).add(user_id)
         if owner:
             owners.setdefault(team_id, set()).add(user_id)
     found = {}
@@ -200,6 +210,10 @@ def teams(
                 closed=row.closed_at is not None,
                 members_create=row.members_create,
                 members_call=row.members_call,
+                rule=row.rule,
+                departments=frozenset(row.rule_departments),
+                recorded=frozenset(recorded.get(row.id, set())),
+                excluded=frozenset(excluded.get(row.id, set())),
             ),
             name,
         )
@@ -211,7 +225,9 @@ def teams_of(db: Session, me: policy.Person) -> dict[uuid.UUID, tuple[policy.Tea
     mine = select(TeamMember.team_id).where(
         TeamMember.user_id == me.id, TeamMember.removed_at.is_(None)
     )
-    ids = db.scalars(select(Team.id).where(or_(Team.kind != "shared", Team.id.in_(mine)))).all()
+    ids = db.scalars(
+        select(Team.id).where(or_(Team.kind != "shared", Team.rule.is_not(None), Team.id.in_(mine)))
+    ).all()
     return teams(db, ids)
 
 

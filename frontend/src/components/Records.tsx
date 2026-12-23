@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import Dialog from './Dialog'
-import Icon from './Icon'
+import Icon, { type IconName } from './Icon'
 import type { CardKind } from '../messaging/api'
 import ShareButton from '../messaging/ShareButton'
 
@@ -12,32 +12,55 @@ export function RecordRow({
   testId,
   title,
   note,
+  dateLabel,
   date,
   status,
   amount,
+  icon,
+  action,
+  extra,
   onOpen,
 }: {
   testId: string
   title: string
   note?: string | null
+  /** Ce que dit la date : « Acquis le », « Prochaine échéance ». */
+  dateLabel?: string
   date?: ReactNode
   status: Status
   amount?: ReactNode
+  icon?: IconName
+  /** Le geste attendu, à côté de la ligne : on l'ouvre sans passer par la fiche. */
+  action?: ReactNode
+  /** Sous la note : un avancement. */
+  extra?: ReactNode
   onOpen: () => void
 }) {
   return (
-    <li data-testid={testId}>
+    <li data-testid={testId} className={action ? 'with-action' : undefined}>
       <button type="button" className="record" onClick={onOpen}>
+        {icon && (
+          <span className="record-icon">
+            <Icon name={icon} />
+          </span>
+        )}
         <span className="record-main">
           <strong>{title}</strong>
           {note && <span>{note}</span>}
+          {extra}
         </span>
-        {date && <span className="record-date">{date}</span>}
+        {date && (
+          <span className="record-date">
+            {dateLabel && <small>{dateLabel}</small>}
+            {date}
+          </span>
+        )}
         <span className={`pill ${status.tone ?? ''}`} data-testid={status.testId}>
           {status.label}
         </span>
         {amount && <span className="amount">{amount}</span>}
       </button>
+      {action}
     </li>
   )
 }

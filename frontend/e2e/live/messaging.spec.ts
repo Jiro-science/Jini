@@ -47,6 +47,23 @@ async function write(page: Page, text: string) {
   await page.getByTestId('message-send').last().click()
 }
 
+/** Le crayon, puis « Nouveau message » ; chaque personne s'ajoute à la ligne « À ». */
+async function newMessage(page: Page, ...people: string[]) {
+  await page.getByTestId('open-new').click()
+  await page.getByTestId('open-new-people').click()
+  const form = page.getByTestId('new-conversation')
+  await addPeople(form, ...people)
+  return form
+}
+
+async function addPeople(form: Locator, ...people: string[]) {
+  for (const person of people) {
+    await form.getByTestId('people-search').fill(person)
+    await form.getByTestId('person-add').filter({ hasText: person }).click()
+  }
+  await expect(form.getByTestId('person-picked')).toHaveCount(people.length)
+}
+
 /** Au téléphone, la conversation cache les listes. */
 async function lists(page: Page, section: 'talks' | 'teams' | 'activity') {
   const back = page.getByTestId('thread-back')
@@ -75,11 +92,7 @@ test('two people talk, live', async ({ browser }, info) => {
   const other = await person(browser, 'commercial')
 
   // Un groupe apparaît chez l'autre sans recharger.
-  await one.getByTestId('open-new').click()
-  const form = one.getByTestId('new-conversation')
-  await form.getByTestId('people-search').fill('mouele')
-  await form.getByLabel('Nadège Mouele').check()
-  await form.getByTestId('as-group').check()
+  const form = await newMessage(one, 'Nadège Mouele', 'Ghislain Mbadinga')
   await form.locator('input[name=conversation-name]').fill(name)
   await form.getByTestId('new-conversation-send').click()
   await expect(inConversation(one)).toBeVisible()
@@ -143,8 +156,9 @@ test('two people talk, live', async ({ browser }, info) => {
 
   // Retirée du groupe, page ouverte : la conversation se ferme, et le message suivant n'arrive pas.
   await one.getByTestId('thread-title').click()
-  await one.getByTestId('remove-person').click()
-  await expect(one.getByTestId('participant')).toHaveCount(1)
+  const members = one.getByTestId('participant')
+  await members.filter({ hasText: 'Mouele' }).getByTestId('remove-person').click()
+  await expect(members).toHaveCount(2)
   await one.getByTestId('dialog-close').click()
   await expect(inConversation(other)).toHaveCount(0)
   await write(one, 'Entre nous')
@@ -157,8 +171,7 @@ test('the unread counter follows on every page', async ({ browser }) => {
   test.setTimeout(120_000)
   const one = await person(browser, 'salarie')
   const other = await person(browser, 'commercial')
-  await one.getByTestId('open-new').click()
-  await one.getByTestId('new-conversation').getByLabel('Nadège Mouele').check()
+  await newMessage(one, 'Nadège Mouele')
   await one.getByTestId('new-conversation-send').click()
   await expect(inConversation(one)).toBeVisible()
 
@@ -178,8 +191,7 @@ test('a reported message reaches the president, without the conversation', async
   const one = await person(browser, 'salarie')
   const other = await person(browser, 'commercial')
   const president = await person(browser, 'president')
-  await one.getByTestId('open-new').click()
-  await one.getByTestId('new-conversation').getByLabel('Nadège Mouele').check()
+  await newMessage(one, 'Nadège Mouele')
   await one.getByTestId('new-conversation-send').click()
   const text = `Propos déplacés ${Date.now()}`
   await write(one, text)
@@ -482,10 +494,7 @@ test('extend a private conversation, then full screen, panel and window', async 
   const other = await person(browser, 'commercial')
   const text = `Avant le partage ${info.project.name} ${Date.now()}`
 
-  await one.getByTestId('open-new').click()
-  const form = one.getByTestId('new-conversation')
-  await form.getByTestId('people-search').fill('mouele')
-  await form.getByLabel('Nadège Mouele').check()
+  const form = await newMessage(one, 'Nadège Mouele')
   await form.getByTestId('new-conversation-send').click()
   await write(one, text)
   await expect(last(one)).toContainText(text)
@@ -493,9 +502,10 @@ test('extend a private conversation, then full screen, panel and window', async 
   // Un nouveau groupe, sans nom ; l'historique choisi est annoncé à l'autre personne.
   await one.getByTestId('open-add-people').click()
   const add = one.getByTestId('add-people')
-  await expect(add.getByTestId('history-none')).toBeChecked()
-  await add.locator('.people-choice input').first().check()
-  await add.getByTestId('history-shared').check()
+  const history = add.getByTestId('history-choice')
+  await expect(history.locator('input[value=none]')).toBeChecked()
+  await add.getByTestId('person-add').first().click()
+  await history.locator('input[value=shared]').check()
   await add.getByTestId('add-people-send').click()
   await expect(one.getByTestId('shared-notice')).toBeVisible()
   await write(one, `Groupe ${text}`)
@@ -553,7 +563,7 @@ test('a team, its private channel, a call to all and the activity feed', async (
   await one.getByTestId('new-team').click()
   const form = one.getByTestId('new-conversation')
   await form.locator('input[name=conversation-name]').fill(name)
-  await form.getByLabel('Nadège Mouele').check()
+  await addPeople(form, 'Nadège Mouele')
   await form.getByTestId('new-conversation-send').click()
   await expect(one.getByTestId('thread-title')).toContainText(name)
 
@@ -561,7 +571,7 @@ test('a team, its private channel, a call to all and the activity feed', async (
   await openTeam(one, name)
   await one.getByTestId('new-channel').click()
   await form.locator('input[name=conversation-name]').fill('Entre propriétaires')
-  await form.getByTestId('channel-private').check()
+  await form.getByTestId('channel-access').locator('input[value=private]').check()
   await form.getByTestId('new-conversation-send').click()
   await expect(one.getByTestId('private-notice')).toBeVisible()
   await openTeam(one, name)

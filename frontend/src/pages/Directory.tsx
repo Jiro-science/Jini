@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import Avatar from '../components/Avatar'
 import DepartureForm from '../components/DepartureForm'
+import FilteredList from '../components/FilteredList'
 import NewItem from '../components/NewItem'
 import { EmployeeForm, SignupLinkForm } from '../components/PeopleForms'
 import OrgChart from '../components/OrgChart'
@@ -15,7 +16,6 @@ import {
 } from '../api'
 import { functionLabel as label } from '../labels'
 import Help from '../components/Help'
-import { matches } from '../search'
 import PageHeader from '../components/PageHeader'
 
 type State =
@@ -68,7 +68,7 @@ export default function Directory() {
                 </NewItem>
               )}
               {state.may.includes('shareholders.register') && (
-                <NewItem label="Inviter par un lien" testId="signup-link-new">
+                <NewItem label="Inviter par un lien" testId="signup-link-new" secondary>
                   {() => <SignupLinkForm />}
                 </NewItem>
               )}
@@ -105,39 +105,62 @@ export default function Directory() {
 }
 
 function Content({ people, departments }: { people: Person[]; departments: Department[] }) {
-  const [search, setSearch] = useState('')
-  const shown = people.filter((p) => matches(search, fullName(p)))
+  const inside = (person: Person, id: string) =>
+    person.functions.some((f) => f.department_id === id)
+  const active = departments
+    .filter((d) => d.active)
+    .toSorted((a, b) => a.name.localeCompare(b.name, 'fr'))
   return (
     <>
       <section className="panel">
         <OrgChart people={people} departments={departments} />
       </section>
       <section className="panel">
-        <div className="directory-head">
-          <h2>Tout le monde</h2>
-          <input
-            type="search"
-            aria-label="Chercher une personne"
-            placeholder="Chercher un nom"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        {shown.length === 0 && <p>Personne à ce nom.</p>}
-        <ul className="people" data-testid="directory">
-          {shown.map((person) => (
+        <h2>Tout le monde</h2>
+        <FilteredList
+          rows={people.toSorted((a, b) => fullName(a).localeCompare(fullName(b), 'fr'))}
+          text={(person) => `${fullName(person)} ${roles(person, departments)}`}
+          placeholder="Chercher un nom"
+          all="Tous"
+          kinds={[
+            ...active.map((d) => ({
+              key: d.id,
+              label: d.name,
+              keeps: (person: Person) => inside(person, d.id),
+            })),
+            {
+              key: 'none',
+              label: 'Sans pôle',
+              keeps: (person) => !active.some((d) => inside(person, d.id)),
+            },
+          ]}
+          others="autres pôles"
+          label="Filtrer par pôle"
+          testId="directory-filters"
+          listTestId="directory"
+          className="people"
+        >
+          {(person) => (
             <li key={person.user_id} data-testid="directory-person">
-              <Avatar person={person} />
+              <Avatar person={person} tint={tintOf(person)} />
               <span>
                 <strong>{fullName(person)}</strong>
                 <small>{roles(person, departments)}</small>
               </span>
             </li>
-          ))}
-        </ul>
+          )}
+        </FilteredList>
       </section>
     </>
   )
+}
+
+/** Mêmes teintes que l'organigramme : Président, directeur général, responsable de pôle. */
+function tintOf(person: Person) {
+  const holds = (fn: string) => person.functions.some((f) => f.function === fn)
+  if (holds('president')) return 'yellow'
+  if (holds('general_manager')) return 'blue'
+  return holds('department_head') ? 'green' : 'neutral'
 }
 
 function roles(person: Person, departments: Department[]): string {

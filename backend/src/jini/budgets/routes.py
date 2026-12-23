@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
 from jini.budgets.models import DepartmentBudget
-from jini.budgets.service import first_day, lines
+from jini.budgets.service import first_day, history, lines
 from jini.db.session import db_session
 from jini.expenses.service import CHAIN, departments_of, heads_of
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
@@ -31,18 +31,36 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
 
 
+class DayOut(BaseModel):
+    day: date
+    amount_xaf: Decimal
+
+
 class BudgetLineOut(BaseModel):
     department_id: uuid.UUID
     department: str
     budget_xaf: Decimal | None
     spent_xaf: Decimal
     level: str
+    days: list[DayOut]
 
 
 class BudgetView(BaseModel):
     month: date
     lines: list[BudgetLineOut]
     can_manage: bool
+
+
+class PastOut(BaseModel):
+    month: date
+    department_id: uuid.UUID
+    department: str
+    budget_xaf: Decimal | None
+    spent_xaf: Decimal
+
+
+class HistoryView(BaseModel):
+    lines: list[PastOut]
 
 
 class BudgetIn(BaseModel):
@@ -60,6 +78,23 @@ class BudgetIn(BaseModel):
         return value
 
 
+def _own(
+    db: Session, request: Request, session: CurrentSession
+) -> tuple[frozenset[Permission], set[uuid.UUID] | None]:
+    """Droits de la personne, et ses pôles si elle ne voit pas tous les budgets (sinon None)."""
+    instant = now(request)
+    permissions = effective_permissions(
+        roles_of(db, session.user_id, instant), session.amr, session.passkey_count
+    )
+    if Permission.BUDGETS_READ_ALL in permissions:
+        return permissions, None
+    return permissions, {
+        d
+        for d in departments_of(db, session.user_id, instant)
+        if session.user_id in heads_of(db, d, instant)
+    }
+
+
 @router.get("/budgets", response_model=BudgetView)
 def view(
     request: Request,
@@ -69,17 +104,12 @@ def view(
 ) -> BudgetView:
     instant = now(request)
     chosen = first_day(month or instant.date())
-    permissions = effective_permissions(
-        roles_of(db, session.user_id, instant), session.amr, session.passkey_count
-    )
-    found = lines(db, chosen, instant, request.app.state.settings)
-    if Permission.BUDGETS_READ_ALL not in permissions:
-        headed = {
-            d
-            for d in departments_of(db, session.user_id, instant)
-            if session.user_id in heads_of(db, d, instant)
-        }
-        found = [line for line in found if line.department_id in headed]
+    permissions, own = _own(db, request, session)
+    found = [
+        line
+        for line in lines(db, chosen, instant, request.app.state.settings)
+        if own is None or line.department_id in own
+    ]
     return BudgetView(
         month=chosen,
         lines=[
@@ -89,10 +119,36 @@ def view(
                 budget_xaf=line.budget_xaf,
                 spent_xaf=line.spent_xaf,
                 level=line.level.value,
+                days=[DayOut(day=d, amount_xaf=a) for d, a in sorted(line.days.items())],
             )
             for line in found
         ],
         can_manage=Permission.BUDGETS_MANAGE in permissions,
+    )
+
+
+@router.get("/budgets/history", response_model=HistoryView)
+def past(
+    request: Request,
+    session: Annotated[CurrentSession, requires(Permission.BUDGETS_READ)],
+    db: DB,
+) -> HistoryView:
+    """Tous les mois, du premier budget saisi au mois en cours, dans le même périmètre."""
+    instant = now(request)
+    _, own = _own(db, request, session)
+    found = history(db, first_day(instant.date()), instant, request.app.state.settings)
+    return HistoryView(
+        lines=[
+            PastOut(
+                month=p.month,
+                department_id=p.department_id,
+                department=p.department,
+                budget_xaf=p.budget_xaf,
+                spent_xaf=p.spent_xaf,
+            )
+            for p in found
+            if own is None or p.department_id in own
+        ]
     )
 
 

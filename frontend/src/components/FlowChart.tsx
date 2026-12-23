@@ -59,8 +59,8 @@ export default function FlowChart({
   const y = (value: number) => HEIGHT - BOTTOM - (value / top) * (HEIGHT - TOP - BOTTOM)
   const last = series.length - 1
   const ongoing = last > 0 && isCurrent(series[last]?.month, today)
-  // Sur téléphone, un mois sur deux suffit quand ils sont serrés.
-  const every = gap < 36 ? 2 : 1
+  // Sur téléphone, quelques mois suffisent quand ils sont serrés.
+  const every = Math.max(1, Math.ceil(36 / gap))
   const lines = [
     { key: 'expenses', label: 'Dépenses', values: series.map((p) => Number(p.expenses_xaf)) },
     { key: 'revenues', label: 'Recettes', values: series.map((p) => Number(p.revenues_xaf)) },

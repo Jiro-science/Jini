@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 
 import { ApiError, createSignupLink, registerEmployee, type Department } from '../api'
-import { formatLongDay } from '../format'
+import { formatDay } from '../format'
+import { Choice, FormFoot, Optional } from './Fields'
 
 // Arrivées (#19) : un lien d'inscription (finance, Président), ou un employé inscrit par
 // l'administrateur technique. Aucun des deux ne donne de pouvoir.
@@ -39,9 +40,7 @@ export function SignupLinkForm() {
     return (
       <div className="form" data-testid="signup-link-url">
         <h2>Le lien est prêt</h2>
-        <p>
-          Envoyez-le à la personne. Il sert une fois, jusqu'au {formatLongDay(link.expires_at)}.
-        </p>
+        <p>Envoyez-le à la personne. Il sert une fois, jusqu'au {formatDay(link.expires_at)}.</p>
         <label>
           Lien d'inscription
           <input readOnly value={full} onFocus={(e) => e.currentTarget.select()} />
@@ -66,21 +65,26 @@ export function SignupLinkForm() {
     <form className="form" onSubmit={(e) => void create(e)} data-testid="signup-link">
       <h2>Inviter par un lien</h2>
       <p>La personne s'inscrit elle-même. Elle n'a aucun accès avant une décision.</p>
-      <label>
-        Pour
-        <select name="purpose" defaultValue="employee">
-          <option value="employee">Un futur collaborateur</option>
-          <option value="shareholder">Un futur associé</option>
-        </select>
-      </label>
-      <label>
-        Note pour vous (facultative)
-        <input name="note" maxLength={160} />
-      </label>
+      <Choice
+        legend="Pour"
+        name="purpose"
+        defaultValue="employee"
+        options={[
+          { value: 'employee', label: 'Un futur collaborateur' },
+          { value: 'shareholder', label: 'Un futur associé' },
+        ]}
+      />
+      <Optional label="Ajouter une note pour vous" testId="signup-note">
+        <label>
+          Note pour vous
+          <input name="note" maxLength={160} />
+        </label>
+      </Optional>
       {failure && <p role="alert">{failure}</p>}
-      <button type="submit" className="button">
-        Créer le lien
-      </button>
+      <FormFoot
+        outcome="Le lien sert une seule fois. Vous l'envoyez vous-même."
+        submit="Créer le lien"
+      />
     </form>
   )
 }
@@ -156,9 +160,7 @@ export function EmployeeForm({
         </select>
       </label>
       {failure && <p role="alert">{failure}</p>}
-      <button type="submit" className="button">
-        Inscrire et inviter
-      </button>
+      <FormFoot outcome="Son invitation partira par mail." submit="Inscrire et inviter" />
     </form>
   )
 }

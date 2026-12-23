@@ -17,10 +17,11 @@ const FOUNDER = [
   'decisions.read',
 ]
 
-async function signIn(page: Page, permissions: string[], givenName?: string) {
+async function signIn(page: Page, permissions: string[], givenName?: string, employed = false) {
   await page.route('**/api/me', (route) =>
     json(route, 200, {
       given_name: givenName ?? null,
+      employed,
       connected_at: '2026-12-18T08:00:00Z',
       session_expires_at: '2026-12-18T20:00:00Z',
       previous_login_at: null,
@@ -137,4 +138,43 @@ test('the menu search finds pages and settings, only those allowed', async ({ pa
     'href',
     '/reglages#depenses/expense_double_validation_xaf',
   )
+})
+
+test('one’s photo or name opens the personal menu', async ({ page }) => {
+  await signIn(page, [...EMPLOYEE, 'payslips.read_own'], 'Awa', true)
+  await page.goto('/')
+  await expect(page.getByTestId('me-sign-out')).toBeHidden()
+  await page.getByTestId('me').click()
+  const menu = page.locator('.menu-list').filter({ visible: true })
+  await expect(menu.getByRole('link')).toHaveText([
+    'Mon compte',
+    'Mes fiches de paie',
+    "Mode d'emploi",
+  ])
+  await expect(page.getByTestId('me-sign-out')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('me-sign-out')).toBeHidden()
+})
+
+test('without motion when the person asks for none', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signIn(page, EMPLOYEE)
+  await page.route('**/api/expenses', (route) =>
+    json(route, 200, {
+      expenses: [],
+      categories: [{ id: 'c-1', name: 'Transport', archived: false }],
+      departments: [{ id: 'd-1', name: 'Opérations' }],
+      can_manage_categories: false,
+    }),
+  )
+  await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  const moving = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => Number(a.effect?.getTiming().duration) > 20)
+      .map((a) => (a instanceof CSSAnimation ? a.animationName : 'transition')),
+  )
+  expect(moving).toEqual([])
 })

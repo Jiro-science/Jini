@@ -539,3 +539,125 @@ def test_only_the_pair_opens_its_history() -> None:
 
 def test_creations_stop_at_the_limit() -> None:
     assert [policy.may_create_more(n, 20).allowed for n in (0, 19, 20)] == [True, True, False]
+
+
+# --- Équipes automatiques (ADR-0056, RG-44) ---
+
+TOP_MANAGER = who("general_manager")
+FINANCE = who("finance")
+HEAD_AND_PARTNER = who("department_head", "founder", dept=TECH, heads=True)
+
+
+@pytest.mark.parametrize(
+    ("person", "entered"),
+    [
+        (EMPLOYEE, {"everyone", "employees", "departments"}),
+        (BOTH, {"everyone", "employees", "shareholders", "departments"}),
+        (who("employee", dept=FINANCE_DEPT), {"everyone", "employees"}),
+        # Un fondateur, même sans fonction, compte parmi les employés et les associés.
+        (FOUNDER, {"everyone", "employees", "shareholders"}),
+        # Seulement associé extérieur : ni « employés », ni un pôle.
+        (OUTSIDER, {"everyone", "shareholders"}),
+        (who("external_shareholder", dept=TECH), {"everyone", "shareholders"}),
+        (PRESIDENT, {"everyone", "employees"}),
+        (NOBODY, set()),
+    ],
+)
+def test_who_enters_by_the_rule(person: Person, entered: set[str]) -> None:
+    for rule in policy.RULES:
+        departments = frozenset({TECH}) if rule == "departments" else frozenset()
+        team = Team("shared", rule=rule, departments=departments)
+        assert in_team(person, team) is (rule in entered), rule
+        # Une trace d'entrée ne donne aucun droit ; un ajout à la main, si.
+        traced = Team("shared", rule=rule, departments=departments, recorded=frozenset({person.id}))
+        assert in_team(person, traced) is (rule in entered), rule
+        added = Team("shared", rule=rule, departments=departments, members=frozenset({person.id}))
+        assert in_team(person, added) is person.member, rule
+
+
+@pytest.mark.parametrize(
+    ("person", "company", "own", "other"),
+    [
+        (PRESIDENT, True, True, True),
+        (TOP_MANAGER, True, True, True),
+        (FINANCE, True, True, True),
+        # Un responsable : son pôle, et rien d'autre.
+        (HEAD, False, True, False),
+        (HEAD_AND_PARTNER, False, True, False),
+        (FOUNDER, False, False, False),
+        (EMPLOYEE, False, False, False),
+        (ADMIN, False, False, False),
+        (OUTSIDER, False, False, False),
+    ],
+)
+def test_who_sets_a_rule(person: Person, company: bool, own: bool, other: bool) -> None:
+    for rule in ("everyone", "employees", "shareholders"):
+        assert policy.may_set_rule(person, rule, ()).allowed is company
+        assert not policy.may_set_rule(person, rule, {TECH}).allowed
+    assert policy.may_set_rule(person, "departments", {TECH}).allowed is own
+    assert policy.may_set_rule(person, "departments", {FINANCE_DEPT}).allowed is other
+    assert policy.may_set_rule(person, "departments", {TECH, FINANCE_DEPT}).allowed is other
+    assert not policy.may_set_rule(person, "departments", ()).allowed
+    assert not policy.may_set_rule(person, "unknown", ()).allowed
+
+
+def test_changing_the_mode_needs_the_team_and_both_rules() -> None:
+    def team(rule: str | None, *owners: Person) -> Team:
+        ids = frozenset(p.id for p in owners)
+        return Team("shared", rule=rule, members=ids, owners=ids)
+
+    assert policy.may_change_rule(PRESIDENT, team(None, PRESIDENT), "everyone").allowed
+    assert policy.may_change_rule(PRESIDENT, team("everyone", PRESIDENT), None).allowed
+    # La direction, sans être propriétaire.
+    assert not policy.may_change_rule(PRESIDENT, team("everyone", EMPLOYEE), None).allowed
+    # Un responsable ne défait pas une règle qu'il n'aurait pas pu poser.
+    assert not policy.may_change_rule(HEAD, team("employees", HEAD), None).allowed
+    assert not policy.may_change_rule(HEAD, team("employees", HEAD), "departments", {TECH}).allowed
+    assert policy.may_change_rule(HEAD, team(None, HEAD), "departments", {TECH}).allowed
+    # Une équipe manuelle le reste entre les mains de ses propriétaires.
+    assert policy.may_change_rule(EMPLOYEE, team(None, EMPLOYEE), None).allowed
+    assert not policy.may_change_rule(EMPLOYEE, team(None, EMPLOYEE), "employees").allowed
+    # Les équipes créées par Jini gardent la leur.
+    assert not policy.may_change_rule(PRESIDENT, COMPANY, "everyone").allowed
+
+
+@pytest.mark.parametrize("team", [COMPANY, DEPARTMENT, Team("shared", rule="employees")])
+def test_an_excluded_person_stays_out(team: Team) -> None:
+    out = replace(team, excluded=frozenset({EMPLOYEE.id}), members=frozenset({EMPLOYEE.id}))
+    assert in_team(EMPLOYEE, team) and not in_team(EMPLOYEE, out)
+    assert not policy.keeps_place(EMPLOYEE, out)
+    assert not policy.may_join_team(EMPLOYEE, out).allowed
+    assert not policy.may_be_removed(EMPLOYEE, team).allowed
+
+
+@pytest.mark.parametrize(
+    ("person", "allowed"),
+    [
+        (PRESIDENT, True),
+        (TOP_MANAGER, True),
+        (FINANCE, True),
+        (HEAD, False),
+        (FOUNDER, False),
+        (ADMIN, False),
+        (EMPLOYEE, False),
+        (OUTSIDER, False),
+    ],
+)
+def test_only_the_direction_excludes(person: Person, allowed: bool) -> None:
+    team = Team("shared", rule="everyone", owners=frozenset({person.id}))
+    assert policy.may_exclude(person, team).allowed is allowed
+    # Il faut être de l'équipe (RG-39), et jamais pour soi.
+    assert not policy.may_exclude(person, SHARED_BY_NOBODY).allowed
+    assert not policy.may_be_excluded(person, person, team).allowed
+
+
+SHARED_BY_NOBODY = Team("shared")
+
+
+def test_exclusion_is_only_for_who_the_rule_places() -> None:
+    by_hand = Team("shared", rule="shareholders", members=frozenset({EMPLOYEE.id}))
+    assert not policy.may_be_excluded(EMPLOYEE, PRESIDENT, by_hand).allowed
+    assert policy.may_be_removed(EMPLOYEE, by_hand).allowed
+    assert policy.may_be_excluded(OUTSIDER, PRESIDENT, by_hand).allowed
+    manual = Team("shared", members=frozenset({EMPLOYEE.id}))
+    assert not policy.may_be_excluded(EMPLOYEE, PRESIDENT, manual).allowed

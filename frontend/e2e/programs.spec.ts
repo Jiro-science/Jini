@@ -3,6 +3,8 @@
 // test_programs.py et test_policies_rounds.py.
 import { expect, test, type Route } from '@playwright/test'
 
+import { choose } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -50,6 +52,7 @@ test('finance creates a program with phases and a round tied to a decision', asy
   await page.getByTestId('program-new').click()
   await page.locator('input[name=program_name]').fill('Flotte de véhicules')
   await page.locator('input[name=program_rationale]').fill('Acheter des taxis')
+  await page.getByTestId('program-phases').click()
   await page.locator('textarea[name=phases]').fill('Phase 1 : deux véhicules\nPhase 2')
   await page.getByTestId('program-submit').click()
   await expect.poll(() => posted.length).toBe(1)
@@ -66,8 +69,9 @@ test('finance creates a program with phases and a round tied to a decision', asy
   await expect(page.locator('select[name=decision_id] option')).toHaveCount(2)
   await page.locator('input[name=round_name]').fill('Levée phase 1')
   await page.locator('select[name=decision_id]').selectOption('d-1')
-  await page.locator('select[name=program_id]').selectOption('p-1')
-  await page.locator('select[name=phase_id]').selectOption('f-1')
+  await page.getByTestId('round-program').click()
+  await choose(page, 'program_id', 'p-1')
+  await choose(page, 'phase_id', 'f-1')
   await page.locator('input[name=reference_price]').fill('10 000')
   await page.locator('input[name=opened_on]').fill('2026-11-02')
   await page.locator('input[name=round_rationale]').fill('Financer la phase 1')

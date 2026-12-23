@@ -39,6 +39,8 @@ class SettingOut(BaseModel):
     value: str | None
     # « jini » si saisi dans Jini, « config » si la valeur vient de la configuration.
     source: str
+    # Valeur de la configuration : celle à laquelle on peut revenir.
+    origin: str | None
 
 
 class ChangeOut(BaseModel):
@@ -85,6 +87,7 @@ def settings_view(
                 choices=list(s.choices),
                 value=_plain(saved.get(s.key, getattr(config, s.key))),
                 source="jini" if s.key in saved else "config",
+                origin=_plain(getattr(config, s.key)),
             )
             for s in CATALOG
         ],

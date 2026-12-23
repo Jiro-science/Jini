@@ -30,12 +30,13 @@ import { Movements, Reports } from '../components/CapitalRegister'
 import RegisterExport from '../components/RegisterExport'
 import TransferForm from '../components/TransferForm'
 import WorkbookPreview from '../components/WorkbookPreview'
-import NewItem from '../components/NewItem'
+import { AmountField, Choice, DateField, FormFoot, Optional, Why } from '../components/Fields'
+import NewItem, { MoreActions } from '../components/NewItem'
 import Help from '../components/Help'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
 import FileDrop from '../components/FileDrop'
-import { formatDay, formatXaf } from '../format'
+import { amountOf, formatDay, formatXaf, isoToday } from '../format'
 import { MOVEMENT_TYPES } from '../labels'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
@@ -243,6 +244,34 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
       </main>
     )
   }
+  const more: Parameters<typeof MoreActions>[0]['items'] = []
+  if (permissions.includes('shareholders.register'))
+    more.push({
+      label: 'Ajouter un associé',
+      testId: 'shareholder-add',
+      form: (closing) => (
+        <ShareholderForm
+          onInvite={closing((body: Parameters<typeof inviteShareholder>[0]) =>
+            run(() => inviteShareholder(body)),
+          )}
+          onRegister={closing((id: string, kind: string) =>
+            run(() => registerShareholder(id, kind)),
+          )}
+        />
+      ),
+    })
+  if (permissions.includes('capital.propose'))
+    more.push({
+      label: 'Importer depuis Excel',
+      testId: 'register-import',
+      form: () => <ImportForm onDone={() => void load()} onError={setFailure} />,
+    })
+  if (permissions.includes('capital.export'))
+    more.push({
+      label: 'Exporter le registre',
+      testId: 'register-export-open',
+      form: () => <RegisterExport />,
+    })
   return (
     <main className="page">
       <PageHeader
@@ -250,29 +279,32 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
         help={<Help section={view.detail ? 'capital-registre' : 'capital'} />}
         lead="Chaque changement du capital, depuis le début. Rien ne s'efface."
         action={
-          permissions.includes('capital.propose') && (
-            <div className="actions">
-              <NewItem label="Céder des actions" testId="transfer-new" secondary>
-                {() => (
-                  <TransferForm
-                    positions={view.positions}
-                    canWrite={canWrite}
-                    onDone={() => void load()}
-                  />
-                )}
-              </NewItem>
-              <NewItem label="Nouveau mouvement" testId="movement-new" failure={failure}>
-                {(closing) => (
-                  <ProposeForm
-                    view={view}
-                    onSubmit={closing((movement: Parameters<typeof proposeMovement>[0]) =>
-                      run(() => proposeMovement(movement)),
-                    )}
-                  />
-                )}
-              </NewItem>
-            </div>
-          )
+          <div className="actions">
+            <MoreActions testId="register-more" failure={failure} items={more} />
+            {permissions.includes('capital.propose') && (
+              <>
+                <NewItem label="Céder des actions" testId="transfer-new" secondary>
+                  {() => (
+                    <TransferForm
+                      positions={view.positions}
+                      canWrite={canWrite}
+                      onDone={() => void load()}
+                    />
+                  )}
+                </NewItem>
+                <NewItem label="Nouveau mouvement" testId="movement-new" failure={failure}>
+                  {(closing) => (
+                    <ProposeForm
+                      view={view}
+                      onSubmit={closing((movement: Parameters<typeof proposeMovement>[0]) =>
+                        run(() => proposeMovement(movement)),
+                      )}
+                    />
+                  )}
+                </NewItem>
+              </>
+            )}
+          </div>
         }
       />
       {failure && (
@@ -283,64 +315,12 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
       <Movements view={view} founder={founder} canWrite={canWrite} failure={failure} run={run} />
 
       {reports.length > 0 && <Reports reports={reports} failure={failure} run={run} />}
-
-      <div className="actions more-actions">
-        {permissions.includes('shareholders.register') && (
-          <NewItem
-            label="Inviter un associé"
-            testId="shareholder-invite-new"
-            failure={failure}
-            secondary
-          >
-            {(closing) => (
-              <InviteForm
-                onSubmit={closing((body: Parameters<typeof inviteShareholder>[0]) =>
-                  run(() => inviteShareholder(body)),
-                )}
-              />
-            )}
-          </NewItem>
-        )}
-        {permissions.includes('shareholders.register') && (
-          <NewItem
-            label="Inscrire un associé"
-            testId="shareholder-register-new"
-            failure={failure}
-            secondary
-          >
-            {(closing) => (
-              <RegisterForm
-                onSubmit={closing((id: string, kind: string) =>
-                  run(() => registerShareholder(id, kind)),
-                )}
-              />
-            )}
-          </NewItem>
-        )}
-        {permissions.includes('capital.propose') && (
-          <NewItem
-            label="Importer depuis Excel"
-            testId="register-import"
-            failure={failure}
-            secondary
-          >
-            {() => <ImportForm onDone={() => void load()} onError={setFailure} />}
-          </NewItem>
-        )}
-        {permissions.includes('capital.export') && (
-          <NewItem
-            label="Exporter le registre"
-            testId="register-export-open"
-            failure={failure}
-            secondary
-          >
-            {() => <RegisterExport />}
-          </NewItem>
-        )}
-      </div>
     </main>
   )
 }
+
+/** « 1 250 000,50 » tel que l'API l'attend. */
+const plain = (text: string) => text.replace(/\s/g, '').replace(',', '.')
 
 function ProposeForm({
   view,
@@ -367,7 +347,7 @@ function ProposeForm({
     currency: 'XAF',
     amount_original: '',
     due_date: '',
-    occurred_on: new Date().toISOString().slice(0, 10),
+    occurred_on: isoToday(),
     rationale: '',
   }))
 
@@ -400,14 +380,14 @@ function ProposeForm({
     const body: Record<string, unknown> = {
       type: form.type,
       shareholder_id: form.shareholder_id,
-      shares: payment ? 0 : Number(form.shares),
+      shares: payment ? 0 : (amountOf(form.shares) ?? 0),
       currency: form.currency,
-      amount_original: form.amount_original || '0',
+      amount_original: plain(form.amount_original) || '0',
       occurred_on: form.occurred_on,
       rationale: form.rationale,
     }
     if (payment) body.subscription_id = form.subscription_id
-    if (form.unit_price && !payment) body.unit_price = form.unit_price
+    if (form.unit_price && !payment) body.unit_price = plain(form.unit_price)
     if (form.type === 'subscription' && form.due_date) body.due_date = form.due_date
     if (form.type === 'share_transfer') body.from_shareholder_id = form.from_shareholder_id
     if (form.type === 'in_kind_contribution' && form.valuation_decision_id)
@@ -424,23 +404,53 @@ function ProposeForm({
 
   return (
     <form className="form" onSubmit={submit} data-testid="movement-propose">
-      <h2>Proposer un mouvement</h2>
-      <label>
-        Type
-        <select value={form.type} onChange={(e) => set('type')(e.target.value)} name="type">
-          {[
-            'subscription',
-            'capital_payment',
-            'share_transfer',
-            'cash_contribution',
-            'in_kind_contribution',
-          ].map((t) => (
-            <option key={t} value={t}>
-              {MOVEMENT_TYPES[t]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <h2>Nouveau mouvement</h2>
+      <Choice
+        legend="Type"
+        name="type"
+        value={form.type}
+        onChange={set('type')}
+        options={[
+          'subscription',
+          'capital_payment',
+          'share_transfer',
+          'cash_contribution',
+          'in_kind_contribution',
+        ].map((t) => ({ value: t, label: MOVEMENT_TYPES[t] ?? t }))}
+      />
+      <AmountField
+        label={payment ? 'Montant versé' : 'Montant'}
+        name="amount_original"
+        value={form.amount_original}
+        onChange={set('amount_original')}
+        currency={form.currency}
+        onCurrency={set('currency')}
+      />
+      {!payment && (
+        <div className="field-row">
+          <label>
+            Nombre d'actions
+            <input
+              required
+              inputMode="numeric"
+              pattern="[0-9 ]*[1-9][0-9 ]*"
+              title="Un nombre d'actions, au moins 1"
+              value={form.shares}
+              onChange={(e) => set('shares')(e.target.value)}
+              name="shares"
+            />
+          </label>
+          <label>
+            Prix par action (facultatif)
+            <input
+              inputMode="decimal"
+              value={form.unit_price}
+              onChange={(e) => set('unit_price')(e.target.value)}
+              name="unit_price"
+            />
+          </label>
+        </div>
+      )}
       <label>
         {form.type === 'share_transfer' ? 'Acquéreur' : 'Associé'}
         <select
@@ -449,7 +459,7 @@ function ProposeForm({
           onChange={(e) => set('shareholder_id')(e.target.value)}
           name="shareholder_id"
         >
-          <option value="">—</option>
+          <option value="">Choisir…</option>
           {shareholders.map((p) => (
             <option key={p.shareholder_id} value={p.shareholder_id ?? ''}>
               {p.name}
@@ -465,7 +475,7 @@ function ProposeForm({
             value={form.from_shareholder_id}
             onChange={(e) => set('from_shareholder_id')(e.target.value)}
           >
-            <option value="">—</option>
+            <option value="">Choisir…</option>
             {positions.map((p) => (
               <option key={p.shareholder_id} value={p.shareholder_id}>
                 {p.name}
@@ -503,7 +513,7 @@ function ProposeForm({
             <option value="">Aucune (cession libre)</option>
             {decisions.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.title} ({d.decided_on})
+                {d.title} ({formatDay(d.decided_on)})
               </option>
             ))}
           </select>
@@ -520,7 +530,7 @@ function ProposeForm({
             <option value="">— (rapport, facture ou devis en justificatif)</option>
             {decisions.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.title} ({d.decided_on})
+                {d.title} ({formatDay(d.decided_on)})
               </option>
             ))}
           </select>
@@ -548,85 +558,38 @@ function ProposeForm({
           </select>
         </label>
       )}
-      {!payment && (
-        <>
-          <label>
-            Nombre d'actions
-            <input
-              required
-              type="number"
-              min={1}
-              value={form.shares}
-              onChange={(e) => set('shares')(e.target.value)}
-              name="shares"
-            />
-          </label>
-          <label>
-            Prix unitaire
-            <input
-              inputMode="decimal"
-              value={form.unit_price}
-              onChange={(e) => set('unit_price')(e.target.value)}
-              name="unit_price"
-            />
-          </label>
-        </>
-      )}
-      <label>
-        Montant
-        <input
-          required
-          inputMode="decimal"
-          value={form.amount_original}
-          onChange={(e) => set('amount_original')(e.target.value)}
-          name="amount_original"
-        />
-      </label>
-      <label>
-        Devise
-        <select value={form.currency} onChange={(e) => set('currency')(e.target.value)}>
-          <option value="XAF">XAF</option>
-          <option value="EUR">EUR (655,957 XAF)</option>
-        </select>
-      </label>
+      <DateField
+        label="Date"
+        name="occurred_on"
+        required
+        value={form.occurred_on}
+        onChange={set('occurred_on')}
+      />
+      <Why
+        placeholder="Ex. : souscription de la deuxième levée"
+        value={form.rationale}
+        onChange={set('rationale')}
+      />
       {form.type === 'subscription' && (
-        <label>
-          Échéance de libération
-          <input
-            type="date"
+        <Optional label="Ajouter une échéance de libération" testId="movement-due">
+          <DateField
+            label="À libérer avant le"
+            name="due_date"
             value={form.due_date}
-            onChange={(e) => set('due_date')(e.target.value)}
+            onChange={set('due_date')}
           />
-        </label>
+        </Optional>
       )}
-      <label>
-        Date
-        <input
-          required
-          type="date"
-          value={form.occurred_on}
-          onChange={(e) => set('occurred_on')(e.target.value)}
-        />
-      </label>
-      <label>
-        Pourquoi
-        <input
-          required
-          minLength={3}
-          maxLength={500}
-          value={form.rationale}
-          onChange={(e) => set('rationale')(e.target.value)}
-          name="rationale"
-        />
-      </label>
       <FileDrop
-        label="Justificatif (avis de virement, reçu)"
+        label="Joindre l'avis de virement ou le reçu"
         onFiles={setFiles}
         testId="movement-files"
       />
-      <button type="submit" className="button">
-        Proposer
-      </button>
+      <FormFoot
+        outcome={`Il comptera une fois validé, après ${view.objection_days} jours sans opposition.`}
+        submit="Proposer le mouvement"
+        testId="movement-submit"
+      />
     </form>
   )
 }
@@ -696,11 +659,13 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
           Échéance, Cédant, Pourquoi. Les lignes retenues deviennent des propositions.
         </small>
       </p>
-      <input
-        type="file"
+      <FileDrop
+        label="Choisir le classeur"
+        hint="Excel (.xlsx)"
         accept=".xlsx"
-        onChange={(e) => void choose(e.currentTarget.files?.[0])}
-        data-testid="import-input"
+        icon="files"
+        onFiles={([file]) => void choose(file)}
+        testId="import-input"
       />
       {rows.length > 0 && (
         <>
@@ -755,77 +720,18 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
   )
 }
 
-// Nouvel associé sans compte : Jini crée le compte et envoie l'invitation ; aucun droit
-// n'est donné tant qu'une décision ou des actions effectives ne le prévoient pas.
-function InviteForm({
-  onSubmit,
+// Ajouter un associé : une personne qui a déjà un compte, ou une nouvelle, à qui Jini crée le
+// compte et envoie l'invitation. Aucun droit n'est donné tant qu'une décision ou des actions
+// effectives ne le prévoient pas.
+function ShareholderForm({
+  onInvite,
+  onRegister,
 }: {
-  onSubmit: (body: Record<string, unknown>) => Promise<boolean>
+  onInvite: (body: Record<string, unknown>) => Promise<boolean>
+  onRegister: (id: string, kind: string) => Promise<boolean>
 }) {
-  const [form, setForm] = useState({
-    given_name: '',
-    family_name: '',
-    email: '',
-    kind: 'external_shareholder',
-  })
-  const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value })
-  return (
-    <form
-      className="form"
-      data-testid="shareholder-invite"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void onSubmit(form).then((ok) => {
-          if (ok) setForm({ ...form, given_name: '', family_name: '', email: '' })
-        })
-      }}
-    >
-      <h2 style={{ margin: 0 }}>Inviter un nouvel associé</h2>
-      <label>
-        Prénom
-        <input
-          name="given_name"
-          required
-          value={form.given_name}
-          onChange={(e) => set('given_name')(e.target.value)}
-        />
-      </label>
-      <label>
-        Nom
-        <input
-          name="family_name"
-          required
-          value={form.family_name}
-          onChange={(e) => set('family_name')(e.target.value)}
-        />
-      </label>
-      <label>
-        Adresse mail
-        <input
-          name="email"
-          type="email"
-          required
-          value={form.email}
-          onChange={(e) => set('email')(e.target.value)}
-        />
-      </label>
-      <label>
-        Type
-        <select name="kind" value={form.kind} onChange={(e) => set('kind')(e.target.value)}>
-          <option value="external_shareholder">Associé extérieur</option>
-          <option value="founder">Fondateur</option>
-        </select>
-      </label>
-      <button type="submit" className="button" data-testid="shareholder-invite-submit">
-        Inviter
-      </button>
-    </form>
-  )
-}
-
-function RegisterForm({ onSubmit }: { onSubmit: (id: string, kind: string) => Promise<boolean> }) {
+  const [known, setKnown] = useState('yes')
   const [people, setPeople] = useState<CapitalPerson[]>([])
-  const [userId, setUserId] = useState('')
   const [kind, setKind] = useState('external_shareholder')
 
   useEffect(() => {
@@ -834,39 +740,81 @@ function RegisterForm({ onSubmit }: { onSubmit: (id: string, kind: string) => Pr
       .catch(() => setPeople([]))
   }, [])
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const text = (name: string) => String(data.get(name) ?? '').trim()
+    if (known === 'yes') void onRegister(text('user_id'), kind)
+    else
+      void onInvite({
+        given_name: text('given_name'),
+        family_name: text('family_name'),
+        email: text('email'),
+        kind,
+      })
+  }
+
   return (
-    <form
-      className="form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void onSubmit(userId, kind).then((ok) => ok && setUserId(''))
-      }}
-      data-testid="shareholder-register"
-    >
-      <h2>Enregistrer un associé</h2>
-      <label>
-        Personne
-        <select required value={userId} onChange={(e) => setUserId(e.target.value)}>
-          <option value="">—</option>
-          {people
-            .filter((p) => !p.shareholder_id)
-            .map((p) => (
-              <option key={p.user_id} value={p.user_id}>
-                {p.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label>
-        Type
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="founder">Fondateur</option>
-          <option value="external_shareholder">Associé extérieur</option>
-        </select>
-      </label>
-      <button type="submit" className="button">
-        Enregistrer
-      </button>
+    <form className="form" onSubmit={submit} data-testid="shareholder-form">
+      <h2>Ajouter un associé</h2>
+      <Choice
+        legend="Cette personne"
+        name="known"
+        cards
+        value={known}
+        onChange={setKnown}
+        options={[
+          { value: 'yes', label: 'A déjà un compte', help: 'Vous la choisissez dans la liste.' },
+          { value: 'no', label: "N'a pas encore de compte", help: 'Elle recevra une invitation.' },
+        ]}
+      />
+      {known === 'yes' ? (
+        <label>
+          Personne
+          <select name="user_id" required defaultValue="">
+            <option value="">Choisir…</option>
+            {people
+              .filter((p) => !p.shareholder_id)
+              .map((p) => (
+                <option key={p.user_id} value={p.user_id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      ) : (
+        <>
+          <div className="field-row">
+            <label>
+              Prénom
+              <input name="given_name" required />
+            </label>
+            <label>
+              Nom
+              <input name="family_name" required />
+            </label>
+          </div>
+          <label>
+            Adresse mail
+            <input name="email" type="email" required />
+          </label>
+        </>
+      )}
+      <Choice
+        legend="Type"
+        name="kind"
+        value={kind}
+        onChange={setKind}
+        options={[
+          { value: 'external_shareholder', label: 'Associé extérieur' },
+          { value: 'founder', label: 'Fondateur' },
+        ]}
+      />
+      <FormFoot
+        outcome="Aucun droit n'est donné avant une décision ou des actions effectives."
+        submit={known === 'yes' ? "Ajouter l'associé" : "Inviter l'associé"}
+        testId="shareholder-submit"
+      />
     </form>
   )
 }

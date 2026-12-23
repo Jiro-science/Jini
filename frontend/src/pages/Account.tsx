@@ -102,7 +102,7 @@ export default function Account() {
               account={state.account}
               onChanged={async () => setState({ type: 'signed-in', account: await fetchAccount() })}
             />
-            <section className="panel">
+            <section className="panel account-security">
               <h2>Connexion et sécurité</h2>
               <dl className="account-rows">
                 <div>
@@ -129,19 +129,22 @@ export default function Account() {
                 />
               )}
               <p className="discreet">
-                Une connexion que vous ne reconnaissez pas ? Prévenez le Président.
+                Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite l'administrateur
+                technique.
               </p>
             </section>
-            {state.account.permissions.includes('payout.own') && <PayoutMethod />}
-            {state.account.permissions.includes('files.read_own') && (
-              <section className="panel" data-testid="account-files">
-                <h2>Mes fichiers</h2>
-                <p>Les reçus et documents que vous avez joints dans Jini.</p>
-                <a className="button secondary" href="/files">
-                  Voir mes fichiers envoyés
-                </a>
-              </section>
-            )}
+            <div className="account-side">
+              {state.account.permissions.includes('payout.own') && <PayoutMethod />}
+              {state.account.permissions.includes('files.read_own') && (
+                <section className="panel" data-testid="account-files">
+                  <h2>Mes fichiers</h2>
+                  <p>Les reçus et documents que vous avez joints dans Jini.</p>
+                  <a className="button secondary" href="/files">
+                    Voir mes fichiers envoyés
+                  </a>
+                </section>
+              )}
+            </div>
             <section className="panel account-leave">
               <div>
                 <h2>Quitter Jini</h2>
@@ -180,26 +183,32 @@ function Profile({ account, onChanged }: { account: AccountData; onChanged: () =
     ...account.functions.map(functionLabel),
     ...account.capacities.map(capacityLabel),
   ].join(', ')
+  const avatar = (
+    <Avatar
+      person={{
+        user_id: account.user_id,
+        given_name: account.given_name ?? '',
+        family_name: account.family_name ?? '',
+        photo: account.photo,
+        functions: [],
+      }}
+      tint="green"
+    />
+  )
   return (
     <section className="panel account-profile">
-      <Avatar
-        person={{
-          user_id: account.user_id,
-          given_name: account.given_name ?? '',
-          family_name: account.family_name ?? '',
-          photo: account.photo,
-          functions: [],
-        }}
-        tint="green"
-      />
+      {account.permissions.includes('files.upload') ? (
+        <PhotoForm present={account.photo !== null} onChanged={onChanged}>
+          {avatar}
+        </PhotoForm>
+      ) : (
+        avatar
+      )}
       <div className="account-who">
         <h2>{name || 'Votre compte'}</h2>
         {roles && <p>{roles}</p>}
         {account.email && <p className="discreet">{account.email}</p>}
       </div>
-      {account.permissions.includes('files.upload') && (
-        <PhotoForm present={account.photo !== null} onChanged={onChanged} />
-      )}
     </section>
   )
 }

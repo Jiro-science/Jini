@@ -3,6 +3,8 @@
 // chaîne) est vérifié par test_expenses.py et test_policies_expenses.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { choose, chooseDay, nextStep } from './forms.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -74,14 +76,16 @@ test('an employee submits an expense with a photo of the receipt', async ({ page
   await page.getByTestId('expense-new').click()
   const form = page.getByTestId('expense-submit')
   await form.locator('input[name=amount]').fill('25 000')
-  await form.locator('input[name=description]').fill('Taxi pour le rendez-vous client')
-  await form.locator('input[name=rationale]').fill('Rendez-vous chez le partenaire')
-  await form.getByRole('combobox', { name: 'Payée par' }).selectOption('employee')
   await page.getByTestId('expense-files').setInputFiles({
     name: 'recu.jpg',
     mimeType: 'image/jpeg',
     buffer: Buffer.from([0xff, 0xd8, 0xff]),
   })
+  await nextStep(page)
+  await form.locator('input[name=description]').fill('Taxi pour le rendez-vous client')
+  await form.locator('input[name=rationale]').fill('Rendez-vous chez le partenaire')
+  await choose(form, 'paid_by', 'employee')
+  await nextStep(page)
   await form.getByRole('button', { name: 'Enregistrer' }).click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]?.body).toMatchObject({
@@ -218,7 +222,8 @@ test('finance marks an approved expense as paid, or cancels it with a reason', a
   await expect(page.getByTestId('expense-payment')).toHaveAttribute('data-payment', 'to_pay')
   await page.getByTestId('expense').getByRole('button').click()
   await page.getByTestId('expense-pay').click()
-  await page.locator('input[name=paid_on]').fill('2026-11-12')
+  await chooseDay(page, 'paid_on', '2026-11-12')
+  await page.getByTestId('expense-pay-reference').click()
   await page.locator('input[name=reference]').fill('VIR-0042')
   await page.getByTestId('expense-pay-confirm').click()
   await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/pay')
@@ -419,8 +424,10 @@ test('a refused expense keeps the window open with what was typed', async ({ pag
   await page.getByTestId('expense-new').click()
   const form = page.getByTestId('expense-submit')
   await form.locator('input[name=amount]').fill('1000')
+  await nextStep(page)
   await form.locator('input[name=description]').fill('Essai')
   await form.locator('input[name=rationale]').fill('Pour voir')
+  await nextStep(page)
   await form.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('datée du futur')
   await expect(form.locator('input[name=description]')).toHaveValue('Essai')

@@ -3,7 +3,7 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 export type MenuEntry = {
   key: string
   label: string
-  help: string
+  help?: string
   mark: ReactNode
   /** Un choix parmi d'autres : retenu ou non. */
   checked?: boolean
@@ -122,7 +122,7 @@ export default function Menu({
             {entry.mark}
             <span>
               <strong>{entry.label}</strong>
-              <small>{entry.help}</small>
+              {entry.help && <small>{entry.help}</small>}
             </span>
           </button>
         ))}

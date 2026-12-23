@@ -3,16 +3,12 @@ import { useEffect, useState } from 'react'
 import { ApiError, fetchPayrollMass, NotSignedInError, type PayrollMass } from '../api'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
-import { formatMonth, formatXaf } from '../format'
+import { MonthPicker } from '../components/Period'
+import { formatMonth, formatXaf, isoToday } from '../format'
 
 // Masse salariale (porteur, 22/12/2026) : la direction, la finance et les fondateurs. Le total
 // et chaque pôle, même d'une personne ; jamais de nom ni de poste. « Autres pôles » : les
 // personnes sans pôle.
-
-function thisMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
 
 type State =
   | { type: 'loading' }
@@ -22,7 +18,7 @@ type State =
   | { type: 'error' }
 
 export default function PayrollMassPage() {
-  const [period, setPeriod] = useState(thisMonth)
+  const [period, setPeriod] = useState(() => isoToday().slice(0, 7))
   const [state, setState] = useState<State>({ type: 'loading' })
 
   useEffect(() => {
@@ -45,18 +41,7 @@ export default function PayrollMassPage() {
         title="Masse salariale"
         help={<Help section="masse-salariale" />}
         lead="Les salaires de base du mois, au total et par pôle."
-        action={
-          <label className="month">
-            <span className="sr-only">Mois</span>
-            <input
-              type="month"
-              value={period}
-              required
-              onChange={(e) => e.target.value && setPeriod(e.target.value)}
-              data-testid="mass-month"
-            />
-          </label>
-        }
+        action={<MonthPicker value={period} onChange={setPeriod} testId="mass-month" />}
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}

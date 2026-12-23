@@ -35,6 +35,7 @@ def _month(day: date) -> str:
 
 def test_new_routes_need_a_session(client: TestClient) -> None:
     assert client.get("/api/monthly-report").status_code == 401
+    assert client.get("/api/monthly-report/closed").status_code == 401
     assert (
         client.get(f"/api/people/{'0' * 8}-0000-0000-0000-{'0' * 12}/departure").status_code == 401
     )
@@ -90,6 +91,13 @@ def test_monthly_report_scopes_and_status(team: Team, app_engine: Engine, settin
     associate = _get(team, team.associate, "/api/monthly-report").json()
     assert associate["detail"] is False and associate["expenses_by_department"] == []
     assert associate["decisions"] == []
+    # Tous les mois clôturés : mêmes droits, et jamais de mois encore ouvert.
+    closed = _get(team, team.associate, "/api/monthly-report/closed").json()
+    assert closed["detail"] is False and closed["expenses_by_department"] == []
+    first_open = closing.first_open(TODAY, 1).isoformat()
+    assert all(p["month"] < first_open for p in closed["series"])
+    assert _get(team, team.founder, "/api/monthly-report/closed").json()["detail"] is True
+    assert _get(team, team.employee, "/api/monthly-report/closed").status_code == 403
     current = _get(team, team.finance, f"/api/monthly-report?month={_month(TODAY)}").json()
     assert current["status"] == "provisional"
     assert _get(team, team.employee, "/api/monthly-report").status_code == 403

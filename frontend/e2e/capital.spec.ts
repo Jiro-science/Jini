@@ -293,6 +293,7 @@ test('finance imports the existing register and proposes the good lines', async 
   })
 
   await page.goto('/capital/registre')
+  await page.getByTestId('register-more').click()
   await page.getByTestId('register-import').click()
   await page.getByTestId('import-input').setInputFiles({
     name: 'registre.xlsx',
@@ -432,6 +433,7 @@ test('finance sets the missing figures, recomputes, then imports the workbook', 
   })
 
   await page.goto('/capital/registre')
+  await page.getByTestId('register-more').click()
   await page.getByTestId('register-import').click()
   await page.getByTestId('import-input').setInputFiles({
     name: 'compta.xlsx',
@@ -447,11 +449,9 @@ test('finance sets the missing figures, recomputes, then imports the workbook', 
   await page.locator('input[name=share_value]').fill('2 000')
   await page.getByTestId('workbook-phase-price').fill('1000')
   await page.locator('input[name=occurred_on]').fill('2025-11-01')
-  await page
-    .getByTestId('workbook-excess')
-    .locator('select')
-    .selectOption('additional_subscription')
-  await page.getByTestId('workbook-excess').locator('input').fill('Décidé en assemblée')
+  const excess = page.getByTestId('workbook-excess')
+  await excess.locator('input[value=additional_subscription]').check()
+  await excess.getByRole('textbox', { name: 'Pourquoi' }).fill('Décidé en assemblée')
   await page.getByTestId('workbook-recompute').click()
   await expect(page.getByTestId('workbook-commit')).toBeEnabled()
   expect(sent.at(-1)).toEqual({

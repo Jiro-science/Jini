@@ -1,3 +1,4 @@
+import { usePreferences } from './prefs'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
@@ -95,6 +96,9 @@ function why(error: unknown): string {
 }
 
 /** Premier message non lu, d'après le nombre annoncé par la liste. */
+/** Les derniers messages sont à l'écran. */
+const atEnd = (area: HTMLElement) => area.scrollHeight - area.scrollTop - area.clientHeight < 120
+
 function firstUnread(messages: Message[], unread: number, me: string): string | null {
   let left = unread
   for (let i = messages.length - 1; i >= 0 && left > 0; i--) {
@@ -170,6 +174,7 @@ export default function Thread({
   const [polling, setPolling] = useState(false)
   const [reminding, setReminding] = useState<Message | null>(null)
   const [view, setView] = useState<View>('talk')
+  const { opening } = usePreferences()
   const scroller = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
@@ -231,14 +236,16 @@ export default function Thread({
         .then((page) => (post ? loadReplies(post).then(() => page) : page))
         .then(
           (page) => {
-            place.current = around ? { kind: 'message', id: id ?? around } : { kind: 'bottom' }
+            const since = around ? null : firstUnread(page.messages, unreadAtOpening.current, me)
+            const goal = around ? (id ?? around) : opening === 'last_read' ? since : null
+            place.current = goal ? { kind: 'message', id: goal } : { kind: 'bottom' }
             setHighlight(id ?? post)
             setMessages(page.messages)
             setReplies((before) => mergeReplies(before, page.replies))
             setNotices(page.notices)
             if (post) unfold(post)
             setMore({ older: page.has_older, newer: page.has_newer })
-            if (!around) setDivider(firstUnread(page.messages, unreadAtOpening.current, me))
+            if (!around) setDivider(since)
             setFailure(null)
           },
           (error: unknown) =>
@@ -249,7 +256,7 @@ export default function Thread({
             ),
         )
     },
-    [load, loadReplies, me, unfold],
+    [load, loadReplies, me, opening, unfold],
   )
 
   useEffect(() => {
@@ -259,12 +266,14 @@ export default function Thread({
     void loadDetail()
   }, [loadDetail])
 
-  // Lu : seulement si les derniers messages sont affichés et la page sous les yeux.
+  // Lu : seulement si les derniers messages sont à l'écran et la page sous les yeux.
   const newest = messages?.at(-1)
   const readUpTo = more.newer ? undefined : newest?.seq
   const read = useRef(0)
   const sayRead = useCallback(() => {
+    const area = scroller.current
     if (!readUpTo || view !== 'talk' || document.hidden || readUpTo <= read.current) return
+    if (area && !atEnd(area)) return
     read.current = readUpTo
     void markRead(line.id, readUpTo, null).then(onChanged, () => undefined)
   }, [line.id, onChanged, readUpTo, view])
@@ -911,7 +920,8 @@ export default function Thread({
             aria-label="Messages"
             onScroll={(event) => {
               const area = event.currentTarget
-              nearBottom.current = area.scrollHeight - area.scrollTop - area.clientHeight < 120
+              nearBottom.current = atEnd(area)
+              sayRead()
               if (area.scrollTop < 80 && more.older) void page('before')
             }}
           >

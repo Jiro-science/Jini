@@ -145,6 +145,9 @@ _Avoid_ : chat, discussion (réservée au fil d'un signalement)
 Ensemble de personnes qui partagent des canaux ; chaque pôle a la sienne, toute personne interne peut en créer d'autres (équipes communes).
 _Avoid_ : pôle (l'unité de l'organisation)
 
+**Équipe automatique** :
+Équipe dont les membres suivent une règle (tout le monde, employés, associés, pôles) ; sinon elle est **manuelle**. Une **exclusion**, décidée par la direction, en écarte une personne qui correspond pourtant à la règle.
+
 **Canal** :
 Conversation d'une équipe, ouverte à tous ses membres, ou **privée** : lisible de ses seuls membres.
 
@@ -262,6 +265,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Conversation, participant | `conversation`, `participant` |
 | Message privé, groupe, canal | `direct`, `group`, `channel` |
 | Équipe | `team` |
+| Règle d'une équipe ; exclure, réintégrer | `rule` ; `exclude`, `readmit` |
 | Message, mention, carte | `message`, `mention`, `card` |
 | Message signalé | `message_report` |
 | Citation, réaction, fil | `reply`, `reaction`, `thread` |
@@ -290,6 +294,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Engagement récurrent | actif → `active` ; suspendu → `suspended` ; arrêté → `stopped` |
 | Bien (état) | neuf → `new` ; bon → `good` ; à réparer → `needs_repair` ; hors service → `out_of_service` ; vendu → `sold` |
 | Bien (origine) | achat → `purchase` ; don → `donation` ; apport en nature → `in_kind_contribution` |
+| Étape d'un objectif (« déclinaison » dans la SPEC) | `objective_item` |
 | Objectif (statut) | à faire → `to_do` ; en cours → `in_progress` ; bloqué → `blocked` ; atteint → `achieved` ; abandonné → `abandoned` |
 | Objectif (priorité) | basse → `low` ; moyenne → `medium` ; haute → `high` ; urgente → `urgent` |
 | Confidentialité | tous → `all` ; direction et associés → `management_and_shareholders` ; fondateurs → `founders` |

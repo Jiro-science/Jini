@@ -1,73 +1,90 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
-import { ApiError, fetchMonthlyReport, NotSignedInError, type MonthlyReport } from '../api'
+import {
+  ApiError,
+  fetchClosedReport,
+  fetchMonthlyReport,
+  NotSignedInError,
+  type ClosedReport,
+  type MonthlyReport,
+} from '../api'
 import Bars from '../components/Bars'
+import DayLine from '../components/DayLine'
 import FlowChart from '../components/FlowChart'
 import Help from '../components/Help'
 import KeyFigure from '../components/KeyFigure'
-import { formatLongDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
+import { PeriodChoice } from '../components/Period'
+import { Facts } from '../components/Totals'
+import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
 
-// Rapport mensuel (SPEC §6.C, §4.5) : dépenses approuvées (mois de rattachement) et recettes,
-// par catégorie, sur douze mois. Provisoire tant que le mois est ouvert, définitif après sa
-// clôture. Un associé voit les totaux et les catégories ; fondateurs, Président et finance voient
-// aussi les pôles et les décisions du mois.
-
-const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
-
-function at(month: string): Date {
-  return new Date(`${month.slice(0, 10)}T12:00:00`)
-}
+// Rapport mensuel (SPEC §6.C, §4.5) : dépenses approuvées (mois de rattachement) et recettes, par
+// catégorie. Un seul mois : provisoire tant qu'il est ouvert, définitif après sa clôture. Tous les
+// mois : ceux qui sont clôturés. Un associé voit les totaux et les catégories ; fondateurs,
+// Président et finance voient aussi les pôles, le jour par jour et les décisions du mois.
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; report: MonthlyReport }
+  | { type: 'month'; report: MonthlyReport }
+  | { type: 'closed'; report: ClosedReport }
   | { type: 'signed-out' }
   | { type: 'forbidden' }
   | { type: 'error' }
 
+/** « mai » et « novembre 2026 », ou « novembre 2025 » si l'année change. */
+function between(first: string, last: string): string {
+  const same = first.slice(0, 4) === last.slice(0, 4)
+  const start = same ? monthName(first) : formatMonth(first).toLowerCase()
+  const end = formatMonth(last).toLowerCase()
+  if (first === last) return end
+  return `${/^[ao]/.test(start) ? "d'" : 'de '}${start} à ${end}`
+}
+
 export default function MonthlyReportPage() {
-  const [month, setMonth] = useState<string | null>(null)
+  const current = isoToday().slice(0, 7)
+  // Au départ, le mois écoulé, comme l'avis du 1er du mois.
+  const [month, setMonth] = useState<string | null>(monthAfter(current, -1))
   const [state, setState] = useState<State>({ type: 'loading' })
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchMonthlyReport(month, controller.signal)
-      .then((report) => setState({ type: 'ready', report }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    const found: Promise<State> = month
+      ? fetchMonthlyReport(month, controller.signal).then((report) => ({ type: 'month', report }))
+      : fetchClosedReport(controller.signal).then((report) => ({ type: 'closed', report }))
+    found.then(setState).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [month])
 
+  const series = state.type === 'closed' ? state.report.series.map((p) => p.month.slice(0, 7)) : []
+  const [first] = series
+  const last = series.at(-1)
   return (
     <main className="page">
       <PageHeader
         title="Rapport mensuel"
         help={<Help section="rapport" />}
-        lead={state.type === 'ready' ? MONTH.format(at(state.report.month)) : undefined}
+        lead={
+          state.type === 'month'
+            ? formatMonth(state.report.month.slice(0, 7))
+            : first && last
+              ? `Les mois clôturés, ${between(first, last)}`
+              : undefined
+        }
         action={
-          state.type === 'ready' && (
-            <div className="month-choice">
-              <span
-                className={state.report.status === 'final' ? 'pill ok' : 'pill attente'}
-                data-testid="report-status"
-              >
-                {state.report.status === 'final'
-                  ? 'Définitif'
-                  : `Provisoire, clôture le ${formatLongDay(state.report.closes_on)}`}
-              </span>
-              <input
-                type="month"
-                name="month"
-                aria-label="Mois"
-                value={state.report.month.slice(0, 7)}
-                onChange={(e) => e.target.value && setMonth(e.target.value)}
-              />
-            </div>
+          state.type === 'month' && (
+            <span
+              className={state.report.status === 'final' ? 'pill ok' : 'pill attente'}
+              data-testid="report-status"
+            >
+              {state.report.status === 'final'
+                ? 'Définitif'
+                : `Provisoire, clôture le ${formatDay(state.report.closes_on)}`}
+            </span>
           )
         }
       />
@@ -75,59 +92,81 @@ export default function MonthlyReportPage() {
       {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
       {state.type === 'forbidden' && <p role="alert">Le rapport ne vous est pas ouvert.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
-      {state.type === 'ready' && <Report report={state.report} />}
+      {(state.type === 'month' || state.type === 'closed') && (
+        <PeriodChoice
+          month={month}
+          onChange={setMonth}
+          start={monthAfter(current, -1)}
+          max={current}
+          testId="report-period"
+        />
+      )}
+      {state.type === 'month' && <OneReport report={state.report} />}
+      {state.type === 'closed' && <Closed report={state.report} />}
     </main>
   )
 }
 
-/** Les mois d'avant la première écriture sont vides : ils n'apprennent rien, on les retire. */
-function sinceStart(series: MonthlyReport['series']): MonthlyReport['series'] {
-  const first = series.findIndex((p) => Number(p.revenues_xaf) > 0 || Number(p.expenses_xaf) > 0)
-  return first <= 0 ? series : series.slice(Math.min(first, series.length - 2))
+function Totals({ report, months }: { report: ClosedReport; months?: number }) {
+  const balance = Number(report.revenues_xaf) - Number(report.expenses_xaf)
+  const over = months ? `, ${months} mois` : ''
+  return (
+    <div className="key-figures" data-testid="report-totals">
+      <KeyFigure
+        icon="income"
+        tone="ok"
+        label={`Recettes${over}`}
+        value={formatXaf(report.revenues_xaf)}
+      />
+      <KeyFigure
+        icon="outcome"
+        tone="info"
+        label={`Dépenses approuvées${over}`}
+        value={formatXaf(report.expenses_xaf)}
+      />
+      <KeyFigure
+        icon="finances"
+        tone={balance < 0 ? 'ko' : 'attente'}
+        label={months ? 'Solde cumulé' : 'Solde du mois'}
+        value={formatXaf(balance)}
+      />
+    </div>
+  )
 }
 
-function Report({ report }: { report: MonthlyReport }) {
-  const series = sinceStart(report.series)
-  const balance = Number(report.revenues_xaf) - Number(report.expenses_xaf)
+function OneReport({ report }: { report: MonthlyReport }) {
+  const month = report.month.slice(0, 7)
   return (
     <>
-      <div className="key-figures" data-testid="report-totals">
-        <KeyFigure
-          icon="income"
-          tone="ok"
-          label="Recettes"
-          value={formatXaf(report.revenues_xaf)}
-        />
-        <KeyFigure
-          icon="outcome"
-          tone="info"
-          label="Dépenses approuvées"
-          value={formatXaf(report.expenses_xaf)}
-        />
-        <KeyFigure
-          icon="finances"
-          tone={balance < 0 ? 'ko' : 'attente'}
-          label="Solde du mois"
-          value={formatXaf(balance)}
-        />
-      </div>
-      <section className="panel">
-        <h2>{series.length > 1 ? `Les ${series.length} derniers mois` : 'Ce mois-ci'}</h2>
-        <FlowChart series={series} testId="report-chart" />
-      </section>
-      <div className="breakdowns">
-        <Breakdown title="Dépenses par catégorie" rows={report.expenses_by_category} />
-        <Breakdown
-          title="Recettes par catégorie"
-          revenue
-          rows={report.revenues_by_category.map((row) => ({
-            ...row,
-            label: REVENUE_LABELS[row.label] ?? row.label,
-          }))}
-        />
-        {report.detail && (
-          <Breakdown title="Dépenses par pôle" rows={report.expenses_by_department} />
-        )}
+      <Totals report={report} />
+      {report.detail && (
+        <section className="panel">
+          <h2>{`${formatMonth(month)}, jour par jour`}</h2>
+          <p className="discreet">
+            Le total cumulé des recettes et des dépenses depuis le 1er {monthName(month)}. Une
+            recette se saisit pour le mois entier : elle compte dès le 1er.
+          </p>
+          <DayLine
+            month={month}
+            label={`Recettes et dépenses cumulées de ${monthName(month)}`}
+            cumulative
+            series={[
+              {
+                label: 'Recettes',
+                tone: 'income',
+                rows: [{ day: `${month}-01`, amount: Number(report.revenues_xaf) }],
+              },
+              {
+                label: 'Dépenses',
+                tone: 'spending',
+                rows: report.days.map((d) => ({ day: d.day, amount: Number(d.expenses_xaf) })),
+              },
+            ]}
+            testId="report-days"
+          />
+        </section>
+      )}
+      <Breakdowns report={report}>
         {report.decisions.length > 0 && (
           <section className="panel">
             <h2>Décisions du mois</h2>
@@ -138,8 +177,73 @@ function Report({ report }: { report: MonthlyReport }) {
             </ul>
           </section>
         )}
-      </div>
+      </Breakdowns>
     </>
+  )
+}
+
+function Closed({ report }: { report: ClosedReport }) {
+  const months = report.series.map((p) => ({
+    month: p.month.slice(0, 7),
+    spent: Number(p.expenses_xaf),
+    balance: Number(p.revenues_xaf) - Number(p.expenses_xaf),
+  }))
+  const [first] = months
+  if (!first) return <p data-testid="report-none">Aucun mois clôturé pour le moment.</p>
+  const best = months.reduce((a, b) => (b.balance > a.balance ? b : a), first)
+  const heaviest = months.reduce((a, b) => (b.spent > a.spent ? b : a), first)
+  const average = months.reduce((sum, m) => sum + m.balance, 0) / months.length
+  return (
+    <>
+      <Totals report={report} months={months.length} />
+      <Facts
+        testId="report-highlights"
+        facts={[
+          {
+            label: 'Meilleur mois',
+            value: formatMonth(best.month),
+            note: `solde de ${formatXaf(best.balance)}`,
+          },
+          {
+            label: 'Mois le plus dépensier',
+            value: formatMonth(heaviest.month),
+            note: `${formatXaf(heaviest.spent)} de dépenses`,
+          },
+          {
+            label: 'Solde moyen par mois',
+            value: formatXaf(average),
+            note:
+              months.length === 1 ? 'sur le seul mois clôturé' : `sur les ${months.length} mois`,
+          },
+        ]}
+      />
+      <section className="panel">
+        <h2>Recettes et dépenses, mois par mois</h2>
+        {/* Trois ans au plus : au-delà, la courbe ne se lit plus. */}
+        <FlowChart series={report.series.slice(-36)} testId="report-chart" />
+      </section>
+      <Breakdowns report={report} />
+    </>
+  )
+}
+
+function Breakdowns({ report, children }: { report: ClosedReport; children?: ReactNode }) {
+  return (
+    <div className="breakdowns">
+      <Breakdown title="Dépenses par catégorie" rows={report.expenses_by_category} />
+      <Breakdown
+        title="Recettes par catégorie"
+        revenue
+        rows={report.revenues_by_category.map((row) => ({
+          ...row,
+          label: REVENUE_LABELS[row.label] ?? row.label,
+        }))}
+      />
+      {report.detail && (
+        <Breakdown title="Dépenses par pôle" rows={report.expenses_by_department} />
+      )}
+      {children}
+    </div>
   )
 }
 
@@ -149,7 +253,7 @@ const REVENUE_LABELS: Record<string, string> = {
   other: 'Autres',
 }
 
-// De la plus grande à la plus petite ; chaque barre est la part du total du mois.
+// De la plus grande à la plus petite ; chaque barre est la part du total.
 function Breakdown({
   title,
   rows,
@@ -165,7 +269,7 @@ function Breakdown({
     <section className="panel">
       <h2>{title}</h2>
       {sorted.length === 0 ? (
-        <p>Rien ce mois-ci.</p>
+        <p>Rien sur la période.</p>
       ) : (
         <Bars
           tone={revenue ? 'green' : 'blue'}

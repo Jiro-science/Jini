@@ -117,7 +117,7 @@ test('an employee signs after an explicit consent', async ({ page }) => {
     return json(route, 200, { sent: [], to_sign: [REQUEST], can_send: false })
   })
   await page.goto('/signatures')
-  await page.getByTestId('signature').getByRole('button').click()
+  await page.getByTestId('signature').locator('.record').click()
   await page.getByTestId('signature-sign').click()
   await expect(page.getByTestId('pdf')).toBeVisible()
   await expect(page.getByText('Encore 2 champs à remplir.')).toBeVisible()

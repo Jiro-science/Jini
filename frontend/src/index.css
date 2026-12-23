@@ -229,17 +229,12 @@ a:hover {
   cursor: pointer;
 }
 
-.sidebar .nav-link .icon:first-child {
-  color: var(--discret);
-}
-
 .sidebar .nav-link:hover {
   background: var(--surface-douce);
   color: var(--texte);
 }
 
-.sidebar .nav-link[aria-current='page'],
-.sidebar .nav-link[aria-current='page'] .icon:first-child {
+.sidebar .nav-link[aria-current='page'] {
   color: var(--sur-actif);
 }
 
@@ -250,8 +245,23 @@ a:hover {
 
 .nav-group ul .nav-link {
   min-height: 2.5rem;
-  padding-left: 2.95rem;
+  padding-left: 3.5rem;
+  font-size: 14px;
   font-weight: 500;
+}
+
+/* Les parties du menu : « Au quotidien », « Argent et capital »… */
+.sidebar h2 {
+  margin: 0.9rem 0 0.2rem;
+  padding: 0 0.75rem;
+  color: var(--discret);
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.nav-scroll > section:first-child h2 {
+  margin-top: 0.3rem;
 }
 
 .search-box {
@@ -408,14 +418,13 @@ a:hover {
     display: flex;
     flex-direction: column;
     height: 100vh;
-    overflow-y: auto;
     border-right: 1px solid var(--ligne);
     border-bottom: 0;
   }
 
   .sidebar .brand {
     flex: none;
-    margin: 1.1rem 1.4rem 1.3rem;
+    margin: 0.9rem 1.4rem 0.9rem;
   }
 
   .sidebar nav,
@@ -432,16 +441,70 @@ a:hover {
     gap: 0.15rem;
   }
 
+  .sidebar nav:not(.rail) {
+    min-height: 0;
+    padding-bottom: 0.6rem;
+  }
+
+  .nav-pages:not([hidden]) {
+    min-height: 0;
+  }
+
+  /* Le milieu défile, « Moi » reste en bas. Le fondu ne couvre du texte que s'il y a une suite. */
+  .nav-scroll {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 1.4rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .nav-scroll::after {
+    content: '';
+    position: sticky;
+    bottom: -1.4rem;
+    display: block;
+    height: 1.4rem;
+    margin-bottom: -1.4rem;
+    background: linear-gradient(transparent, var(--surface));
+    pointer-events: none;
+  }
+
   .sidebar .nav-link {
-    min-height: 2.7rem;
+    min-height: 2.45rem;
+    padding-block: 0.2rem;
   }
 
   .nav-group ul .nav-link {
-    min-height: 2.25rem;
+    min-height: 1.95rem;
   }
 
   .nav-personal {
-    margin-top: auto;
+    flex: none;
+    margin-top: 0;
+    padding-top: 0.5rem;
+  }
+
+  .nav-personal h2 {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .nav-personal > div {
+    display: flex;
+    gap: 0.2rem;
+  }
+
+  .sidebar .nav-personal .nav-link {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    justify-content: flex-start;
+    padding: 0.35rem 0.1rem;
+    font-size: 0.78rem;
+    line-height: 1.2;
+    text-align: center;
   }
 
   .bottom-bar {
@@ -492,8 +555,22 @@ a:hover {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 0.2rem;
-    padding: 0 0.35rem 0.75rem;
+    gap: 0.1rem;
+    padding: 0 0.35rem 0.5rem;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .rail > [role='group'] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .rail > [role='group']:not(:empty) + [role='group']:not(:empty) {
+    margin-top: 0.3rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid var(--ligne);
   }
 
   .rail a {
@@ -502,7 +579,7 @@ a:hover {
     flex-direction: column;
     align-items: center;
     gap: 0.15rem;
-    padding: 0.45rem 0.15rem;
+    padding: 0.3rem 0.15rem;
     border-radius: var(--rayon);
     color: var(--discret);
     font-size: 0.74rem;
@@ -585,24 +662,38 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
   color: var(--texte);
+  font: inherit;
   line-height: 1.3;
-  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
 }
 
-.avatar {
-  display: grid;
+.me:hover {
+  background: var(--surface-douce);
+}
+
+.me .portrait {
   width: 2.6rem;
   height: 2.6rem;
-  border-radius: 50%;
+  font-size: 0.95rem;
+}
+
+.portrait.solid {
   background: var(--primaire);
   color: var(--sur-primaire);
-  font-weight: 700;
-  place-items: center;
+}
+
+.me strong,
+.me small {
+  display: block;
 }
 
 .me strong {
-  display: block;
   font-weight: 700;
 }
 
@@ -2437,7 +2528,8 @@ figure.charts {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     animation: none !important;
     transition: none !important;
   }
@@ -2449,16 +2541,6 @@ figure.charts {
 }
 
 /* Paie et modèles (ADR-0048). */
-.page-header input[type='month'] {
-  min-height: 2.75rem;
-  padding: 0 0.85rem;
-  border: 1px solid var(--ligne);
-  border-radius: 0.6rem;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
-}
-
 .exchange {
   display: grid;
   gap: 1rem;
@@ -2830,14 +2912,6 @@ i.swatch[class*='person'] {
 
 .spending {
   --teinte: var(--serie-1);
-}
-
-.month-line .curve {
-  fill: none;
-  stroke: var(--teinte);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
 }
 
 .month-line .curve.ongoing {

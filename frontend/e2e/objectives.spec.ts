@@ -54,6 +54,7 @@ test('management creates an objective; a member moves it forward', async ({ page
   const form = page.getByTestId('objective-create')
   await form.locator('input[name=title]').fill('Ouvrir Port-Gentil')
   await form.locator('input[name=rationale]').fill('Deuxième ville du pays')
+  await page.getByTestId('objective-steps').click()
   await form.locator('textarea[name=items]').fill('Recruter un responsable\nTrouver un local')
   await page.getByTestId('objective-create-submit').click()
   await expect.poll(() => calls.length).toBe(1)

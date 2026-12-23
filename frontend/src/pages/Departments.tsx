@@ -9,6 +9,7 @@ import {
   type Department,
 } from '../api'
 import Dialog from '../components/Dialog'
+import { FormFoot, Why } from '../components/Fields'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import { Row } from '../components/Records'
@@ -136,7 +137,7 @@ function CreateForm({ onCreate }: { onCreate: (name: string, why: string) => Pro
   return (
     <form className="form" onSubmit={submit} data-testid="department-create">
       <h2>Nouveau pôle</h2>
-      <label>
+      <label className="lead-field">
         Nom
         <input
           value={name}
@@ -145,25 +146,16 @@ function CreateForm({ onCreate }: { onCreate: (name: string, why: string) => Pro
           minLength={2}
           maxLength={80}
           name="name"
+          placeholder="Ex. : Commercial"
+          data-first
         />
       </label>
-      <label>
-        Pourquoi
-        <input
-          value={why}
-          onChange={(e) => setWhy(e.target.value)}
-          required
-          minLength={3}
-          maxLength={500}
-          name="rationale"
-        />
-      </label>
-      <small>
-        Pas de donnée personnelle dans le « pourquoi » : il est conservé dans le journal d'audit.
-      </small>
-      <button type="submit" className="button">
-        Créer
-      </button>
+      <Why value={why} onChange={setWhy} />
+      <FormFoot
+        outcome="Le « pourquoi » reste dans le journal : n'y mettez aucune donnée personnelle."
+        submit="Créer le pôle"
+        testId="department-submit"
+      />
     </form>
   )
 }
@@ -223,17 +215,8 @@ function DepartmentRow({
                 maxLength={80}
               />
             </label>
-            <label>
-              Pourquoi
-              <input
-                value={why}
-                onChange={(e) => setWhy(e.target.value)}
-                required
-                minLength={3}
-                maxLength={500}
-              />
-            </label>
-            <div className="actions">
+            <Why value={why} onChange={setWhy} />
+            <FormFoot submit="Renommer" disabled={name.trim() === department.name}>
               <button
                 type="button"
                 className="button secondary"
@@ -243,10 +226,7 @@ function DepartmentRow({
               >
                 {department.active ? 'Désactiver' : 'Réactiver'}
               </button>
-              <button type="submit" className="button" disabled={name.trim() === department.name}>
-                Renommer
-              </button>
-            </div>
+            </FormFoot>
           </form>
         </Dialog>
       )}

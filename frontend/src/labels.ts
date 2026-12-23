@@ -1,3 +1,5 @@
+import { formatXaf } from './format'
+
 // Libellés affichés des fonctions et qualités (GLOSSARY.md). Une valeur inconnue s'affiche telle
 // quelle plutôt que de disparaître.
 
@@ -58,6 +60,54 @@ export const STATUTE_LABELS: Record<string, string> = {
   pact_duration_years: 'Durée du pacte d’associés (années)',
 }
 
+// Répartition validée par le porteur (23/12/2026) ; une clé absente d'ici s'affiche sous « Autres ».
+export const STATUTE_GROUPS: { title: string; keys: string[] }[] = [
+  {
+    title: 'Actions et cessions',
+    keys: [
+      'principal_founder_status',
+      'share_categories',
+      'transfer_between_shareholders',
+      'inalienability_end',
+      'third_party_approval_majority',
+      'buyer_joins_pact',
+      'preemption_order',
+      'preemption_days',
+      'tag_along',
+      'drag_along_threshold',
+      'heirs_opposition_days',
+    ],
+  },
+  {
+    title: 'Décisions et votes',
+    keys: [
+      'ordinary_decision_majority',
+      'extraordinary_decision_majority',
+      'extraordinary_quorum_first_call',
+      'extraordinary_quorum_second_call',
+      'written_consultation_min_days',
+      'written_consultation_no_answer',
+      'founders_objection_days',
+      'guarantee_approval_majority',
+    ],
+  },
+  {
+    title: 'Capital et libération',
+    keys: [
+      'capital_increase_rule',
+      'in_kind_valuation',
+      'initial_payment_minimum',
+      'payment_deadline_years',
+    ],
+  },
+  {
+    title: 'Réserves et dividendes',
+    keys: ['legal_reserve_rate', 'legal_reserve_cap', 'dividend_rule'],
+  },
+  { title: 'Président', keys: ['president_election', 'president_term_years'] },
+  { title: "Pacte d'associés", keys: ['non_compete_years', 'pact_duration_years'] },
+]
+
 export const CHOICE_LABELS: Record<string, string> = {
   free: 'Libre',
   approval: 'Soumise à agrément',
@@ -87,37 +137,53 @@ export const CHOICE_LABELS: Record<string, string> = {
 export const SETTING_GROUPS: {
   id: string
   title: string
+  /** Les petits groupes, dans l'ordre ; une clé oubliée ici s'affiche à la fin. */
+  parts: { title: string; keys: string[] }[]
   settings: Record<string, [string, string]>
 }[] = [
   {
     id: 'depenses',
     title: 'Dépenses',
+    parts: [
+      { title: 'Validation', keys: ['expense_double_validation_xaf'] },
+      {
+        title: 'Justificatifs',
+        keys: [
+          'expense_receipt_author_days',
+          'expense_receipt_validator_days',
+          'payment_requires_receipt',
+        ],
+      },
+      { title: 'Associés extérieurs', keys: ['expense_shareholder_detail_xaf'] },
+    ],
     settings: {
       expense_double_validation_xaf: [
         'Seuil de double validation',
-        'Au-dessus, une seconde personne valide la dépense.',
+        'Au-dessus, une deuxième personne valide.',
       ],
-      expense_receipt_author_days: [
-        "Justificatif manquant : rappel à l'auteur",
-        'Nombre de jours avant le premier mail.',
-      ],
+      expense_receipt_author_days: ["Rappel à l'auteur", 'Quand le justificatif manque.'],
       expense_receipt_validator_days: [
-        'Justificatif manquant : rappel au valideur',
-        'Doit venir après le rappel à l’auteur.',
+        'Rappel au valideur',
+        'Après le rappel à l’auteur, si le justificatif manque.',
       ],
       expense_shareholder_detail_xaf: [
-        'Détail montré aux associés extérieurs',
-        'Au-dessus de ce montant, ils voient le détail ; en dessous, seulement les totaux.',
+        'Détail des dépenses visible',
+        'À partir de ce montant ; en dessous, les totaux.',
       ],
       payment_requires_receipt: [
-        'Pas de paiement sans justificatif',
-        'Une dépense ne se marque payée que si une pièce est jointe.',
+        'Exiger un justificatif pour payer',
+        'Sinon, on peut payer et joindre la pièce après.',
       ],
     },
   },
   {
     id: 'finances',
-    title: 'Engagements, prêts et clôture',
+    title: 'Engagements, prêts, clôture',
+    parts: [
+      { title: 'Engagements', keys: ['commitment_lead_days'] },
+      { title: 'Prêts', keys: ['loan_interest_needs_president'] },
+      { title: 'Clôture', keys: ['closing_lag_months'] },
+    ],
     settings: {
       commitment_lead_days: [
         "Dépense d'un engagement créée à l'avance",
@@ -133,6 +199,10 @@ export const SETTING_GROUPS: {
   {
     id: 'signature',
     title: 'Signature',
+    parts: [
+      { title: 'Demandes', keys: ['signature_max_days', 'signature_reminder_days'] },
+      { title: 'Code par mail', keys: ['signature_otp_minutes', 'signature_otp_attempts'] },
+    ],
     settings: {
       signature_max_days: ["Durée maximale d'une demande", 'Ensuite, la demande expire.'],
       signature_reminder_days: [
@@ -149,6 +219,10 @@ export const SETTING_GROUPS: {
   {
     id: 'entreprise',
     title: 'Entreprise et arrivées',
+    parts: [
+      { title: 'Société', keys: ['company_name', 'company_address', 'company_rccm'] },
+      { title: 'Arrivées', keys: ['signup_link_days'] },
+    ],
     settings: {
       company_name: ['Nom de la société', 'Repris dans les actes remplis par Jini.'],
       company_address: ['Siège de la société', 'Repris dans les actes remplis par Jini.'],
@@ -158,7 +232,11 @@ export const SETTING_GROUPS: {
   },
   {
     id: 'documents',
-    title: 'Documents, fichiers et patrimoine',
+    title: 'Documents et patrimoine',
+    parts: [
+      { title: 'Documents et fichiers', keys: ['vault_expiry_alert_days', 'file_max_mb'] },
+      { title: 'Patrimoine', keys: ['asset_managers'] },
+    ],
     settings: {
       vault_expiry_alert_days: [
         "Alerte avant l'échéance d'un document",
@@ -170,7 +248,14 @@ export const SETTING_GROUPS: {
   },
   {
     id: 'signalements',
-    title: 'Signalements et données personnelles',
+    title: 'Signalements et données',
+    parts: [
+      {
+        title: 'Signalements',
+        keys: ['capital_report_window_days', 'report_reminder_days', 'report_escalation_days'],
+      },
+      { title: 'Données personnelles', keys: ['privacy_contact_email'] },
+    ],
     settings: {
       capital_report_window_days: [
         'Délai pour signaler une ligne du capital',
@@ -202,9 +287,18 @@ export function settingHelp(key: string): string | undefined {
   return SETTINGS[key]?.[1]
 }
 
+/** Ce que la nouvelle valeur changera, quand une phrase vraie peut le dire. */
+export function settingOutcome(key: string, shown: string): string | undefined {
+  if (key === 'expense_double_validation_xaf')
+    return `Les dépenses de plus de ${shown} demanderont une deuxième validation.`
+  if (key === 'expense_shareholder_detail_xaf')
+    return `Les associés extérieurs verront le détail à partir de ${shown}.`
+  return undefined
+}
+
 export function settingValue(kind: string, value: string | null): string {
   if (value === null) return 'À définir'
-  if (kind === 'xaf') return `${new Intl.NumberFormat('fr-FR').format(Number(value))} XAF`
+  if (kind === 'xaf') return formatXaf(value)
   if (kind === 'days') return `${value} jours`
   if (kind === 'megabytes') return `${value} Mo`
   if (kind === 'yes_no') return value === '1' ? 'Oui' : 'Non'

@@ -14,9 +14,13 @@ import {
   type VaultOption,
   type VaultView,
 } from '../api'
+import { CheckList, Choice, DateField, FormFoot, Optional } from '../components/Fields'
+import FileDrop from '../components/FileDrop'
+import FilteredList from '../components/FilteredList'
 import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import { VAULT_LABELS } from '../labels'
+import { byValue } from '../filters'
 import { formatDay } from '../format'
 import { idInAddress } from '../messaging/share'
 import PageHeader from '../components/PageHeader'
@@ -134,13 +138,37 @@ export default function Vault() {
           {state.view.documents.length === 0 && <p>Aucun document.</p>}
           {state.view.documents.length > 0 && (
             <div className="panel">
-              <ul className="records" data-testid="vault">
-                {state.view.documents.map((doc) => (
+              <FilteredList
+                rows={state.view.documents}
+                text={(doc) => `${doc.title} ${VAULT_LABELS[doc.category] ?? ''}`}
+                placeholder="Chercher un document"
+                all="Tous"
+                kinds={[
+                  // Ce qui presse d'abord : il ne se perd pas derrière les catégories.
+                  {
+                    key: 'expiring',
+                    label: 'Bientôt échus',
+                    keeps: (doc) => doc.expiry === 'expiring' || doc.expiry === 'expired',
+                  },
+                  ...byValue(
+                    state.view.documents,
+                    (doc) => doc.category,
+                    (category) => VAULT_LABELS[category] ?? category,
+                  ),
+                ]}
+                others="autres catégories"
+                label="Filtrer les documents"
+                testId="vault-filters"
+                listTestId="vault"
+              >
+                {(doc) => (
                   <RecordRow
                     key={doc.id}
                     testId="vault-document"
                     title={doc.title}
                     note={VAULT_LABELS[doc.category] ?? doc.category}
+                    icon="files"
+                    dateLabel="Échéance"
                     date={doc.expires_on && formatDay(doc.expires_on)}
                     status={statusOf(doc)}
                     onOpen={() => {
@@ -148,8 +176,8 @@ export default function Vault() {
                       setOpenId(doc.id)
                     }}
                   />
-                ))}
-              </ul>
+                )}
+              </FilteredList>
             </div>
           )}
           {state.view.documents
@@ -357,57 +385,47 @@ function AskReading({
 
   return (
     <form className="card form" data-testid="vault-ask-form" onSubmit={(e) => void submit(e)}>
-      <label>
-        Nature
-        <select value={kind} onChange={(e) => setKind(e.target.value)} data-testid="vault-ask-kind">
-          <option value="procedure">{KIND.procedure}</option>
-          <option value="information">{KIND.information}</option>
-        </select>
-      </label>
-      <fieldset className="card">
-        <legend>À qui (personnes qui voient déjà ce document)</legend>
-        {people.length === 0 && <p>Personne d’autre ne voit ce document.</p>}
-        {people.map((person) => (
-          <label key={person.id} className="check">
-            <input
-              type="checkbox"
-              data-testid="vault-ask-person"
-              checked={chosen.includes(person.id)}
-              onChange={() =>
-                setChosen(
-                  chosen.includes(person.id)
-                    ? chosen.filter((id) => id !== person.id)
-                    : [...chosen, person.id],
-                )
-              }
-            />{' '}
-            {person.name}
-          </label>
-        ))}
-      </fieldset>
-      <label>
-        Avant le
-        <input
-          type="date"
-          value={due}
-          min={inDays(0)}
-          max={inDays(180)}
-          onChange={(e) => setDue(e.target.value)}
-          data-testid="vault-ask-due"
-        />
-      </label>
-      <label>
-        Message (facultatif)
-        <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      <button
-        type="submit"
-        className="button"
-        disabled={busy || chosen.length === 0}
-        data-testid="vault-ask-send"
-      >
-        Envoyer la demande
-      </button>
+      <Choice
+        legend="Nature"
+        name="kind"
+        value={kind}
+        onChange={setKind}
+        options={['procedure', 'information'].map((value) => ({
+          value,
+          label: KIND[value] ?? value,
+        }))}
+        testId="vault-ask-kind"
+      />
+      <CheckList
+        legend="À qui"
+        options={people}
+        value={chosen}
+        onChange={setChosen}
+        empty="Personne d’autre ne voit ce document."
+        itemTestId="vault-ask-person"
+      />
+      <DateField
+        label="À lire avant le"
+        name="due_on"
+        required
+        min={inDays(0)}
+        max={inDays(180)}
+        value={due}
+        onChange={setDue}
+      />
+      <Optional label="Ajouter un message" testId="vault-ask-message">
+        <label>
+          Message
+          <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Chacun confirmera avoir lu, ici même."
+        submit="Envoyer la demande"
+        busy={busy}
+        disabled={chosen.length === 0}
+        testId="vault-ask-send"
+      />
     </form>
   )
 }
@@ -433,6 +451,7 @@ function AddForm({
   onError: (error: unknown) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
   const first = view.categories[0] ?? 'other'
   const [category, setCategory] = useState(first)
   // Public pré-rempli selon la catégorie : un clic suffit pour le garder (porteur, 18/11).
@@ -454,16 +473,11 @@ function AddForm({
     setRoles(nextSensitive ? suggested.filter((r) => !BROAD.includes(r)) : suggested)
   }
 
-  function toggle(list: string[], value: string): string[] {
-    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    const file = data.get('file')
-    if (!ready && (!(file instanceof File) || file.size === 0)) return
+    if (!ready && !file) return
     setBusy(true)
     try {
       const stored = ready ?? (await uploadFile(file as File))
@@ -482,6 +496,7 @@ function AddForm({
       })
       if (done) {
         form.reset()
+        setFile(null)
         choose(first)
         setDepartments([])
         setPeople([])
@@ -496,22 +511,33 @@ function AddForm({
   }
 
   return (
-    <form className="card form" data-testid="vault-add" onSubmit={(e) => void submit(e)}>
+    <form className="form" data-testid="vault-add" onSubmit={(e) => void submit(e)}>
       <h2>Ajouter un document</h2>
+      {!ready && (
+        <FileDrop
+          label="Choisir le document"
+          onFiles={(files) => setFile(files[0] ?? null)}
+          testId="vault-file"
+        />
+      )}
       <label>
         Intitulé
-        <input name="title" required minLength={2} maxLength={160} defaultValue={ready?.title} />
+        <input
+          name="title"
+          required
+          minLength={2}
+          maxLength={160}
+          placeholder="Ex. : bail du bureau d'Akanda"
+          defaultValue={ready?.title}
+        />
       </label>
-      <label>
-        Catégorie
-        <select value={category} onChange={(e) => choose(e.target.value)}>
-          {view.categories.map((c) => (
-            <option key={c} value={c}>
-              {VAULT_LABELS[c] ?? c}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Choice
+        legend="Catégorie"
+        name="category"
+        value={category}
+        onChange={choose}
+        options={view.categories.map((c) => ({ value: c, label: VAULT_LABELS[c] ?? c }))}
+      />
       <label>
         Personne concernée {PERSONAL.includes(category) ? '' : '(document personnel)'}
         <select
@@ -542,87 +568,73 @@ function AddForm({
           Document sensible : jamais visible par tout le monde
         </label>
       )}
-      {
-        <fieldset className="card" data-testid="vault-audience-form">
-          <legend>
-            {personal
+      <div className="audience" data-testid="vault-audience-form">
+        <CheckList
+          legend={
+            personal
               ? 'Qui le voit, en plus de la personne concernée'
-              : 'Qui le voit (les fondateurs voient les documents de l’entreprise)'}
-          </legend>
-          {view.roles
+              : 'Qui le voit, en plus des fondateurs'
+          }
+          options={view.roles
             .filter((role) => !(closed && BROAD.includes(role)))
-            .map((role) => (
-              <label key={role} className="check">
-                <input
-                  type="checkbox"
-                  checked={roles.includes(role)}
-                  onChange={() => setRoles(toggle(roles, role))}
-                />{' '}
-                {role === 'all' ? 'Tout le monde' : (VAULT_LABELS[role] ?? role)}
-              </label>
-            ))}
-          {view.departments.length > 0 && (
-            <details>
-              <summary>Des pôles ({departments.length})</summary>
-              {view.departments.map((d) => (
-                <label key={d.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={departments.includes(d.id)}
-                    onChange={() => setDepartments(toggle(departments, d.id))}
-                  />{' '}
-                  {d.name}
-                </label>
-              ))}
-            </details>
-          )}
-          {view.people.length > 0 && (
-            <details>
-              <summary>Des personnes ({people.length})</summary>
-              {view.people.map((person) => (
-                <label key={person.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={people.includes(person.id)}
-                    onChange={() => setPeople(toggle(people, person.id))}
-                  />{' '}
-                  {person.name}
-                </label>
-              ))}
-            </details>
-          )}
-        </fieldset>
-      }
-      <label>
-        Échéance (facultative)
-        <input type="date" name="expires_on" />
-      </label>
-      <label>
-        Remplace
-        <select name="replaces_id" defaultValue="">
-          <option value="">Aucun document (nouveau)</option>
-          {view.documents
-            .filter((d) => d.category === category)
-            .map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.title}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label>
-        Note (facultative)
-        <input name="note" maxLength={1000} />
-      </label>
-      {!ready && (
-        <label>
-          Fichier (PDF, Word, image)
-          <input type="file" name="file" required data-testid="vault-file" />
-        </label>
+            .map((role) => ({ id: role, name: VAULT_LABELS[role] ?? role }))}
+          value={roles}
+          onChange={setRoles}
+        />
+        {view.departments.length > 0 && (
+          <Optional label="Ajouter des pôles" testId="vault-departments">
+            <CheckList
+              legend="Pôles"
+              options={view.departments}
+              value={departments}
+              onChange={setDepartments}
+            />
+          </Optional>
+        )}
+        {view.people.length > 0 && (
+          <Optional label="Ajouter des personnes" testId="vault-people">
+            <CheckList
+              legend="Personnes"
+              options={view.people}
+              value={people}
+              onChange={setPeople}
+            />
+          </Optional>
+        )}
+      </div>
+      <Optional label="Ajouter une échéance" testId="vault-expires">
+        <DateField label="Valable jusqu'au" name="expires_on" />
+      </Optional>
+      {view.documents.some((d) => d.category === category) && (
+        <Optional label="Remplacer un document" testId="vault-replaces">
+          <label>
+            Remplace
+            <select name="replaces_id" defaultValue="">
+              <option value="">Aucun document (nouveau)</option>
+              {view.documents
+                .filter((d) => d.category === category)
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.title}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </Optional>
       )}
-      <button type="submit" className="button" disabled={busy} data-testid="vault-add-submit">
-        Ajouter au coffre-fort
-      </button>
+      <Optional label="Ajouter une note" testId="vault-note">
+        <label>
+          Note
+          <input name="note" maxLength={1000} />
+        </label>
+      </Optional>
+      <FormFoot
+        outcome="Chaque ouverture du document est notée dans le journal."
+        submit="Ajouter le document"
+        busy={busy}
+        disabled={!ready && !file}
+        testId="vault-add-submit"
+      />
     </form>
   )
 }
