@@ -8,7 +8,7 @@ Ce document rassemble les décisions du porteur pour la suite de la messagerie (
 
 ## Maquettes
 
-Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 17 images. Elles servent de **référence pour l'organisation des écrans et les comportements**. Elles ne sont ni au pixel près ni à copier telles quelles :
+Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 24 images. Elles servent de **référence pour l'organisation des écrans et les comportements**. Elles ne sont ni au pixel près ni à copier telles quelles :
 - le style réel de Jini (composants, couleurs, textes existants) l'emporte ;
 - leurs données sont fictives ;
 - en cas d'écart entre une image et ce texte, **ce texte l'emporte**.
@@ -31,7 +31,14 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 17 images. 
 | `14-panneau-a-cote.png` | Affichage « Panneau » à côté de Jini | 7 |
 | `15-fenetre-a-part.png` | Affichage « Fenêtre » sur deux écrans | 7 |
 | `16-telephone.png` | Téléphone : discussions, une équipe, un canal | 7 |
-| `17-sondages-et-mise-en-forme.png` | Sondage avant et après le vote, sondage fermé, bouton « Aa » de mise en forme | 14, 15 |
+| `17-sondage-avant-le-vote.png` | Sondage avant mon vote, résultats déjà visibles en gris | 14 |
+| `18-sondage-apres-le-vote.png` | Sondage après mon vote, ma réponse en vert et encadrée | 14 |
+| `19-sondage-ferme.png` | Sondage fermé | 14 |
+| `20-zone-ecriture-au-repos.png` | Zone d'écriture : joindre, @, Aa, +, priorité | 15, 16 |
+| `21-zone-ecriture-mise-en-forme.png` | Mise en forme visible directement (gras, italique, liste, citation) | 15 |
+| `22-zone-ecriture-priorite.png` | Menu de priorité : Normal, Important, Urgent | 16 |
+| `23-zone-ecriture-important.png` | Priorité Important choisie, bandeau avant l'envoi | 16 |
+| `24-zone-ecriture-menu-plus.png` | Menu « + » : Sondage, Envoyer plus tard | 16 |
 
 **Ce que les maquettes n'ont pas dessiné, mais qui reste** : « Mon statut », « Enregistrés », « À venir » (envois programmés), les réglages de la messagerie, les signalements, les sondages et l'accès aux conversations quittées (PR #203). Ces entrées gardent leur fonction. Le porteur a choisi leur place :
 - **un clic sur sa propre photo**, en haut de la colonne de la messagerie, ouvre un menu avec Mon statut, Enregistrés, À venir, Conversations quittées et Réglages. Le statut en cours reste affiché sous le nom, pour être bien visible ;
@@ -239,21 +246,31 @@ Le dossier [`maquettes-messagerie/`](maquettes-messagerie/) contient 17 images. 
 - Dans les **groupes et les conversations à deux**, rien ne change : on écrit à la suite, et on répond en citant un message.
 
 ### Point 14 : des sondages plus lisibles (ajouté le 23/12/2026)
-Retour du porteur : sur l'écran actuel, les résultats, les barres vides et le nom des votants sont mélangés. Il veut **deux affichages bien distincts**, avant et après le vote (maquette 17) :
-- **Avant mon vote** : l'en-tête « Sondage · un seul choix », la question en gras, l'aide « Choisissez une réponse. Vous pourrez la changer. », puis une ligne cliquable par réponse avec un rond à cocher. **Pas de résultats ni de barres** : seulement « 3 personnes ont voté sur 9 ». Les résultats ne s'affichent qu'après le vote, pour ne pas influencer.
-- **Après mon vote** : chaque ligne se remplit selon son score (fond coloré derrière le texte, pas une barre à part), avec le pourcentage, le nombre de votes et les petites photos des votants. Ma réponse est encadrée, et une phrase la rappelle : « Vous avez choisi “Vendredi midi” ». En bas : « 4 personnes ont voté sur 9 » et « Voir qui a voté ». On peut changer son vote tant que le sondage est ouvert.
-- **Sondage fermé** : l'étiquette « Fermé le … à … », les résultats visibles par tous ceux qui peuvent lire le message, la réponse en tête marquée d'une coche.
-- **L'auteur** voit les résultats dès le début, puisqu'il doit savoir quand fermer.
+Retour du porteur : sur l'écran actuel, les barres vides, les résultats et le nom des votants se mélangent. Décision (images 17 à 19) :
+- **Les résultats sont toujours visibles, avec les pourcentages**, même avant de voter.
+- **Chaque réponse est une ligne cliquable**, avec un rond à cocher. Son score remplit le **fond de la ligne** (plus de barre séparée), avec le nombre de votes, le pourcentage et les petites photos des votants. Le nom des votants n'est plus écrit entre les réponses.
+- **Avant mon vote**, les fonds sont gris, avec l'aide « Choisissez une réponse. Vous pourrez la changer. ».
+- **Après mon vote**, ma réponse passe en vert et s'encadre, et une phrase la rappelle : « Vous avez choisi “Vendredi midi” ». On peut changer son vote tant que le sondage est ouvert.
+- **En-tête** : « Sondage · un seul choix », puis la question en gras.
+- **En bas** : « 4 personnes ont voté sur 9 » et « Voir qui a voté ». « Sur 9 » compte les lecteurs actuels de la conversation, et seules des personnes qui peuvent la lire apparaissent.
+- **Sondage fermé** : l'étiquette « Fermé le … à … », et la réponse en tête marquée d'une coche.
 - Le rappel « Simple avis : ce sondage ne vaut ni vote, ni décision » reste.
-- « Voir qui a voté » et les photos ne montrent que des personnes qui peuvent lire la conversation. « Sur 9 » compte les lecteurs actuels.
 
 ### Point 15 : une mise en forme qu'on comprend (ajouté le 23/12/2026)
-Retour du porteur : les boutons « G », « I » et liste n'étaient pas compris, et « Gras » insère des astérisques (`**texte**`) dans la zone d'écriture (`Composer.tsx`, `wrap`). On ne voit donc pas que c'est du gras. Décision :
-- **La zone d'écriture affiche le texte déjà mis en forme** : le gras apparaît en gras, l'italique en italique, la liste avec ses puces. Aucune astérisque visible.
-- **Un seul bouton « Aa »**, avec l'infobulle « Mise en forme », fait apparaître la barre **Gras, Italique, Liste**. Chaque bouton porte son nom en toutes lettres, et l'état actif se voit.
+Retour du porteur : les boutons « G », « I » et liste ne sont pas compris, et « Gras » insère des astérisques (`**texte**`, `*texte*` pour l'italique) dans la zone d'écriture (`Composer.tsx`, `wrap`). Ce n'est pas naturel. Décision (image 21) :
+- **La zone d'écriture affiche directement le texte mis en forme**, comme dans Word ou Teams : le gras en gras, l'italique penché, la liste avec ses puces, la citation en retrait. Aucune astérisque visible.
+- **Un bouton « Aa »** (infobulle « Mise en forme ») fait apparaître la barre **Gras, Italique, Liste, Citation**. Chaque bouton porte son nom en toutes lettres, et l'état actif se voit. Le bouton de citation actuel rejoint cette barre.
 - On sélectionne du texte puis on clique, ou on clique puis on écrit. Les raccourcis Ctrl+B et Ctrl+I (Cmd sur Mac) fonctionnent.
 - **Le format stocké et envoyé ne change pas** (le même balisage restreint qu'aujourd'hui) : le serveur, le chiffrement et l'affichage des messages restent identiques.
-- **Sécurité** : un coller ne garde que le texte brut, sans HTML ni styles ; aucune bibliothèque d'éditeur lourde sans justification (CLAUDE.md, sécurité 12). Quelques lignes avec un champ `contenteditable` strict valent mieux. Tester le coller, l'annulation (Ctrl+Z), le clavier seul, le lecteur d'écran et le téléphone.
+- **Sécurité** : un coller ne garde que le texte brut, sans HTML ni styles. Pas de bibliothèque d'éditeur lourde sans justification (CLAUDE.md, sécurité 12) : quelques lignes avec un champ `contenteditable` strict valent mieux. Tester le coller, l'annulation (Ctrl+Z), les mentions @ dans ce champ, le clavier seul, le lecteur d'écran et le téléphone.
+
+### Point 16 : une zone d'écriture plus claire, avec la priorité en toutes lettres (ajouté le 23/12/2026)
+Retour du porteur : l'icône ⚠ (priorité, qui passe à chaque clic de normal à important puis urgent) et l'icône à traits (sondage) ne sont pas parlantes. Décision (images 20, 22, 23 et 24) :
+- **La barre du bas** : joindre un fichier, @ (mentionner), **Aa** (mise en forme), **+**, puis un bouton de priorité **écrit** : « ! Normal ▾ ». Le bouton Envoyer reste à droite.
+- **Le « + »** ouvre un menu avec **Sondage** (« Poser une question avec plusieurs réponses ») et **Envoyer plus tard** (« Choisir le jour et l'heure d'envoi »). Il remplace l'icône de sondage et l'horloge d'envoi programmé. D'autres actions pourront s'y ajouter plus tard.
+- **Le bouton de priorité** ouvre un menu de trois choix, chacun expliqué en une ligne : **Normal** (« Le message habituel »), **Important** (orange, « Marqué en orange pour qu'on le remarque »), **Urgent** (rouge, « Marqué en rouge, à lire tout de suite »). On écrit « Normal », sans E, comme « Important » et « Urgent », car il s'agit du message. Si « Urgent » fait plus que marquer en rouge dans le code actuel, l'explication le dit.
+- **Une priorité choisie se voit avant l'envoi** : le bouton prend la couleur, et un bandeau en haut de la zone dit « Ce message sera marqué Important », avec « Retirer ».
+- Chaque bouton a son nom pour le lecteur d'écran et une infobulle.
 
 ## 4. Découpage en tickets
 
@@ -263,7 +280,7 @@ Retour du porteur : les boutons « G », « I » et liste n'étaient pas compris
 | **F1**, les affichages | Point 7 | Interface seulement |
 | **F2**, les équipes | Points 4, 5, 6 et 3 | Règles d'accès, migrations, logo : le gros du risque |
 | **F3**, le confort | Points 8, 9, 10, 11 et 13 | |
-| **F4**, sondages et mise en forme | Points 14 et 15 | Ajoutés le 23/12/2026 |
+| **F4**, sondages et zone d'écriture | Points 14, 15 et 16 | Ajoutés le 23/12/2026 |
 
 Puis le **nouveau contrôle de sécurité par un agent distinct** sur toute la messagerie (étapes A à F et corrections de la PR #203), et le staging.
 
