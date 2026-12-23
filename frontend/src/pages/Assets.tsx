@@ -28,6 +28,7 @@ import { Facts } from '../components/Totals'
 import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Patrimoine (SPEC §6.E) : fiches des biens, état, attributaire, origine. Qui enregistre et gère
 // est un réglage du Président. Un achat crée sa dépense (RG-14) : le bien est « en attente »
@@ -104,7 +105,7 @@ export default function Assets() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" className="notice" data-testid="asset-error">

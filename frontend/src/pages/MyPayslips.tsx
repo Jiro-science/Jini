@@ -5,6 +5,7 @@ import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
 import { formatDay, formatMonth } from '../format'
+import SignedOut from '../components/SignedOut'
 
 // Mes fiches de paie (SPEC §6.J, RG-25) : les siennes seulement. Un clic ouvre le PDF par un
 // lien à usage unique ; une fiche rectifiée reste visible à côté de la bonne.
@@ -57,7 +58,7 @@ export default function MyPayslips() {
         lead="Seuls vous, le Président et la finance peuvent les ouvrir."
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failed && (
         <p role="alert" className="notice">

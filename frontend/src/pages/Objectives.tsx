@@ -21,6 +21,7 @@ import Meter from '../components/Meter'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { idInAddress } from '../messaging/share'
+import SignedOut from '../components/SignedOut'
 
 // Objectifs (SPEC §6.G) : statut et priorité affichés, pôles concernés, déclinaisons et
 // avancement, confidentialité, historique de chaque modification. L'objectif global est vu de
@@ -124,7 +125,7 @@ export default function Objectives() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" className="notice" data-testid="objective-error">

@@ -14,6 +14,7 @@ import PayoutMethod from '../components/PayoutMethod'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { capacityLabel, functionLabel } from '../labels'
+import SignedOut from '../components/SignedOut'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
@@ -56,14 +57,7 @@ export default function Account() {
     <main className="page">
       <PageHeader title="Mon compte" help={<Help section="compte" />} />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && (
-        <div data-testid="signed-out">
-          <p>Vous n'êtes pas connecté.</p>
-          <a className="button" href="/api/auth/login" data-testid="sign-in-link">
-            Se connecter
-          </a>
-        </div>
-      )}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && (
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>
       )}

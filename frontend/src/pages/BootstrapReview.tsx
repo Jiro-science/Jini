@@ -10,6 +10,7 @@ import {
   type ReviewedPerson,
 } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
+import SignedOut from '../components/SignedOut'
 
 // Confirmation de l'initialisation (#16, ADR-0022). Le Président et les fondateurs du fichier
 // vérifient que ce qui a été créé correspond au fichier qu'ils ont relu, puis confirment ou
@@ -84,7 +85,7 @@ export default function BootstrapReview() {
     <main className="page">
       <h1>Initialisation de Jini</h1>
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'none' && (
         <p data-testid="bootstrap-none">Aucune initialisation à examiner.</p>
       )}

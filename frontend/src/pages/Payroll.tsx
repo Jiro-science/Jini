@@ -29,6 +29,7 @@ import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { MonthPicker } from '../components/Period'
 import { formatDay, formatMonth, formatXaf, isoToday, monthAfter } from '../format'
+import SignedOut from '../components/SignedOut'
 
 // Paie (SPEC §6.J, RG-25 à RG-28, ADR-0048) : Jini prépare le mois, le comptable calcule, chacun
 // reçoit sa fiche. Aucun calcul de cotisation ni d'impôt ici. Rien ne s'efface : un élément
@@ -175,7 +176,7 @@ export default function Payroll() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">La paie ne vous est pas ouverte.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && !opened && !received && (

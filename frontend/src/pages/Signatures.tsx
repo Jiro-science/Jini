@@ -21,6 +21,7 @@ import SignRoom from '../signing/SignRoom'
 import Help from '../components/Help'
 import { SIGNATURE_LABELS } from '../labels'
 import PageHeader from '../components/PageHeader'
+import SignedOut from '../components/SignedOut'
 
 // Signature électronique (SPEC §6.H) : à signer, envoyées, et l'envoi d'un PDF à signer.
 // Signer exige une connexion récente (passkey) et le consentement au texte exact ; chaque étape
@@ -149,7 +150,7 @@ export default function Signatures() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" className="notice" data-testid="signature-error">

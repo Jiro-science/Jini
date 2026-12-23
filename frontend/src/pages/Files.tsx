@@ -12,6 +12,7 @@ import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Mes justificatifs (#21, SPEC §4.7) : téléverser depuis l'ordinateur ou le téléphone (photo),
 // voir ses fichiers, les ouvrir par un lien temporaire à usage unique. Le serveur vérifie le type
@@ -104,7 +105,7 @@ export default function Files() {
         lead="Les reçus et documents que vous avez joints dans Jini. Vous seul voyez cette liste."
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {state.type === 'ready' && (
         <>
