@@ -741,9 +741,18 @@ TOUR_LENGTH = 4
 _BY_ID = {section.id: section for section in GUIDE}
 
 
+def _addressed(parts: tuple[tuple[str, str], ...], contact: str | None) -> list[tuple[str, str]]:
+    return [(title, text.replace("{contact}", contact or CONTACT_UNSET)) for title, text in parts]
+
+
 def notice(contact: str | None) -> list[tuple[str, str]]:
     """La notice, avec l'adresse dédiée réglée par le Président (porteur, 18/11/2026)."""
-    return [(title, text.replace("{contact}", contact or CONTACT_UNSET)) for title, text in NOTICE]
+    return _addressed(NOTICE, contact)
+
+
+def notice_summary(contact: str | None) -> list[tuple[str, str]]:
+    """L'essentiel, montré à la première connexion ; le texte complet se déplie dessous."""
+    return _addressed(NOTICE_SUMMARY, contact)
 
 
 def sections_for(permissions: Iterable[str]) -> list[Section]:
@@ -761,9 +770,33 @@ def tour_for(permissions: Iterable[str]) -> list[Section]:
 
 # Notice d'information (SPEC §11.2, D47) : provisoire tant qu'un avocat ne l'a pas relue.
 # Version : changée à chaque modification du texte (chacun relit la notice).
-NOTICE_VERSION = "2026-12-23-1"
+NOTICE_VERSION = "2026-12-23-2"
 CONTACT_UNSET = "l'adresse dédiée (à définir par le Président)"
 NOTICE_PROVISIONAL = True
+# Version courte (porteur, 23/12/2026) : mêmes titres que la notice, à tenir d'accord avec elle.
+NOTICE_SUMMARY: tuple[tuple[str, str], ...] = (
+    ("Qui traite vos données", "TaxiPay SAS, pour gérer l'entreprise."),
+    (
+        "Quelles données",
+        "Votre identité, vos rôles, vos opérations et justificatifs, vos messages, et l'adresse "
+        "IP et l'appareil de vos connexions.",
+    ),
+    (
+        "Qui les voit",
+        "Chacun selon son rôle. Vos conversations : leurs participants, sauf message signalé ou "
+        "échange à deux que l'autre personne partage avec un groupe.",
+    ),
+    (
+        "Où elles sont hébergées",
+        "En France. Cloudflare, qui protège le site, peut passer par les États-Unis.",
+    ),
+    (
+        "Combien de temps",
+        "Pièces comptables 10 ans, connexions 12 mois, messages sans limite ; un message que vous "
+        "supprimez est effacé après 30 jours.",
+    ),
+    ("Vos droits", "Pour consulter ou corriger vos données, écrivez à {contact}."),
+)
 NOTICE: tuple[tuple[str, str], ...] = (
     (
         "Qui traite vos données",

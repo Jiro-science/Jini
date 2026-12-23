@@ -1545,6 +1545,8 @@ export type TourStep = { id: string; title: string; path: string; text: string }
 export type Notice = {
   version: string
   provisional: boolean
+  // L'essentiel, puis le texte complet.
+  summary: { title: string; text: string }[]
   parts: { title: string; text: string }[]
   acknowledged: boolean
 }

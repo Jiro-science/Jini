@@ -32,7 +32,9 @@
   padding: 0 1rem;
 }
 
+/* position: relative : un texte .sr-only d'une ligne hors de vue n'allonge pas la page. */
 .conversations-list {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: 0 0.5rem 1rem;
@@ -666,6 +668,7 @@
 }
 
 .teams {
+  position: relative;
   container-type: inline-size;
   flex: 1;
   min-height: 0;
@@ -1381,6 +1384,7 @@ label.check > span > small {
 }
 
 .thread-messages {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1616,6 +1620,7 @@ label.check > span > small {
 }
 
 .thread-tab {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -2051,6 +2056,7 @@ a.message-card:hover {
 }
 
 .people-choice {
+  position: relative;
   max-height: min(19rem, 42vh);
   overflow-y: auto;
 }
