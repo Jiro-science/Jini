@@ -495,3 +495,33 @@ def test_when_a_device_rings(
         called,
         named,
     ]
+
+
+def test_a_blocked_account_keeps_its_place_until_it_leaves_the_team() -> None:
+    """Rôles en cours, compte bloqué ou non : seule la sortie de l'équipe compte."""
+    dept = uuid.uuid4()
+    inside = who("employee", dept=dept)
+    nobody = who()
+    owned = policy.Team(kind="shared", members=frozenset({nobody.id}))
+    of_department = policy.Team(kind="department", department=dept)
+    of_company = policy.Team(kind="company")
+    assert policy.keeps_place(nobody, owned) and not policy.keeps_place(inside, owned)
+    assert policy.keeps_place(inside, of_department)
+    assert not policy.keeps_place(who("employee", dept=uuid.uuid4()), of_department)
+    assert not policy.keeps_place(nobody, of_department)
+    assert policy.keeps_place(inside, of_company)
+    assert not policy.keeps_place(who("external_shareholder"), of_company)
+
+
+def test_only_the_pair_opens_its_history() -> None:
+    one, two, third = who("employee"), who("finance"), who("founder", "president")
+    pair = [one.id, two.id]
+    assert [policy.may_open_shared(p, pair).allowed for p in (one, two, third)] == [
+        True,
+        True,
+        False,
+    ]
+
+
+def test_creations_stop_at_the_limit() -> None:
+    assert [policy.may_create_more(n, 20).allowed for n in (0, 19, 20)] == [True, True, False]

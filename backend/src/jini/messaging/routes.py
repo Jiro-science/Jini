@@ -59,6 +59,7 @@ from jini.messaging.access import (
     cipher,
     conversation,
     hub,
+    locked_message,
     message,
     names,
     refused,
@@ -466,10 +467,17 @@ def _receipts_on(db: Session, user_id: uuid.UUID) -> bool:
 def _statuses(db: Session, box: Cipher, at: datetime) -> dict[uuid.UUID, StatusOut]:
     """Statuts en cours : passé son terme, un statut n'est plus rendu, avant même son effacement."""
     found = {}
-    for row in db.scalars(select(MessagingPreference).where(MessagingPreference.status_until > at)):
-        shown = reveal(box, row.status, row.user_id)
-        if shown and row.status_until:
-            found[row.user_id] = StatusOut(text=shown, until=row.status_until)
+    # Ces colonnes seulement : le reste de la ligne d'une personne ne concerne pas les autres.
+    for user_id, status, until in db.execute(
+        select(
+            MessagingPreference.user_id,
+            MessagingPreference.status,
+            MessagingPreference.status_until,
+        ).where(MessagingPreference.status_until > at)
+    ):
+        shown = reveal(box, status, user_id)
+        if shown and until:
+            found[user_id] = StatusOut(text=shown, until=until)
     return found
 
 
@@ -752,10 +760,11 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
                 notify=state.notify or policy.default_level(s.row.kind),  # type: ignore[arg-type]
             )
         )
-    team_rows = {row.id: row for row in db.scalars(select(Team))}
+    my_teams = service.teams_of(db, me)
+    team_rows = {row.id: row for row in db.scalars(select(Team).where(Team.id.in_(my_teams)))}
     team_lines = [
         _team_out(team_rows[tid], team, name, me, people)
-        for tid, (team, name) in service.teams(db).items()
+        for tid, (team, name) in my_teams.items()
         if policy.in_team(me, team)
     ]
     settings: Settings = request.app.state.settings
@@ -974,6 +983,9 @@ def add_participant(
         check(policy.may_join_group(person))
         # Qui n'a pas tout l'historique ne peut pas l'ouvrir à un autre.
         share = data.share_history and seen.hidden_until == 0
+        source = former.shared_source(db, me, seen)
+        if share and source is not None:
+            check(policy.may_open_shared(me, service.pair_of(source)))
     added = service.add_participant(
         db, seen.row.id, person.id, by=me.id, at=at, share_history=share
     )
@@ -1285,9 +1297,9 @@ def deliver(
 
 
 def _own_message(
-    db: Session, me: policy.Person, message_id: uuid.UUID
+    db: Session, me: policy.Person, message_id: uuid.UUID, at: datetime
 ) -> tuple[Message, service.Seen]:
-    row, seen = message(db, me, message_id, lock=True)
+    row, seen = locked_message(db, me, message_id, at)
     if row.author_id != me.id:
         raise refused(403, "messaging_refused", "Seul l'auteur change son message.")
     if row.deleted_at is not None or row.body is None:
@@ -1302,7 +1314,7 @@ def edit(
     at = now(request)
     box = cipher(request)
     me = service.person(db, session.user_id, at)
-    row, seen = _own_message(db, me, message_id)
+    row, seen = _own_message(db, me, message_id, at)
     seen = writable(db, me, seen, at)
     at = now(request)
     if row.forwarded_from is not None:
@@ -1332,7 +1344,7 @@ def delete(request: Request, message_id: uuid.UUID, session: Writer, db: DB) -> 
     at = now(request)
     me = service.person(db, session.user_id, at)
     act_limit.hit(str(me.id))
-    row, seen = _own_message(db, me, message_id)
+    row, seen = _own_message(db, me, message_id, at)
     row.deleted_at = at
     row.pinned_at = row.pinned_by = None
     service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
@@ -1373,7 +1385,7 @@ def react(
 def pin(request: Request, message_id: uuid.UUID, data: PinIn, session: Writer, db: DB) -> Done:
     at = now(request)
     me = service.person(db, session.user_id, at)
-    row, seen = message(db, me, message_id, lock=True)
+    row, seen = locked_message(db, me, message_id, at)
     check(policy.may_pin(me, seen.rule))
     seen = writable(db, me, seen, at)
     if row.deleted_at is not None:

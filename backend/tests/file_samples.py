@@ -25,7 +25,13 @@ def _zip(entries: dict[str, str]) -> bytes:
 
 
 PDF = b"%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
-JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + b"\x00" * 32 + b"\xff\xd9"
+JPEG = (
+    b"\xff\xd8\xff\xe0\x00\x10JFIF\x00"
+    + b"\x00" * 9
+    + b"\xff\xda\x00\x02"
+    + b"\x00" * 16
+    + b"\xff\xd9"
+)
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 32
 HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + b"\x00" * 32
 DOCX = _zip({"[Content_Types].xml": DOCX_TYPES, "word/document.xml": "<w:document/>"})

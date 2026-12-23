@@ -103,7 +103,7 @@ def card(request: Request, person_id: uuid.UUID, session: Reader, db: DB) -> Per
     ).all()
     able = service.people(db, set(heads), at)
     mine = service.visible_conversations(db, me) if me.id != person_id else []
-    known = service.teams(db)
+    known = service.teams_of(db, me)
     return PersonCard(
         id=person_id,
         functions=[

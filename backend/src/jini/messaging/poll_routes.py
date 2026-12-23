@@ -7,6 +7,7 @@ choix d'un autre (clé étrangère sur le couple).
 """
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
@@ -19,11 +20,10 @@ from jini.messaging import service
 from jini.messaging.access import (
     DB,
     Writer,
-    act_limit,
     check,
     cipher,
     conversation,
-    message,
+    locked_message,
     refused,
     writable,
 )
@@ -99,10 +99,10 @@ def create_poll(
 
 
 def _open_poll(
-    db: DB, me: policy.Person, message_id: uuid.UUID
+    db: DB, me: policy.Person, message_id: uuid.UUID, at: datetime
 ) -> tuple[Message, Poll, service.Seen]:
     """Le message est verrouillé : une réponse et une clôture ne se croisent pas."""
-    row, seen = message(db, me, message_id, lock=True)
+    row, seen = locked_message(db, me, message_id, at)
     poll = db.get(Poll, row.id, populate_existing=True)
     if poll is None or row.deleted_at is not None:
         raise refused(404, "poll_not_found", "Sondage introuvable.")
@@ -118,7 +118,7 @@ def vote(
     """Une réponse par personne ; la suivante remplace la précédente."""
     at = now(request)
     me = service.person(db, session.user_id, at)
-    row, _, seen = _open_poll(db, me, message_id)
+    row, _, seen = _open_poll(db, me, message_id, at)
     seen = writable(db, me, seen, at)
     if not db.scalar(
         select(PollOption.id).where(
@@ -141,9 +141,10 @@ def vote(
 def close_poll(request: Request, message_id: uuid.UUID, session: Writer, db: DB) -> MessageOut:
     at = now(request)
     me = service.person(db, session.user_id, at)
-    row, poll, seen = _open_poll(db, me, message_id)
-    act_limit.hit(str(me.id))
+    row, poll, seen = _open_poll(db, me, message_id, at)
     check(policy.may_close_poll(me, author=row.author_id))
+    # Une équipe ou un canal fermé est en lecture seule, sondages compris.
+    seen = writable(db, me, seen, at)
     poll.closed_at = at
     service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
     db.flush()

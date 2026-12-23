@@ -430,6 +430,7 @@ class MessagingPreference(Base):
     __tablename__ = "messaging_preferences"
     __table_args__ = (
         CheckConstraint("(status IS NULL) = (status_until IS NULL)", name="status_ends"),
+        CheckConstraint("activity_read_at > '2020-01-01 00:00:00+00'", name="activity_read_sane"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
