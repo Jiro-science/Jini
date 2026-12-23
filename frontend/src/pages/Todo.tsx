@@ -62,8 +62,8 @@ const LABELS: Record<
     tone: 'attente',
   },
   second_passkey: {
-    one: 'Enregistrez une seconde passkey pour ouvrir vos accès',
-    many: () => 'Enregistrez une seconde passkey pour ouvrir vos accès',
+    one: 'Faites relever votre passkey pour ouvrir vos accès',
+    many: () => 'Faites relever votre passkey pour ouvrir vos accès',
     action: 'Enregistrer',
     icon: 'account',
     tone: 'attente',
@@ -95,6 +95,13 @@ const LABELS: Record<
     action: 'Trancher',
     icon: 'alert',
     tone: 'ko',
+  },
+  vault_reading: {
+    one: 'Un document vous attend pour lecture',
+    many: (n) => `${n} documents vous attendent pour lecture`,
+    action: 'Lire',
+    icon: 'documents',
+    tone: 'info',
   },
   expense_receipt_missing: {
     one: "Le justificatif d'une de vos dépenses manque",

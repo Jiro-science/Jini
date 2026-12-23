@@ -1,6 +1,7 @@
 """Paie et modèles (§6.H, §6.J, RG-25 à RG-28) : parcours complet et périmètre. Noms inventés."""
 
 import io
+import uuid
 from typing import Any
 
 import pytest
@@ -281,3 +282,121 @@ def test_the_payslip_template_keeps_its_lines(team: Team) -> None:
     path = "/api/templates/bulletin_paie/documents"
     made = _call(team, team.finance, "POST", path, {"title": "Fiche", "values": {}})
     assert _code(made) == "template_payslip"
+
+
+def test_the_payroll_mass_shows_the_total_and_each_department(
+    team: Team, migrator_engine: Engine, client: TestClient
+) -> None:
+    """Masse salariale (porteur 22/12/2026) : la direction, la finance et les fondateurs ; le
+    total et chaque pôle, même d'une personne ; ni nom ni poste."""
+    with migrator_engine.begin() as c:
+        ops = c.execute(
+            text("INSERT INTO jini.departments (code, name) VALUES (:code, :code) RETURNING id"),
+            {"code": f"ops-{uuid.uuid4().hex[:8]}"},
+        ).scalar_one()
+    for sub, salary, department in (
+        (team.employee, 400000, ops),
+        (team.finance, 500000, ops),
+        (team.president, 600000, None),
+    ):
+        body = {
+            "user_id": team.user_id(migrator_engine, sub),
+            "job_title": "Poste fictif",
+            "department_id": str(department) if department else None,
+            "contract_type": "permanent",
+            "hired_on": "2026-01-01",
+            "base_salary_xaf": str(salary),
+            "rationale": "Embauche",
+        }
+        assert _call(team, team.finance, "POST", "/api/payroll/contracts", body).status_code == 201
+
+    path = f"/api/payroll/mass?period={MONTH}"
+    for sub in (team.founder, team.president, team.finance):
+        seen = _call(team, sub, "GET", path)
+        assert seen.status_code == 200, seen.text
+        mass = seen.json()
+        assert mass["headcount"] == 3 and mass["total_xaf"] == "1500000.00"
+        # Opérations détaillé ; le Président, sans pôle, seul dans « Autres pôles ».
+        groups = [(g["headcount"], g["total_xaf"]) for g in mass["groups"]]
+        assert groups == [(2, "900000.00"), (1, "600000.00")]
+        assert mass["groups"][1]["name"] == "Autres pôles"
+        assert all(
+            set(g) == {"department_id", "name", "headcount", "total_xaf", "budget_xaf"}
+            for g in mass["groups"]
+        )
+        assert "Fictif" not in seen.text and "Poste fictif" not in seen.text
+
+    # Ni un employé, ni un associé extérieur (porteur, 22/12/2026).
+    assert _call(team, team.employee, "GET", path).status_code == 403
+    assert _call(team, team.associate, "GET", path).status_code == 403
+    assert client.get(path).status_code == 401
+    assert _call(team, team.founder, "GET", "/api/payroll/mass?period=2026-13").status_code == 422
+
+
+def test_finance_drops_the_month_payslips_at_once(
+    team: Team, migrator_engine: Engine, client: TestClient
+) -> None:
+    """Dépôt groupé (#170) : Jini propose d'après le nom du fichier, la finance confirme, tout
+    part ensemble ou rien ne part."""
+    eli, pia = (team.user_id(migrator_engine, s) for s in (team.employee, team.president))
+    names = ["Fiche Eli Fictif 2026-12.pdf", "fictif_pia.pdf", "scan001.pdf"]
+    matched = _call(team, team.finance, "POST", "/api/payroll/payslips/match", {"filenames": names})
+    assert matched.status_code == 200, matched.text
+    assert [line["user_id"] for line in matched.json()["lines"]] == [eli, pia, None]
+
+    first, second = (_file(team, team.finance, n, PDF) for n in names[:2])
+    foreign = _file(team, team.employee, "eli.pdf", PDF)
+
+    def batch(lines: list[dict[str, str]]) -> Any:
+        body = {"period": MONTH, "lines": lines}
+        return _call(team, team.finance, "POST", "/api/payroll/payslips/batch", body)
+
+    # Le fichier d'un autre, ou une personne deux fois : refus, et rien n'est déposé.
+    assert (
+        batch(
+            [{"user_id": eli, "file_id": first}, {"user_id": pia, "file_id": foreign}]
+        ).status_code
+        == 404
+    )
+    refused = batch([{"user_id": eli, "file_id": first}, {"user_id": eli, "file_id": second}])
+    assert refused.status_code == 422 and _code(refused) == "payslip_person_twice"
+    with migrator_engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM jini.payslips")).scalar_one() == 0
+
+    done = batch([{"user_id": eli, "file_id": first}, {"user_id": pia, "file_id": second}])
+    assert done.status_code == 201 and done.json() == {"payslips": 2}
+    mine = _call(team, team.employee, "GET", "/api/payslips").json()
+    assert len(mine["payslips"]) == 1
+
+    # Une seconde fiche pour Eli sans pourquoi : refusée, la rectificative exige un pourquoi.
+    again = _file(team, team.finance, "eli bis.pdf", PDF)
+    assert batch([{"user_id": eli, "file_id": again}]).status_code == 409
+
+    for path in ("/api/payroll/payslips/match", "/api/payroll/payslips/batch"):
+        assert _call(team, team.employee, "POST", path, {}).status_code == 403
+        assert client.post(path, json={}).status_code in (401, 403)
+
+
+def test_sensitive_payroll_actions_need_a_recent_authentication(
+    team: Team, migrator_engine: Engine
+) -> None:
+    """Audit F7 : contrat, classeur complet et import des fiches demandent une authentification
+    de moins de 5 minutes."""
+    client, csrf = team.as_(team.finance)
+    team.clock.advance(minutes=6)
+    body = {
+        "user_id": team.user_id(migrator_engine, team.employee),
+        "job_title": "Poste fictif",
+        "contract_type": "permanent",
+        "hired_on": "2026-01-01",
+        "base_salary_xaf": "400000",
+        "rationale": "Embauche",
+    }
+    for path, payload in (
+        ("/api/payroll/contracts", body),
+        ("/api/payroll/export", {"period": MONTH}),
+        ("/api/payroll/import/commit", {"period": MONTH, "rows": []}),
+    ):
+        refused = client.post(path, json=payload, headers=csrf)
+        assert refused.status_code == 403, path
+        assert refused.json()["detail"]["code"] == "reauthentication_required", path

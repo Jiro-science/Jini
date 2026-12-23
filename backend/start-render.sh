@@ -7,6 +7,11 @@ set -eu
 # Render : appliquer les migrations avec le rôle dédié avant d'exposer l'API ; un échec arrête
 # le démarrage (le déploiement reste alors sur la version précédente). En local, le service
 # `migrate` s'en charge et l'API ne reçoit pas le secret du migrateur : rien à faire ici.
+# Base d'avant la reprise de `main` : la migration propre à la démo y porte un ancien numéro.
+if [ -n "${JINI_DB_MIGRATOR_PASSWORD:-}" ]; then
+  python -m jini.demo.renumber
+fi
+
 # Démo Render : remise à zéro une fois par jeton JINI_DEMO_RESET (jini.demo.reset, ADR-0051).
 if [ -n "${JINI_DEMO_RESET:-}" ] && [ -n "${JINI_DB_MIGRATOR_PASSWORD:-}" ] \
   && python -m jini.demo.reset check; then
@@ -34,5 +39,11 @@ if [ "${JINI_DEMO_ACCOUNTS:-false}" = "true" ]; then
 fi
 unset JINI_DEMO_PASSWORD
 
+# Le service `worker` n'est pas déployé sur la démo : envois prévus, rappels et propriétaires de la
+# messagerie tournent ici, avec le seul rôle applicatif.
+if [ "${JINI_DEMO_ACCOUNTS:-false}" = "true" ]; then
+  python -m jini.demo.jobs &
+fi
+
 exec uvicorn jini.main:app --host 0.0.0.0 --port 8000 --no-server-header \
-  --no-access-log --proxy-headers --forwarded-allow-ips "*"
+  --no-access-log --timeout-graceful-shutdown 5 --proxy-headers --forwarded-allow-ips "*"

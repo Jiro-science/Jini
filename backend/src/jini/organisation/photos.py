@@ -66,6 +66,20 @@ def _carries_metadata(data: bytes) -> bool:
     return False
 
 
+def light_photo(request: Request, db: Session, user_id: uuid.UUID, file_id: uuid.UUID) -> None:
+    """Un JPEG léger, sans métadonnées, téléversé par cette personne ; sinon, refus."""
+    row, data = read_own_file(request, db, user_id, file_id)
+    if (
+        row.kind != FileKind.JPEG.value
+        or row.size_bytes > MAX_PHOTO_BYTES
+        or _carries_metadata(data)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "photo_refused", "message": "Photo JPEG légère, sans métadonnées."},
+        )
+
+
 @router.put("/account/photo", response_model=PhotoOut)
 def set_photo(
     request: Request,
@@ -74,16 +88,7 @@ def set_photo(
     db: DB,
 ) -> PhotoOut:
     if body.file_id is not None:
-        row, data = read_own_file(request, db, session.user_id, body.file_id)
-        if (
-            row.kind != FileKind.JPEG.value
-            or row.size_bytes > MAX_PHOTO_BYTES
-            or _carries_metadata(data)
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail={"code": "photo_refused", "message": "Photo JPEG légère, sans métadonnées."},
-            )
+        light_photo(request, db, session.user_id, body.file_id)
     instant = now(request)
     photo = PersonPhoto(user_id=session.user_id, file_id=body.file_id, set_at=instant)
     db.add(photo)

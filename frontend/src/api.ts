@@ -33,7 +33,7 @@ function isStringList(value: unknown): value is string[] {
 
 export class NotSignedInError extends Error {}
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
@@ -88,7 +88,7 @@ function asAccount(body: unknown): Account {
   }
 }
 
-async function fetchCsrfToken(): Promise<string> {
+export async function fetchCsrfToken(): Promise<string> {
   const response = await fetch('/api/auth/session', { credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
   const body: unknown = await response.json()
@@ -100,6 +100,9 @@ async function fetchCsrfToken(): Promise<string> {
 
 /** Ferme la session Jini, puis renvoie l'adresse de déconnexion de Zitadel. */
 export async function signOut(): Promise<string> {
+  // Plus de notification sur un appareil dont on se déconnecte ; un échec n'empêche pas de partir.
+  const { disableDevice } = await import('./messaging/device')
+  await disableDevice().catch(() => undefined)
   const response = await fetch('/api/auth/logout', {
     method: 'POST',
     credentials: 'same-origin',
@@ -791,8 +794,14 @@ export type ExpenseView = {
   can_manage_categories: boolean
 }
 
-export async function fetchExpenses(signal?: AbortSignal): Promise<ExpenseView> {
-  const body = await getJson('/api/expenses', signal)
+// `department` : seulement ce pôle, parmi ce que la personne voit déjà.
+const ofDepartment = (id?: string) => (id ? `?department=${encodeURIComponent(id)}` : '')
+
+export async function fetchExpenses(
+  signal?: AbortSignal,
+  department?: string,
+): Promise<ExpenseView> {
+  const body = await getJson(`/api/expenses${ofDepartment(department)}`, signal)
   if (!isObject(body) || !Array.isArray(body.expenses)) throw new Error('Réponse inattendue')
   return body as ExpenseView
 }
@@ -1571,6 +1580,25 @@ export type VaultDocument = {
   note: string | null
   added_at: string
   previous: { id: string; added_at: string }[]
+  // Tâches de lecture (#169) : mes demandes, celle qui m'attend, et le droit d'en demander.
+  readings: VaultReading[]
+  my_reading: VaultMyReading | null
+  can_request_reading: boolean
+}
+export type VaultReading = {
+  id: string
+  kind: string
+  due_on: string
+  message: string | null
+  requested_at: string
+  people: { name: string; read_at: string | null }[]
+}
+export type VaultMyReading = {
+  id: string
+  kind: string
+  due_on: string
+  message: string | null
+  requested_by: string
 }
 export type VaultOption = { id: string; name: string }
 export type VaultView = {
@@ -1585,8 +1613,8 @@ export type VaultView = {
   alert_days: number
 }
 
-export async function fetchVault(signal?: AbortSignal): Promise<VaultView> {
-  const body = await getJson('/api/vault', signal)
+export async function fetchVault(signal?: AbortSignal, department?: string): Promise<VaultView> {
+  const body = await getJson(`/api/vault${ofDepartment(department)}`, signal)
   if (!isObject(body) || !Array.isArray(body.documents)) throw new Error('Réponse inattendue')
   return body as unknown as VaultView
 }
@@ -1599,6 +1627,77 @@ export async function vaultLink(id: string): Promise<string> {
   const body = await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/link`, {})
   if (!isObject(body) || typeof body.url !== 'string') throw new Error('Réponse inattendue')
   return body.url
+}
+
+export async function fetchVaultReaders(id: string): Promise<VaultOption[]> {
+  const body = await getJson(`/api/vault/${encodeURIComponent(id)}/readers`)
+  if (!isObject(body) || !Array.isArray(body.people)) throw new Error('Réponse inattendue')
+  return body.people as VaultOption[]
+}
+
+export async function requestVaultReading(
+  id: string,
+  body: { kind: string; person_ids: string[]; due_on: string; message: string | null },
+): Promise<void> {
+  await sendJson('POST', `/api/vault/${encodeURIComponent(id)}/readings`, body)
+}
+
+export async function confirmVaultReading(requestId: string): Promise<void> {
+  await sendJson('POST', `/api/vault/readings/${encodeURIComponent(requestId)}/read`, {})
+}
+
+// Partenaires (SPEC §6.I).
+export type PartnerLine = {
+  id: string
+  name: string
+  status: string
+  departments: string[]
+  referent: string
+  updated_at: string
+}
+export type PartnerList = {
+  partners: PartnerLine[]
+  can_create: boolean
+  departments: VaultOption[]
+  people: VaultOption[]
+}
+export type PartnerDetail = {
+  id: string
+  name: string
+  contact: string | null
+  reason: string
+  status: string
+  departments: string[]
+  referent: string
+  history: { status: string; reason: string; by: string | null; at: string }[]
+  comments: { author: string; body: string; at: string }[]
+  next_statuses: string[]
+  can_send_for_signature: boolean
+  signature_requests: number
+}
+
+export async function fetchPartners(signal?: AbortSignal): Promise<PartnerList> {
+  const body = await getJson('/api/partners', signal)
+  if (!isObject(body) || !Array.isArray(body.partners)) throw new Error('Réponse inattendue')
+  return body as unknown as PartnerList
+}
+
+export async function fetchPartner(id: string): Promise<PartnerDetail> {
+  const body = await getJson(`/api/partners/${encodeURIComponent(id)}`)
+  if (!isObject(body) || typeof body.name !== 'string') throw new Error('Réponse inattendue')
+  return body as unknown as PartnerDetail
+}
+
+export async function createPartner(body: Record<string, unknown>): Promise<void> {
+  await sendJson('POST', '/api/partners', body)
+}
+
+export async function movePartner(id: string, status: string, reason: string): Promise<void> {
+  await sendJson('POST', `/api/partners/${encodeURIComponent(id)}/status`, { status, reason })
+}
+
+export async function commentPartner(id: string, text: string): Promise<void> {
+  await sendJson('POST', `/api/partners/${encodeURIComponent(id)}/comments`, { body: text })
 }
 
 // Circuits de validation réglables (porteur, 18/11/2026).
@@ -1891,6 +1990,59 @@ export async function fetchPayroll(period: string, signal?: AbortSignal): Promis
   return body as unknown as PayrollView
 }
 
+// Dépôt groupé des fiches de paie (#170) : Jini propose la personne d'après le nom du fichier,
+// la finance confirme, tout part ensemble.
+export type PayslipMatch = { filename: string; user_id: string | null }
+
+export async function matchPayslips(filenames: string[]): Promise<PayslipMatch[]> {
+  const body = await sendJson('POST', '/api/payroll/payslips/match', { filenames })
+  if (!isObject(body) || !Array.isArray(body.lines)) throw new Error('Réponse inattendue')
+  return body.lines as PayslipMatch[]
+}
+
+export async function depositPayslips(
+  period: string,
+  lines: { user_id: string; file_id: string; rationale?: string }[],
+): Promise<number> {
+  const body = await sendJson('POST', '/api/payroll/payslips/batch', { period, lines })
+  if (!isObject(body) || typeof body.payslips !== 'number') throw new Error('Réponse inattendue')
+  return body.payslips
+}
+
+/** Envoi d'un fichier qui attend son tour : la limite d'envoi (30 par minute) s'applique à
+ * tout le monde ; au-delà, Jini patiente puis reprend, sans rien perdre. */
+export async function uploadPatiently(file: File, attempts = 3): Promise<StoredFile> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await uploadFile(file)
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 429 || attempt >= attempts) throw error
+      await new Promise((resolve) => setTimeout(resolve, 30_000))
+    }
+  }
+}
+
+// Masse salariale (SPEC §3.3) : totaux par pôle, jamais une personne.
+export type PayrollMassGroup = {
+  department_id: string | null
+  name: string
+  headcount: number
+  total_xaf: string
+  budget_xaf: string | null
+}
+export type PayrollMass = {
+  period: string
+  headcount: number
+  total_xaf: string | null
+  groups: PayrollMassGroup[]
+}
+
+export async function fetchPayrollMass(period: string, signal?: AbortSignal): Promise<PayrollMass> {
+  const body = await getJson(`/api/payroll/mass?period=${encodeURIComponent(period)}`, signal)
+  if (!isObject(body) || !Array.isArray(body.groups)) throw new Error('Réponse inattendue')
+  return body as unknown as PayrollMass
+}
+
 export async function payrollAction(
   action: 'contracts' | 'items' | 'payslips' | 'import/commit',
   body: Record<string, unknown>,
@@ -1998,4 +2150,31 @@ export async function submitSignup(token: string, body: Record<string, string>):
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+}
+
+// Déblocage d'une personne qui a perdu tous ses facteurs (ADR-0052, porteur 22/12/2026).
+export type FactorReset = {
+  id: string
+  person_name: string
+  reason: string
+  method: 'in_person' | 'video'
+  done_by_name: string
+  done_at: string
+  recovery_sent: boolean
+}
+export type FactorResetList = { resets: FactorReset[]; people: { id: string; name: string }[] }
+
+export async function fetchFactorResets(signal?: AbortSignal): Promise<FactorResetList> {
+  const body = await getJson('/api/factor-resets', signal)
+  if (!isObject(body) || !Array.isArray(body.resets) || !Array.isArray(body.people))
+    throw new Error('Réponse inattendue')
+  return body as unknown as FactorResetList
+}
+
+export async function resetFactors(
+  personId: string,
+  reason: string,
+  method: string,
+): Promise<void> {
+  await sendJson('POST', '/api/factor-resets', { person_id: personId, reason, method })
 }

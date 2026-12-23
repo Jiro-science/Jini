@@ -52,6 +52,11 @@ from jini.expenses.models import (
     ExpenseReminder,
     PayoutMethod,
 )
+from jini.factor_resets.models import (
+    FactorReset,
+    FactorResetConfirmation,
+    FactorResetExecution,
+)
 from jini.files.models import FileLink, StoredFile
 from jini.guide.models import NoticeAcknowledgement
 from jini.identity.models import (
@@ -64,6 +69,27 @@ from jini.identity.models import (
 )
 from jini.integrity.models import AnchorRequest, IntegrityAnchor
 from jini.loans.models import CompanyLoan, LoanInterestReview, LoanInterestTerms, LoanRepayment
+from jini.messaging.models import (
+    Attachment,
+    Conversation,
+    ConversationState,
+    Mention,
+    Message,
+    MessageReport,
+    MessageVersion,
+    MessagingPreference,
+    Participant,
+    Poll,
+    PollOption,
+    PollVote,
+    PushSubscription,
+    Reaction,
+    ReportedMessage,
+    SavedMessage,
+    Team,
+    TeamMember,
+    ThreadState,
+)
 from jini.monthly.models import MonthlyReportNotice
 from jini.objectives.models import (
     Objective,
@@ -72,6 +98,13 @@ from jini.objectives.models import (
     ObjectiveItem,
 )
 from jini.organisation.models import Department, PersonPhoto, PersonProfile
+from jini.partners.models import (
+    Partner,
+    PartnerComment,
+    PartnerDepartment,
+    PartnerSignature,
+    PartnerStatusChange,
+)
 from jini.payroll.models import (
     EmploymentContract,
     PayrollItem,
@@ -93,7 +126,15 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
-from jini.vault.models import VaultAudience, VaultDocument, VaultExpiryNotice
+from jini.vault.models import (
+    VaultAudience,
+    VaultDocument,
+    VaultExpiryNotice,
+    VaultReadingConfirmation,
+    VaultReadingNotice,
+    VaultReadingRequest,
+    VaultReadingTarget,
+)
 
 __all__ = [
     "AnchorRequest",
@@ -102,6 +143,7 @@ __all__ = [
     "AssetConfirmation",
     "AssetFile",
     "AssetState",
+    "Attachment",
     "AuditEvent",
     "AuditEventContext",
     "Base",
@@ -122,6 +164,8 @@ __all__ = [
     "CommitmentOccurrence",
     "CommitmentReminder",
     "CompanyLoan",
+    "Conversation",
+    "ConversationState",
     "Decision",
     "DecisionAppointment",
     "DecisionConfirmation",
@@ -144,6 +188,9 @@ __all__ = [
     "ExpenseFile",
     "ExpensePayment",
     "ExpenseReminder",
+    "FactorReset",
+    "FactorResetConfirmation",
+    "FactorResetExecution",
     "FileLink",
     "FunctionAssignment",
     "FundingRound",
@@ -155,25 +202,43 @@ __all__ = [
     "LoanInterestTerms",
     "LoanRepayment",
     "LoginRequest",
+    "Mention",
+    "Message",
+    "MessageReport",
+    "MessageVersion",
+    "MessagingPreference",
     "MonthlyReportNotice",
     "NoticeAcknowledgement",
     "Objective",
     "ObjectiveDepartment",
     "ObjectiveEvent",
     "ObjectiveItem",
+    "Participant",
+    "Partner",
+    "PartnerComment",
+    "PartnerDepartment",
+    "PartnerSignature",
+    "PartnerStatusChange",
     "PayoutMethod",
     "PayrollItem",
     "PayrollItemCancellation",
     "Payslip",
     "PersonPhoto",
     "PersonProfile",
+    "Poll",
+    "PollOption",
+    "PollVote",
     "ProgramPhase",
+    "PushSubscription",
+    "Reaction",
     "Report",
     "ReportChange",
     "ReportMessage",
     "ReportReminder",
+    "ReportedMessage",
     "Revenue",
     "RoleRightChange",
+    "SavedMessage",
     "SettingChange",
     "Shareholder",
     "SignatureCode",
@@ -190,11 +255,18 @@ __all__ = [
     "StatutoryChange",
     "StatutoryChangeEvent",
     "StoredFile",
+    "Team",
+    "TeamMember",
     "TemplateVersion",
+    "ThreadState",
     "TransferApproval",
     "User",
     "UserSession",
     "VaultAudience",
     "VaultDocument",
     "VaultExpiryNotice",
+    "VaultReadingConfirmation",
+    "VaultReadingNotice",
+    "VaultReadingRequest",
+    "VaultReadingTarget",
 ]

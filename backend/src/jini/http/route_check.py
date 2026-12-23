@@ -21,6 +21,7 @@ from starlette.routing import BaseRoute
 
 from jini.http.file_response import (
     EncryptedWorkbookResponse,
+    EventStreamResponse,
     TemplateFileResponse,
     VerifiedFileResponse,
 )
@@ -110,6 +111,7 @@ def _explicit_schema(route: APIRoute) -> bool:
         VerifiedFileResponse,
         EncryptedWorkbookResponse,
         TemplateFileResponse,
+        EventStreamResponse,
     ):
         return True
     model: Any = route.response_model

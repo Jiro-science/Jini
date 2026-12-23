@@ -373,6 +373,18 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'settings.manage': 'Changer les réglages',
   'monthly_report.read': 'Voir le rapport mensuel',
   'people.offboard': 'Clore le compte d’un départ',
+  'payroll.mass_read': 'Voir la masse salariale',
+  'partners.use': 'Suivre les partenaires',
+  'factor_resets.use': 'Débloquer une personne qui a perdu ses passkeys',
+}
+
+// Partenaires (§6.I) : statuts d'une fiche.
+export const PARTNER_LABELS: Record<string, string> = {
+  targeted: 'Ciblé',
+  in_discussion: 'En discussion',
+  to_sign: 'À signer',
+  signed: 'Signé',
+  ended: 'Terminé',
 }
 
 // Signature électronique (§6.H) : états d'une demande et d'un signataire.

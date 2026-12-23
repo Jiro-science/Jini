@@ -135,6 +135,61 @@ Alerte levée quand une chaîne recalculée ne correspond plus à ses ancrages, 
 **Analyse des menaces** :
 Court examen, avant de coder un module, de qui pourrait voir ou modifier ce qu'il ne doit pas, et comment.
 
+## Messagerie
+
+**Conversation** :
+Suite de messages entre des participants : **message privé** (deux personnes), **groupe** ou **canal**.
+_Avoid_ : chat, discussion (réservée au fil d'un signalement)
+
+**Équipe** :
+Ensemble de personnes qui partagent des canaux ; chaque pôle a la sienne, toute personne interne peut en créer d'autres (équipes communes).
+_Avoid_ : pôle (l'unité de l'organisation)
+
+**Canal** :
+Conversation d'une équipe, ouverte à tous ses membres, ou **privée** : lisible de ses seuls membres.
+
+**Propriétaire** (d'une équipe, d'un canal privé) :
+Personne qui le gère ; déduit des fonctions pour un pôle et Toute l'entreprise.
+_Avoid_ : administrateur (rôle technique de Jini)
+
+**Fermer** (un canal, une équipe) :
+Passer en lecture seule, sans rien effacer ; un propriétaire peut rouvrir.
+_Avoid_ : supprimer, archiver
+
+**Masquer** (un canal) :
+Le retirer de sa propre liste, sans rien changer pour les autres.
+
+**Publication** :
+Message de premier niveau d'un canal, montré avec ses réponses.
+
+**Activité** :
+Ce qui s'est passé dans la messagerie et me concerne, sur 30 jours.
+_Avoid_ : à faire (la cloche de Jini)
+
+**Carte** :
+Aperçu cliquable d'un objet de Jini dans un message ; ne donne aucun droit sur l'objet.
+
+**Onglet** (d'un canal) :
+Vue d'un module de Jini (budget, dépenses, documents) dans le canal d'un pôle ; visible seulement par qui y a déjà droit.
+
+**Citation** :
+Réponse à un message précis, qui le rappelle dans la conversation.
+_Avoid_ : fil
+
+**Fil** :
+Suite de réponses rattachée à un message d'un canal, à part du canal.
+
+**Sourdine** :
+Réglage personnel qui coupe les notifications d'une conversation.
+
+**Sondage** :
+Question rapide dans une conversation ; ni vote de la société, ni décision.
+_Avoid_ : vote, consultation (module K)
+
+**Statut** (d'une personne) :
+Texte qu'une personne affiche sur elle-même, avec une date de fin.
+_Avoid_ : présence (« En ligne », calculée par Jini)
+
 ## Identifiants dans le code
 
 Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, variables, paramètres, constantes, noms des tests, tables, colonnes, routes, clés JSON et de journal, variables d'environnement, valeurs stockées). **Les commentaires, les docstrings et les textes affichés restent en français.** Chaque terme métier a un identifiant anglais, pris dans le vocabulaire standard du droit des sociétés et de la finance. On l'emploie partout dans le code. Un nouveau terme reçoit son identifiant ici avant d'être codé.
@@ -199,6 +254,22 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Alerte d'intégrité | `integrity_alert` |
 | Conservation, purge | `retention`, `purge` |
 | Analyse des menaces | `threat_analysis` |
+| Conversation, participant | `conversation`, `participant` |
+| Message privé, groupe, canal | `direct`, `group`, `channel` |
+| Équipe | `team` |
+| Message, mention, carte | `message`, `mention`, `card` |
+| Message signalé | `message_report` |
+| Citation, réaction, fil | `reply`, `reaction`, `thread` |
+| Épinglé, sourdine, non lu | `pinned`, `muted`, `unread` |
+| Propriétaire, canal privé | `owner`, `private channel` |
+| Fermer, fermé ; masquer un canal | `close`, `closed` ; `hide`, `hidden` |
+| Activité, publication | `activity`, `post` |
+| Présence, « Vu », « est en train d'écrire » | `presence`, `read_receipt`, `typing` |
+| Statut personnalisé | `custom_status` |
+| Transférer, message enregistré | `forward`, `saved_message` |
+| Important, urgent | `important`, `urgent` |
+| Sondage, onglet | `poll`, `channel_tab` |
+| Envoi différé, rappel | `scheduled_message`, `message_reminder` |
 
 ### Valeurs (statuts et types de la SPEC)
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   CHANGE_EVENT,
@@ -9,6 +9,11 @@ import {
 } from './api'
 import Shell from './components/Shell'
 import Welcome from './components/Welcome'
+import { fetchUnread } from './messaging/api'
+import { claimDevice } from './messaging/device'
+import { FULL_PATH, usePanel, WINDOW_PATH } from './messaging/display'
+import { useLive } from './messaging/live'
+import Panel from './messaging/Panel'
 
 import Account from './pages/Account'
 import Assets from './pages/Assets'
@@ -25,7 +30,9 @@ import Files from './pages/Files'
 import Home from './pages/Home'
 import Guide from './pages/Guide'
 import Loans from './pages/Loans'
+import Messaging from './pages/Messaging'
 import MonthlyReportPage from './pages/MonthlyReport'
+import PayrollMassPage from './pages/PayrollMass'
 import Objectives from './pages/Objectives'
 import MyPayslips from './pages/MyPayslips'
 import Payroll from './pages/Payroll'
@@ -38,6 +45,8 @@ import Signup from './pages/Signup'
 import Statutes from './pages/Statutes'
 import Templates from './pages/Templates'
 import Vault from './pages/Vault'
+import FactorResets from './pages/FactorResets'
+import Partners from './pages/Partners'
 import Signatures from './pages/Signatures'
 import ExternalSign from './pages/ExternalSign'
 import Verify from './pages/Verify'
@@ -47,18 +56,30 @@ import Verify from './pages/Verify'
 export default function App() {
   const path = window.location.pathname
   const { account, todo } = useSession()
+  const unreadCount = useUnread(account)
+  const panel = usePanel(path)
   if (path === '/sign-in' || EXTERNAL_PATH.test(path) || SIGNUP_PATH.test(path))
     return (
-      <Shell path={path} account={null} taskCount={0} expenseCount={0}>
+      <Shell path={path} account={null} taskCount={0} expenseCount={0} unreadCount={0}>
         <Page path={path} account={null} todo={null} />
       </Shell>
     )
+  if (path === WINDOW_PATH) return <Messaging account={account} display="window" />
   return (
     <Shell
       path={path}
       account={account}
+      rail={path === FULL_PATH}
+      onMessaging={panel.show}
+      aside={
+        panel.shown &&
+        account?.permissions.includes('messaging.use') && (
+          <Panel key={panel.turn} account={account} onClose={panel.close} />
+        )
+      }
       taskCount={todo?.tasks.length ?? 0}
       expenseCount={todo?.tasks.filter((t) => t.kind.startsWith('expense_')).length ?? 0}
+      unreadCount={unreadCount}
     >
       <Welcome />
       <Page path={path} account={account} todo={todo} />
@@ -101,6 +122,31 @@ function useSession(): { account: AccountData | null | undefined; todo: Todo | n
   return { account, todo }
 }
 
+// Conversations à lire, pour le menu : relues à chaque nouveauté, sur toutes les pages.
+function useUnread(account: AccountData | null | undefined): number {
+  const [count, setCount] = useState(0)
+  const userId = account?.permissions.includes('messaging.use') ? account.user_id : null
+  const connectedAt = account?.connected_at
+  const wait = useRef<number | undefined>(undefined)
+  const load = () => {
+    window.clearTimeout(wait.current)
+    wait.current = window.setTimeout(() => {
+      fetchUnread()
+        .then(({ conversations }) => setCount(conversations))
+        .catch(() => undefined)
+    }, 300)
+  }
+  useEffect(() => {
+    if (!userId || !connectedAt) return
+    load()
+    claimDevice(userId, connectedAt).catch(() => undefined)
+  }, [userId, connectedAt])
+  useLive(userId !== null, (event) => {
+    if (event.kind !== 'presence' && event.kind !== 'typing') load()
+  })
+  return count
+}
+
 function Page({
   path,
   account,
@@ -123,6 +169,8 @@ function Page({
       return <Directory />
     case '/departments':
       return <Departments />
+    case '/messagerie':
+      return <Messaging account={account} />
     case '/capital':
       return <Capital />
     case '/capital/registre':
@@ -151,6 +199,8 @@ function Page({
       return <Dividends />
     case '/reglages':
       return <SettingsPage />
+    case '/masse-salariale':
+      return <PayrollMassPage />
     case '/rapport-mensuel':
       return <MonthlyReportPage />
     case '/patrimoine':
@@ -169,6 +219,10 @@ function Page({
       return <Verify />
     case '/coffre-fort':
       return <Vault />
+    case '/partenaires':
+      return <Partners />
+    case '/reinitialisations':
+      return <FactorResets />
     case '/guide':
       return <Guide />
     case '/initialisation':

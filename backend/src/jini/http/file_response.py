@@ -6,10 +6,17 @@ vérifiés, servi après contrôle des droits et du périmètre.
 """
 
 from fastapi import Response
+from fastapi.responses import StreamingResponse
 
 
 class VerifiedFileResponse(Response):
     """Contenu d'un fichier de la liste blanche, servi par un lien temporaire (RG-19)."""
+
+
+class EventStreamResponse(StreamingResponse):
+    """Flux d'événements (SSE) de la messagerie : que des identifiants, jamais de contenu."""
+
+    media_type = "text/event-stream"
 
 
 class TemplateFileResponse(Response):

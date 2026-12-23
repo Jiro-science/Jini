@@ -23,6 +23,7 @@ from jini.mail.variables import (
     InvitationCode,
     JiniPath,
     OneTimeCode,
+    RecoveryCode,
     SequenceNumber,
     UtcTimestamp,
     VerificationCode,
@@ -60,6 +61,8 @@ class NotificationTitle(StrEnum):
     BUDGET_OVER = "Un pôle a dépassé son budget du mois"
     # Signalement sans réponse (ADR-0032) : rappel à 7 jours, remontée à 14 jours.
     REPORT_REMINDER = "Un signalement attend une réponse"
+    # Message signalé (§6.L, RG-41) : jamais le texte ni les personnes.
+    MESSAGE_REPORTED = "Un message signalé attend votre lecture dans Jini"
     REPORT_ESCALATED = "Un signalement sans réponse est porté au registre des décisions"
     # Fiche de paie déposée (§6.J) : un lien vers Jini, jamais le montant ni la fiche.
     PAYSLIP_AVAILABLE = "Une fiche de paie est disponible dans Jini"
@@ -67,9 +70,17 @@ class NotificationTitle(StrEnum):
     # Registre des décisions (§5.4, #18) : à confirmer, ou bloquée faute de personne éligible.
     DECISION_TO_CONFIRM = "Une décision inscrite au registre attend votre confirmation"
     DECISION_BLOCKED = "Une décision est bloquée : personne ne peut la confirmer"
+    # Audit F3 : un employé inscrit par l'administrateur technique.
+    EMPLOYEE_REGISTERED = "Un employé a été inscrit dans Jini"
+    # Audit E4 : l'auteur se nomme lui-même, ou un rôle sensible change (porteur, 22/12/2026).
+    DECISION_SENSITIVE = "Une décision du registre change un rôle sensible : à vérifier"
     # Coffre-fort (§6.F) : un document arrive à échéance, ou est échu.
     VAULT_EXPIRING = "Un document du coffre-fort arrive à échéance"
     VAULT_EXPIRED = "Un document du coffre-fort est arrivé à échéance"
+    # Tâches sur un document (§6.H, #169) : à lire, relance, échéance passée (lien seulement).
+    READING_REQUESTED = "Un document vous attend pour lecture dans Jini"
+    READING_REMINDER = "Une lecture demandée dans Jini arrive à échéance"
+    READING_OVERDUE = "Une lecture demandée dans Jini n'est pas faite à l'échéance"
     # Signature (§6.H) : à signer, refusée, terminée (lien seulement, jamais le document).
     SIGNATURE_TO_SIGN = "Un document vous attend pour signature dans Jini"
     SIGNATURE_DECLINED = "Une demande de signature a été refusée"
@@ -78,6 +89,8 @@ class NotificationTitle(StrEnum):
     SIGNATURE_EXPIRED = "Une demande de signature est arrivée à échéance sans être terminée"
     # Inscription (#19) : un compte attend une décision pour recevoir une qualité.
     SIGNUP_PENDING = "Une personne s'est inscrite et attend une décision"
+    # Déblocage d'une personne (ADR-0052, #70) : tous les fondateurs sont prévenus (sans nom).
+    FACTOR_RESET_DONE = "Les facteurs de connexion d'une personne ont été réinitialisés"
 
 
 @dataclass(frozen=True)
@@ -137,17 +150,42 @@ class AccountInvitation(MailTemplate):
             "vous connecter. Préférez la passkey de votre téléphone : si l'ordinateur affiche\n"
             "un QR code, scannez-le avec votre téléphone. N'enregistrez pas de passkey sur un\n"
             "ordinateur partagé.\n\n"
-            "Enregistrez ensuite une seconde passkey sur un autre appareil (ordinateur\n"
-            "personnel, clé de sécurité) : si vous perdez le premier, elle vous permettra\n"
-            "encore de vous connecter. Sans elle, il faudra un déblocage confirmé par deux\n"
-            "personnes. Si vous êtes fondateur, Président, à la finance ou administrateur\n"
-            "technique, cette seconde passkey est obligatoire : Jini l'exigera avant d'ouvrir\n"
-            "vos accès.\n\n"
+            "Si vous êtes fondateur, Président, à la finance ou administrateur technique, la\n"
+            "passkey est obligatoire : Jini l'exigera avant d'ouvrir vos accès. Vous pouvez\n"
+            "en ajouter d'autres sur vos autres appareils (ordinateur personnel, clé de\n"
+            "sécurité) : si vous perdez le premier, elles vous permettront encore de vous\n"
+            "connecter. Sans elles, il faudra un déblocage confirmé par deux personnes.\n\n"
             "Ce lien vous est personnel : ne le transférez à personne. Si vous n'attendiez pas\n"
             "ce message, ignorez-le.\n"
             f"{FOOTER}"
         )
         return MailMessage(recipients, "Jini : activez votre compte", text)
+
+
+@dataclass(frozen=True)
+class FactorRecovery(MailTemplate):
+    """Après la réinitialisation de ses facteurs (ADR-0052) : lien vers la page de Zitadel pour
+    choisir un nouveau mot de passe, construit depuis l'émetteur OIDC configuré. Aucun nom."""
+
+    user: IdentityUserId
+    code: RecoveryCode
+
+    def render(self, settings: Settings, recipients: tuple[str, ...]) -> MailMessage:
+        query = urlencode({"userId": self.user.value, "code": self.code.value})
+        link = f"{settings.oidc_issuer.rstrip('/')}/ui/v2/login/password/set?{query}"
+        text = (
+            "Bonjour,\n\n"
+            "Vos moyens de connexion à Jini ont été réinitialisés, après la vérification de\n"
+            "votre identité. Vos sessions ouvertes ont été fermées.\n\n"
+            f"Choisissez un nouveau mot de passe : {link}\n\n"
+            "Connectez-vous ensuite à Jini, puis enregistrez une nouvelle passkey dans\n"
+            "« Mon compte », de préférence sur votre téléphone. Pour un rôle sensible, vos accès\n"
+            "s'ouvrent dès que la passkey est enregistrée.\n\n"
+            "Ce lien vous est personnel : ne le transférez à personne. Si vous n'avez pas\n"
+            "demandé cette réinitialisation, prévenez aussitôt le Président.\n"
+            f"{FOOTER}"
+        )
+        return MailMessage(recipients, "Jini : vos moyens de connexion ont été réinitialisés", text)
 
 
 @dataclass(frozen=True)

@@ -47,8 +47,15 @@ export default function ExternalSign({ token }: { token: string }) {
   }
 
   useEffect(() => {
-    void load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // L'état ne change qu'à la réponse, jamais pendant l'effet ; ignorée si le lien a changé.
+    let live = true
+    fetchExternalSignature(token).then(
+      (loaded) => live && setView(loaded),
+      (error: unknown) => live && setFailure(message(error)),
+    )
+    return () => {
+      live = false
+    }
   }, [token])
 
   async function act(action: () => Promise<unknown>, after: () => void): Promise<boolean> {

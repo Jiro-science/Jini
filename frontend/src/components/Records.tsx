@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 
 import Dialog from './Dialog'
 import Icon from './Icon'
+import type { CardKind } from '../messaging/api'
+import ShareButton from '../messaging/ShareButton'
 
 type Status = { label: string; tone?: string; testId?: string }
 
@@ -51,6 +53,7 @@ export function RecordSheet({
   onClose,
   children,
   actions,
+  share,
 }: {
   testId: string
   title: string
@@ -61,6 +64,8 @@ export function RecordSheet({
   onClose: () => void
   children?: ReactNode
   actions?: ReactNode
+  /** Fiche que l'on peut partager par une carte. */
+  share?: { kind: CardKind; id: string }
 }) {
   return (
     <Dialog label={title} variant="panel" onClose={onClose} testId={testId}>
@@ -82,6 +87,7 @@ export function RecordSheet({
             )}
           </dl>
           {children}
+          {share && <ShareButton {...share} />}
         </div>
         {actions && <div className="sheet-actions">{actions}</div>}
       </div>

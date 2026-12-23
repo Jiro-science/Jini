@@ -1,4 +1,4 @@
-import type { ExpenseItem } from './api'
+import { ApiError, type ExpenseItem } from './api'
 
 // Où en est une dépense, en un mot : son paiement dès qu'il existe, sinon sa validation. L'état
 // est toujours écrit, la couleur ne fait que l'appuyer.
@@ -38,6 +38,31 @@ const PAYMENT: Record<NonNullable<ExpenseItem['payment_status']>, State> = {
   },
 }
 
+/** À partir du seul code, comme sur une carte de la messagerie. */
+export const expenseLabel = (code: string) =>
+  (({ ...PAYMENT, ...STATUS }) as Record<string, State>)[code]?.label ?? ''
+
 export function expenseState(e: ExpenseItem): State {
   return e.payment_status ? PAYMENT[e.payment_status] : STATUS[e.status]
+}
+
+/** Pourquoi un geste sur une dépense a échoué, dit simplement. */
+export function expenseFailure(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'department_refused') return 'Vous ne saisissez que pour votre pôle.'
+    if (error.code === 'expense_in_future') return 'Une dépense ne peut pas être datée du futur.'
+    if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
+    if (error.code === 'category_exists') return 'Cette catégorie existe déjà.'
+    if (error.code === 'reauthentication_required')
+      return 'Action sensible : reconnectez-vous avec votre passkey, puis recommencez.'
+    if (error.code === 'expense_paid_on_future')
+      return 'La date de paiement ne peut pas être dans le futur.'
+    if (error.status === 409)
+      return 'Paiement déjà réglé : une erreur se corrige par une écriture liée.'
+    if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
+    if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
+    if (error.status === 403) return "Cette action n'est pas ouverte pour vous."
+    if (error.status === 422) return 'Vérifiez les champs : un texte est trop court ou vide.'
+  }
+  return 'Une erreur est survenue. Réessayez dans un instant.'
 }

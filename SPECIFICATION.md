@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 15 novembre 2026 (§13 : recentrage sur le cœur, socle réduit et nouvel ordre des lots, ADR-0021).
+> Dernière mise à jour : 22 décembre 2026 (§6.L : messagerie, étape F : équipes ouvertes à tous, canaux privés, affichages, ADR-0054).
 
 ---
 
@@ -19,7 +19,7 @@
 3. Acteurs et pouvoirs
 4. Règles transverses
 5. Circuits de validation
-6. Modules fonctionnels (A à K)
+6. Modules fonctionnels (A à L)
 7. Paramètres statutaires et réglages
 8. Modèle de données
 9. Règles de gestion
@@ -103,7 +103,7 @@ Une personne cumule des **qualités** (liées au capital) et des **fonctions** (
 
 ### 3.3 Salaires [VALIDÉ]
 - **Jamais nominatifs** dans les vues partagées.
-- Fondateurs et associés : masse salariale **totale et par pôle**, budget comparé au réel.
+- Direction (Président, directeur général), finance et fondateurs : masse salariale **totale et par pôle**, quel que soit le nombre de personnes du pôle, budget comparé au réel ; ni nom ni poste (porteur, 22/12/2026).
 - Détail par poste, fiches contrat, fiches de paie : uniquement le **Président** et la fonction **finance** (et l'employé pour les siennes). Raison : dans une petite équipe, un poste correspond à une personne identifiable.
 
 ### 3.4 Inscription des personnes [VALIDÉ]
@@ -112,7 +112,7 @@ Jini **ne gère pas le recrutement** : le Président (plus tard la fonction RH) 
 | Cas | Comment | Contrôle |
 |---|---|---|
 | **Initialisation** (une seule fois) | Commande à usage unique, à partir d'un fichier relu par le Président et au moins un fondateur : premiers comptes, qualités et fonctions (dont la fonction finance, D30) | Entièrement tracée et ancrée, puis désactivée définitivement (D34) ; les droits restent **en attente** jusqu'à la confirmation, dans Jini, du Président et d'un fondateur (deux personnes différentes) ; une contestation motivée la bloque et permet une nouvelle initialisation (ADR-0022) |
-| **Fondateur ou associé connu** | Listé dans le fichier d'initialisation ; invitation par mail ; la personne active elle-même son compte (**deux passkeys**, mot de passe facultatif) | D52, ADR-0024 |
+| **Fondateur ou associé connu** | Listé dans le fichier d'initialisation ; invitation par mail ; la personne active elle-même son compte (**une passkey**, d'autres au choix, mot de passe facultatif) | D52, ADR-0024, ADR-0050 |
 | **Fondateur ou associé non listé** | S'inscrit via un **lien d'inscription à durée limitée** partagé par le Président ; le compte n'a **aucun droit** et reste en attente ; rattaché ensuite à sa ligne d'actionnaire, la qualité découle d'une décision du registre (§5.4) | D52 ; inscriptions en double ou inconnues signalées et rejetées avec motif |
 | **Employé sans pouvoir** | Inscrit par l'administrateur technique à la demande du Président (ou de la fonction RH) ; invitation par mail ; rattachement à un pôle | Tracé ; pas de double validation ni de délai d'opposition |
 | **Pouvoir ou qualité** | Découle d'une décision votée hors de Jini, inscrite au registre (§5.4) | Inscrite par le Président (effet immédiat) ou par la finance (confirmée par le Président) ; trace chaînée, ancrage |
@@ -140,6 +140,7 @@ Avant la fermeture du compte, l'outil liste ses **biens attribués**, ses **vali
 - La suppression est **interdite par les droits de la base**, pas seulement par le code (D42).
 - Le capital fonctionne comme un **registre d'événements** : la répartition est **calculée** à partir des mouvements effectifs, jamais stockée comme un nombre modifiable.
 - La rectification de données personnelles passe aussi par une correction (D48).
+- **Seule exception : la messagerie** (§6.L, ADR-0053). Le contenu d'un message supprimé par son auteur est effacé après 30 jours, par le rôle de purge ; la ligne reste, vidée de son contenu.
 
 ### 4.3 Journal d'audit [VALIDÉ]
 - Toute action sensible est tracée : **qui, quoi, quand, sur quelle ressource, état avant, état après, pourquoi**, adresse IP, appareil.
@@ -203,6 +204,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
 - Dans l'outil et par mail, via une **interface d'envoi remplaçable** (Netim au départ, D26).
 - Les mails ne contiennent **pas de données sensibles** : un lien vers l'outil. Exceptions : le code de signature des externes, l'empreinte d'ancrage envoyée aux fondateurs, la copie du document signé envoyée à chaque signataire (D15).
 - **Aucun texte libre** : chaque mail est un **modèle typé** dont les variables ont un format strict validé (empreinte = 64 caractères hexadécimaux, code = 6 chiffres, chemin interne à Jini, pièce jointe PDF vérifiée sur son contenu) ; une variable mal formée est refusée avant tout envoi (ADR-0008).
+- **Messagerie** (§6.L) : la notification sur l'appareil montre l'expéditeur et le début du message ; un mail n'en contient jamais le texte (ADR-0053).
 
 ---
 
@@ -265,6 +267,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 
 - La **présidence** (nomination, fin de mandat, révocation) est inscrite par un fondateur et prend effet à la **confirmation d'un autre fondateur**. Une autre décision inscrite par le Président prend effet **tout de suite** ; inscrite par la finance, elle prend effet **à la confirmation du Président** (décisions du porteur du 10 novembre 2026).
 - Personne ne confirme sa propre inscription, ni une décision qui le nomme ou met fin à sa fonction (§5.1). Personne d'éligible pour confirmer → blocage et alerte.
+- **Tous les fondateurs sont prévenus** (mail sans nom) quand l'auteur d'une décision se nomme lui-même, ou qu'une décision donne ou retire un rôle sensible (fondateur, Président, finance, administrateur technique) ; l'effet reste celui du tableau (porteur, 22/12/2026, audit E4).
 - L'administrateur technique n'a **aucun rôle** dans les pouvoirs et qualités. Il ne s'attribue jamais une fonction métier ni un pouvoir de validation.
 - Exception unique : l'**initialisation** (§3.4, D34) crée les premières fonctions et qualités, à partir d'un fichier relu par le Président et au moins un fondateur ; elles n'ouvrent de droit qu'après la confirmation des deux dans Jini (ADR-0022).
 - Le mode d'élection et la durée du mandat du Président sont des **paramètres statutaires** (section 7) ; l'outil enregistre la décision et la fin de mandat.
@@ -290,7 +293,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 ### A. Socle commun [VALIDÉ]
 - Connexion via **Zitadel** (section 10.2) : double authentification obligatoire ; **passkeys imposées aux rôles sensibles** (au moins deux), TOTP accepté pour les autres ; pas de SMS ; codes de secours reportés tant que la page de connexion de Zitadel ne permet pas de les saisir (ADR-0023).
-- **Passkey proposée en premier à tout le monde** (activation et connexion), seconde passkey en secours (exigée des rôles sensibles, recommandée aux autres), TOTP pour les comptes non sensibles qui ont un mot de passe ; recommandation d'utiliser la passkey de son téléphone (QR code) plutôt qu'un ordinateur commun ; réinitialisation tracée si une personne perd tous ses facteurs (ADR-0014).
+- **Passkey proposée en premier à tout le monde** (activation et connexion), une passkey exigée des rôles sensibles, d'autres passkeys sur ses autres appareils au choix de chacun, en secours (ADR-0050), TOTP pour les comptes non sensibles qui ont un mot de passe ; recommandation d'utiliser la passkey de son téléphone (QR code) plutôt qu'un ordinateur commun ; réinitialisation tracée si une personne perd tous ses facteurs (ADR-0014).
 - Initialisation, invitations, lien d'inscription à durée limitée (section 3.4).
 - Annuaire et organigramme (personnes, pôles, rôles).
 - « À faire pour moi », tableau de bord par rôle, notifications (sections 4.8, 4.10).
@@ -403,7 +406,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 **Registre des décisions** (D38)
 - Date, participants, décision, **motifs**, documents (procès-verbal), liens vers objectifs, mouvements, levées, dividendes, nominations, paramètres statutaires, oppositions.
-- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président (effet immédiat) ou par la finance (effet à la confirmation du Président) ; la présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les nominations et qualités prévues en découlent (§5.4, ADR-0017). Le calcul des droits de vote est **reporté** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
+- Jini **enregistre** les décisions ; les votes ont lieu hors de l'outil. Une décision est **inscrite** par le Président (effet immédiat) ou par la finance (effet à la confirmation du Président) ; la présidence est inscrite par un fondateur et confirmée par un autre fondateur ; un fondateur qui n'est ni Président ni finance n'inscrit que la présidence et les droits des rôles, jamais une autre nomination dans la même décision (passe red team, 23/12/2026) ; les nominations et qualités prévues en découlent (§5.4, ADR-0017). Le calcul des droits de vote est **reporté** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - Version légère au lot 2 (prix de référence, dividendes, nominations, suspensions), complète au lot 5 (ADR-0021).
 
 ### H. Documents, signature et cession [VALIDÉ]
@@ -477,6 +480,83 @@ Statuts : `intent`, `lock_up`, `approval_clause`, `pre_emption_right`, `expert_v
 - Organisation des votes dans l'outil : lancement d'une consultation écrite, collecte des votes, pondération statutaire, **délai minimal** et **règle de non-réponse** (paramètres, section 7.1), résultat inscrit au registre des décisions.
 - Construit après le module G, **uniquement quand les nouveaux statuts autorisent la consultation électronique**. D'ici là : **[À DÉFINIR]** dans le détail.
 
+### L. Messagerie interne [VALIDÉ] (porteur, 22/12/2026, ADR-0053, ADR-0054)
+Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsApp dans le travail.
+
+**Conversations**
+- **Message privé** entre deux personnes, **groupe**, **équipe avec canaux**.
+- **Groupe** : nom facultatif ; sans nom, il s'affiche avec les prénoms des autres participants (trois, puis « et N autres »).
+- **Ajouter des personnes à une conversation à deux** crée un nouveau groupe ; la conversation à deux ne change pas. Celui qui ajoute choisit « sans l'historique » (par défaut) ou « avec l'historique » : en lecture seule, jusqu'à l'instant du partage, annoncé à tous en tête du groupe, audité.
+- Chaque pôle est une équipe avec un canal « Général » ; ses membres y entrent et en sortent avec leur rattachement au pôle. Un canal général réunit toute l'entreprise, sauf les personnes **seulement** associées extérieures. Ces équipes ne se ferment pas, ne se renomment pas, et leurs membres ne se changent pas à la main.
+- Un nouveau membre voit tout l'historique d'un canal ; dans un groupe, la personne qui l'ajoute choisit.
+
+**Équipes communes et propriétaires**
+- Toute personne interne en crée une et en devient **propriétaire**. Les propriétaires gèrent nom, logo, membres, propriétaires, réglages, et la fermeture des canaux et de l'équipe.
+- Le dernier propriétaire ne quitte pas l'équipe sans en nommer un autre. S'il perd l'accès à la messagerie, le Président devient propriétaire (audité).
+- Propriétaires **déduits**, sans enregistrement : responsable du pôle et direction pour une équipe de pôle ; direction pour Toute l'entreprise.
+- **Fermer, jamais supprimer** : un canal (sauf « Général ») ou une équipe commune passe en lecture seule, reste lisible de ses membres, et peut rouvrir. Audité.
+- Logo : PNG ou JPG, règles de fichiers du §4.7 ; sinon l'initiale sur une couleur.
+
+**Canaux privés**
+- Un canal est **ouvert** à l'équipe ou **privé**, lisible de ses seuls membres, choisis dans l'équipe ; choix fait à la création, définitif. « Général » n'est jamais privé.
+- Dans une équipe commune, tout membre crée un canal, sauf si les propriétaires se le réservent. Dans une équipe de pôle, seuls ses propriétaires en créent.
+- Le créateur en est propriétaire. Si le dernier propriétaire part, le membre le plus ancien le devient ; sans membre, le canal se ferme.
+- **Rien n'en paraît à un non-membre** : ni nom, ni existence, ni compteur, ni notification, ni recherche, ni activité (RG-43).
+- Retiré de l'équipe, on perd aussi ses canaux privés, avec la même relecture de 30 jours que pour un groupe quitté.
+
+| Qui | Peut |
+|---|---|
+| Toute personne qui a une fonction en cours ou la qualité de fondateur, **même si elle est aussi associée extérieure** | Écrire à ses collègues, créer un groupe ou une équipe commune |
+| Propriétaire d'une équipe commune | Gérer l'équipe, ses membres et ses réglages ; fermer ses canaux, privés compris, **sans lire** les canaux privés dont il n'est pas membre |
+| Responsable de pôle, direction | Ajouter des canaux, ouverts ou privés, à l'équipe du pôle |
+| Personne **seulement** associée extérieure (aucune fonction en cours) | Écrire à la direction et aux fondateurs, dans les groupes où on l'ajoute et dans les **équipes communes où on l'invite**, sans jamais en être propriétaire ; elle ne voit aucune autre équipe |
+
+Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève rien à un employé (RG-42).
+
+**Messages**
+- Texte mis en forme (gras, italique, listes, liens), images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux : plus tard.
+- **Mentions de tous** : @tous dans un groupe ; @canal (qui lit le canal) et @équipe (membres de l'équipe qui lisent ce canal, sauf dans un canal privé). Réservées aux propriétaires dans Toute l'entreprise et les équipes de pôle ; réglables par les propriétaires d'une équipe commune.
+- Dans un canal, chaque message de premier niveau est une **publication** : ses réponses s'affichent dessous, dans le même cadre.
+- **Documents** et **Épinglés** : deux onglets dans chaque conversation. Un fichier est visible exactement comme son message.
+- **Activité** : mentions, réponses, réactions, arrivées et messages mis en avant, sur **30 jours**. Le fil se déduit et se relit avec les droits ; seul le repère « lu jusqu'à » s'enregistre. Séparé de la cloche de Jini.
+- **Carte de profil** : rien de plus que l'annuaire, la présence et le statut ; « En commun » ne montre que ce que les deux personnes lisent.
+- Réactions, réponse à un message précis (citation), message épinglé dans la conversation.
+- **Pas d'aperçu automatique des liens** pour l'instant : le serveur n'ouvre jamais une adresse envoyée par un utilisateur.
+- **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
+- L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
+- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré.
+- Notifications sur l'appareil (§4.10), réglées par conversation : tout, mentions et réponses (défaut d'un canal), ou rien. Chacun peut masquer un canal pour soi, épingler une conversation en haut ou la marquer comme non lue.
+- Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
+
+**Affichages** : plein écran (menu réduit à des icônes), panneau à côté d'une page de Jini, ou fenêtre à part ; le choix est retenu sur l'appareil. Un seul affichage au téléphone.
+
+**Confidentialité**
+- Une conversation privée ou de groupe n'est lisible que de ses participants, ni du Président ni de l'administrateur technique (RG-39).
+- Texte **chiffré dans la base**, clé hors de la base et au coffre de secours. Limite assumée : cela ne protège pas d'une personne qui contrôle le serveur en marche.
+- **Signaler un message** : ce message et les quelques messages autour sont transmis au Président, ou à un fondateur si le Président est concerné ; signalement et lecture audités (RG-41). Les textes remplacés par une correction dans les 30 jours d'avant le signalement sont transmis avec ces messages.
+- **Groupe quitté** : pendant 30 jours, la personne relit les seuls messages du temps où elle y était et peut les signaler ; rien d'après son départ, aucune écriture.
+- **Appareils** : la déconnexion coupe les notifications de l'appareil, l'expiration automatique d'une session non ; un compte bloqué ou désactivé n'en reçoit plus aucune.
+- **Historique partagé** (seule exception à RG-39) : décidé par l'une des deux personnes, visible de l'autre, lisible des seuls membres du groupe, fermé à qui le quitte.
+- Aucun compteur global de messages dans Jini.
+
+**Étapes** (testées et utilisables seules)
+
+| Étape | Contenu |
+|---|---|
+| A, le cœur (#191) | Tout ce qui précède, sauf les cartes (étape B) |
+| B, le confort (#192) | Statut personnalisé (« Absent jusqu'au… »), transférer un message, l'enregistrer, message important ou urgent ; cartes d'une dépense, d'un document ou d'un objectif |
+| C, l'organisation (#193) | Fils de discussion dans les canaux, sondage rapide (ni vote, ni décision, ni consultation au sens du §6.K) |
+| D, l'avantage Jini (#194) | Onglets dans le canal d'un pôle (budget, dépenses à valider, documents) ; un onglet ne donne aucun droit (RG-40) |
+| E, le temps (#195) | Envoyer plus tard et « me le rappeler », par le `worker` ; droits revérifiés à l'envoi |
+| F0, petites corrections (#207) | Groupe sans nom, ajouter à une conversation à deux, télécharger une image |
+| F1, les affichages (#208) | Plein écran, panneau, fenêtre à part |
+| F2, les équipes (#209) | Propriétaires, canaux privés, logo, fermer, masquer, notifications par conversation, @tous, @canal, @équipe |
+| F3, le confort (#210) | Recherche, activité, carte de profil, documents et épinglés, publications |
+
+Contrôle de sécurité à la fin de l'étape E (fait), puis un nouveau après F3. Jini peut être mis en service après n'importe quelle étape ; le contrôle précède alors cette mise en service (§10.6).
+
+**Évolution** : appels audio et vidéo et calendrier dans **une autre version**, rattachés aux conversations. Site installable d'abord, sur le téléphone et l'ordinateur (Chrome, Edge) ; ensuite application mobile sur la même API, et application de bureau autour du même site. Préparées, pas construites (ADR-0053).
+
 ---
 
 ## 7. Paramètres statutaires et réglages
@@ -524,6 +604,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
 | Fin de session après inactivité | 30 minutes (validé le 9 novembre 2026) |
 | Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |
+| Conservation des messages (§6.L) | Sans limite par défaut ; durée réglable plus tard (porteur, 22/12/2026, ADR-0053) |
 | Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
 | Durées de conservation | Section 11.3 |
 
@@ -596,6 +677,11 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-36 | Un compte créé par lien d'inscription n'a aucun droit tant qu'une décision du registre ayant pris effet ne lui attribue pas une qualité (§5.4). | D52, ADR-0017 |
 | RG-37 | Une cession respecte les mécanismes statutaires (inaliénabilité, agrément, préemption, sortie conjointe, sortie forcée). | D31 |
 | RG-38 | Un prêt va uniquement du prêteur (associé ou tiers) vers l'entreprise. | D31, ADR-0036 |
+| RG-39 | Une conversation privée ou de groupe n'est lisible que de ses participants ; aucun rôle n'y donne accès. Seule exception : l'historique que l'une des deux personnes partage avec un groupe, annoncé à l'autre. | ADR-0053, ADR-0054 |
+| RG-40 | Une carte ou un onglet de Jini dans la messagerie ne donne aucun droit sur ce qu'il montre. | ADR-0053 |
+| RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
+| RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
+| RG-43 | Un canal privé ne laisse rien paraître à qui n'en est pas membre ; seuls les propriétaires de son équipe en voient le nom, dans les réglages, sans lire ses messages. | ADR-0054 |
 
 ---
 
@@ -616,10 +702,10 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Historique des événements d'identité | Exigence de passkey pour les rôles sensibles (`amr`), ré-authentification des actions sensibles (`auth_time`, `amr`) |
 
 - **Web** : Authorization Code + PKCE ; le backend agit en **BFF** : il échange le code, garde les jetons côté serveur, pose un cookie de session `HttpOnly`, `Secure`, `SameSite=Lax`. Aucun jeton dans le navigateur. Même origine ; protection CSRF.
-- **Mobile** (phase 2) : Authorization Code + PKCE natif, jetons dans le stockage sécurisé du téléphone ; l'API valide signature, émetteur, audience, expiration ; même logique d'autorisation.
+- **Mobile** (phase 2) : Authorization Code + PKCE natif, jetons dans le stockage sécurisé du téléphone ; l'API valide signature, émetteur, audience, expiration ; même dépendance `requires` et mêmes permissions que le site, dont la protection CSRF reste exigée pour toute connexion par cookie (ADR-0053).
 - Lien : `sub` Zitadel → `users.idp_subject`.
 - **Passkeys imposées aux rôles sensibles** (au moins deux par personne) : l'application lit `amr` à chaque connexion et refuse sinon ; valeurs exactes de `amr` à vérifier au lot 1 ; un test le prouve.
-- **Passkey proposée en premier à tous** (ADR-0014). Récupération : seconde passkey sur un autre appareil, exigée d'un compte sensible avant l'ouverture de ses droits (ADR-0023) et recommandée à un compte non sensible (« Mon compte », mail d'invitation) ; TOTP pour un compte non sensible qui a un mot de passe (le TOTP est un second facteur et ne remplace pas une passkey perdue) ; codes de secours reportés (ADR-0023, #75). Perte de tous les facteurs : **toutes ses sessions fermées avant** (Jini et Zitadel), réinitialisation dans Zitadel, inscrite au journal d'audit (ancrée pour un rôle sensible), puis **mail à la personne et à tous les fondateurs** (modèle typé, ADR-0008) ; identité confirmée par deux personnes : confirmation de l'identité en face à face ou en visio par le Président, ou par deux fondateurs non concernés pour un rôle sensible ou si la personne est le Président ; exécution par l'administrateur technique ; jamais la personne elle-même ni l'administrateur seul (ADR-0014, module `policies`).
+- **Passkey proposée en premier à tous** (ADR-0014). Récupération : une passkey sur un autre appareil, au choix de chacun et recommandée (ADR-0050 ; un compte sensible n'en doit qu'une pour ouvrir ses droits) (« Mon compte », mail d'invitation) ; TOTP pour un compte non sensible qui a un mot de passe (le TOTP est un second facteur et ne remplace pas une passkey perdue) ; codes de secours reportés (ADR-0023, #75). Perte de tous les facteurs : **toutes ses sessions fermées avant** (Jini et Zitadel), réinitialisation dans Zitadel, inscrite au journal d'audit (ancrée pour un rôle sensible), puis **mail à la personne et à tous les fondateurs** (modèle typé, ADR-0008) ; **le Président ou un fondateur** vérifie lui-même l'identité en face à face ou en visio, puis débloque la personne en une fois ; jamais la personne elle-même ; l'administrateur technique n'y a pas de rôle ; l'ancien mot de passe est rendu inutilisable, la personne en choisit un nouveau avec le lien du mail (porteur, 22/12/2026, ADR-0052, module `policies`). Un mot de passe faux ne verrouille jamais un compte (déni de service) : les tentatives sont freinées devant la page de connexion ; les codes de second facteur restent limités à 5 essais.
 - Exploitation : conteneur dédié, base dédiée (utilisateur distinct), version figée, configuration versionnée dans le dépôt, alertes de sécurité du projet suivies, mises à jour testées sur le staging ; console d'administration derrière **Cloudflare Access** ; restauration testée au lot 1. Si Zitadel tombe, plus personne ne se connecte : surveillé comme la base.
 
 ### 10.3 Contrôle d'accès dans le code [VALIDÉ]
@@ -650,7 +736,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 - Clés R2 limitées au bucket et aux opérations nécessaires ; clés de sauvegarde distinctes.
 - Outillage : détection de secrets (pre-commit et CI, ex. gitleaks), analyse des dépendances (pip-audit, npm audit, Dependabot), des images (Trivy), analyse statique (Bandit, Semgrep), fichiers de verrouillage, versions figées, branche principale protégée.
 - Toute nouvelle dépendance est justifiée, maintenue et passe l'analyse de vulnérabilités. Pas de dépendance pour quelques lignes de code.
-- Pas de chiffrement applicatif supplémentaire pour le MVP (HTTPS + chiffrement au repos des fournisseurs) ; chiffrement par enveloppe envisageable plus tard pour les documents très sensibles.
+- Pas de chiffrement applicatif supplémentaire pour le MVP, **sauf le texte des messages** (§6.L, ADR-0053) (HTTPS + chiffrement au repos des fournisseurs) ; chiffrement par enveloppe envisageable plus tard pour les documents très sensibles.
 
 ### 10.6 Tests d'intrusion [VALIDÉ] (D50)
 | Quand | Quoi |
@@ -700,6 +786,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Pièces comptables et justificatifs | 10 ans |
 | Registre du capital et décisions | Toute la vie de la société |
 | Fiches de paie | 10 ans |
+| Messages de la messagerie | Sans limite par défaut, durée réglable plus tard (**durée légale à vérifier**, §15) ; contenu d'un message supprimé ou texte remplacé : effacé après 30 jours ; motif et suite d'un signalement : un an après sa clôture (**à vérifier**, §15) ; appareil retiré : 30 jours (ADR-0053) |
 | Ancrages d'intégrité | 10 ans (verrouillage des objets) |
 | Comptes désactivés | Anonymisés à l'issue de la conservation nécessaire (sauf actionnaires et fondateurs) |
 | Journaux techniques, adresses IP de l'audit, sessions de connexion terminées | **12 mois**, puis suppression par un rôle de purge dédié (ADR-0010) ; les adresses IP de l'audit sont conservées hors de la chaîne |
@@ -759,6 +846,7 @@ Ordre : D14, recentré sur le cœur de Jini par ADR-0021 (capital, dépenses, pa
 | 7 | Import du relevé et rapprochement assisté, trésorerie prévisionnelle, budgets et postes, export comptable, rapport mensuel (provisoire puis définitif) | |
 | 8 | **Paie étapes 1, 2 et 3** | Les employés consultent leurs fiches de paie |
 | 9 | Partenaires | Fin de la phase web |
+| 10 | **Messagerie interne** par étapes, A à F (§6.L, ADR-0053, ADR-0054), avant la première mise en service réelle, qui reste possible après n'importe quelle étape ; appels et calendrier dans une autre version | Contrôle de sécurité du module passé, failles critiques et élevées corrigées |
 | K | Consultations (module K) | Dès que les nouveaux statuts autorisent la consultation électronique, après le lot 5 |
 
 **Déploiement et première mise en service réelle** (ADR-0021) : **à la fin**, au moment choisi par le porteur. Commande du VPS OVHcloud (8 Go, France), staging, puis production. Conditions : données du capital importées et validées, chaque associé vérifie ses lignes ; audit de sécurité par agent passé (failles critiques et élevées corrigées) ; restauration testée ; obligations de la section 11.2 (DKIM, CNPDCP, notice). Jusque-là, tout se teste en local avec Docker Compose.
@@ -794,6 +882,7 @@ Une fonctionnalité est terminée quand :
 
 ## 15. Points ouverts
 
+- **Messagerie** (§6.L), avant la mise en service : durée de conservation des messages, et des signalements clos (un an), au regard de la loi 001/2011 ; information des employés et accès de l'employeur en cas de litige.
 - **Droits de vote** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `general_manager`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.

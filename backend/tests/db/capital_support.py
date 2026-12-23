@@ -19,6 +19,32 @@ from .login_support import Clock, _sign_in
 PASSKEY = ["user", "mfa"]
 
 
+# Dans l'ordre des clés étrangères ; les équipes pointent vers les pôles.
+MESSAGING_TABLES = (
+    "scheduled_messages",
+    "message_reminders",
+    "message_poll_votes",
+    "message_poll_options",
+    "message_polls",
+    "message_thread_states",
+    "saved_messages",
+    "message_report_items",
+    "message_reports",
+    "message_reactions",
+    "message_mentions",
+    "message_attachments",
+    "message_versions",
+    "messages",
+    "conversation_states",
+    "conversation_participants",
+    "conversations",
+    "message_team_members",
+    "message_teams",
+    "messaging_preferences",
+    "push_subscriptions",
+)
+
+
 @pytest.fixture
 def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
     def wipe() -> None:
@@ -26,6 +52,15 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
             # Cycle mouvements → levées → décisions → mouvements : détacher d'abord.
             c.execute(text("UPDATE jini.capital_movements SET funding_round_id = NULL"))
             for table in (
+                *MESSAGING_TABLES,
+                "factor_reset_executions",
+                "factor_reset_confirmations",
+                "factor_resets",
+                "partner_signatures",
+                "partner_comments",
+                "partner_status_changes",
+                "partner_departments",
+                "partners",
                 "person_photos",
                 "payslips",
                 "payroll_item_cancellations",
@@ -45,6 +80,10 @@ def clean_capital(migrator_engine: Engine, migrated_db: None) -> Iterator[None]:
                 "signature_signers",
                 "signature_requests",
                 "circuit_rule_changes",
+                "vault_reading_notices",
+                "vault_reading_confirmations",
+                "vault_reading_targets",
+                "vault_reading_requests",
                 "vault_audiences",
                 "vault_expiry_notices",
                 "vault_documents",

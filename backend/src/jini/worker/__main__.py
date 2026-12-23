@@ -22,12 +22,14 @@ from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
 from jini.log_config import configure_logging
 from jini.mail import make_sender
+from jini.messaging import later, ownership
 from jini.monthly.service import announce
 from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
 from jini.signatures.jobs import follow_up as signature_follow_up
 from jini.statutes.service import CIRCUIT as STATUTES
 from jini.statutes.service import objection_days
+from jini.vault.readings import follow_up_readings
 from jini.vault.service import alert_expiries
 from jini.worker import Job, daily, next_hour, next_minute, run_schedule
 
@@ -89,6 +91,23 @@ def main() -> None:
             next_hour,
         ),
     ]
+    # Messagerie (#195) : envois prévus et rappels, à la minute.
+    settings.require_message_keys()
+    jobs.append(
+        Job(
+            "messaging_later",
+            lambda _slot: later.run(app_engine, settings, datetime.now(UTC)),
+            next_minute,
+        )
+    )
+    # Équipe ou canal privé sans propriétaire : fonction terminée, compte bloqué (#209).
+    jobs.append(
+        Job(
+            "messaging_owners",
+            lambda _slot: ownership.settle_all(app_engine, datetime.now(UTC)),
+            next_minute,
+        )
+    )
     settings.require_anchor_storage()
     try:
         store: AnchorStore = S3AnchorStore(settings)
@@ -163,6 +182,12 @@ def main() -> None:
                 lambda _slot: alert_expiries(
                     app_engine, sender, datetime.now(UTC), tuned().vault_expiry_alert_days
                 ),
+                daily(7),
+            ),
+            # Lectures demandées (#169) : relance 2 jours avant l'échéance, puis le demandeur.
+            Job(
+                "vault_readings",
+                lambda _slot: follow_up_readings(app_engine, sender, datetime.now(UTC)),
                 daily(7),
             ),
             # Signature (§6.H) : relances, expiration, reprise du scellement, chaque heure.

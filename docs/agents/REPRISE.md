@@ -2,6 +2,24 @@
 
 Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (règles non négociables) sans le répéter : **lire `CLAUDE.md` d'abord**, puis ce fichier. État écrit le 17 novembre 2026 ; l'état vivant est dans l'**issue #83** (journal) et dans `gh pr list`.
 
+> **23 décembre 2026 : état pour un agent frais.** Fusionnés depuis : #182 (#26 staging préparé, à faire par le porteur avec `deploy/STAGING.md`), #184 (passe red team corrigée, rapport `docs/security/2026-12-23-attaque-red-team.md`), #186 (mises à jour Dependabot regroupées). Tri d'entretien fait : #132 et #123 fermés, 14 PR Dependabot fermées.
+> **Reste, dans l'ordre** (porteur, 22/12/2026) :
+> 1. Zitadel 4.23.1 : fait (PR #196, ADR-0013).
+> 2. #180 (F5, conversion en PDF) : fait (PR #197).
+> 3. **Messagerie interne** (#185, ADR-0053, SPEC §6.L) : cadrée avec le porteur, avant la mise en service, en cinq étapes, une PR chacune : A #191 (**faite**, PR #198 : module `backend/src/jini/messaging`, page `frontend/src/pages/Messaging.tsx`, parcours réel à deux personnes `npm run test:e2e:live` après `demo-seed`), B #192 (**faite**, PR #199 : cartes dans `messaging/cards.py`, le reste dans `messaging/comfort.py`), C #193 (**faite**, PR #200 : `messaging/threads.py`, `polls.py`, `poll_routes.py`), D #194 (**faite**, PR #201 : `messaging/tabs.py`, page `messaging/Tabs.tsx`), E #195 (code **fait**, PR #202 : `messaging/later.py`, `later_routes.py`, `delivery.py`, envoi par le worker) ; appels et calendrier dans une autre version. Contrôle de sécurité **fait** (`docs/security/2026-12-22-audit-messagerie.md` : 0 critique, 0 élevée, corrections dans la PR `security/messaging-audit`) ; décisions du porteur inscrites dans l'ADR-0053 et codées (migration 0048). Second contrôle par un agent distinct **fait et corrigé** (même rapport, N1 à N11, PR #203) ; #195 se ferme à sa fusion. Puis le staging (#26).
+> 4. **Étape F de la messagerie** ([`MESSAGERIE-F.md`](MESSAGERIE-F.md), ADR-0054), en deux PR (demande du porteur) : F0 #207 et F1 #208 (**faites**, PR #211, migration 0049, `frontend/src/messaging/display.ts`), F2 #209 et F3 #210 (code **fait**, branche `feat/messaging-f2-f3`, migrations 0050 et 0051 ; `messaging/ownership.py`, `team_routes.py`, `activity.py`, `profile_routes.py` ; interface `Talks`, `Teams`, `Activity`, `Replies`). Ensuite, nouveau contrôle de sécurité par un agent distinct, qui relit aussi les dernières corrections de la PR #203, puis le staging (#26). Animations du reste de Jini : #205.
+> 5. Python 3.15 (PR #109, avec #42) : peut attendre.
+>
+> **Décisions du porteur à respecter** :
+> - le garde-fou « un fondateur n'inscrit que la présidence et les droits » reste fixe, jamais un paramètre ;
+> - le dernier test de sécurité se fait en production avant les vraies données, sans déni de service ni rien qui fasse couper le serveur (#183) ;
+> - la branche `test/render-demo` sert seulement à la démo Render, jamais de PR vers `main` ;
+> - #168 trésorerie reportée.
+>
+> **Poste du porteur** : mémoire faible. Ne pas lancer en même temps la pile Docker, Vite et la suite backend complète, et arrêter chaque processus lancé (un Vite oublié verrouille `node_modules`).
+>
+> **22 décembre 2026 (soir) : prêt pour le staging.** Fusionnés : #177 (première version), #178 et #179 (déblocage d'un compte en une fois, masse salariale détaillée, choix du porteur), #181 (corrections de l'audit de sécurité, rapport dans `docs/security/`). #26 est préparé : le porteur suit `deploy/STAGING.md`. Reste : #180 (F5, Gotenberg), puis le tri d'entretien (Dependabot, #132, #50, #34, #43, #42, #75, #123).
+>
 > **20 décembre 2026 : lire d'abord [`VERSION-1.md`](VERSION-1.md)** (première version, spec #166). La refonte est livrée (PR #161).
 >
 > **19 décembre 2026 : [`REFONTE.md`](REFONTE.md).** La branche `feat/jini-complet` réunit `feat/coeur-final` (PR #108) et `feat/refonte-interface` (PR #136) et remplace ces deux PR. L'état du §2 ci-dessous s'arrête au 18 novembre.
@@ -141,6 +159,7 @@ gh pr list && gh issue view 83 --comments | tail -40
 1. Branche depuis `origin/main` (`git fetch` d'abord), ou depuis la branche précédente pour une PR empilée.
 2. Code + tests (policies par tableaux de cas, base, permissions, périmètre, non authentifié, e2e) ; `ruff format`, `ruff check`, `mypy`, `npm run format`, `npm run lint`, `npm run typecheck`.
 3. Migration : `alembic revision --autogenerate` produit aussi du bruit sur les clés étrangères existantes (schéma) : **ne garder que les tables du changement**. Écrire les `REVOKE` **en entier** (jamais en f-string : Semgrep bloque). Tester `downgrade` puis `upgrade`.
+   Leçons du 22/12/2026 : un nom de contrainte de plus de 63 caractères est tronqué par PostgreSQL et casse `test_models_match_migrations` (raccourcir la colonne) ; un historique s'ordonne par un numéro d'inscription (`Identity`), pas par la date (l'horloge des tests est figée) ; dans les tests, la date du jour se prend en UTC (`datetime.now(UTC).date()`), comme le serveur ; côté interface, `formatDay` ne prend qu'une date (`AAAA-MM-JJ`) : couper un horodatage avec `.slice(0, 10)`.
 4. `git add <chemin>` fichier par fichier, commit Conventional Commits en anglais pour le type, texte en français, ligne `Co-Authored-By`.
 5. `gh pr create --draft` ; écrire la description avec l'outil d'écriture de fichier, la vérifier, puis `--body-file`. **Ne jamais générer la description par un script dont l'échec viderait le fichier** (une description a déjà été effacée ainsi). Sections : objectif, changements, analyse des menaces, tests, migrations, registre des traitements, points juridiques, points à vérifier.
 6. Prête : analyses locales, puis **`gh pr ready N` AVANT le dernier push** (sinon le passage complet ne part pas, ou part deux fois). Pour relancer : `gh pr ready N --undo` puis `gh pr ready N`.

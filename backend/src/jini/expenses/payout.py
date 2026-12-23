@@ -21,11 +21,14 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.notify import notify
 from jini.capital.service import holders
+from jini.company_settings.service import current as current_settings
 from jini.db.session import db_session
 from jini.expenses.models import Expense, PayoutMethod
+from jini.expenses.service import as_policy, circuit_for, events_of, payments_of, threshold
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.mail import NotificationTitle
+from jini.policies import expenses as expense_policy
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["expenses"])
@@ -210,6 +213,15 @@ def read_for_expense(
     if expense.author_id == session.user_id:
         # Jamais pour soi-même : on ne se rembourse pas (même règle que le paiement).
         raise _refused(403, "payout_own_expense", "Remboursement de sa propre dépense refusé.")
+    # Minimisation (audit F6) : le RIB ne s'ouvre que pour une note de frais que cette personne
+    # peut payer maintenant (approuvée, pas encore payée ni annulée), jamais pour l'historique.
+    current = as_policy(expense, events_of(db, [expense.id])[expense.id])
+    circuit = circuit_for(db, expense.department_id, instant)
+    payment = payments_of(db, [expense.id]).get(expense.id)
+    limit = threshold(current_settings(request, db))
+    settled = payment.kind if payment else None
+    if not expense_policy.may_settle(session.user_id, current, circuit, limit, settled).allowed:
+        raise _refused(409, "payout_not_payable", "Cette note de frais n'est pas à payer.")
     row = current_of(db, expense.author_id)
     if row is None:
         raise _refused(404, "payout_missing", "Aucun moyen de remboursement saisi.")

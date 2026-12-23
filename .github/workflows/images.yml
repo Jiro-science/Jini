@@ -37,9 +37,10 @@ jobs:
           docker build -t "$REGISTRY/jini-zitadel:$GITHUB_SHA" zitadel
           docker build -t "$REGISTRY/jini-zitadel-login:$GITHUB_SHA" zitadel-login
           docker build -t "$REGISTRY/jini-gotenberg:$GITHUB_SHA" gotenberg
+          docker build -t "$REGISTRY/jini-backup:$GITHUB_SHA" backup
       - name: Vérifier (Trivy, vulnérabilités et secrets)
         run: |
-          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg; do
+          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg jini-backup; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
               "$TRIVY_IMAGE" image --scanners vuln,secret --severity HIGH,CRITICAL \
               --ignore-unfixed --exit-code 1 "$REGISTRY/$name:$GITHUB_SHA"
@@ -49,11 +50,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg; do
+          for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg jini-backup; do
             docker push "$REGISTRY/$name:$GITHUB_SHA"
           done
           docker logout ghcr.io
           {
             echo "### Images publiées"
-            for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg; do echo "- \`$REGISTRY/$name:$GITHUB_SHA\`"; done
+            for name in jini-api jini-proxy jini-db jini-zitadel jini-zitadel-login jini-gotenberg jini-backup; do echo "- \`$REGISTRY/$name:$GITHUB_SHA\`"; done
           } >> "$GITHUB_STEP_SUMMARY"

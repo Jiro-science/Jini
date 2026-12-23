@@ -17,6 +17,7 @@ from jini.policies.decisions import (
     Function,
     Organisation,
     Person,
+    alerts_founders,
     confirmation_required,
     eligible_confirmers,
     may_confirm,
@@ -128,6 +129,39 @@ RECORDING = [
         FOUNDER,
         appoint(EMPLOYEE, Function.FINANCE),
         False,
+    ),
+    (
+        "un fondateur inscrit un changement de droits seul",
+        FOUNDER,
+        DecisionRecord((), changes_rights=True),
+        True,
+    ),
+    (
+        "red team H1 : pas de nomination glissée dans un changement de droits",
+        FOUNDER,
+        DecisionRecord(appoint(EMPLOYEE, Function.FINANCE).effects, changes_rights=True),
+        False,
+    ),
+    (
+        "red team H1 : pas de qualité de fondateur glissée dans un changement de droits",
+        FOUNDER,
+        DecisionRecord(grant(EMPLOYEE, Capacity.FOUNDER).effects, changes_rights=True),
+        False,
+    ),
+    (
+        "red team H1 : pas de nomination glissée avec la présidence",
+        FOUNDER,
+        DecisionRecord(
+            appoint(FOUNDER_2, Function.PRESIDENT).effects
+            + appoint(EMPLOYEE, Function.FINANCE).effects
+        ),
+        False,
+    ),
+    (
+        "le Président inscrit une nomination avec un changement de droits",
+        PRESIDENT,
+        DecisionRecord(appoint(EMPLOYEE, Function.FINANCE).effects, changes_rights=True),
+        True,
     ),
     (
         "une décision ne nomme pas un administrateur technique",
@@ -308,3 +342,28 @@ def test_nobody_confirms_their_own_recording() -> None:
 def test_only_the_tech_admin_registers_an_employee(author: Person, allowed: bool) -> None:
     """§5.4 : inscription d'un employé sans pouvoir, à la demande du Président ou de la RH."""
     assert may_register_employee(author).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("case", "author", "record", "alerted"),
+    [
+        ("le Président se nomme finance", PRESIDENT, appoint(PRESIDENT, Function.FINANCE), True),
+        (
+            "le Président se donne fondateur",
+            PRESIDENT_NOT_FOUNDER,
+            grant(PRESIDENT_NOT_FOUNDER, Capacity.FOUNDER),
+            True,
+        ),
+        ("la finance se nomme RH", FINANCE, appoint(FINANCE, Function.HR), True),
+        ("un fondateur donné à quelqu'un", PRESIDENT, grant(EMPLOYEE, Capacity.FOUNDER), True),
+        ("la finance confiée à un employé", PRESIDENT, appoint(EMPLOYEE, Function.FINANCE), True),
+        ("fin de la fonction finance", PRESIDENT, end(FINANCE, Function.FINANCE), True),
+        ("un employé nommé RH", PRESIDENT, appoint(EMPLOYEE, Function.HR), False),
+        ("décision sans nomination", PRESIDENT, PLAIN, False),
+    ],
+)
+def test_founders_are_alerted_on_self_appointment_and_sensitive_roles(
+    case: str, author: Person, record: DecisionRecord, alerted: bool
+) -> None:
+    """Audit E4 (porteur, 22/12/2026) : l'effet reste immédiat, les fondateurs sont prévenus."""
+    assert alerts_founders(author.id, record) is alerted, case

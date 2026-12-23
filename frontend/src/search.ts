@@ -8,6 +8,7 @@ export type Found = { href: string; label: string; context: string }
 
 // Mots qu'on tape en cherchant une page, en plus de son nom.
 const WORDS: Record<string, string> = {
+  '/messagerie': 'message discussion écrire conversation groupe canal équipe chat notification',
   '/capital': 'actions associés parts répartition pourcentage phases apports',
   '/capital/registre': 'mouvements registre céder cession valider opposition versement',
   '/fiche': 'mes actions ma part',
@@ -29,6 +30,8 @@ const WORDS: Record<string, string> = {
   '/paie': 'salaire bulletin prime congé absence comptable contrat',
   '/fiches-de-paie': 'salaire bulletin',
   '/patrimoine': 'bien matériel ordinateur véhicule',
+  '/partenaires': 'partenariat fournisseur client contrat convention',
+  '/reinitialisations': 'passkey perdue téléphone volé débloquer compte facteur connexion',
   '/directory': 'organigramme personne collègue équipe inviter inscrire employé départ',
   '/departments': 'équipe service',
   '/reglages': 'paramètres configuration seuil délai',

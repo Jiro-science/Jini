@@ -2,7 +2,7 @@
 # retire les outils de gestion de paquets de Node (npm, npx, corepack, yarn). Inutiles à
 # l'exécution (le serveur est lancé par node), ils embarquent des dépendances vulnérables
 # signalées par Trivy (brace-expansion, undici). Même principe que pip dans l'image de l'API.
-FROM ghcr.io/zitadel/zitadel-login:v4.20.5@sha256:bbab3b26a44093c1a9636a6b89c3ab31c2f6eb2f2cafc681c6f676e74e96845c
+FROM ghcr.io/zitadel/zitadel-login:v4.23.1@sha256:2b91af955f88d53391f2c9524435bb5c67ed69ed609c99d08eef96241ec54ea6
 USER root
 # Date des correctifs Alpine : la changer refait la couche, que le cache de la CI garderait sinon.
 ARG PATCHED_ON=2026-12-19

@@ -839,7 +839,99 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
+        # Partagé avec un pôle : visible aussi dans l'onglet « Documents » de son canal (#194).
+        routine = finance.pdf(
+            "entretien-taxis.pdf",
+            ["Entretien des taxis (exemple fictif)", "Batterie, freins et pneus chaque semaine"],
+        )
+        finance.post(
+            "/vault",
+            {
+                "title": "Entretien des taxis, mode opératoire",
+                "category": "other",
+                "sensitive": False,
+                "department_ids": [dep["Opérations"]],
+                "file_id": routine,
+            },
+        )
+
     s.step("Coffre-fort : statuts et bail", vault)
+
+    def reading() -> None:
+        """#169 : une procédure ouverte aux salariés, dont le Président demande la lecture."""
+        file_id = finance.pdf(
+            "procedure-caisse.pdf",
+            ["Procédure de caisse (exemple fictif)", "Comptage chaque soir, deux personnes"],
+        )
+        document = finance.post(
+            "/vault",
+            {
+                "title": "Procédure de caisse (exemple)",
+                "category": "other",
+                "sensitive": False,
+                "roles": ["president", "finance", "employee"],
+                "file_id": file_id,
+            },
+        )
+        president.post(
+            f"/vault/{document['id']}/readings",
+            {
+                "kind": "procedure",
+                "person_ids": [_uid(s, "salarie"), _uid(s, "commercial")],
+                "due_on": (date.today() + timedelta(days=7)).isoformat(),
+                "message": "À lire avant la fin de la semaine",
+            },
+        )
+
+    s.step("Coffre-fort : lecture demandée", reading)
+
+    def partners() -> None:
+        """§6.I : trois partenaires fictifs à des étapes différentes."""
+        head = s.as_("chef-pole")
+        station = head.post(
+            "/partners",
+            {
+                "name": "Station-service d'Owendo (exemple)",
+                "contact": "Accueil de la station, 011 00 00 00",
+                "reason": "Recharge et lavage des taxis la nuit, à prix négocié",
+                "department_ids": [dep["Opérations"]],
+                "referent_id": _uid(s, "chef-pole"),
+                "status": "in_discussion",
+            },
+        )
+        s.as_("salarie").post(
+            f"/partners/{station['id']}/comments",
+            {"body": "Ils ouvrent jusqu'à 23 h, c'est pratique pour l'équipe de nuit."},
+        )
+        head.post(
+            f"/partners/{station['id']}/status",
+            {"status": "to_sign", "reason": "Tarif accepté, contrat en préparation"},
+        )
+        president.post(
+            "/partners",
+            {
+                "name": "Opérateur de paiement mobile (exemple)",
+                "reason": "Encaisser les courses par mobile money",
+                "department_ids": [dep["Commercial"], dep["Finance"]],
+                "referent_id": _uid(s, "president"),
+            },
+        )
+        ended = president.post(
+            "/partners",
+            {
+                "name": "Agence de publicité (exemple)",
+                "reason": "Campagne de lancement à Libreville",
+                "department_ids": [dep["Commercial"]],
+                "referent_id": _uid(s, "president"),
+                "status": "in_discussion",
+            },
+        )
+        president.post(
+            f"/partners/{ended['id']}/status",
+            {"status": "ended", "reason": "Budget reporté à l'an prochain"},
+        )
+
+    s.step("Partenaires", partners)
 
     def signature() -> None:
         file_id = finance.pdf(
@@ -945,6 +1037,147 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         president.post("/templates/proces_verbal/from-register", {"source_id": decision["id"]})
 
     s.step("Modèles : procès-verbal de l'assemblée", minutes)
+
+    def messages() -> None:
+        def say(who: str, conversation: str, body: str, **more: Any) -> str:
+            sent = s.as_(who).post(
+                f"/messaging/conversations/{conversation}/messages", {"body": body, **more}
+            )
+            return str(sent["id"])
+
+        overview = president.get("/messaging")
+        company = next(t["id"] for t in overview["teams"] if t["kind"] == "company")
+        general = next(
+            c["id"] for c in overview["conversations"] if c["team_id"] == company and c["general"]
+        )
+        news = say(
+            "president",
+            general,
+            "**Bonjour à tous.** La messagerie est ouverte : ici, les nouvelles de l'entreprise ; "
+            "les questions d'argent restent dans les pages Dépenses et Capital.",
+        )
+        president.post(f"/messaging/messages/{news}/pin", {"pinned": True})
+        for who in ("salarie", "finance", "chef-pole"):
+            s.as_(who).post(
+                f"/messaging/messages/{news}/reaction", {"reaction": "like", "active": True}
+            )
+
+        operations = next(
+            c["id"]
+            for c in s.as_("chef-pole").get("/messaging")["conversations"]
+            if c["kind"] == "channel" and c["team_id"] != company
+        )
+        say(
+            "chef-pole",
+            operations,
+            "Planning de demain :\n- 6 h : contrôle des batteries\n- 7 h : sortie des taxis\n"
+            "- 18 h : recharge à Akanda",
+        )
+        say(
+            "salarie",
+            operations,
+            f"Bien reçu @{{{_uid(s, 'chef-pole')}}}, je prends les batteries.",
+        )
+
+        direct = s.as_("salarie").post("/messaging/direct", {"person_id": _uid(s, "finance")})["id"]
+        asked = say("salarie", direct, "Bonjour, avez-vous reçu mon reçu de carburant ?")
+        say("finance", direct, "Oui, il est validé. Paiement vendredi.", reply_to=asked)
+
+        group = s.as_("commercial").post(
+            "/messaging/groups",
+            {
+                "name": "Station d'Owendo",
+                "people": [_uid(s, who) for who in ("chef-pole", "president", "associe")],
+            },
+        )["id"]
+        say("commercial", group, "Le garage d'Owendo propose une visite jeudi à 10 h.")
+        say("associe", group, "Je peux venir jeudi.")
+
+        # Étape F0 (#207) : un groupe sans nom, né d'une conversation à deux, avec son historique.
+        unnamed = s.as_("salarie").post(
+            f"/messaging/conversations/{direct}/extend",
+            {"people": [_uid(s, "chef-pole")], "share_history": True},
+        )["id"]
+        say("salarie", unnamed, "Je vous ajoute : le reçu concerne le véhicule du pôle.")
+
+        # Étape B (#192) : une carte, un message important, un statut, un message gardé.
+        expense = s.as_("salarie").get("/expenses")["expenses"][0]
+        say(
+            "salarie",
+            operations,
+            "Voici la dépense dont nous parlions.",
+            card={"kind": "expense", "id": expense["id"]},
+        )
+        safety = say(
+            "chef-pole",
+            operations,
+            "Contrôle de sécurité vendredi à 8 h : tout le monde est attendu au dépôt.",
+            priority="important",
+        )
+        s.as_("salarie").post(f"/messaging/messages/{safety}/save", {"saved": True})
+        s.as_("finance").post(
+            "/messaging/status",
+            {
+                "text": "En déplacement à Port-Gentil",
+                "until": (datetime.now(UTC) + timedelta(days=2)).isoformat(),
+            },
+        )
+
+        # Étape C (#193) : un fil sous un message du canal, un sondage.
+        for who, body in (
+            ("salarie", "Faut-il apporter les carnets d'entretien ?"),
+            ("chef-pole", "Oui, ceux des trois derniers mois."),
+        ):
+            say(who, operations, body, thread_id=safety)
+        poll = s.as_("chef-pole").post(
+            f"/messaging/conversations/{operations}/polls",
+            {
+                "question": "Quel jour pour le repas d'équipe ?",
+                "options": ["Jeudi midi", "Vendredi midi", "Vendredi soir"],
+            },
+        )
+        s.as_("salarie").post(
+            f"/messaging/messages/{poll['id']}/vote",
+            {"option_id": poll["poll"]["options"][1]["id"]},
+        )
+
+        # Un envoi prévu et un rappel, dans « À venir » (#195).
+        tomorrow = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+        s.as_("chef-pole").post(
+            f"/messaging/conversations/{operations}/scheduled",
+            {"body": "Pensez aux justificatifs avant vendredi.", "send_at": tomorrow},
+        )
+        s.as_("salarie").post(f"/messaging/messages/{poll['id']}/remind", {"remind_at": tomorrow})
+
+        # Étape F2 (#209) : une équipe commune à deux propriétaires, une associée extérieure
+        # invitée, un canal privé ; les mentions de tous nourrissent l'activité (#210).
+        launch = s.as_("chef-pole").post(
+            "/messaging/teams",
+            {
+                "name": "Lancement Libreville",
+                "color": "amber",
+                "people": [_uid(s, who) for who in ("commercial", "salarie", "president")],
+            },
+        )["id"]
+        overview = s.as_("chef-pole").get("/messaging")
+        room = next(c for c in overview["conversations"] if c["id"] == launch)
+        team = f"/messaging/teams/{room['team_id']}"
+        s.as_("chef-pole").post(
+            f"{team}/owners", {"person_id": _uid(s, "commercial"), "owner": True}
+        )
+        s.as_("chef-pole").post(f"{team}/members", {"person_id": _uid(s, "associe")})
+        opening = say(
+            "chef-pole", launch, "@{team} Ouverture le 15 : 20 véhicules, dépôt d'Owendo."
+        )
+        say("commercial", launch, "La radio confirme trois passages.", thread_id=opening)
+        say("associe", launch, "Merci, je relaie autour de moi.", thread_id=opening)
+        hiring = s.as_("chef-pole").post(
+            f"{team}/channels",
+            {"name": "Recrutement", "private": True, "people": [_uid(s, "commercial")]},
+        )["id"]
+        say("chef-pole", hiring, "Deux entretiens de chauffeurs jeudi matin.")
+
+    s.step("Messagerie : canaux, conversation privée et groupe", messages)
 
 
 def receipt(api: Api, what: str, amount: int, day: str) -> str:

@@ -4,6 +4,7 @@ import './index.css'
 import './dialog.css'
 import './people.css'
 import './signing.css'
+import './messaging.css'
 import App from './App.tsx'
 
 const racine = document.getElementById('root')

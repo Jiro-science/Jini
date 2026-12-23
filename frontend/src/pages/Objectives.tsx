@@ -18,6 +18,7 @@ import Help from '../components/Help'
 import Meter from '../components/Meter'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
+import { idInAddress } from '../messaging/share'
 
 // Objectifs (SPEC §6.G) : statut et priorité affichés, pôles concernés, déclinaisons et
 // avancement, confidentialité, historique de chaque modification. L'objectif global est vu de
@@ -55,7 +56,7 @@ type State =
 export default function Objectives() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState(idInAddress)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -191,6 +192,7 @@ function Objective({
   return (
     <RecordSheet
       testId="objective-sheet"
+      share={{ kind: 'objective', id: o.id }}
       title={o.title}
       status={{ label: OBJECTIVE_LABELS[o.status] ?? o.status, tone: TONE[o.status] }}
       failure={failure}

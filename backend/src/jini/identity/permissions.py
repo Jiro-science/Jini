@@ -22,7 +22,7 @@ l'ID token gardés dans la session :
 
 import logging
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -33,7 +33,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from jini.bootstrap.status import confirmed_runs
-from jini.capital.holdings import effective_shares
+from jini.capital.holdings import effective_shares_of
 from jini.config import Settings
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment, RoleRightChange
@@ -139,6 +139,18 @@ class Permission(StrEnum):
     # voir celles de tous : le Président et la finance, et personne d'autre.
     PAYSLIPS_READ_OWN = "payslips.read_own"
     PAYROLL_MANAGE = "payroll.manage"
+    # Masse salariale totale et par pôle, jamais par personne (SPEC §3.3, porteur 20/12/2026) :
+    # fondateurs, associés, Président et finance.
+    PAYROLL_MASS_READ = "payroll.mass_read"
+    # Partenaires (§6.I) : direction, fondateurs et employés ; `policies.partners` filtre par
+    # pôle et décide qui crée, qui change le statut. Pas l'associé extérieur.
+    PARTNERS_USE = "partners.use"
+    # Débloquer une personne qui a perdu ses facteurs (ADR-0052) : Président et fondateurs.
+    FACTOR_RESETS_USE = "factor_resets.use"
+    # Messagerie (§6.L) : toute personne qui a un rôle en cours ; `policies.messaging` décide à
+    # qui elle écrit et ce qu'elle lit. Pas une permission de base : un rôle sensible sans
+    # passkey n'ouvre pas ses conversations.
+    MESSAGING_USE = "messaging.use"
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -167,9 +179,13 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Le Président crée, renomme et désactive les pôles (#20).
     Function.PRESIDENT: frozenset(
         {
+            Permission.MESSAGING_USE,
+            Permission.PARTNERS_USE,
+            Permission.FACTOR_RESETS_USE,
             Permission.TEMPLATES_USE,
             Permission.TEMPLATES_VALIDATE,
             Permission.PAYROLL_MANAGE,
+            Permission.PAYROLL_MASS_READ,
             Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
@@ -203,8 +219,11 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.FINANCE: frozenset(
         {
+            Permission.MESSAGING_USE,
+            Permission.PARTNERS_USE,
             Permission.TEMPLATES_USE,
             Permission.PAYROLL_MANAGE,
+            Permission.PAYROLL_MASS_READ,
             Permission.SIGNATURES_SEND,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
@@ -239,6 +258,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     # Saisir ses dépenses ; le responsable valide celles de son pôle (§3.2, §5.3).
     Function.DEPARTMENT_HEAD: frozenset(
         {
+            Permission.MESSAGING_USE,
+            Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.EXPENSES_VALIDATE,
@@ -249,6 +270,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.EMPLOYEE: frozenset(
         {
+            Permission.MESSAGING_USE,
+            Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
@@ -257,6 +280,9 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.GENERAL_MANAGER: frozenset(
         {
+            Permission.MESSAGING_USE,
+            Permission.PARTNERS_USE,
+            Permission.PAYROLL_MASS_READ,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
@@ -268,17 +294,22 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
     ),
     Function.HR: frozenset(
         {
+            Permission.MESSAGING_USE,
+            Permission.PARTNERS_USE,
             Permission.EXPENSES_READ,
             Permission.EXPENSES_SUBMIT,
             Permission.PAYOUT_OWN,
             Permission.COMMITMENTS_LIST,
         }
     ),
-    # Aucun accès métier (SPEC §3.2) : inscrire les employés seulement.
-    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER}),
+    # Aucun accès métier (SPEC §3.2) : inscrire les employés, et ses propres conversations.
+    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER, Permission.MESSAGING_USE}),
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
     Capacity.FOUNDER: frozenset(
         {
+            Permission.MESSAGING_USE,
+            Permission.PARTNERS_USE,
+            Permission.FACTOR_RESETS_USE,
             Permission.DECISIONS_READ,
             Permission.DECISIONS_RECORD,
             Permission.CAPITAL_READ_OWN,
@@ -301,12 +332,14 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.REVENUES_READ,
             Permission.SETTINGS_READ,
             Permission.MONTHLY_REPORT_READ,
+            Permission.PAYROLL_MASS_READ,
         }
     ),
     # Ne voit pas le registre des décisions (ADR-0017, complément) ; la répartition du capital
     # et ses propres investissements seulement (SPEC §3.2).
     Capacity.EXTERNAL_SHAREHOLDER: frozenset(
         {
+            Permission.MESSAGING_USE,
             Permission.CAPITAL_READ_OWN,
             Permission.EXPENSES_SUMMARY,
             Permission.MONTHLY_REPORT_READ,
@@ -335,36 +368,61 @@ def role_rights(db: Session) -> tuple[tuple[str, frozenset[str], frozenset[str]]
 
 
 def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
-    """Fonctions en cours et qualités actives à l'instant `at` (dates de début et de fin).
+    """Fonctions en cours et qualités actives à l'instant `at` (dates de début et de fin)."""
+    return roles_of_many(db, [user_id], at)[user_id]
+
+
+def roles_of_many(
+    db: Session, user_ids: Collection[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, Roles]:
+    """Les rôles de plusieurs personnes, sans une série de requêtes par personne.
 
     Une fonction ou qualité créée par l'initialisation ne compte qu'une fois l'initialisation
     confirmée par le Président et un fondateur (ADR-0022)."""
     functions = db.execute(
-        select(FunctionAssignment.function, FunctionAssignment.bootstrap_run_id).where(
-            FunctionAssignment.user_id == user_id,
+        select(
+            FunctionAssignment.user_id,
+            FunctionAssignment.function,
+            FunctionAssignment.bootstrap_run_id,
+        ).where(
+            FunctionAssignment.user_id.in_(user_ids),
             FunctionAssignment.started_at <= at,
             or_(FunctionAssignment.ended_at.is_(None), FunctionAssignment.ended_at > at),
         )
     ).all()
     capacities = db.execute(
-        select(CapacityAssignment.capacity, CapacityAssignment.bootstrap_run_id).where(
-            CapacityAssignment.user_id == user_id,
+        select(
+            CapacityAssignment.user_id,
+            CapacityAssignment.capacity,
+            CapacityAssignment.bootstrap_run_id,
+        ).where(
+            CapacityAssignment.user_id.in_(user_ids),
             CapacityAssignment.started_at <= at,
             or_(CapacityAssignment.ended_at.is_(None), CapacityAssignment.ended_at > at),
         )
     ).all()
-    runs = {run for _, run in [*functions, *capacities] if run is not None}
+    runs = {run for _, _, run in [*functions, *capacities] if run is not None}
     confirmed = confirmed_runs(db, runs) if runs else frozenset()
-    held = {Capacity(v) for v, run in capacities if run is None or run in confirmed}
+    rights = role_rights(db)
+    held: dict[uuid.UUID, tuple[set[Function], set[Capacity]]] = {
+        uid: (set(), set()) for uid in user_ids
+    }
+    for uid, function, run in functions:
+        if run is None or run in confirmed:
+            held[uid][0].add(Function(function))
+    for uid, capacity, run in capacities:
+        if run is None or run in confirmed:
+            held[uid][1].add(Capacity(capacity))
     # RG-02 (ADR-0030) : un associé extérieur n'ouvre de droits qu'avec au moins une action
     # effective. Un fondateur a ses droits dès le départ (décision du porteur, 17/11/2026).
-    if Capacity.EXTERNAL_SHAREHOLDER in held and effective_shares(db, user_id) <= 0:
-        held.discard(Capacity.EXTERNAL_SHAREHOLDER)
-    return Roles(
-        functions=frozenset(Function(v) for v, run in functions if run is None or run in confirmed),
-        capacities=frozenset(held),
-        rights=role_rights(db),
-    )
+    external = [uid for uid, (_, owned) in held.items() if Capacity.EXTERNAL_SHAREHOLDER in owned]
+    for uid, shares in (effective_shares_of(db, external) if external else {}).items():
+        if shares <= 0:
+            held[uid][1].discard(Capacity.EXTERNAL_SHAREHOLDER)
+    return {
+        uid: Roles(functions=frozenset(f), capacities=frozenset(c), rights=rights)
+        for uid, (f, c) in held.items()
+    }
 
 
 def permissions_for(roles: Roles) -> frozenset[Permission]:
@@ -407,6 +465,18 @@ def second_passkey_missing(roles: Roles, passkey_count: int | None) -> bool:
         and _sensitive(roles)
         and (passkey_count is None or passkey_count < REQUIRED_PASSKEYS)
     )
+
+
+def session_roles(db: Session, session: CurrentSession, at: datetime) -> Roles:
+    """Rôles qui ouvrent un périmètre pour cette session : aucun (comme un employé sans rôle)
+    tant qu'un rôle sensible n'a pas sa passkey (D25, ADR-0050, audit E1 du 22/12/2026).
+
+    À utiliser pour tout calcul de « qui voit quoi » fondé sur les rôles derrière une permission
+    de base (coffre-fort, objectifs, patrimoine) : `requires` ne protège que les autres."""
+    roles = roles_of(db, session.user_id, at)
+    if passkey_missing(roles, session.amr) or second_passkey_missing(roles, session.passkey_count):
+        return Roles(frozenset(), frozenset(), roles.rights)
+    return roles
 
 
 def effective_permissions(

@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
           enable-cache: true
@@ -111,7 +111,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
           enable-cache: true
@@ -147,7 +147,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.23.4"
           cache: npm
@@ -242,7 +242,7 @@ jobs:
           docker compose --env-file .env.example up --no-build --detach --wait --wait-timeout 420
           # Image déjà chargée par bake : « run » ne reconstruit rien.
           docker compose --env-file .env.example --profile demo run --rm demo-account
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: success() || failure()
         with:
           node-version: "22.23.4"
@@ -261,6 +261,13 @@ jobs:
       - name: Jeu de démonstration (vrais comptes Zitadel, vraie conversion Word)
         if: success() || failure()
         run: docker compose --env-file .env.example --profile demo run --rm demo-seed
+      - name: Messagerie à deux personnes, en direct (comptes de démonstration)
+        if: success() || failure()
+        working-directory: frontend
+        run: npm run test:e2e:live
+      - name: Conversion en PDF face à des documents piégés (#180)
+        if: success() || failure()
+        run: docker compose --env-file .env.example exec -T api python - < deploy/conversion-test.py
       - name: Sauvegarde et restauration (#25, ADR-0027)
         if: success() || failure()
         # Clé jetable, sauvegarde chiffrée, restauration dans des bases d'essai, contrôle des
@@ -272,7 +279,7 @@ jobs:
           mkdir -p zap && chmod 777 zap && cp .zap/rules.tsv zap/
           docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
             zap-baseline.py -t http://127.0.0.1:8080 -c rules.tsv -r rapport-zap.html -I
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: success() || failure()
         with:
           version: "0.13.7"

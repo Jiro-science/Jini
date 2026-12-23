@@ -3,7 +3,7 @@ pièce d'identité réservée aux fondateurs, versions, lien temporaire audité,
 seul. Noms inventés."""
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import file_samples as samples
@@ -250,7 +250,7 @@ def test_expiries_are_announced_once(
             ),
             {"s": team.finance},
         )
-    soon = date.today() + timedelta(days=10)
+    soon = datetime.now(UTC).date() + timedelta(days=10)
     added = _add(
         team,
         team.finance,
@@ -318,6 +318,133 @@ def test_the_vault_is_append_only(team: Team, store: Any, app_engine: Engine) ->
         for statement in (
             "UPDATE jini.vault_documents SET title = 'x'",
             "DELETE FROM jini.vault_documents",
+        ):
+            try:
+                c.execute(text(statement))
+            except Exception as error:
+                assert "permission denied" in str(error)
+                c.rollback()
+            else:
+                raise AssertionError(statement)
+
+
+def test_a_reading_is_asked_to_people_who_see_the_document(
+    team: Team, store: Any, application: Any, app_engine: Engine, migrator_engine: Engine
+) -> None:
+    """#169 : le Président demande de lire une procédure ; la tâche ne donne aucun droit ;
+    « J'ai lu » après avoir ouvert le document ; le demandeur voit qui a lu ; relances."""
+    from jini.vault.readings import follow_up_readings
+
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "SELECT id, 'Emi', 'Fictive', 'employe@example.org' FROM jini.users "
+                "WHERE idp_subject = :s"
+            ),
+            {"s": team.employee},
+        )
+    employee = team.user_id(app_engine, team.employee)
+    associate = team.user_id(app_engine, team.associate)
+    procedure = _add(
+        team,
+        team.finance,
+        title="Procédure de caisse",
+        category="other",
+        sensitive=False,
+        roles=["president", "finance", "employee"],
+        file_id=_file(team, team.finance),
+    ).json()
+    readings = f"/api/vault/{procedure['id']}/readings"
+    due = (datetime.now(UTC).date() + timedelta(days=5)).isoformat()
+    body = {"kind": "procedure", "person_ids": [employee], "due_on": due, "message": "Avant lundi"}
+
+    president, president_csrf = team.as_(team.president)
+    candidates = president.get(f"/api/vault/{procedure['id']}/readers").json()["people"]
+    assert employee in {p["id"] for p in candidates}
+    assert associate not in {p["id"] for p in candidates}  # ne voit pas le document
+    # Refus : sans session, à qui ne voit pas le document, par un employé, échéance passée.
+    anonymous = TestClient(application, base_url="https://jini.test")
+    assert anonymous.post(readings, json=body).status_code in (401, 403)
+    blind = {**body, "person_ids": [associate]}
+    assert _code(president.post(readings, json=blind, headers=president_csrf)) == "reading_refused"
+    employee_client, employee_csrf = team.as_(team.employee)
+    asked_by_employee = employee_client.post(
+        readings,
+        json={**body, "person_ids": [team.user_id(app_engine, team.president)]},
+        headers=employee_csrf,
+    )
+    assert _code(asked_by_employee) == "reading_refused"
+    past = {**body, "due_on": (datetime.now(UTC).date() - timedelta(days=1)).isoformat()}
+    assert _code(president.post(readings, json=past, headers=president_csrf)) == (
+        "reading_due_invalid"
+    )
+    # Un document invisible reste introuvable, même pour demander.
+    associate_client, _ = team.as_(team.associate)
+    assert associate_client.get(f"/api/vault/{procedure['id']}/readers").status_code == 404
+
+    asked = president.post(readings, json=body, headers=president_csrf)
+    assert asked.status_code == 201, asked.text
+    request_id = asked.json()["id"]
+    todo = employee_client.get("/api/todo").json()["tasks"]
+    assert any(t["kind"] == "vault_reading" for t in todo)
+    mine = next(
+        d
+        for d in employee_client.get("/api/vault").json()["documents"]
+        if d["id"] == procedure["id"]
+    )
+    assert mine["my_reading"]["id"] == request_id and mine["readings"] == []
+
+    # « J'ai lu » : seulement la personne visée, et après avoir ouvert le document.
+    read = f"/api/vault/readings/{request_id}/read"
+    assert president.post(read, headers=president_csrf).status_code == 404
+    assert _code(employee_client.post(read, headers=employee_csrf)) == "reading_not_opened"
+    employee_client.post(f"/api/vault/{procedure['id']}/link", headers=employee_csrf)
+    confirmed = employee_client.post(read, headers=employee_csrf)
+    assert confirmed.status_code == 200
+    assert employee_client.post(read, headers=employee_csrf).json() == confirmed.json()
+    assert not any(
+        t["kind"] == "vault_reading" for t in employee_client.get("/api/todo").json()["tasks"]
+    )
+    seen = next(
+        d for d in president.get("/api/vault").json()["documents"] if d["id"] == procedure["id"]
+    )
+    assert [p["read_at"] is not None for p in seen["readings"][0]["people"]] == [True]
+
+    # Relances : une seule fois, jamais une fois lu ; le demandeur prévenu après l'échéance.
+    second = president.post(readings, json=body, headers=president_csrf).json()["id"]
+    sender = MemorySender(application.state.settings)
+    soon = datetime.now(UTC) + timedelta(days=4)
+    assert follow_up_readings(app_engine, sender, soon) == 1  # rappel pour la seconde demande
+    assert follow_up_readings(app_engine, sender, soon) == 0
+    with migrator_engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                "SELECT id, 'Pia', 'Fictive', 'president@example.org' FROM jini.users "
+                "WHERE idp_subject = :s"
+            ),
+            {"s": team.president},
+        )
+    assert follow_up_readings(app_engine, sender, soon + timedelta(days=2)) == 1  # échéance
+    assert all("Procédure" not in m.text for m in sender.sent)  # aucune donnée dans le mail
+    with app_engine.connect() as c:
+        kinds = (
+            c.execute(
+                text(
+                    "SELECT kind FROM jini.vault_reading_notices "
+                    "WHERE request_id = :r ORDER BY kind"
+                ),
+                {"r": second},
+            )
+            .scalars()
+            .all()
+        )
+        assert kinds == ["overdue", "remind"]
+        c.rollback()
+        for statement in (
+            "UPDATE jini.vault_reading_confirmations SET confirmed_at = now()",
+            "DELETE FROM jini.vault_reading_targets",
         ):
             try:
                 c.execute(text(statement))

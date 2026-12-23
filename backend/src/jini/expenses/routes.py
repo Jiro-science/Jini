@@ -16,7 +16,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import ColumnElement, or_, select, text
 from sqlalchemy.orm import Session
@@ -268,9 +268,13 @@ def expenses(
     request: Request,
     session: Annotated[CurrentSession, requires(Permission.EXPENSES_READ)],
     db: DB,
+    department: Annotated[uuid.UUID | None, Query()] = None,
 ) -> ExpenseView:
+    """`department` réduit la liste à un pôle ; il n'ajoute rien à ce que la personne voit."""
     instant = now(request)
     query = select(Expense).order_by(Expense.submitted_at.desc()).limit(500)
+    if department is not None:
+        query = query.where(Expense.department_id == department)
     scope = _visible(db, session, instant)
     if scope is not None:
         query = query.where(scope)

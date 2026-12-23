@@ -3,17 +3,22 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   addVaultDocument,
   ApiError,
+  confirmVaultReading,
   fetchVault,
+  fetchVaultReaders,
   NotSignedInError,
   uploadFile,
+  requestVaultReading,
   vaultLink,
   type VaultDocument,
+  type VaultOption,
   type VaultView,
 } from '../api'
 import NewItem from '../components/NewItem'
 import Help from '../components/Help'
 import { VAULT_LABELS } from '../labels'
 import { formatDay } from '../format'
+import { idInAddress } from '../messaging/share'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { takeReadyDocument, type ReadyDocument } from '../readyDocument'
@@ -34,6 +39,10 @@ function message(error: unknown): string {
     if (error.code === 'vault_version_refused')
       return 'Ce document a déjà une version plus récente, ou la catégorie diffère.'
     if (error.code === 'vault_audience_unknown') return 'Un pôle ou une personne n’existe plus.'
+    if (error.code === 'reading_not_opened') return 'Ouvrez d’abord le document, puis confirmez.'
+    if (error.code === 'reading_due_invalid') return 'Choisissez une échéance dans les 6 mois.'
+    if (error.code === 'reading_refused')
+      return 'Demande refusée : choisissez des personnes qui voient déjà ce document.'
     if (error.status === 422) return 'Vérifiez les champs : intitulé et fichier.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -47,7 +56,7 @@ type State =
 
 export default function Vault() {
   const [ready] = useState(takeReadyDocument)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState(idInAddress)
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
 
@@ -151,6 +160,7 @@ export default function Vault() {
                 doc={doc}
                 failure={failure}
                 onOpen={(id) => void open(id)}
+                onRun={run}
                 onClose={() => setOpenId(null)}
               />
             ))}
@@ -178,16 +188,19 @@ function DocumentSheet({
   doc,
   failure,
   onOpen,
+  onRun,
   onClose,
 }: {
   doc: VaultDocument
   failure: string | null
   onOpen: (id: string) => void
+  onRun: (action: () => Promise<unknown>) => Promise<boolean>
   onClose: () => void
 }) {
   return (
     <RecordSheet
       testId="vault-sheet"
+      share={{ kind: 'document', id: doc.id }}
       title={doc.title}
       status={statusOf(doc)}
       failure={failure}
@@ -235,7 +248,167 @@ function DocumentSheet({
           ))}
         </div>
       }
-    />
+    >
+      {doc.my_reading && (
+        <div className="notice info" data-testid="vault-my-reading">
+          <p>
+            {KIND[doc.my_reading.kind] ?? 'Lecture demandée'} par {doc.my_reading.requested_by},
+            avant le {formatDay(doc.my_reading.due_on)}.
+          </p>
+          {doc.my_reading.message && <p>« {doc.my_reading.message} »</p>}
+          <button
+            type="button"
+            className="button"
+            data-testid="vault-read"
+            onClick={() => {
+              const id = doc.my_reading?.id
+              if (id) void onRun(() => confirmVaultReading(id))
+            }}
+          >
+            J’ai lu
+          </button>
+        </div>
+      )}
+      {doc.readings.length > 0 && (
+        <section data-testid="vault-readings">
+          <h3>Lectures demandées</h3>
+          {doc.readings.map((reading) => (
+            <div key={reading.id} className="card" data-testid="vault-reading">
+              <p>
+                {KIND[reading.kind]}, avant le {formatDay(reading.due_on)} :{' '}
+                {reading.people.filter((p) => p.read_at).length} sur {reading.people.length} lu
+              </p>
+              <ul>
+                {reading.people.map((person) => (
+                  <li key={person.name} data-testid="vault-reader">
+                    {person.name} :{' '}
+                    {person.read_at
+                      ? `lu le ${formatDay(person.read_at.slice(0, 10))}`
+                      : 'pas encore lu'}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
+      {doc.can_request_reading && <AskReading doc={doc} onRun={onRun} />}
+    </RecordSheet>
+  )
+}
+
+const KIND: Record<string, string> = {
+  procedure: 'Procédure à lire',
+  information: 'Information à prendre en compte',
+}
+
+function inDays(days: number): string {
+  const day = new Date()
+  day.setDate(day.getDate() + days)
+  return day.toISOString().slice(0, 10)
+}
+
+// Demander une lecture (#169) : seulement à qui voit déjà le document ; la liste vient du
+// serveur, qui applique la même règle.
+function AskReading({
+  doc,
+  onRun,
+}: {
+  doc: VaultDocument
+  onRun: (action: () => Promise<unknown>) => Promise<boolean>
+}) {
+  const [people, setPeople] = useState<VaultOption[] | null>(null)
+  const [chosen, setChosen] = useState<string[]>([])
+  const [kind, setKind] = useState('procedure')
+  const [due, setDue] = useState(inDays(7))
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  if (people === null)
+    return (
+      <button
+        type="button"
+        className="button secondary"
+        data-testid="vault-ask"
+        onClick={() => {
+          fetchVaultReaders(doc.id)
+            .then(setPeople)
+            .catch(() => setPeople([]))
+        }}
+      >
+        Demander une lecture
+      </button>
+    )
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    const done = await onRun(() =>
+      requestVaultReading(doc.id, {
+        kind,
+        person_ids: chosen,
+        due_on: due,
+        message: note.trim() || null,
+      }),
+    )
+    setBusy(false)
+    if (done) setPeople(null)
+  }
+
+  return (
+    <form className="card form" data-testid="vault-ask-form" onSubmit={(e) => void submit(e)}>
+      <label>
+        Nature
+        <select value={kind} onChange={(e) => setKind(e.target.value)} data-testid="vault-ask-kind">
+          <option value="procedure">{KIND.procedure}</option>
+          <option value="information">{KIND.information}</option>
+        </select>
+      </label>
+      <fieldset className="card">
+        <legend>À qui (personnes qui voient déjà ce document)</legend>
+        {people.length === 0 && <p>Personne d’autre ne voit ce document.</p>}
+        {people.map((person) => (
+          <label key={person.id} className="check">
+            <input
+              type="checkbox"
+              data-testid="vault-ask-person"
+              checked={chosen.includes(person.id)}
+              onChange={() =>
+                setChosen(
+                  chosen.includes(person.id)
+                    ? chosen.filter((id) => id !== person.id)
+                    : [...chosen, person.id],
+                )
+              }
+            />{' '}
+            {person.name}
+          </label>
+        ))}
+      </fieldset>
+      <label>
+        Avant le
+        <input
+          type="date"
+          value={due}
+          min={inDays(0)}
+          max={inDays(180)}
+          onChange={(e) => setDue(e.target.value)}
+          data-testid="vault-ask-due"
+        />
+      </label>
+      <label>
+        Message (facultatif)
+        <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <button
+        type="submit"
+        className="button"
+        disabled={busy || chosen.length === 0}
+        data-testid="vault-ask-send"
+      >
+        Envoyer la demande
+      </button>
+    </form>
   )
 }
 

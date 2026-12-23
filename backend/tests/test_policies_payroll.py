@@ -9,6 +9,7 @@ import pytest
 from openpyxl import load_workbook
 
 from jini.payroll import workbook
+from jini.policies import payroll as policy
 from jini.policies.payroll import Row, check, under_contract
 
 ANA, ELI = uuid.uuid4(), uuid.uuid4()
@@ -93,3 +94,68 @@ def test_a_workbook_without_the_columns_is_refused() -> None:
     for data in (out.getvalue(), b"pas un classeur"):
         with pytest.raises(workbook.WorkbookRefusedError):
             workbook.read(data)
+
+
+# --- Masse salariale : aucun groupe montré ne laisse reconnaître un salaire ---
+
+A, B, C = (uuid.UUID(int=n) for n in (1, 2, 3))
+
+
+def _shown(mass: policy.Mass) -> list[tuple[str, int, int]]:
+    rows = [(str(g.department_id)[-1], g.headcount, int(g.total_xaf)) for g in mass.departments]
+    if mass.others:
+        rows.append(("autres", mass.others.headcount, int(mass.others.total_xaf)))
+    return rows
+
+
+@pytest.mark.parametrize(
+    ("salaries", "total", "shown"),
+    [
+        # Personne sous contrat : rien.
+        ([], None, []),
+        # Décision du porteur (22/12/2026) : le total et chaque pôle, même d'une personne.
+        ([(A, 100)], 100, [("1", 1, 100)]),
+        ([(A, 100), (A, 200), (B, 300), (B, 400)], 1000, [("2", 2, 700), ("1", 2, 300)]),
+        ([(A, 100), (A, 200), (B, 300)], 600, [("1", 2, 300), ("2", 1, 300)]),
+        ([(A, 100), (B, 300), (C, 400)], 800, [("3", 1, 400), ("2", 1, 300), ("1", 1, 100)]),
+        # Seules les personnes sans pôle forment « Autres pôles ».
+        ([(None, 50), (A, 100), (A, 200)], 350, [("1", 2, 300), ("autres", 1, 50)]),
+        ([(None, 50), (None, 70)], 120, [("autres", 2, 120)]),
+    ],
+)
+def test_payroll_mass_shows_the_total_and_every_department(
+    salaries: list[tuple[uuid.UUID | None, int]],
+    total: int | None,
+    shown: list[tuple[str, int, int]],
+) -> None:
+    mass = policy.payroll_mass([(d, Decimal(s)) for d, s in salaries])
+    assert mass.total_xaf == (None if total is None else Decimal(total))
+    assert _shown(mass) == shown
+
+
+# --- Dépôt groupé : Jini propose la personne d'après le nom du fichier ---
+
+EVA = policy.Person(uuid.UUID(int=10), "Éva", "Ondo Mézui", "E-0000AAAA")
+EVE = policy.Person(uuid.UUID(int=11), "Ève", "Ondo", "E-0000BBBB")
+LEO = policy.Person(uuid.UUID(int=12), "Léo", "Mba", "E-0000CCCC")
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("Fiche_Ondo-Mezui_Eva_2026-12.pdf", EVA.user_id),
+        ("ONDO MÉZUI éva.pdf", EVA.user_id),
+        ("leo mba.pdf", LEO.user_id),
+        # La référence de paie l'emporte sur les noms.
+        ("e-0000bbbb décembre.pdf", EVE.user_id),
+        ("E-0000CCCC eva ondo mezui.pdf", LEO.user_id),
+        # Le nom seul ne suffit pas, le prénom seul non plus.
+        ("ondo.pdf", None),
+        ("leo.pdf", None),
+        # Deux personnes correspondent : la finance choisit.
+        ("ondo mezui eva eve.pdf", None),
+        ("scan001.pdf", None),
+    ],
+)
+def test_the_payslip_file_names_its_person(filename: str, expected: uuid.UUID | None) -> None:
+    assert policy.match_payslip(filename, [EVA, EVE, LEO]) == expected

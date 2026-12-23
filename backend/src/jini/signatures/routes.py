@@ -53,6 +53,9 @@ from jini.mail import (
     OneTimeCode,
 )
 from jini.organisation.models import PersonProfile
+from jini.partners import service as partner_service
+from jini.partners.models import Partner, PartnerSignature, PartnerStatusChange
+from jini.policies import partners as partner_policy
 from jini.policies import signatures as policy
 from jini.signatures import service
 from jini.signatures.models import (
@@ -155,6 +158,8 @@ class RequestIn(BaseModel):
     expires_at: datetime
     signers: list[SignerIn] = Field(min_length=1, max_length=20)
     sender_fields: list[SenderFieldIn] = Field(default_factory=list, max_length=policy.MAX_FIELDS)
+    # Partenariat à signer (§6.I) : la fiche passe à « signé » à la fin du scellement.
+    partner_id: uuid.UUID | None = None
 
 
 class SignerOut(BaseModel):
@@ -334,6 +339,33 @@ def _participant(db: Session, request_id: uuid.UUID, user_id: uuid.UUID) -> Sign
     return row
 
 
+def _signature_file_of(db: Session, file_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Le fichier est le document d'une demande, son résultat scellé ou sa preuve, et la
+    personne y est partie (auteur ou signataire), aujourd'hui encore."""
+    requests = set(
+        db.scalars(select(SignatureRequest.id).where(SignatureRequest.file_id == file_id))
+    )
+    requests |= set(
+        db.scalars(
+            select(SignatureResult.request_id).where(
+                (SignatureResult.file_id == file_id)
+                | (SignatureResult.certificate_file_id == file_id)
+            )
+        )
+    )
+    for request_id in requests:
+        row = db.get(SignatureRequest, request_id)
+        if row is None:
+            continue
+        if row.created_by == user_id or db.scalar(
+            select(SignatureSigner.id).where(
+                SignatureSigner.request_id == row.id, SignatureSigner.user_id == user_id
+            )
+        ):
+            return True
+    return False
+
+
 def _lock(db: Session, request_id: uuid.UUID) -> None:
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
@@ -488,6 +520,56 @@ def _fill_as_sender(
     return filled
 
 
+def _partner_to_sign(
+    db: Session, user_id: uuid.UUID, partner_id: uuid.UUID | None, at: datetime
+) -> Partner | None:
+    """Le référent envoie à la signature un partenariat en discussion ou prêt à signer ;
+    une fiche invisible reste introuvable."""
+    if partner_id is None:
+        return None
+    partner = db.get(Partner, partner_id)
+    me = partner_service.member(db, user_id, at)
+    current = partner_service.as_policy(db, partner) if partner is not None else None
+    if partner is None or current is None or not partner_policy.may_see(me, current):
+        raise _refused(404, "partner_not_found", "Partenaire introuvable.")
+    decision = partner_policy.may_send_for_signature(me, current)
+    if not decision.allowed:
+        raise _refused(403, "partner_signature_refused", decision.reason or "Refusé.")
+    return partner
+
+
+def _link_partner(
+    request: Request,
+    db: Session,
+    partner: Partner,
+    row: SignatureRequest,
+    user_id: uuid.UUID,
+    at: datetime,
+) -> None:
+    db.add(PartnerSignature(request_id=row.id, partner_id=partner.id, linked_at=at))
+    if partner_service.statuses(db, [partner.id]).get(partner.id) != "to_sign":
+        db.add(
+            PartnerStatusChange(
+                partner_id=partner.id,
+                status="to_sign",
+                reason="Envoyé à la signature",
+                actor_id=user_id,
+                changed_at=at,
+            )
+        )
+    record_event(
+        db,
+        category=Category.BUSINESS,
+        action="partner.sent_for_signature",
+        actor_id=user_id,
+        resource_type="partner",
+        resource_id=partner.id,
+        occurred_at=at,
+        after={"signature_request_id": row.id},
+        context=service.context(request),
+    )
+
+
 def _digest_matches(given: str, row: SignatureRequest) -> bool:
     return bool(HEX64.match(given)) and hmac.compare_digest(given, row.document_sha256.hex())
 
@@ -508,6 +590,7 @@ def send_request(
     problem = policy.valid_setup(pairs, session.user_id, at, body.expires_at, max_days)
     if problem:
         raise _refused(422, "signature_setup_invalid", problem)
+    partner = _partner_to_sign(db, session.user_id, body.partner_id, at)
     stored = db.get(StoredFile, body.file_id)
     if stored is None or stored.uploaded_by != session.user_id:
         raise _refused(404, "file_not_found", "Fichier introuvable.")
@@ -581,6 +664,8 @@ def send_request(
             )
     db.flush()
     _event(db, request, row, "sent", at, actor=session.user_id)
+    if partner is not None:
+        _link_partner(request, db, partner, row, session.user_id, at)
     state = service.state_of(db, row)
     service.notify_next(request, db, state, at)
     for email, token in invitations:
@@ -698,7 +783,13 @@ def download(
     ):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored = db.get(StoredFile, link.file_id)
-    if stored is None:
+    if (
+        stored is None
+        or stored.kind != "pdf"
+        or not _signature_file_of(db, stored.id, link.user_id)
+    ):
+        # Seuls les documents et preuves d'une demande où la personne est partie (audit F1) :
+        # un lien émis par un autre module n'ouvre rien ici.
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     link.used_at = at
     data = _store(request).get(stored.storage_key)

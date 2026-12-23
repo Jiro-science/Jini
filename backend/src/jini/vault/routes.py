@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
@@ -32,11 +32,12 @@ from jini.files.routes import _store
 from jini.files.types import MEDIA_TYPES, PREVIEWABLE, FileKind
 from jini.http.file_response import VerifiedFileResponse
 from jini.identity.models import FunctionAssignment, User
-from jini.identity.permissions import Permission, requires, roles_of
+from jini.identity.permissions import Permission, Roles, requires, roles_of, session_roles
 from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import vault as policy
 from jini.vault.models import VaultAudience, VaultDocument
+from jini.vault.reading_models import MyReadingOut, ReadingOut
 
 router = APIRouter(tags=["vault"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -54,8 +55,18 @@ def _context(request: Request) -> Context:
     )
 
 
-def _viewer(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Viewer:
-    roles = roles_of(db, user_id, at)
+def _viewer(db: Session, session: CurrentSession, at: datetime) -> policy.Viewer:
+    """Qui je suis pour le coffre-fort : sans passkey, un rôle sensible n'y a que le périmètre
+    d'un employé (audit E1)."""
+    return _viewer_for(db, session.user_id, at, session_roles(db, session, at))
+
+
+def _viewer_for(
+    db: Session, user_id: uuid.UUID, at: datetime, roles: Roles | None = None
+) -> policy.Viewer:
+    """Une autre personne (destinataire d'une lecture demandée, membre d'un pôle) : ses rôles."""
+    if roles is None:
+        roles = roles_of(db, user_id, at)
     departments = frozenset(
         d
         for d in db.scalars(
@@ -146,6 +157,11 @@ class DocumentOut(BaseModel):
     note: str | None
     added_at: datetime
     previous: list[VersionOut]
+    # Tâches de lecture (#169) : mes demandes sur ce document (qui a lu), celle qui m'attend,
+    # et si je peux en demander une.
+    readings: list[ReadingOut] = []
+    my_reading: MyReadingOut | None = None
+    can_request_reading: bool = False
 
 
 class VaultView(BaseModel):
@@ -230,7 +246,13 @@ def _out(
     )
 
 
-def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> VaultView:
+def _view(
+    db: Session,
+    viewer: policy.Viewer,
+    today: date,
+    alert_days: int,
+    department: uuid.UUID | None = None,
+) -> VaultView:
     rows = list(db.scalars(select(VaultDocument).order_by(VaultDocument.added_at.desc())))
     audiences = _audiences(db, [r.id for r in rows])
 
@@ -246,6 +268,12 @@ def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> V
     for row in rows:
         if row.id in replaced:
             continue  # remplacé : affiché comme version précédente de son successeur
+        if department is not None and not (
+            # Le public d'un document ne se devine pas : son pôle, ou qui voit déjà les publics.
+            (shown or department in viewer.departments)
+            and department in (audience_of(row) or policy.Audience()).departments
+        ):
+            continue
         previous, cursor = [], row.replaces_id
         while cursor is not None and cursor in by_id:
             older = by_id[cursor]
@@ -253,6 +281,13 @@ def _view(db: Session, viewer: policy.Viewer, today: date, alert_days: int) -> V
             cursor = older.replaces_id
         expiry = policy.expiry_status(row.expires_on, today, alert_days)
         documents.append(_out(row, audience_of(row), expiry, previous, shown, names))
+    from jini.vault.readings import may_ask, readings_for  # import tardif : le module lit celui-ci
+
+    mine, pending = readings_for(db, viewer.id, [d.id for d in documents])
+    for document in documents:
+        document.readings = mine.get(document.id, [])
+        document.my_reading = pending.get(document.id)
+        document.can_request_reading = may_ask(viewer, by_id[document.id])
     people, departments = names if viewer.manager else ({}, {})
     return VaultView(
         documents=documents,
@@ -274,10 +309,12 @@ def vault(
     request: Request,
     session: Annotated[CurrentSession, requires(Permission.VAULT_USE)],
     db: DB,
+    department: Annotated[uuid.UUID | None, Query()] = None,
 ) -> VaultView:
+    """`department` réduit la liste aux documents partagés avec un pôle."""
     instant = now(request)
     alert_days = int(current(request, db).vault_expiry_alert_days)
-    return _view(db, _viewer(db, session.user_id, instant), instant.date(), alert_days)
+    return _view(db, _viewer(db, session, instant), instant.date(), alert_days, department)
 
 
 @router.post("/vault", response_model=DocumentOut, status_code=201)
@@ -288,7 +325,7 @@ def add_document(
     db: DB,
 ) -> DocumentOut:
     instant = now(request)
-    viewer = _viewer(db, session.user_id, instant)
+    viewer = _viewer(db, session, instant)
     sensitive = (
         body.sensitive
         if body.sensitive is not None
@@ -381,7 +418,7 @@ def create_link(
 ) -> LinkOut:
     instant = now(request)
     row = db.get(VaultDocument, document_id)
-    if row is None or not _can_see(db, _viewer(db, session.user_id, instant), row):
+    if row is None or not _can_see(db, _viewer(db, session, instant), row):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     settings: Settings = request.app.state.settings
     token = secrets.token_urlsafe(32)
@@ -433,7 +470,7 @@ def download(
         or link.user_id != session.user_id
         or link.used_at is not None
         or instant >= link.expires_at
-        or not _can_see(db, _viewer(db, session.user_id, instant), document)
+        or not _can_see(db, _viewer(db, session, instant), document)
     ):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored = db.get(StoredFile, document.file_id)

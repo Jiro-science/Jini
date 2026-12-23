@@ -6,6 +6,7 @@ générique et cet identifiant ; le détail (trace, message interne) ne va que d
 """
 
 import logging
+import re
 import time
 import uuid
 from contextvars import ContextVar
@@ -66,12 +67,21 @@ class RequestHandling:
                 extra={
                     "request_id": identifier,
                     "method": scope["method"],
-                    "path": scope["path"],
+                    "path": loggable_path(scope["path"]),
                     "status": status,
                     "duration_ms": round((time.perf_counter() - start) * 1000, 1),
                 },
             )
             request_id_var.reset(token)
+
+
+# Segments de chemin qui portent un jeton ou un code (audit M1) : masqués dans le journal.
+_SECRET_SEGMENTS = re.compile(r"(/api/(?:sign|signup|verify)/|/download/)[^/]+")
+
+
+def loggable_path(path: str) -> str:
+    """Le chemin sans les jetons : `/api/sign/<jeton>/code` devient `/api/sign/***/code`."""
+    return _SECRET_SEGMENTS.sub(r"\1***", path)
 
 
 async def validation_error_handler(_request: Request, exc: Exception) -> JSONResponse:

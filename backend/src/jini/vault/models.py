@@ -14,6 +14,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -107,3 +108,69 @@ class VaultAudience(Base):
     role: Mapped[str | None] = mapped_column(String(32))
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Department.id))
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+
+
+class VaultReadingRequest(Base):
+    """Demande de lecture d'un document (#169) : une procédure à lire ou une information à
+    prendre en compte, avec une échéance. En ajout seul."""
+
+    __tablename__ = "vault_reading_requests"
+    __table_args__ = (
+        CheckConstraint("kind IN ('procedure', 'information')", name="kind_known"),
+        CheckConstraint("message IS NULL OR char_length(message) <= 500", name="message_short"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=sql_text("gen_random_uuid()")
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(VaultDocument.id), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str | None] = mapped_column(Text)
+    due_on: Mapped[date] = mapped_column(Date)
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class VaultReadingTarget(Base):
+    """Une personne à qui la lecture est demandée."""
+
+    __tablename__ = "vault_reading_targets"
+
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey(VaultReadingRequest.id), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True, index=True)
+
+
+class VaultReadingConfirmation(Base):
+    """« J'ai lu » : horodaté, une fois par personne et par demande, jamais retiré."""
+
+    __tablename__ = "vault_reading_confirmations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["request_id", "user_id"],
+            ["jini.vault_reading_targets.request_id", "jini.vault_reading_targets.user_id"],
+        ),
+    )
+
+    request_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class VaultReadingNotice(Base):
+    """Relance envoyée (`remind` à la personne, `overdue` au demandeur), une seule fois."""
+
+    __tablename__ = "vault_reading_notices"
+    __table_args__ = (
+        UniqueConstraint("request_id", "user_id", "kind"),
+        CheckConstraint("kind IN ('remind', 'overdue')", name="kind_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=sql_text("gen_random_uuid()")
+    )
+    request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(VaultReadingRequest.id))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    kind: Mapped[str] = mapped_column(String(16))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

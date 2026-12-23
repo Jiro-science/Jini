@@ -59,9 +59,12 @@ LOGIN_POLICY: dict[str, Any] = {
     "secondFactorCheckLifetime": "64800s",
     "multiFactorCheckLifetime": "43200s",
 }
-# Verrouillage d'un compte après 5 mots de passe ou 5 codes de second facteur faux (décision du
-# porteur, 9 novembre 2026) ; déblocage par l'administrateur technique.
-LOCKOUT_POLICY: dict[str, Any] = {"maxPasswordAttempts": 5, "maxOtpAttempts": 5}
+# Pas de verrouillage sur les mots de passe (porteur, 22/12/2026, audit M3) : l'identifiant est
+# l'adresse mail, n'importe qui pourrait bloquer le Président ou un fondateur en tapant 5 mots de
+# passe faux. Les tentatives sont freinées devant la page de connexion (règle de débit de
+# Cloudflare, deploy/README.md). Les codes de second facteur, qui demandent d'abord le bon mot
+# de passe, gardent leur verrouillage après 5 essais (porteur, 9/11/2026).
+LOCKOUT_POLICY: dict[str, Any] = {"maxPasswordAttempts": 0, "maxOtpAttempts": 5}
 SECOND_FACTORS = {"SECOND_FACTOR_TYPE_OTP", "SECOND_FACTOR_TYPE_U2F"}
 MULTI_FACTORS = {"MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION"}
 

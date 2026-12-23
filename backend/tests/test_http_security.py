@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import re
+import uuid
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -224,6 +225,27 @@ def test_structured_access_log_without_url_parameters(logs: io.StringIO) -> None
     assert isinstance(line["duration_ms"], int | float)
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", str(line["timestamp"]))
     assert "abc123secret" not in logs.getvalue()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/sign/{t}",
+        "/api/sign/{t}/document",
+        "/api/signup/{t}",
+        "/api/verify/{t}",
+        "/api/files/download/{t}",
+        "/api/vault/download/{t}",
+        "/api/signatures/download/{t}",
+    ],
+)
+def test_tokens_in_the_path_never_reach_the_access_log(logs: io.StringIO, path: str) -> None:
+    """Audit M1 : un jeton porté par le chemin n'est jamais écrit dans `jini.access`."""
+    secret = uuid.uuid4().hex + uuid.uuid4().hex
+    _client().get(path.format(t=secret))
+    [line] = [line for line in _lines(logs) if line["logger"] == "jini.access"]
+    assert line["path"] == path.format(t="***")
+    assert secret not in logs.getvalue()
 
 
 def test_tokens_are_redacted_in_logs(logs: io.StringIO) -> None:

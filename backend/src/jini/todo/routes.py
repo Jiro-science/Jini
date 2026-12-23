@@ -4,7 +4,8 @@ lecture à partir des circuits (aucune liste à tenir à jour, donc jamais désy
 Uniquement ses propres tâches (périmètre) : ce qu'elle peut valider, ce à quoi elle peut
 s'opposer (avec l'échéance), ses lignes du capital à vérifier, ce qu'il lui reste à libérer, les
 documents qu'elle peut signer maintenant, les signalements qu'elle traite,
-l'initialisation à examiner, sa seconde passkey. Le tableau de bord court donne sa part du capital.
+l'initialisation à examiner, sa passkey à faire relever. Le tableau de bord court donne sa part
+du capital.
 """
 
 import uuid
@@ -41,6 +42,7 @@ from jini.identity.permissions import (
     requires,
     roles_of,
     second_passkey_missing,
+    session_roles,
 )
 from jini.identity.sessions import CurrentSession, now
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, validated_at
@@ -54,6 +56,7 @@ from jini.reports.status import report_status
 from jini.signatures.models import SignatureRequest, SignatureSigner
 from jini.signatures.service import state_of as signature_state
 from jini.statutes.service import objection_days
+from jini.vault.readings import due_at, pending_for
 
 router = APIRouter(tags=["todo"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -177,9 +180,22 @@ def todo(
                 )
             )
 
+    # Coffre-fort (#169) : documents à lire, échéance la plus proche d'abord.
+    tasks += [
+        Task(kind="vault_reading", path="/coffre-fort", resource_id=doc, due_at=due_at(due))
+        for _request, doc, due in pending_for(db, me)
+    ]
+
     # Le capital n'est montré qu'à qui peut le lire (SPEC §3.2) : jamais à un employé.
     rights = effective_permissions(roles, session.amr, session.passkey_count)
     sees_capital = Permission.CAPITAL_READ_OWN in rights
+    restricted = session_roles(db, session, instant)
+    if (roles.functions or roles.capacities) and not (
+        restricted.functions or restricted.capacities
+    ):
+        # Rôle sensible sans passkey (D25, red team M1) : ses tâches personnelles seulement,
+        # jamais celles de ses rôles (capital à valider, dépenses à payer, signalements).
+        tasks = [t for t in tasks if t.kind in PERSONAL_TASKS]
     return TodoOut(
         tasks=tasks,
         dashboard=Dashboard(
@@ -187,6 +203,20 @@ def todo(
             total_shares=_total_shares(db) if sees_capital else 0,
         ),
     )
+
+
+# Tâches qui ne viennent d'aucun rôle : seules montrées tant que la passkey manque.
+PERSONAL_TASKS = frozenset(
+    {
+        "second_passkey",
+        "bootstrap_review",
+        "capital_verify",
+        "capital_payment",
+        "signature",
+        "vault_reading",
+        "expense_receipt_missing",
+    }
+)
 
 
 def _signature_tasks(db: Session, me: uuid.UUID, at: datetime) -> list[Task]:

@@ -7,9 +7,9 @@
 - `main` contient le Jini complet, dans l'interface de la refonte : PR #161 (Jini réuni, spec #137), #164 (graphiques), #165 (transparence des apports phase par phase, dépenses filtrables). Journal : issue #83.
 - **Première version** (porteur, 20/12/2026) : ce qui est dans `main`, plus les trois tickets ci-dessous. Rien d'autre.
 - Spec : issue **#166**. Tickets : **#167** partenaires, **#169** tâches sur un document, **#170** paie. **Une seule PR** pour les trois (2000 minutes de CI par mois), branche `feat/version-1`, ouverte en brouillon.
-- **Reporté par le porteur, à ne pas coder** : #168 trésorerie à 3 mois (« laisse d'abord la trésorerie ») ; la messagerie (version suivante) ; tout ce qui est hors du périmètre de #166.
+- **Reporté par le porteur, à ne pas coder** : #168 trésorerie à 3 mois (« laisse d'abord la trésorerie ») ; tout ce qui est hors du périmètre de #166.
 
-## 2. Décisions du porteur (20/12/2026), à inscrire dans un ADR de la PR
+## 2. Décisions du porteur (20/12/2026), inscrites dans l'ADR-0051
 
 | Sujet | Décision |
 |---|---|
@@ -34,17 +34,17 @@ Appliqués en attendant, **sans les écrire dans la SPEC**, dits dans la PR et n
 | Règles pures, tableaux de cas | `backend/src/jini/policies/*.py`, tests `backend/tests/test_policies_*.py` |
 | Routes avec vraie base | `backend/tests/db/test_*.py` ; la session base est `Depends(db_session, scope="function")` (test `test_db_session_scope.py`) ; chaque route déclare sa permission (`test_route_permissions.py`) |
 | Coffre-fort et qui voit un document | `vault/`, `policies/vault.py` (`may_see`) |
-| Signature | `signatures/` ; une demande n'est liée à aucun objet aujourd'hui : un partenaire signé demande un lien (table) et un geste à la fin du scellement (`signatures/service.py`, `finalize`) |
+| Signature | `signatures/` ; une demande peut être liée à un partenaire (`partner_signatures`) ; à la fin du scellement, `partners.service.on_sealed` passe la fiche à `signed` et range le contrat au coffre-fort |
 | « À faire pour moi » | `todo/routes.py` (une fonction par famille de tâches) |
 | Notifications et mails | `capital/notify.py` (`notify`), `mail/templates.py` (modèles typés, ADR-0008) |
 | Tâches planifiées | `worker/__main__.py` |
 | Paie | `payroll/` (fiches contrat avec `department_id`, dépôt d'une fiche, `status.py`) ; limite d'envoi de fichiers dans `files/routes.py` (30 par minute) |
 | Interface | `frontend/src/components` (voir le tableau de `REFONTE.md` §2), `menu.ts`, `pages/` ; tests `frontend/e2e/*.spec.ts` avec l'API simulée |
-| Démonstration | `backend/src/jini/demo/seed.py` (rester à 30 envois de fichiers au plus) |
+| Démonstration | `backend/src/jini/demo/seed.py` (au-delà de 30 envois de fichiers par minute, le jeu attend une minute et reprend) |
 | Mode d'emploi | `backend/src/jini/guide/content.py` (chaque libellé cité doit exister à l'écran) |
 | Données personnelles | `docs/REGISTRE_TRAITEMENTS.md`, dans la même PR |
 
-Prochaine migration : `0041`. Prochain ADR : `0050`.
+Prochaine migration : `0052`. Prochain ADR : `0055` (0054 : messagerie, étape F ; 0050 : une passkey suffit ; 0051 : la première version ; 0052 : réinitialisation des facteurs, #70 ; 0053 : la messagerie interne, #185).
 
 ## 5. Interface validée (ne pas y revenir)
 

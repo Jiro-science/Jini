@@ -1,7 +1,7 @@
 """Suivi versionné et relançable des imports de fixtures de démonstration.
 
-Révision : 0041
-Précédente : 0040
+Révision : 0053 (0041 avant la reprise de `main`, voir `jini.demo.renumber`)
+Précédente : 0052
 
 Les tables sont réservées au job d'import. L'API ne reçoit aucun droit sur elles.
 """
@@ -11,13 +11,16 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0041"
-down_revision: str | None = "0040"
+revision: str = "0053"
+down_revision: str | None = "0052"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Base de démo d'avant le changement de numéro : les tables y sont déjà.
+    if op.get_bind().scalar(sa.text("SELECT to_regclass('jini.demo_fixture_runs')")) is not None:
+        return
     op.create_table(
         "demo_fixture_runs",
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),

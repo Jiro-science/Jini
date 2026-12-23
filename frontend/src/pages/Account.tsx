@@ -224,6 +224,10 @@ const ADVICE_TEST_IDS: Record<Advice, string> = {
   backup: 'backup-passkey-recommended',
 }
 
+function passkeyJustAdded(): boolean {
+  return new URLSearchParams(window.location.search).get('passkey') === 'added'
+}
+
 function PasskeySetup({
   account,
   onRefreshed,
@@ -231,13 +235,18 @@ function PasskeySetup({
   account: AccountData
   onRefreshed: (account: AccountData) => void
 }) {
-  const [checking, setChecking] = useState(false)
-  const [failed, setFailed] = useState(false)
   const advice = adviceFor(account)
+  // Retour de Zitadel après l'ajout : la vérification part d'emblée, sans état changé dans l'effet.
+  const [checking, setChecking] = useState(() => advice !== null && passkeyJustAdded())
+  const [failed, setFailed] = useState(false)
 
-  async function check() {
+  function check() {
     setChecking(true)
     setFailed(false)
+    void refresh()
+  }
+
+  async function refresh() {
     try {
       const refreshed = await refreshPasskeys()
       // Des accès viennent de s'ouvrir : le menu se relit avec eux.
@@ -256,10 +265,9 @@ function PasskeySetup({
   const waiting = advice !== null
   useEffect(() => {
     if (!waiting) return
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('passkey') === 'added') {
+    if (passkeyJustAdded()) {
       window.history.replaceState(null, '', window.location.pathname)
-      void check()
+      void refresh()
     }
     const back = () => {
       if (document.visibilityState === 'visible') void check()
@@ -280,9 +288,9 @@ function PasskeySetup({
     >
       {advice === 'required' && (
         <p>
-          Votre fonction exige deux passkeys, sur deux appareils différents (
-          {account.passkey_count ?? '?'} enregistrée pour l'instant). Vos accès s'ouvriront dès la
-          seconde. Si vous perdez un appareil, l'autre vous permettra encore de vous connecter.
+          Votre fonction exige une passkey. Jini n'a pas encore pu la compter : vos accès
+          s'ouvriront dès qu'elle sera relevée. Après l'avoir ajoutée, choisissez « C'est fait :
+          vérifier ».
         </p>
       )}
       {advice === 'first' && (
@@ -293,7 +301,7 @@ function PasskeySetup({
       )}
       {advice === 'backup' && (
         <p>
-          Ajoutez une seconde passkey sur un autre appareil : si vous perdez le premier, vous
+          Vous pouvez ajouter une passkey sur un autre appareil : si vous perdez le premier, vous
           pourrez encore vous connecter.
         </p>
       )}

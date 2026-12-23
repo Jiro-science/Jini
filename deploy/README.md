@@ -29,6 +29,8 @@ retirer ou renommer que dans une livraison ultérieure, une fois la précédente
 
 ## Serveur (à préparer au ticket #26)
 
+Pas à pas pour le porteur : [`STAGING.md`](STAGING.md). Durcissement du VPS : `server-setup.sh`.
+
 ```text
 /opt/jini/deploy.sh                 copie de deploy/deploy.sh (root:root, 755)
 /opt/jini/<staging|production>/
@@ -51,6 +53,15 @@ retirer ou renommer que dans une livraison ultérieure, une fois la précédente
   sans accès public ; un jeton R2 propre (lecture et écriture d'objets de ce bucket) dans le
   `.env` : `JINI_FILES_S3_ENDPOINT` (https), `JINI_FILES_S3_BUCKET`, `JINI_FILES_S3_ACCESS_KEY_ID`,
   `JINI_FILES_S3_SECRET_ACCESS_KEY`. Sans eux, l'API refuse de démarrer.
+- **Clés de la messagerie (ADR-0053)** : `JINI_MESSAGE_KEYS=1:<secret>` (`openssl rand -hex 32`), au
+  coffre de secours **avant** le premier démarrage : la perdre rend tous les messages illisibles.
+  Sans elle, l'API refuse de démarrer. Changer de clé : ajouter `,2:<nouveau secret>` et garder la
+  première, qui lit les anciens messages.
+- **Notifications sur l'appareil** : `JINI_PUSH_VAPID_PRIVATE_KEY`, une clé P-256 en base64url
+  (`openssl ecparam -name prime256v1 -genkey -noout -outform DER | dd bs=1 skip=7 count=32
+  2>/dev/null | basenc --base64url | tr -d '='`). Vide : aucune notification. La changer désabonne
+  tous les appareils. Le serveur doit pouvoir joindre `fcm.googleapis.com`,
+  `updates.push.services.mozilla.com`, `*.push.apple.com` et `*.notify.windows.com` en HTTPS.
 - **Bucket des ancrages (ADR-0025), avant la première mise en service** : un bucket R2 par
   environnement, en **juridiction UE**, avec un **verrou de bucket** (règle sans préfixe, rétention
   de 10 ans) posé chez Cloudflare (`wrangler r2 bucket lock` ou l'API). Jini ne pose ni ne vérifie
@@ -58,6 +69,15 @@ retirer ou renommer que dans une livraison ultérieure, une fois la précédente
   `.env` : `JINI_ANCHOR_S3_ENDPOINT` (https), `JINI_ANCHOR_S3_BUCKET`,
   `JINI_ANCHOR_S3_ACCESS_KEY_ID`, `JINI_ANCHOR_S3_SECRET_ACCESS_KEY`. Sans eux, le worker refuse de
   démarrer.
+
+- **Freinage de la page de connexion (audit M3, porteur 22/12/2026)** : Zitadel ne verrouille
+  plus un compte après des mots de passe faux (sinon n'importe qui bloquerait le Président en
+  tapant son adresse). Poser chez Cloudflare une règle de limitation de débit sur
+  `auth.<domaine>`, chemins `/ui/v2/login*` et `/oauth/v2/*` en POST : au plus 10 requêtes par
+  minute et par adresse IP, puis blocage 10 minutes. La vérifier sur le staging.
+- **Environnement** : `deploy.sh` impose `JINI_ENVIRONMENT` = la cible et refuse un `.env` qui
+  dit autre chose ou qui active `JINI_LOCAL_TEST_ACCOUNTS` (audit M2). L'essai local du script
+  demande donc un `.env` de serveur (https, SMTP, buckets).
 
 ## Activation (ticket #26)
 

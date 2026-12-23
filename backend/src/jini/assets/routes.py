@@ -35,7 +35,7 @@ from jini.files.models import StoredFile
 from jini.files.routes import FileList, LinkOut, attached, issue_link, serve, take_link
 from jini.http.file_response import VerifiedFileResponse
 from jini.identity.models import FunctionAssignment, User
-from jini.identity.permissions import Permission, requires, roles_of
+from jini.identity.permissions import Permission, requires, session_roles
 from jini.identity.roles import Capacity, Function
 from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department, PersonProfile
@@ -66,7 +66,12 @@ def _text(value: str) -> str:
     return value
 
 
-def _actor(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Actor:
+def _actor(db: Session, session: CurrentSession, at: datetime) -> policy.Actor:
+    user_id = session.user_id
+    restricted = session_roles(db, session, at)
+    if not restricted.functions and not restricted.capacities:
+        # Sans rôle, ou rôle sensible sans passkey : le périmètre d'un employé (audit E1).
+        return policy.Actor(user_id, central=False, heads=frozenset())
     role_holders = holders(db, at)
     heads = frozenset(
         d
@@ -81,7 +86,7 @@ def _actor(db: Session, user_id: uuid.UUID, at: datetime) -> policy.Actor:
         )
         if d is not None
     )
-    if heads and Function.DEPARTMENT_HEAD not in roles_of(db, user_id, at).functions:
+    if heads and Function.DEPARTMENT_HEAD not in restricted.functions:
         heads = frozenset()
     return policy.Actor(
         user_id, central=user_id in role_holders.presidents | role_holders.finance, heads=heads
@@ -207,7 +212,7 @@ def _names(db: Session) -> dict[uuid.UUID, str]:
 def _visible_rows(
     db: Session, session: CurrentSession, actor: policy.Actor, at: datetime
 ) -> list[Asset]:
-    roles = roles_of(db, session.user_id, at)
+    roles = session_roles(db, session, at)
     everything = actor.central or Capacity.FOUNDER in roles.capacities
     rows = list(db.scalars(select(Asset).order_by(Asset.acquired_on.desc(), Asset.name)))
     if everything:
@@ -225,7 +230,7 @@ def _visible_rows(
 def _out(
     request: Request, db: Session, session: CurrentSession, rows: list[Asset], at: datetime
 ) -> list[AssetOut]:
-    actor = _actor(db, session.user_id, at)
+    actor = _actor(db, session, at)
     mode = _mode(request, db)
     states = _states(db, [r.id for r in rows])
     assignees = _assignees(db, [r.id for r in rows])
@@ -273,7 +278,7 @@ def assets(
     db: DB,
 ) -> AssetView:
     instant = now(request)
-    actor = _actor(db, session.user_id, instant)
+    actor = _actor(db, session, instant)
     mode = _mode(request, db)
     rows = _visible_rows(db, session, actor, instant)
     can_declare = actor.central or (bool(actor.heads) and mode != "finance_president")
@@ -368,7 +373,7 @@ def declare(
     db: DB,
 ) -> AssetCreated:
     instant = now(request)
-    actor = _actor(db, session.user_id, instant)
+    actor = _actor(db, session, instant)
     mode = _mode(request, db)
     allowed = policy.may_declare(mode, actor, body.department_id)
     if not allowed.allowed:
@@ -484,7 +489,7 @@ def _locked(request: Request, db: Session, session: CurrentSession, asset_id: uu
     if row is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     instant = now(request)
-    actor = _actor(db, session.user_id, instant)
+    actor = _actor(db, session, instant)
     if row not in _visible_rows(db, session, actor, instant):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return row
@@ -492,7 +497,7 @@ def _locked(request: Request, db: Session, session: CurrentSession, asset_id: uu
 
 def _sees(request: Request, db: Session, session: CurrentSession, asset_id: uuid.UUID) -> bool:
     instant = now(request)
-    rows = _visible_rows(db, session, _actor(db, session.user_id, instant), instant)
+    rows = _visible_rows(db, session, _actor(db, session, instant), instant)
     return any(row.id == asset_id for row in rows)
 
 
@@ -509,7 +514,7 @@ class AssigneeIn(BaseModel):
 def _managed(request: Request, db: Session, session: CurrentSession, row: Asset) -> datetime:
     instant = now(request)
     decision = policy.may_manage(
-        _mode(request, db), _actor(db, session.user_id, instant), row.department_id
+        _mode(request, db), _actor(db, session, instant), row.department_id
     )
     if not decision.allowed:
         raise _refused(403, "asset_manage_refused", decision.reason or "Refusé.")
@@ -696,9 +701,7 @@ def confirm(
     row = _locked(request, db, session, asset_id)
     instant = now(request)
     status = policy.AssetStatus(_statuses(request, db, [row], instant)[row.id])
-    check = policy.may_confirm(
-        _actor(db, session.user_id, instant), row.declared_by, row.origin, status
-    )
+    check = policy.may_confirm(_actor(db, session, instant), row.declared_by, row.origin, status)
     if not check.allowed:
         raise _refused(403, "asset_confirm_refused", check.reason or "Refusé.")
     db.add(AssetConfirmation(asset_id=row.id, confirmed_by=session.user_id, confirmed_at=instant))

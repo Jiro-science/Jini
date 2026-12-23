@@ -27,6 +27,7 @@ from jini.dividends.routes import router as dividends_router
 from jini.documents.routes import router as templates_router
 from jini.expenses.payout import router as payout_router
 from jini.expenses.routes import router as expenses_router
+from jini.factor_resets.routes import router as factor_resets_router
 from jini.files.routes import router as files_router
 from jini.files.storage import FileStore
 from jini.guide.routes import router as guide_router
@@ -43,10 +44,20 @@ from jini.identity.zitadel_accounts import PasskeyRegistry
 from jini.loans.routes import router as loans_router
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
+from jini.messaging.activity import router as message_activity_router
+from jini.messaging.comfort import router as messaging_comfort_router
+from jini.messaging.former import router as messaging_former_router
+from jini.messaging.later_routes import router as messaging_later_router
+from jini.messaging.poll_routes import router as message_polls_router
+from jini.messaging.profile_routes import router as message_profile_router
+from jini.messaging.reports import router as message_reports_router
+from jini.messaging.routes import router as messaging_router
+from jini.messaging.team_routes import router as message_teams_router
 from jini.monthly.routes import router as monthly_router
 from jini.objectives.routes import router as objectives_router
 from jini.organisation.photos import router as photos_router
 from jini.organisation.routes import router as organisation_router
+from jini.partners.routes import router as partners_router
 from jini.payroll.routes import router as payroll_router
 from jini.people.routes import router as people_router
 from jini.people.signup_routes import router as signup_router
@@ -55,6 +66,7 @@ from jini.signatures.convert import router as convert_router
 from jini.signatures.routes import router as signatures_router
 from jini.statutes.routes import router as statutes_router
 from jini.todo.routes import router as todo_router
+from jini.vault.readings import router as vault_readings_router
 from jini.vault.routes import router as vault_router
 
 API_PREFIX = "/api"
@@ -67,6 +79,9 @@ async def startup(app: FastAPI) -> AsyncIterator[None]:
     # Refus par défaut : une route sans permission ni schéma déclarés n'est jamais servie.
     check_routes(app)
     yield
+    hub = getattr(app.state, "messaging_hub", None)
+    if hub is not None:
+        hub.stop()
 
 
 def _clock() -> datetime:
@@ -82,6 +97,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     settings.require_file_storage()
+    settings.require_message_keys()
     waive_passkeys(settings)
     docs = settings.api_docs_enabled
     app = FastAPI(
@@ -130,12 +146,24 @@ def create_app(
     app.include_router(objectives_router, prefix=API_PREFIX)
     app.include_router(guide_router, prefix=API_PREFIX)
     app.include_router(vault_router, prefix=API_PREFIX)
+    app.include_router(vault_readings_router, prefix=API_PREFIX)
+    app.include_router(partners_router, prefix=API_PREFIX)
+    app.include_router(factor_resets_router, prefix=API_PREFIX)
     app.include_router(circuits_router, prefix=API_PREFIX)
     app.include_router(signatures_router, prefix=API_PREFIX)
     app.include_router(convert_router, prefix=API_PREFIX)
     app.include_router(templates_router, prefix=API_PREFIX)
     app.include_router(payroll_router, prefix=API_PREFIX)
     app.include_router(signup_router, prefix=API_PREFIX)
+    app.include_router(messaging_router, prefix=API_PREFIX)
+    app.include_router(message_teams_router, prefix=API_PREFIX)
+    app.include_router(message_activity_router, prefix=API_PREFIX)
+    app.include_router(message_profile_router, prefix=API_PREFIX)
+    app.include_router(messaging_comfort_router, prefix=API_PREFIX)
+    app.include_router(message_polls_router, prefix=API_PREFIX)
+    app.include_router(messaging_later_router, prefix=API_PREFIX)
+    app.include_router(messaging_former_router, prefix=API_PREFIX)
+    app.include_router(message_reports_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

@@ -213,7 +213,8 @@ def test_account_invitation_links_to_identity_provider_only() -> None:
     assert "passkey" in message.text
     # Passkey proposée en premier (ADR-0014, ADR-0023) : le mail guide vers elle.
     assert "« Passkey »" in message.text
-    assert "seconde passkey" in message.text
+    # Une passkey obligatoire pour un rôle sensible, d'autres appareils au choix (ADR-0050).
+    assert "la\npasskey est obligatoire" in message.text
     # Secours de tous tant que les codes de secours sont reportés (ADR-0014, #75).
     assert "déblocage confirmé par deux" in message.text
 

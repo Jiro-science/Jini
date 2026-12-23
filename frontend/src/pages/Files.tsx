@@ -87,8 +87,9 @@ export default function Files() {
   async function open(file: StoredFile) {
     setFailure(null)
     try {
-      // Lien valable quelques secondes, servi une seule fois.
-      window.location.assign(await fileLink(file.id))
+      // Lien valable quelques secondes, servi une seule fois. À part : dans l'application
+      // installée, un PDF prendrait la place de Jini.
+      window.open(await fileLink(file.id), '_blank', 'noopener')
     } catch (error) {
       if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
       else setFailure(message(error))

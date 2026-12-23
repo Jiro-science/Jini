@@ -5,14 +5,21 @@ Président et finance (`payroll.manage`) :
 - `POST /api/payroll/contracts`, `…/items`, `…/items/{id}/cancel` : préparation, avec pourquoi ;
 - `POST /api/payroll/export` : le classeur à remettre au comptable (audité) ;
 - `POST /api/payroll/import/preview` puis `…/commit` : contrôles, puis une fiche par personne ;
-- `POST /api/payroll/payslips` : dépôt d'un PDF du comptable.
+- `POST /api/payroll/payslips` : dépôt d'un PDF du comptable ; `…/payslips/match` propose la
+  personne de chaque fichier d'après son nom, `…/payslips/batch` dépose ensemble les fiches
+  confirmées (tout ou rien, une notification par personne).
+Fondateurs, associés, Président et finance (`payroll.mass_read`) : `GET /api/payroll/mass`,
+totaux par pôle sans aucun salaire reconnaissable.
 Chacun (`payslips.read_own`) : `GET /api/payslips`, un lien à usage unique, le téléchargement.
 
 Menaces : lire la fiche d'un collègue (périmètre vérifié à la liste, au lien et au
 téléchargement ; même réponse 404 que pour une fiche inconnue) ; un fondateur ou un associé qui
 voit les salaires (aucun droit, et le droit ne s'accorde pas, `policies.role_rights`) ; importer
 autre chose que ce qu'on a relu (l'import recontrôle tout et refuse s'il reste un problème) ;
-formule piégée dans le classeur (textes neutralisés). Le journal d'audit ne porte aucun montant.
+formule piégée dans le classeur (textes neutralisés) ; une fiche déposée chez la mauvaise
+personne (Jini propose, la finance confirme chaque ligne ; un nom ambigu ne propose personne) ;
+déposer le fichier d'un autre (seuls ses propres fichiers, vérifiés ligne par ligne). Le journal
+d'audit ne porte aucun montant.
 """
 
 import hashlib
@@ -27,6 +34,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
+from jini.budgets.service import budgets_of
 from jini.capital.models import Shareholder
 from jini.capital.notify import notify
 from jini.db.session import db_session
@@ -63,7 +71,12 @@ router = APIRouter(tags=["payroll"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
 Manager = Annotated[CurrentSession, requires(Permission.PAYROLL_MANAGE)]
 ManagerWrite = Annotated[CurrentSession, requires(Permission.PAYROLL_MANAGE, csrf=True)]
+# Contrats et salaires, classeur complet, import des fiches : authentification récente (audit F7).
+ManagerSensitive = Annotated[
+    CurrentSession, requires(Permission.PAYROLL_MANAGE, csrf=True, recent_auth=True)
+]
 Own = Annotated[CurrentSession, requires(Permission.PAYSLIPS_READ_OWN)]
+MassReader = Annotated[CurrentSession, requires(Permission.PAYROLL_MASS_READ)]
 PERIOD = r"^20\d\d-(0[1-9]|1[0-2])$"
 Period = Annotated[str, Field(pattern=PERIOD)]
 NOT_FOUND = {"code": "payslip_not_found", "message": "Fiche introuvable."}
@@ -341,6 +354,55 @@ def _view(db: Session, period: date) -> PayrollView:
     )
 
 
+# --- Masse salariale (SPEC §3.3) : totaux seulement, ni nom ni poste ---
+
+
+class MassGroupOut(BaseModel):
+    # None : « Autres pôles » (petits pôles et personnes sans pôle, regroupés).
+    department_id: uuid.UUID | None
+    name: str
+    headcount: int
+    total_xaf: Decimal
+    budget_xaf: Decimal | None
+
+
+class MassOut(BaseModel):
+    period: str
+    headcount: int
+    # Absent quand moins de deux personnes : le total serait un salaire.
+    total_xaf: Decimal | None
+    groups: list[MassGroupOut]
+
+
+@router.get("/payroll/mass", response_model=MassOut)
+def payroll_mass(_session: MassReader, db: DB, period: Period) -> MassOut:
+    """Salaires de base des contrats en vigueur ce mois-ci, regroupés sans laisser reconnaître
+    un salaire (`policies.payroll.payroll_mass`)."""
+    month = _period(period)
+    active = set(db.scalars(select(User.id).where(User.status == "active")))
+    salaries = [
+        (row.department_id, row.base_salary_xaf)
+        for user_id, row in _contracts(db).items()
+        if user_id in active and policy.under_contract(row.hired_on, row.ended_on, month)
+    ]
+    mass = policy.payroll_mass(salaries)
+    names = {d: n for d, n in db.execute(select(Department.id, Department.name))}
+    budgets = budgets_of(db, month)
+    groups = [
+        MassGroupOut(
+            department_id=g.department_id,
+            name=names.get(g.department_id, "Pôle") if g.department_id else "Autres pôles",
+            headcount=g.headcount,
+            total_xaf=g.total_xaf,
+            budget_xaf=budgets.get(g.department_id) if g.department_id else None,
+        )
+        for g in (*mass.departments, *([mass.others] if mass.others else []))
+    ]
+    return MassOut(
+        period=f"{month:%Y-%m}", headcount=mass.headcount, total_xaf=mass.total_xaf, groups=groups
+    )
+
+
 @router.get("/payroll", response_model=PayrollView)
 def payroll(_session: Manager, db: DB, period: Period) -> PayrollView:
     return _view(db, _period(period))
@@ -378,7 +440,9 @@ def _active(db: Session, user_id: uuid.UUID) -> None:
 
 
 @router.post("/payroll/contracts", response_model=ContractOut, status_code=201)
-def set_contract(request: Request, body: ContractIn, session: ManagerWrite, db: DB) -> ContractOut:
+def set_contract(
+    request: Request, body: ContractIn, session: ManagerSensitive, db: DB
+) -> ContractOut:
     """Fiche contrat ; une modification ajoute une version, l'ancienne reste."""
     at = now(request)
     _active(db, body.user_id)
@@ -450,7 +514,9 @@ def _expected(db: Session, period: date) -> dict[uuid.UUID, EmploymentContract]:
 
 
 @router.post("/payroll/export", response_class=TemplateFileResponse)
-def export(request: Request, body: PeriodIn, session: ManagerWrite, db: DB) -> TemplateFileResponse:
+def export(
+    request: Request, body: PeriodIn, session: ManagerSensitive, db: DB
+) -> TemplateFileResponse:
     period, at = _period(body.period), now(request)
     names, items = _names(db), _items(db, period)
     departments = {d: n for d, n in db.execute(select(Department.id, Department.name))}
@@ -556,7 +622,7 @@ def _rectified(
 @router.post(
     "/payroll/import/commit", response_model=Done, dependencies=[Depends(upload_rate_limit)]
 )
-def commit(request: Request, body: CommitIn, session: ManagerWrite, db: DB) -> Done:
+def commit(request: Request, body: CommitIn, session: ManagerSensitive, db: DB) -> Done:
     """Une fiche par ligne, toutes ou aucune. Les contrôles sont refaits ici."""
     at, period = now(request), _period(body.period)
     _lock(db)
@@ -637,11 +703,16 @@ def commit(request: Request, body: CommitIn, session: ManagerWrite, db: DB) -> D
     return Done(payslips=len(ready))
 
 
-@router.post("/payroll/payslips", response_model=PayslipOut, status_code=201)
-def deposit(request: Request, body: DepositIn, session: ManagerWrite, db: DB) -> PayslipOut:
-    """Fiche produite par l'outil du comptable, déposée telle quelle."""
-    at, period = now(request), _period(body.period)
-    _lock(db)
+def _deposit_one(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    period: date,
+    body: "BatchLine | DepositIn",
+    at: datetime,
+) -> Payslip:
+    """Une fiche du comptable, déposée telle quelle : PDF à soi, jamais réutilisé, rectificative
+    avec son pourquoi si une fiche existe déjà ce mois-ci."""
     _active(db, body.user_id)
     stored, _ = read_own_file(request, db, session.user_id, body.file_id)
     if stored.kind != FileKind.PDF.value:
@@ -662,8 +733,84 @@ def deposit(request: Request, body: DepositIn, session: ManagerWrite, db: DB) ->
     db.add(row)
     db.flush()
     _deposited(request, db, session, row, at)
+    return row
+
+
+@router.post("/payroll/payslips", response_model=PayslipOut, status_code=201)
+def deposit(request: Request, body: DepositIn, session: ManagerWrite, db: DB) -> PayslipOut:
+    """Fiche produite par l'outil du comptable, déposée telle quelle."""
+    at, period = now(request), _period(body.period)
+    _lock(db)
+    row = _deposit_one(request, db, session, period, body, at)
     _notify(request, db, {body.user_id})
     return _payslip_out(row)
+
+
+# --- Dépôt groupé (#170) : Jini propose, la finance confirme, tout part ensemble ---
+
+MAX_BATCH = 100
+
+
+class MatchIn(BaseModel):
+    filenames: list[Annotated[str, Field(min_length=1, max_length=255)]] = Field(
+        min_length=1, max_length=MAX_BATCH
+    )
+
+
+class MatchLine(BaseModel):
+    filename: str
+    user_id: uuid.UUID | None
+
+
+class MatchOut(BaseModel):
+    lines: list[MatchLine]
+
+
+class BatchLine(BaseModel):
+    user_id: uuid.UUID
+    file_id: uuid.UUID
+    rationale: str | None = Field(default=None, min_length=3, max_length=500)
+
+
+class BatchIn(BaseModel):
+    period: Period
+    lines: list[BatchLine] = Field(min_length=1, max_length=MAX_BATCH)
+
+
+@router.post("/payroll/payslips/match", response_model=MatchOut)
+def match(body: MatchIn, _session: ManagerWrite, db: DB) -> MatchOut:
+    """À qui va chaque fichier, d'après son nom (`policies.payroll.match_payslip`) ; une
+    proposition seulement, rien n'est enregistré."""
+    people = [
+        policy.Person(uid, given, family, reference(uid))
+        for uid, given, family in db.execute(
+            select(PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name)
+            .join(User, User.id == PersonProfile.user_id)
+            .where(User.status == "active")
+        )
+    ]
+    return MatchOut(
+        lines=[
+            MatchLine(filename=f, user_id=policy.match_payslip(f, people)) for f in body.filenames
+        ]
+    )
+
+
+@router.post("/payroll/payslips/batch", response_model=Done, status_code=201)
+def deposit_batch(request: Request, body: BatchIn, session: ManagerWrite, db: DB) -> Done:
+    """Toutes les fiches confirmées d'un mois, ensemble : une erreur et rien n'est déposé."""
+    at, period = now(request), _period(body.period)
+    users = [line.user_id for line in body.lines]
+    files = [line.file_id for line in body.lines]
+    if len(set(users)) != len(users):
+        raise _refused(422, "payslip_person_twice", "Une personne reçoit deux fiches.")
+    if len(set(files)) != len(files):
+        raise _refused(422, "payslip_file_twice", "Un fichier est choisi deux fois.")
+    _lock(db)
+    for line in body.lines:
+        _deposit_one(request, db, session, period, line, at)
+    _notify(request, db, set(users))
+    return Done(payslips=len(body.lines))
 
 
 def _deposited(

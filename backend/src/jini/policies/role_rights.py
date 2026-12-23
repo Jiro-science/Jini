@@ -43,10 +43,23 @@ PERSONAL_DATA: dict[Permission, frozenset[str]] = {
     Permission.PAYOUT_READ: frozenset({Function.FINANCE.value}),
     # Salaires et fiches de paie : le Président et la finance seuls (SPEC §3.3, RG-16, RG-25).
     Permission.PAYROLL_MANAGE: frozenset({Function.FINANCE.value, Function.PRESIDENT.value}),
+    # Masse salariale, détaillée par pôle : jamais au-delà des rôles choisis par le porteur
+    # (22/12/2026) : la direction (Président, directeur général), la finance et les fondateurs.
+    Permission.PAYROLL_MASS_READ: frozenset(
+        {
+            Function.FINANCE.value,
+            Function.PRESIDENT.value,
+            Function.GENERAL_MANAGER.value,
+            Capacity.FOUNDER.value,
+        }
+    ),
 }
 PERSONAL_REFUSALS: dict[Permission, str] = {
     Permission.PAYOUT_READ: "Les moyens de remboursement restent à la finance seule",
     Permission.PAYROLL_MANAGE: "Les salaires restent au Président et à la finance",
+    Permission.PAYROLL_MASS_READ: (
+        "La masse salariale reste à la direction, à la finance et aux fondateurs"
+    ),
 }
 GRANTABLE: tuple[Permission, ...] = tuple(p for p in Permission if p not in BASE_PERMISSIONS)
 

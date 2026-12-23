@@ -21,3 +21,9 @@ Le porteur a choisi le 9 novembre 2026 une **exception datée et suivie** (compl
 L'exception a expiré le 9 décembre et le porteur n'a pas souhaité la renouveler. Zitadel n'a toujours pas repris les correctifs (v4.22.1 embarque encore `x/net` v0.61.0). On applique donc le repli prévu : `zitadel/Dockerfile` recompile la v4.20.5, à code égal, avec les commandes du projet, Go 1.26.12, `x/net` v0.64.0 et `compress` v1.20.2. `.trivy/zitadel.yaml` est supprimé : plus aucune image n'a d'exception. La première construction est plus longue, les suivantes viennent du cache. Le suivi mensuel (#50) sert désormais à savoir quand revenir au programme officiel.
 
 **Poste local** (20 décembre 2026) : la recompilation a échoué sur l'ordinateur du porteur, très probablement faute de mémoire. `JINI_ZITADEL_PROGRAM` choisit donc le programme : `officiel` dans `.env.example` (poste local, accessible depuis ce poste seulement, données fictives), `corrige` par défaut ailleurs. La CI impose `corrige` dans `compose.ci.yaml`, et Trivy échouerait sinon ; les images d'un serveur sont construites sans cette variable. La recompilation se fait aussi une étape à la fois.
+
+## Suite : Zitadel 4.23.1 (22 décembre 2026)
+
+- **Montée de la v4.20.5 à la v4.23.1**, image officielle, programme recompilé et page de connexion **ensemble** (remplace les PR Dependabot #155 et #156). La PR #155 ne changeait que l'image officielle : la CI aurait continué à recompiler le code de la v4.20.5, et restait verte. À chaque montée, changer dans `zitadel/Dockerfile` l'image officielle, le commit et les deux valeurs de version.
+- La v4.23.0 corrige quatre failles de Zitadel, dont une élevée (GHSA-g7q4-vwjg-vxcq) et deux sur le changement de mot de passe (GHSA-mprv-mpwx-9prc, GHSA-4m83-xhx8-mmqq).
+- La v4.23.1 embarque encore `golang.org/x/net` v0.61.0 et `compress` v1.19.1 : **la recompilation reste nécessaire**, avec les mêmes versions corrigées. Le suivi mensuel (#50) continue.

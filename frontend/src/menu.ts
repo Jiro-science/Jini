@@ -5,6 +5,7 @@
 // Rubriques du menu. Une rubrique d'une seule entrée devient un lien direct. « personal » (mode
 // d'emploi, mon compte) se place en bas du menu.
 type MenuGroupId =
+  | 'messages'
   | 'capital'
   | 'finances'
   | 'expenses'
@@ -26,6 +27,7 @@ export type MenuEntry = {
 }
 
 export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: string }[] = [
+  { id: 'messages', label: 'Messagerie' },
   { id: 'capital', label: 'Capital' },
   { id: 'finances', label: 'Finances' },
   { id: 'expenses', label: 'Dépenses' },
@@ -37,6 +39,13 @@ export const GROUPS: readonly { id: Exclude<MenuGroupId, 'personal'>; label: str
 ]
 
 export const MENU: readonly MenuEntry[] = [
+  {
+    path: '/messagerie',
+    label: 'Messagerie',
+    group: 'messages',
+    permission: 'messaging.use',
+    testId: 'menu-messaging',
+  },
   {
     path: '/capital',
     label: 'Tableau de bord',
@@ -129,6 +138,13 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-payroll',
   },
   {
+    path: '/masse-salariale',
+    label: 'Masse salariale',
+    group: 'finances',
+    permission: 'payroll.mass_read',
+    testId: 'menu-payroll-mass',
+  },
+  {
     path: '/rapport-mensuel',
     label: 'Rapport mensuel',
     group: 'finances',
@@ -186,6 +202,13 @@ export const MENU: readonly MenuEntry[] = [
     testId: 'menu-templates',
   },
   {
+    path: '/partenaires',
+    label: 'Partenaires',
+    group: 'company',
+    permission: 'partners.use',
+    testId: 'menu-partners',
+  },
+  {
     path: '/patrimoine',
     label: 'Patrimoine',
     group: 'company',
@@ -205,6 +228,13 @@ export const MENU: readonly MenuEntry[] = [
     group: 'directory',
     permission: 'departments.manage',
     testId: 'menu-departments',
+  },
+  {
+    path: '/reinitialisations',
+    label: 'Débloquer un compte',
+    group: 'directory',
+    permission: 'factor_resets.use',
+    testId: 'menu-factor-resets',
   },
   {
     path: '/reglages',

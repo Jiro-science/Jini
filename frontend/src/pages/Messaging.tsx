@@ -1,0 +1,502 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+
+import { NotSignedInError, type Account } from '../api'
+import Help from '../components/Help'
+import Icon from '../components/Icon'
+import { Light } from '../components/PageHeader'
+import Activity from '../messaging/Activity'
+import {
+  fetchOverview,
+  fetchPresence,
+  type Contact,
+  type Line,
+  type Overview,
+} from '../messaging/api'
+import { currentPlace, openInMain, savePlace, type Display } from '../messaging/display'
+import DisplayTools from '../messaging/DisplayTools'
+import Former from '../messaging/Former'
+import Later from '../messaging/Later'
+import { useLive } from '../messaging/live'
+import NewConversation, { type Start } from '../messaging/NewConversation'
+import { FORMER, fullName } from '../messaging/names'
+import OwnMenu from '../messaging/OwnMenu'
+import Preferences from '../messaging/Preferences'
+import { OpenCard } from '../messaging/profile'
+import ProfileCard from '../messaging/ProfileCard'
+import Reports from '../messaging/Reports'
+import Saved from '../messaging/Saved'
+import StatusDialog from '../messaging/Status'
+import Talks from '../messaging/Talks'
+import { TeamChannels, TeamGrid } from '../messaging/Teams'
+import TeamSettings from '../messaging/TeamSettings'
+import Thread from '../messaging/Thread'
+
+// Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
+// l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur ; dans
+// le panneau, l'adresse est celle de la page voisine.
+
+type Window = 'former' | 'preferences' | 'reports' | 'saved' | 'later' | 'status' | 'team' | null
+type Section = 'talks' | 'teams' | 'activity'
+const SECTIONS: Record<Section, string> = {
+  talks: 'Discussions',
+  teams: 'Équipes',
+  activity: 'Activité',
+}
+
+export default function Messaging({
+  account,
+  display = 'full',
+  onClose,
+}: {
+  account: Account | null | undefined
+  display?: Display
+  /** Ferme le panneau. */
+  onClose?: () => void
+}) {
+  const [overview, setOverview] = useState<Overview | null>(null)
+  const [problem, setProblem] = useState<'signed-out' | 'error' | null>(null)
+  const [chosen, setChosen] = useState(() => currentPlace(display))
+  const [target, setTarget] = useState<string | null>(null)
+  const [online, setOnline] = useState<ReadonlySet<string>>(new Set())
+  const [open, setOpen] = useState<Window>(null)
+  const [section, setSection] = useState<Section>('talks')
+  const [teamId, setTeamId] = useState<string | null>(null)
+  const [creating, setCreating] = useState<Start | null>(null)
+  const [card, setCard] = useState<string | null>(null)
+  // Change quand un message précis est demandé, même dans la conversation déjà ouverte.
+  const [turn, setTurn] = useState(0)
+  const timer = useRef<number | undefined>(undefined)
+
+  const load = useCallback(
+    (passive: boolean) =>
+      fetchOverview(passive).then(
+        (found) => {
+          setOverview(found)
+          setProblem(null)
+        },
+        (error: unknown) => setProblem(error instanceof NotSignedInError ? 'signed-out' : 'error'),
+      ),
+    [],
+  )
+  const refresh = useCallback(() => {
+    // Plusieurs nouveautés d'un coup : une seule relecture.
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => void load(true), 500)
+  }, [load])
+  const loadPresence = useCallback(() => {
+    fetchPresence()
+      .then(({ online: ids }) => setOnline(new Set(ids)))
+      .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    void load(false)
+    loadPresence()
+    const move = () => {
+      setTarget(null)
+      setTurn((n) => n + 1)
+      const place = currentPlace(display)
+      setChosen(place)
+      if (place.conversation && covered.current) setSection('talks')
+    }
+    // Notification touchée alors que la page est déjà ouverte.
+    const opened = (event: MessageEvent<{ open?: string }>) => {
+      if (event.data.open) window.location.hash = event.data.open
+    }
+    // Dans le panneau, l'ancre est à la page voisine.
+    if (display === 'panel') return
+    window.addEventListener('hashchange', move)
+    navigator.serviceWorker?.addEventListener('message', opened)
+    return () => {
+      window.removeEventListener('hashchange', move)
+      navigator.serviceWorker?.removeEventListener('message', opened)
+    }
+  }, [load, loadPresence, display])
+
+  useLive(overview !== null, (event) => {
+    if (event.kind === 'presence') loadPresence()
+    else if (event.kind === 'resync') {
+      loadPresence()
+      refresh()
+    } else if (event.kind !== 'typing' && event.kind !== 'read') refresh()
+  })
+
+  const people = useMemo(
+    () => new Map(overview?.people.map((p): [string, Contact] => [p.id, p])),
+    [overview],
+  )
+  const team = overview?.teams.find((t) => t.id === teamId)
+  // Les tuiles prennent toute la largeur : la conversation ne s'affiche pas à côté, donc ne se lit
+  // pas à l'insu de la personne.
+  const tiles = section === 'teams' && !team
+  const covered = useRef(tiles)
+  useEffect(() => {
+    covered.current = tiles
+  }, [tiles])
+  const nameOf = useCallback(
+    (id: string) => {
+      const person = people.get(id)
+      return person ? fullName(person) : FORMER
+    },
+    [people],
+  )
+
+  function choose(id: string | null, message: string | null = null, thread: string | null = null) {
+    // Une entrée d'historique par conversation : « Retour » du téléphone revient à la liste.
+    if (id !== chosen.conversation || thread !== chosen.thread)
+      savePlace(display, { conversation: id, thread })
+    setTarget(message)
+    if (message || thread) setTurn((n) => n + 1)
+    setChosen({ conversation: id, thread })
+    if (id && tiles) reveal(overview?.conversations.find((c) => c.id === id))
+  }
+
+  /** Les équipes prennent toute la largeur : place à la conversation, dans son équipe ou parmi les
+   * discussions. */
+  function reveal(line: Line | undefined) {
+    setTeamId(line?.team_id ?? null)
+    setSection(line?.team_id ? 'teams' : 'talks')
+  }
+
+  /** Une conversation qui vient de naître, ou une équipe avec son canal « Général ». */
+  function openNew(id: string, start: Start | null = null) {
+    setCreating(null)
+    setCard(null)
+    void fetchOverview().then(
+      (found) => {
+        setOverview(found)
+        choose(id)
+        // Après `choose`, qui ne connaît que la liste d'avant.
+        if (tiles || start?.mode === 'team' || start?.mode === 'channel')
+          reveal(found.conversations.find((c) => c.id === id))
+      },
+      () => setProblem('error'),
+    )
+  }
+
+  if (problem === 'signed-out')
+    return (
+      <main className="page">
+        <h1>Messagerie</h1>
+        <p className="notice" role="alert" data-testid="messaging-signed-out">
+          Votre session est terminée. <a href="/sign-in">Se reconnecter</a>
+        </p>
+      </main>
+    )
+  if (!overview)
+    return (
+      <main className="page">
+        <h1>Messagerie</h1>
+        {problem ? (
+          <p className="notice" role="alert">
+            La messagerie ne répond pas. Réessayez dans un instant.
+          </p>
+        ) : (
+          <p role="status">Chargement…</p>
+        )}
+      </main>
+    )
+
+  const line = overview.conversations.find((c) => c.id === chosen.conversation)
+  const mine = people.get(overview.me)
+  const shownPerson = card ? people.get(card) : undefined
+  const teamsWaiting = overview.conversations.some(
+    (c) => c.kind === 'channel' && !c.hidden && c.mentions > 0,
+  )
+  const handlesReports =
+    overview.reports_to_handle > 0 ||
+    account?.functions.includes('president') ||
+    account?.capacities.includes('founder')
+
+  const tools = <DisplayTools display={display} onClose={onClose} />
+  const Frame = display === 'panel' ? 'div' : 'main'
+
+  // Fenêtre à part : une fiche s'ouvre dans la page principale de Jini.
+  function follow(event: MouseEvent<HTMLElement>) {
+    const link = (event.target as Element).closest('a')
+    const path = link?.getAttribute('href') ?? ''
+    if (display !== 'window' || !/^\/(?!\/|api\/)/.test(path) || event.defaultPrevented) return
+    event.preventDefault()
+    openInMain(path)
+  }
+
+  return (
+    <OpenCard.Provider value={setCard}>
+      <Frame
+        className="messaging"
+        data-display={display}
+        data-tiles={tiles}
+        data-open={line !== undefined && !tiles}
+        data-testid="messaging"
+        onClick={follow}
+      >
+        <Light />
+        <section className="conversations" aria-label="Conversations">
+          <header className="conversations-head">
+            <h1>
+              Messagerie <Help section="messagerie" />
+            </h1>
+            {handlesReports && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Messages signalés"
+                onClick={() => setOpen('reports')}
+                data-testid="open-reports"
+              >
+                <Icon name="alert" />
+                {overview.reports_to_handle > 0 && (
+                  <span className="count">{overview.reports_to_handle}</span>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-button strong"
+              aria-label="Nouvelle conversation"
+              onClick={() => setCreating({ mode: 'people' })}
+              data-testid="open-new"
+            >
+              <Icon name="plus" />
+            </button>
+            {(display !== 'full' || tiles) && tools}
+          </header>
+          <OwnMenu
+            mine={mine}
+            entries={[
+              ...(mine && !mine.photo
+                ? [
+                    {
+                      id: 'photo',
+                      label: 'Ajouter ma photo',
+                      icon: 'camera' as const,
+                      href: '/account',
+                    },
+                  ]
+                : []),
+              {
+                id: 'status',
+                label: 'Mon statut',
+                icon: 'account',
+                onOpen: () => setOpen('status'),
+              },
+              {
+                id: 'saved',
+                label: 'Enregistrés',
+                icon: 'bookmark',
+                onOpen: () => setOpen('saved'),
+              },
+              {
+                id: 'later',
+                label: 'À venir',
+                icon: 'clock',
+                count: overview.later,
+                onOpen: () => setOpen('later'),
+              },
+              ...(overview.former.length > 0
+                ? [
+                    {
+                      id: 'former',
+                      label: 'Conversations quittées',
+                      icon: 'messages' as const,
+                      onOpen: () => setOpen('former'),
+                    },
+                  ]
+                : []),
+              {
+                id: 'preferences',
+                label: 'Réglages',
+                icon: 'settings',
+                onOpen: () => setOpen('preferences'),
+              },
+            ]}
+          />
+          <div className="sections" role="group" aria-label="Messagerie">
+            {(Object.keys(SECTIONS) as Section[]).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={section === name}
+                onClick={() => {
+                  // « Équipes » déjà ouvert : retour à toutes les équipes.
+                  if (name === 'teams' && section === 'teams') setTeamId(null)
+                  setSection(name)
+                }}
+                data-testid={`section-${name}`}
+              >
+                {SECTIONS[name]}
+                {name === 'activity' && overview.activity > 0 && (
+                  <span className="count">
+                    {overview.activity}
+                    <span className="sr-only"> non lus</span>
+                  </span>
+                )}
+                {name === 'teams' && teamsWaiting && (
+                  <span className="count dot">
+                    <span className="sr-only">On vous y mentionne</span>
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          {section === 'talks' && (
+            <Talks
+              overview={overview}
+              chosen={chosen.conversation}
+              people={people}
+              nameOf={nameOf}
+              online={online}
+              onChoose={choose}
+              onOpened={openNew}
+            />
+          )}
+          {tiles && (
+            <TeamGrid
+              overview={overview}
+              people={people}
+              onTeam={setTeamId}
+              onNew={() => setCreating({ mode: 'team' })}
+            />
+          )}
+          {section === 'teams' && team && (
+            <TeamChannels
+              key={team.id}
+              team={team}
+              overview={overview}
+              people={people}
+              online={online}
+              chosen={chosen.conversation}
+              onChoose={choose}
+              onBack={() => setTeamId(null)}
+              onSettings={() => setOpen('team')}
+              onNew={() => setCreating({ mode: 'channel', team: team.id })}
+              onChanged={() => load(false)}
+            />
+          )}
+          {section === 'activity' && (
+            <Activity
+              overview={overview}
+              people={people}
+              nameOf={nameOf}
+              onOpen={choose}
+              onRead={() => void load(false)}
+            />
+          )}
+        </section>
+        {tiles ? null : line ? (
+          <Thread
+            key={`${line.id}:${turn}`}
+            line={line}
+            overview={overview}
+            people={people}
+            nameOf={nameOf}
+            online={online}
+            target={target}
+            root={chosen.thread}
+            onThread={(root, message) => choose(line.id, message, root)}
+            tools={tools}
+            onOpen={openNew}
+            onBack={() => choose(null)}
+            onChanged={refresh}
+          />
+        ) : (
+          <div className="thread-none">
+            {display === 'full' && tools}
+            <p>
+              {chosen.conversation
+                ? "Cette conversation n'est pas ou plus accessible."
+                : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
+            </p>
+          </div>
+        )}
+        {creating && (
+          <NewConversation
+            overview={overview}
+            start={creating}
+            onClose={() => setCreating(null)}
+            onOpened={(id) =>
+              openNew(id, overview.conversations.some((c) => c.id === id) ? null : creating)
+            }
+          />
+        )}
+        {open === 'team' && team && (
+          <TeamSettings
+            key={team.id}
+            team={team}
+            overview={overview}
+            people={people}
+            nameOf={nameOf}
+            onClose={() => setOpen(null)}
+            onLeft={() => {
+              setOpen(null)
+              setTeamId(null)
+              void load(false)
+            }}
+            onChanged={() => load(false)}
+          />
+        )}
+        {shownPerson && (
+          <ProfileCard
+            key={shownPerson.id}
+            person={shownPerson}
+            overview={overview}
+            online={online.has(shownPerson.id)}
+            directory={account?.permissions.includes('directory.read') ?? false}
+            onPerson={setCard}
+            onOpened={openNew}
+            onClose={() => setCard(null)}
+          />
+        )}
+        {open === 'preferences' && (
+          <Preferences overview={overview} onClose={() => setOpen(null)} onChanged={refresh} />
+        )}
+        {open === 'status' && (
+          <StatusDialog
+            status={mine?.status ?? null}
+            onClose={() => setOpen(null)}
+            onChanged={() => void load(false)}
+          />
+        )}
+        {open === 'saved' && (
+          <Saved
+            nameOf={nameOf}
+            titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
+            onOpen={(hit) => {
+              setOpen(null)
+              choose(hit.conversation_id, hit.message_id, hit.thread_id)
+            }}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {open === 'later' && (
+          <Later
+            nameOf={nameOf}
+            titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
+            onOpen={(hit) => {
+              setOpen(null)
+              choose(hit.conversation_id, hit.message_id, hit.thread_id)
+            }}
+            onClose={() => setOpen(null)}
+            onChanged={refresh}
+          />
+        )}
+        {open === 'former' && (
+          <Former
+            groups={overview.former}
+            nameOf={nameOf}
+            me={overview.me}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {open === 'reports' && (
+          <Reports
+            nameOf={nameOf}
+            me={overview.me}
+            onClose={() => setOpen(null)}
+            onChanged={refresh}
+          />
+        )}
+      </Frame>
+    </OpenCard.Provider>
+  )
+}

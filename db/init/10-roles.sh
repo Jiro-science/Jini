@@ -45,7 +45,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE jini_migrator IN SCHEMA jini
 SQL
 
 # Job d'import des fixtures : opt-in, séparé de l'API et du migrateur.
-# La migration 0041 lui accordera uniquement l'accès aux tables de suivi.
+# La migration 0053 lui accordera uniquement l'accès aux tables de suivi.
 # Ce bloc est optionnel pour ne pas imposer ce secret aux déploiements existants.
 if [ -n "${JINI_DB_DEMO_IMPORT_PASSWORD:-}" ]; then
   psql -v ON_ERROR_STOP=1 \

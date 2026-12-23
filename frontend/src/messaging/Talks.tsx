@@ -1,0 +1,340 @@
+import { useEffect, useState } from 'react'
+
+import Icon from '../components/Icon'
+import SearchBox from '../components/SearchBox'
+import { matches } from '../search'
+import { openDirect, searchMessages, type Contact, type Hit, type Line, type Overview } from './api'
+import { formatWhen } from './dates'
+import { failureOf } from './failure'
+import { decodeMentions } from './mentions'
+import { fullName, statusOf, unreadOf } from './names'
+import { Face, PersonFace, PersonName } from './people'
+
+type Found = { hits: Hit[]; complete: boolean } | 'failed'
+type Filter = 'all' | 'unread' | 'mentions' | 'groups' | 'channels'
+
+const FILTERS: Record<Filter, string> = {
+  all: 'Tout',
+  unread: 'Non lus',
+  mentions: 'Mentions',
+  groups: 'Groupes',
+  channels: 'Canaux',
+}
+
+const recent = (a: Line, b: Line) => (b.last?.at ?? '').localeCompare(a.last?.at ?? '')
+
+function kept(line: Line, filter: Filter): boolean {
+  if (filter === 'mentions') return line.mentions > 0
+  if (filter === 'groups') return line.kind === 'group'
+  if (line.hidden || line.closed) return false
+  if (filter === 'unread') return unreadOf(line) > 0 || line.marked_unread
+  if (filter === 'channels') return line.kind === 'channel'
+  // Un canal où rien ne s'est dit reste dans son équipe.
+  return line.kind !== 'channel' || line.last !== null || line.pinned
+}
+
+/** Discussions : toutes les conversations, une seule recherche et des filtres. */
+export default function Talks({
+  overview,
+  chosen,
+  people,
+  nameOf,
+  online,
+  onChoose,
+  onOpened,
+}: {
+  overview: Overview
+  chosen: string | null
+  people: ReadonlyMap<string, Contact>
+  nameOf: (id: string) => string
+  online: ReadonlySet<string>
+  onChoose: (id: string, message?: string | null, thread?: string | null) => void
+  /** Une conversation à deux qui vient peut-être de naître. */
+  onOpened: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [answer, setAnswer] = useState<{ query: string; found: Found } | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const wanted = query.trim()
+  // Seulement la réponse à ce qui est écrit maintenant.
+  const found = answer?.query === wanted ? answer.found : null
+
+  useEffect(() => {
+    if (wanted.length < 2) return
+    let current = true
+    const wait = window.setTimeout(() => {
+      searchMessages(wanted)
+        .then((result) => current && setAnswer({ query: wanted, found: result }))
+        .catch(() => current && setAnswer({ query: wanted, found: 'failed' }))
+    }, 400)
+    return () => {
+      current = false
+      window.clearTimeout(wait)
+    }
+  }, [wanted])
+
+  const byId = new Map(overview.conversations.map((c) => [c.id, c]))
+  const teamName = new Map(overview.teams.map((t) => [t.id, t.name]))
+  const titleOf = (line: Line) =>
+    [line.name, line.team_id && teamName.get(line.team_id)].filter(Boolean).join(' · ')
+
+  // En cherchant, « Tout » veut dire tout : canaux masqués, fermés et vides compris.
+  const lines = overview.conversations
+    .filter((c) => (wanted && filter === 'all' ? true : kept(c, filter)))
+    .filter((c) => !wanted || matches(wanted, titleOf(c)))
+    .sort(recent)
+  const pinned = lines.filter((c) => c.pinned)
+  const others = lines.filter((c) => !c.pinned)
+  const persons =
+    wanted && filter === 'all'
+      ? overview.people.filter(
+          (p) => p.member && p.id !== overview.me && matches(wanted, fullName(p)),
+        )
+      : []
+  const hits =
+    found && found !== 'failed'
+      ? found.hits.filter((hit) => {
+          const line = byId.get(hit.conversation_id)
+          return line && (filter === 'all' || kept(line, filter))
+        })
+      : []
+
+  const list = (items: Line[]) => (
+    <ul>
+      {items.map((item) => (
+        <li key={item.id}>
+          <Entry
+            line={item}
+            title={titleOf(item)}
+            current={item.id === chosen}
+            person={people.get(item.person_id ?? '')}
+            online={online.has(item.person_id ?? '')}
+            me={overview.me}
+            nameOf={nameOf}
+            onClick={() => onChoose(item.id)}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+
+  return (
+    <>
+      <div className="conversations-search">
+        <SearchBox
+          label="Chercher une personne, une discussion, un message"
+          placeholder="Personne, discussion, message"
+          value={query}
+          onChange={setQuery}
+          testId="message-search"
+        />
+        <div className="filters" role="group" aria-label="Filtrer">
+          {(Object.keys(FILTERS) as Filter[]).map((name) => (
+            <button
+              key={name}
+              type="button"
+              className="chip"
+              aria-pressed={filter === name}
+              onClick={() => setFilter(name)}
+              data-testid={`filter-${name}`}
+            >
+              {FILTERS[name]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="conversations-list" data-testid="conversations">
+        {failure && (
+          <p className="notice" role="alert">
+            {failure}
+          </p>
+        )}
+        {persons.length > 0 && (
+          <section>
+            <h2>Personnes</h2>
+            <ul>
+              {persons.map((person) => (
+                <li key={person.id} className="person-found" data-testid="person-found">
+                  <PersonFace person={person} online={online.has(person.id)} />
+                  <span className="conversation-main">
+                    <PersonName id={person.id} name={fullName(person)} />
+                    {statusOf(person) && <span>{statusOf(person)}</span>}
+                  </span>
+                  {person.contact && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFailure(null)
+                        openDirect(person.id).then(
+                          ({ id }) => onOpened(id),
+                          (error: unknown) => setFailure(failureOf(error)),
+                        )
+                      }}
+                      data-testid="person-write"
+                    >
+                      Écrire
+                      <span className="sr-only"> à {fullName(person)}</span>
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {pinned.length > 0 && (
+          <section>
+            <h2>Épinglées</h2>
+            {list(pinned)}
+          </section>
+        )}
+        {others.length > 0 && (
+          <section>
+            <h2>{wanted ? 'Discussions' : 'Récentes'}</h2>
+            {list(others)}
+          </section>
+        )}
+        {lines.length === 0 && !wanted && (
+          <p className="discreet">
+            {filter === 'all'
+              ? "Aucune conversation pour l'instant. Le bouton « + » en ouvre une."
+              : 'Rien ici.'}
+          </p>
+        )}
+        {wanted.length >= 2 && (
+          <section aria-live="polite">
+            <h2>Messages</h2>
+            {found === null && <p className="discreet">Recherche…</p>}
+            {found === 'failed' && <p className="discreet">La recherche n'a pas abouti.</p>}
+            {found && found !== 'failed' && (
+              <>
+                {hits.length === 0 && <p className="discreet">Aucun message trouvé.</p>}
+                <ul>
+                  {hits.map((hit) => {
+                    const line = byId.get(hit.conversation_id)
+                    return (
+                      <li key={hit.message_id}>
+                        <button
+                          type="button"
+                          className="conversation"
+                          onClick={() =>
+                            onChoose(hit.conversation_id, hit.message_id, hit.thread_id)
+                          }
+                          data-testid="search-hit"
+                        >
+                          <span className="conversation-main">
+                            <strong>{line && titleOf(line)}</strong>
+                            <span>
+                              {nameOf(hit.author_id)} : {hit.excerpt}
+                            </span>
+                          </span>
+                          <small>{formatWhen(hit.at)}</small>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {!found.complete && (
+                  <p className="discreet">
+                    Seuls les messages les plus récents sont montrés. Précisez votre recherche.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** Non lus d'une conversation ou d'une équipe. */
+export function Unread({ line }: { line: Line }) {
+  const unread = unreadOf(line)
+  if (unread > 0)
+    return (
+      <span className={line.notify === 'none' && line.mentions === 0 ? 'count quiet' : 'count'}>
+        {line.mentions > 0 && '@'}
+        {unread}
+        <span className="sr-only"> non lus</span>
+      </span>
+    )
+  if (!line.marked_unread) return null
+  return (
+    <span className="count" data-testid="marked-unread">
+      <span className="sr-only">Non lue</span>
+    </span>
+  )
+}
+
+function Entry({
+  line,
+  title,
+  current,
+  person,
+  online,
+  me,
+  nameOf,
+  onClick,
+}: {
+  line: Line
+  title: string
+  current: boolean
+  person: Contact | undefined
+  online: boolean
+  me: string
+  nameOf: (id: string) => string
+  onClick: () => void
+}) {
+  const last = line.last
+  const status = statusOf(person)
+  const waiting = unreadOf(line) > 0 || line.marked_unread
+  const text = last
+    ? last.excerpt
+      ? decodeMentions(last.excerpt, nameOf).text
+      : last.has_files
+        ? 'Fichier joint'
+        : last.has_card
+          ? 'Élément de Jini partagé'
+          : 'Message supprimé'
+    : 'Aucun message'
+  const author =
+    last &&
+    (last.author_id === me
+      ? 'Vous : '
+      : line.kind === 'direct'
+        ? ''
+        : `${nameOf(last.author_id)} : `)
+  return (
+    <button
+      type="button"
+      className={waiting ? 'conversation waiting' : 'conversation'}
+      aria-current={current ? 'true' : undefined}
+      onClick={onClick}
+      data-testid="conversation"
+    >
+      {line.kind === 'direct' ? (
+        <Face person={person} online={online} />
+      ) : (
+        <span className="portrait neutral" aria-hidden>
+          <Icon name={line.kind === 'group' ? 'people' : line.private ? 'lock' : 'hash'} />
+        </span>
+      )}
+      <span className="conversation-main">
+        <strong>
+          {title}
+          {status && <small className="person-status">{status}</small>}
+        </strong>
+        <span>
+          {author}
+          {text}
+        </span>
+      </span>
+      <span className="conversation-side">
+        {last && <small>{formatWhen(last.at)}</small>}
+        {line.notify === 'none' && <Icon name="muted" />}
+        <Unread line={line} />
+      </span>
+    </button>
+  )
+}
