@@ -33,6 +33,8 @@ const FORMATS: { key: Format; label: string; hint: string }[] = [
 export type EditorHandle = {
   focus: () => void
   clear: () => void
+  /** Remet un texte avant ce qui a été écrit depuis (envoi raté). */
+  restore: (text: string) => void
   /** Écrit au curseur ; `over` : à la place des derniers caractères. */
   write: (text: string, over?: number) => void
 }
@@ -180,6 +182,18 @@ export default function Editor({
       place.current = null
       setEmpty(true)
       events.current.onChange('')
+    },
+    restore(text) {
+      const root = field.current
+      if (!root) return
+      const since = read(root)
+      fill(root, since.trim() ? `${text}\n${since}` : text)
+      place.current = null
+      if (document.activeElement === root) {
+        getSelection()?.selectAllChildren(root)
+        getSelection()?.collapseToEnd()
+      }
+      changed()
     },
     write(text, over = 0) {
       focus()

@@ -315,9 +315,9 @@ function Rail({
       })}
       <div className="rail-end">
         {link('/account', 'account', 'Mon compte')}
-        <a href={backPage()} data-testid="rail-leave">
+        <a href={backPage()} title="Quitter la messagerie" data-testid="rail-leave">
           <Icon name="leave" />
-          Quitter
+          Quitter<span className="sr-only"> la messagerie</span>
         </a>
       </div>
     </nav>

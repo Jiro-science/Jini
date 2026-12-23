@@ -283,7 +283,13 @@ export default function TeamSettings({
                       </small>
                     </span>
                     {!c.general && !team.closed && (
-                      <CloseChannel channel={c.id} name={c.name} closed={c.closed} run={run} />
+                      <CloseChannel
+                        channel={c.id}
+                        name={c.name}
+                        closed={c.closed}
+                        restricted={c.private}
+                        run={run}
+                      />
                     )}
                   </li>
                 ))}
