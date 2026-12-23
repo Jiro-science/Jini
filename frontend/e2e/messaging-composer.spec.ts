@@ -516,24 +516,104 @@ test('a message that did not leave comes back, before what was typed since', asy
   expect(bodyOf(sent)).toMatch(/^Rendez-vous @\S*[0-9a-f-]{36}\S*\s*\nà midi$/)
 })
 
-test('a poll shows my choice at once and sends one vote at a time', async ({ page }) => {
-  await open(page, message(POLL, 1, 'Quel jour ?', { poll: poll([OTHER], []) }))
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
-  let votes = 0
-  await page.route(`**/api/messaging/messages/${POLL}/vote`, async (route) => {
-    votes += 1
-    await held
-    await route.fulfill({
-      json: message(POLL, 1, 'Quel jour ?', { poll: poll([OTHER], [ME]) }),
-    })
+// Un sondage tenu par un faux serveur : les réponses s'y gardent, le test peut les retenir.
+async function livePoll(page: Page) {
+  await page.addInitScript(() => {
+    class Stream extends EventTarget {
+      static readonly CLOSED = 2
+      readyState = 1
+      onmessage: ((event: { data: string }) => void) | null = null
+      onerror = null
+      constructor() {
+        super()
+        Object.assign(window, {
+          deliver: (event: object) => this.onmessage?.({ data: JSON.stringify(event) }),
+        })
+      }
+      close() {}
+    }
+    Object.assign(window, { EventSource: Stream })
   })
+  const server = {
+    first: [OTHER],
+    second: [] as string[],
+    votes: [] as (string | null)[],
+    refuse: false,
+    held: Promise.resolve(),
+  }
+  const now = () => message(POLL, 1, 'Quel jour ?', { poll: poll(server.first, server.second) })
+  await open(page, now())
+  await page.route(`**/api/messaging/conversations/${TALK}/messages**`, (route) =>
+    route.fulfill({
+      json: { messages: [now()], replies: [], notices: [], has_older: false, has_newer: false },
+    }),
+  )
+  await page.route(`**/api/messaging/messages/${POLL}/vote`, async (route) => {
+    const { option_id } = route.request().postDataJSON() as { option_id: string | null }
+    server.votes.push(option_id)
+    await server.held
+    if (server.refuse) return route.fulfill({ status: 500, json: {} })
+    server.first = server.first.filter((id) => id !== ME)
+    server.second = server.second.filter((id) => id !== ME)
+    if (option_id === 'jeudi') server.first.push(ME)
+    if (option_id === 'vendredi') server.second.push(ME)
+    return route.fulfill({ json: now() })
+  })
+  return server
+}
+
+test('my vote moves the bar at once, then I change it and withdraw it', async ({ page }) => {
+  const server = await livePoll(page)
+  const options = page.getByTestId('poll-option')
+  // Avant de voter : barre, nombre et pourcentage déjà là.
+  await expect(options.nth(0)).toContainText('1 vote')
+  await expect(options.nth(0)).toContainText('100 %')
+
+  let answer = () => {}
+  server.held = new Promise<void>((resolve) => (answer = resolve))
+  await options.nth(1).click()
+  // Le serveur n'a pas encore répondu.
+  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(options.nth(1)).toContainText('50 %')
+  await expect(page.getByTestId('poll-turnout')).toContainText('2 personnes')
+  // Des clics rapides : un seul envoi à la fois, et le dernier choix l'emporte.
+  await options.nth(0).click()
+  await options.nth(1).click()
+  await options.nth(0).click()
+  expect(server.votes).toEqual(['vendredi'])
+  answer()
+  await expect.poll(() => server.votes).toEqual(['vendredi', 'jeudi'])
+  await expect(options.nth(0)).toContainText('2 votes')
+  await expect(options.nth(0)).toHaveAttribute('aria-pressed', 'true')
+
+  // Le même choix, de nouveau : le vote est retiré.
+  await options.nth(0).click()
+  await expect.poll(() => server.votes.at(-1)).toBe(null)
+  await expect(options.nth(0)).toContainText('1 vote')
+  await expect(options.nth(0)).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('poll-turnout')).toContainText('1 personne')
+})
+
+test('a vote that does not pass goes back to what the server holds', async ({ page }) => {
+  const server = await livePoll(page)
+  server.refuse = true
   const options = page.getByTestId('poll-option')
   await options.nth(1).click()
-  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true')
-  await options.nth(0).click({ force: true })
-  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'true')
-  answer()
-  await expect(options.nth(1)).not.toHaveAttribute('aria-disabled', 'true')
-  expect(votes).toBe(1)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(options.nth(1)).toHaveAttribute('aria-pressed', 'false')
+  await expect(options.nth(1)).toContainText('0 %')
+})
+
+test('the votes of others arrive without reloading', async ({ page }) => {
+  const server = await livePoll(page)
+  const options = page.getByTestId('poll-option')
+  await expect(options.nth(1)).toContainText('0 vote')
+  server.first = []
+  server.second = [OTHER]
+  await page.evaluate(
+    (event) => (window as unknown as { deliver: (e: object) => void }).deliver(event),
+    { kind: 'changed', conversation: TALK, message: POLL, by: OTHER },
+  )
+  await expect(options.nth(1)).toContainText('100 %')
+  await expect(options.nth(0)).toContainText('0 %')
 })

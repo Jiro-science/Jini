@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
@@ -37,27 +37,44 @@ export default function Poll({
   mine: boolean
   nameOf: (id: string) => string
   canAnswer: boolean
-  onVote: (option: string) => Promise<unknown>
+  /** null : retirer sa réponse. Faux : ce n'est pas passé. */
+  onVote: (option: string | null) => Promise<boolean>
   onClose: () => void
 }) {
   const [closing, setClosing] = useState(false)
   const [detailed, setDetailed] = useState(false)
-  // Le choix touché se montre tout de suite ; un seul envoi à la fois, sinon deux votes rapides
-  // pourraient arriver dans le désordre.
-  const [sending, setSending] = useState<string | null>(null)
-  const total = poll.options.reduce((sum, o) => sum + o.people.length, 0)
-  const most = Math.max(1, ...poll.options.map((o) => o.people.length))
+  // Mon choix (null : retiré) se voit tout de suite, le serveur suit. Un seul envoi à la fois :
+  // des clics rapides arriveraient sinon dans le désordre ; seul le dernier compte.
+  const [wanted, setWanted] = useState<string | null>()
+  const latest = useRef<string | null>(null)
+  const sending = useRef(false)
+  const options =
+    wanted === undefined
+      ? poll.options
+      : poll.options.map((o) => {
+          const others = o.people.filter((id) => id !== me)
+          return { ...o, people: o.id === wanted ? [...others, me] : others }
+        })
+  const total = options.reduce((sum, o) => sum + o.people.length, 0)
+  const most = Math.max(1, ...options.map((o) => o.people.length))
   const open = poll.closed_at === null
-  const answered = poll.options.find((o) => o.people.includes(me))
-  const leaders = open ? [] : poll.options.filter((o) => o.people.length === most)
+  const answered = options.find((o) => o.people.includes(me))
+  const leaders = open ? [] : options.filter((o) => o.people.length === most)
 
-  async function vote(option: string, chosen: boolean) {
-    if (chosen || sending) return
-    setSending(option)
+  async function vote(option: string) {
+    latest.current = answered?.id === option ? null : option
+    setWanted(latest.current)
+    if (sending.current) return
+    sending.current = true
     try {
-      await onVote(option)
+      let sent: string | null
+      do {
+        sent = latest.current
+        if (!(await onVote(sent))) break
+      } while (latest.current !== sent)
     } finally {
-      setSending(null)
+      sending.current = false
+      setWanted(undefined)
     }
   }
 
@@ -69,7 +86,10 @@ export default function Poll({
         : leaders.length === 1
           ? `Résultat : ${quoted([leaders[0]?.label ?? ''])} arrive en tête.`
           : `Égalité entre ${quoted(leaders.map((o) => o.label))}.`
-  else if (answered) hint = `Vous avez choisi ${quoted([answered.label])}.`
+  else if (answered)
+    hint =
+      `Vous avez choisi ${quoted([answered.label])}.` +
+      (canAnswer ? ' Touchez-le de nouveau pour retirer votre vote.' : '')
   else if (canAnswer) hint = 'Choisissez une réponse. Vous pourrez la changer.'
   else hint = 'Cette conversation est en lecture seule.'
 
@@ -94,9 +114,9 @@ export default function Poll({
         {hint}
       </p>
       <ul>
-        {poll.options.map((option) => {
+        {options.map((option) => {
           const count = option.people.length
-          const chosen = open && (sending ? option.id === sending : option === answered)
+          const chosen = open && option === answered
           const leads = leaders.includes(option)
           const share = total ? Math.round((count / total) * 100) : 0
           const line = (
@@ -124,8 +144,7 @@ export default function Poll({
                   type="button"
                   className="poll-option"
                   aria-pressed={chosen}
-                  aria-disabled={sending !== null}
-                  onClick={() => void vote(option.id, chosen)}
+                  onClick={() => void vote(option.id)}
                   data-testid="poll-option"
                 >
                   {line}
@@ -185,7 +204,7 @@ export default function Poll({
         <Dialog label="Qui a voté" onClose={() => setDetailed(false)} testId="poll-voters-list">
           <div className="form poll-voters">
             <h2>Qui a voté</h2>
-            {poll.options.map((option) => (
+            {options.map((option) => (
               <section key={option.id}>
                 <h3>
                   {option.label} <small>{several(option.people.length, 'vote', 'votes')}</small>

@@ -53,7 +53,7 @@ def polls_of(
     for vote in db.scalars(
         select(PollVote).where(PollVote.message_id.in_(found)).order_by(PollVote.voted_at)
     ):
-        if vote.user_id in within[vote.message_id]:
+        if vote.option_id is not None and vote.user_id in within[vote.message_id]:
             people.setdefault(vote.option_id, []).append(vote.user_id)
     for option in db.scalars(
         select(PollOption).where(PollOption.message_id.in_(found)).order_by(PollOption.position)

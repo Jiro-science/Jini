@@ -246,7 +246,7 @@ Retour du porteur : sur l'écran actuel, les barres vides, les résultats et le 
 - **Les résultats sont toujours visibles, avec les pourcentages**, même avant de voter.
 - **Chaque réponse est une ligne cliquable**, avec un rond à cocher. Son score remplit le **fond de la ligne** (plus de barre séparée), avec le nombre de votes, le pourcentage et les petites photos des votants. Le nom des votants n'est plus écrit entre les réponses.
 - **Avant mon vote**, les fonds sont gris, avec l'aide « Choisissez une réponse. Vous pourrez la changer. ».
-- **Après mon vote**, ma réponse passe en vert et s'encadre, et une phrase la rappelle : « Vous avez choisi “Vendredi midi” ». On peut changer son vote tant que le sondage est ouvert.
+- **Après mon vote**, ma réponse passe en vert et s'encadre, et une phrase la rappelle : « Vous avez choisi “Vendredi midi” ». On peut changer son vote tant que le sondage est ouvert, ou le **retirer** en touchant de nouveau son choix ; la barre bouge tout de suite, sans attendre le serveur (ajouté par le porteur le 23/12/2026).
 - **En-tête** : « Sondage · un seul choix », puis la question en gras.
 - **En bas** : « 4 personnes ont voté sur 9 » et « Voir qui a voté ». « Sur 9 » compte les lecteurs actuels de la conversation, et seules des personnes qui peuvent la lire apparaissent.
 - **Sondage fermé** : l'étiquette « Fermé le … à … », et la réponse en tête marquée d'une coche.

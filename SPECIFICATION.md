@@ -355,7 +355,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - **Dépassement de budget** : alerte quand un pôle approche ou dépasse son budget.
 - Réglages modifiables par le Président, **chaque modification tracée avec pourquoi** (RG-18).
 
-**Recettes** : saisie **mensuelle** du chiffre d'affaires par la finance : montant, catégorie (chiffre d'affaires, levée de fonds, autre), période, justificatif.
+**Recettes** : saisie **mensuelle** du chiffre d'affaires par la finance : montant, catégorie (chiffre d'affaires, levée de fonds, autre), période, justificatif. Une erreur se corrige par une écriture liée, qui ne peut pas rendre la recette négative (RG-45).
 
 **Relevé bancaire et rapprochement**
 - **Import manuel** du relevé BGFI ; format **[À DÉFINIR]** : import **adaptable** (correspondance des colonnes configurable) pour CSV / Excel ; PDF seul → saisie manuelle.
@@ -535,7 +535,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Pas d'aperçu automatique des liens** pour l'instant : le serveur n'ouvre jamais une adresse envoyée par un utilisateur.
 - **Mise en forme** : gras, italique, liste et citation, visibles pendant qu'on écrit. Un collage ne garde que le texte brut.
 - **Priorité** écrite en toutes lettres : Normal, Important ou Urgent, visible avant l'envoi.
-- **Sondage** : résultats toujours visibles, une réponse par personne, modifiable jusqu'à la fermeture. Seules apparaissent et comptent les personnes qui lisent encore la conversation.
+- **Sondage** : résultats toujours visibles, une réponse par personne, à changer ou à retirer jusqu'à la fermeture. Seules apparaissent et comptent les personnes qui lisent encore la conversation.
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
 - L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
 - « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré, à deux ou en groupe seulement, pas dans les canaux des équipes (porteur, 23/12/2026).
@@ -701,6 +701,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
 | RG-43 | Un canal privé ne laisse rien paraître à qui n'en est pas membre ; seuls les propriétaires de son équipe en voient le nom, dans les réglages, sans lire ses messages. | ADR-0054 |
 | RG-44 | L'accès à une équipe automatique suit sa règle à chaque lecture ; une personne exclue par la direction n'y revient que par la direction. | ADR-0056 |
+| RG-45 | Une correction ne rend jamais une recette négative : la recette d'origine plus toutes ses corrections reste supérieure ou égale à zéro ; une correction à la hausse reste permise. | RG-03, porteur (23/12/2026) |
 
 ---
 

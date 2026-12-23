@@ -413,7 +413,8 @@ class PollVote(Base):
 
     message_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
-    option_id: Mapped[uuid.UUID] = mapped_column()
+    # Vide : réponse retirée. La ligne reste, sans dire ce qui avait été choisi.
+    option_id: Mapped[uuid.UUID | None] = mapped_column()
     voted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
