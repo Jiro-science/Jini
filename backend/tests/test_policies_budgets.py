@@ -16,6 +16,7 @@ from jini.policies.budgets import BudgetLevel, level
         (Decimal(800), Decimal(1000), BudgetLevel.WARNING),  # 80 % atteints
         (Decimal(1000), Decimal(1000), BudgetLevel.WARNING),  # au budget, pas au-delà
         (Decimal(1001), Decimal(1000), BudgetLevel.OVER),
+        (Decimal(0), Decimal(0), BudgetLevel.OK),  # rien de dépensé : rien à signaler
         (Decimal(1), Decimal(0), BudgetLevel.OVER),  # budget nul : toute dépense dépasse
     ],
 )

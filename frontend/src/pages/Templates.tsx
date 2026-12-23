@@ -341,6 +341,9 @@ function initialValues(item: TemplateItem, list: TemplateList): Record<string, s
   return Object.fromEntries(item.fields.map((f) => [f.name, known[f.name] ?? '']))
 }
 
+// Une période ne finit pas avant d'avoir commencé.
+const STARTS: Record<string, string> = { date_retour: 'date_depart', date_fin: 'date_debut' }
+
 /** Valeur écrite dans le document : date en chiffres, montant avec ses espaces et XAF. */
 function written(kind: string, value: string): string {
   if (kind === 'date' && /^\d{4}-\d\d-\d\d$/.test(value))
@@ -421,6 +424,7 @@ function FillForm({
                 <input
                   {...common}
                   type={f.kind === 'date' ? 'date' : 'text'}
+                  min={f.kind === 'date' ? values[STARTS[f.name] ?? ''] : undefined}
                   inputMode={f.kind === 'amount' ? 'numeric' : undefined}
                   placeholder={f.kind === 'amount' ? 'En XAF' : undefined}
                 />

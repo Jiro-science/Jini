@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** « Pourquoi » obligatoire avant un geste qui compte (refuser, annuler). */
 export default function ReasonForm({
@@ -17,6 +17,9 @@ export default function ReasonForm({
   onSubmit: (reason: string) => Promise<boolean>
 }) {
   const [reason, setReason] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  // Le bouton cliqué vient de disparaître : on écrit tout de suite, sans chercher le champ.
+  useEffect(() => field.current?.focus(), [])
   return (
     <form
       className="form"
@@ -28,6 +31,7 @@ export default function ReasonForm({
       <label>
         {label}
         <input
+          ref={field}
           required
           minLength={3}
           maxLength={500}

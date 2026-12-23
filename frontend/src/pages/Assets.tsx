@@ -24,6 +24,7 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'asset_state_refused')
       return 'Changement impossible : pourquoi obligatoire (hors service, vendu) ; vendu est définitif.'
+    if (error.code === 'asset_in_future') return 'La date est dans le futur : corrigez-la.'
     if (error.code === 'department_refused')
       return 'Vous ne saisissez une dépense que pour votre pôle.'
     if (error.status === 403) return 'Cette action ne vous revient pas (réglage du Président).'
@@ -147,12 +148,13 @@ function DeclareForm({
   view: AssetView
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const initial = () => ({
     name: '',
     category: '',
     department_id: view.departments[0]?.id ?? '',
     origin: 'purchase',
-    acquired_on: new Date().toISOString().slice(0, 10),
+    acquired_on: today,
     rationale: '',
     state: 'new',
     assignee_id: '',
@@ -321,6 +323,7 @@ function DeclareForm({
           name="acquired_on"
           type="date"
           required
+          max={today}
           value={form.acquired_on}
           onChange={(e) => set('acquired_on')(e.target.value)}
         />

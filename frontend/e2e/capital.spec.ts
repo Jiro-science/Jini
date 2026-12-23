@@ -159,6 +159,51 @@ test('the President validates a proposed capital movement', async ({ page }) => 
   await expect(page.getByTestId('capital-position')).toHaveCount(0)
 })
 
+test('a suspended movement says who opposed it, why, and what comes next', async ({ page }) => {
+  await mock(page)
+  const base = view('suspended', 0)
+  const refusal = { by: 'Cléo Exemple', reason: 'Prix contestable', at: '2026-11-18T09:00:00Z' }
+  await page.route('**/api/capital', (route) =>
+    json(route, 200, {
+      ...base,
+      movements: [
+        { ...MOVEMENT, status: 'suspended', can_validate: false, refusal },
+        {
+          ...MOVEMENT,
+          id: 'm-3',
+          status: 'validated',
+          can_validate: false,
+          objection_until: '2026-11-25T09:00:00Z',
+        },
+      ],
+    }),
+  )
+  await page.goto('/capital/registre')
+  const sheet = page.getByTestId('movement-sheet')
+  await page.getByTestId('capital-movement').first().getByRole('button').click()
+  await expect(sheet).toContainText('Cléo Exemple')
+  await expect(sheet).toContainText('Prix contestable')
+  await expect(sheet).toContainText('Une décision du registre')
+  await page.getByTestId('dialog-close').click()
+  await page.getByTestId('capital-movement').nth(1).getByRole('button').click()
+  await expect(sheet).toContainText("Possible jusqu'au 25 novembre")
+})
+
+test('the alerts of the dashboard share one line of text', async ({ page }) => {
+  await mock(page)
+  const base = view('proposed', 100)
+  await page.route('**/api/capital', (route) => json(route, 200, base))
+  await page.goto('/capital')
+  const alerts = page.getByTestId('capital-watch').locator('a, button')
+  await expect(alerts).toHaveCount(2)
+  const [first, second] = await alerts.evaluateAll((all) =>
+    all.map((element) => element.getBoundingClientRect().toJSON() as DOMRect),
+  )
+  // Côte à côte : même hauteur ; l'un sous l'autre (téléphone) : même bord.
+  if (Math.abs(first!.left - second!.left) > 1) expect(first!.top).toBeCloseTo(second!.top, 0)
+  expect(first!.height).toBeCloseTo(second!.height, 0)
+})
+
 test('an old authentication asks to sign in again before validating', async ({ page }) => {
   await mock(page)
   await page.route('**/api/capital/movements/m-1/validate', (route) =>
