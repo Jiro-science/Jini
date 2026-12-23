@@ -105,7 +105,7 @@ export default function MessageItem({
   onReply: () => void
   onMore: () => void
   onJump: (id: string) => void
-  onVote: (option: string) => Promise<unknown>
+  onVote: (option: string | null) => Promise<boolean>
   onClosePoll: () => void
 }) {
   const reply = message.reply_to

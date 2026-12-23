@@ -122,9 +122,10 @@ GUIDE: tuple[Section, ...] = (
             "nombre pour les lire. Au téléphone, gardez le doigt sur le message.",
             "Une annonce à retrouver ? « Ajouter un titre » en fait un sujet, rappelé en haut du "
             "canal tant qu'on y répond. « Tous les sujets » donne la liste.",
-            "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de tous "
-            "et modifiable jusqu'à sa fermeture. Seules comptent les personnes qui lisent encore "
-            "la conversation. Il ne vaut ni vote, ni décision.",
+            "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de "
+            "tous. Jusqu'à sa fermeture, touchez un autre choix pour en changer, ou le même pour "
+            "retirer votre vote. Seules comptent les personnes qui lisent encore la "
+            "conversation. Il ne vaut ni vote, ni décision.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
             "Une correction garde l'ancien texte 30 jours. Personne ne le voit, sauf la personne "
             "qui traite un signalement de ce message ou d'un message voisin.",
@@ -395,7 +396,10 @@ GUIDE: tuple[Section, ...] = (
         ),
         theme="money",
         summary=("Ce que l'entreprise a encaissé, mois par mois."),
-        tips=("Un mois fermé ne change plus. Une correction se note dans le mois en cours.",),
+        tips=(
+            "Un mois fermé ne change plus. Une correction se note dans le mois en cours.",
+            "Une correction à la baisse ne dépasse jamais ce qui reste de la recette.",
+        ),
     ),
     Section(
         "budgets",
