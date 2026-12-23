@@ -533,6 +533,7 @@ export default function Thread({
   /** Montre un message de la discussion ; `post` : le message dont il est une réponse. */
   function jump(id: string, post: string | null = null) {
     setPanel(false)
+    nearBottom.current = false
     const here = (post ? replies.get(post) : messages)?.some((m) => m.id === id)
     if (post) unfold(post)
     if (view !== 'talk' || !here) {
@@ -547,6 +548,8 @@ export default function Thread({
 
   /** Déplie ou replie les réponses d'un message. */
   function toggleReplies(post: string) {
+    // On lit ici : la discussion, qui s'allonge, ne redescend pas.
+    nearBottom.current = false
     setAnswering(null)
     setUnfolded((before) => {
       const next = new Set(before)

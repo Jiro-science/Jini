@@ -17,12 +17,16 @@ export default function Reconnect() {
   // Application installée sur un téléphone : un nouvel onglet n'aurait pas la même session.
   const installed = window.matchMedia('(display-mode: standalone)').matches
   return (
-    <Dialog label="Confirmez que c'est vous" onClose={() => setOpen(false)} testId="reconnect">
+    <Dialog
+      label="Reconnectez-vous pour continuer"
+      onClose={() => setOpen(false)}
+      testId="reconnect"
+    >
       <div className="form">
-        <h2>Confirmez que c'est vous</h2>
+        <h2>Reconnectez-vous pour continuer</h2>
         <p>
-          Cette action est sensible et votre connexion date de plus de quelques minutes. Rien n'a
-          été enregistré.
+          Cette action est sensible et votre connexion date de plus de quelques minutes. Il faut
+          retaper votre mot de passe ou utiliser votre passkey. Rien n'a été enregistré.
         </p>
         <p>
           {installed
