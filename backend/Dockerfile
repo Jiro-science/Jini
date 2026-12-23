@@ -5,7 +5,13 @@ FROM node:22-bookworm-slim AS frontend-build
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
  && update-ca-certificates \
  && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 --branch test/render-demo https://github.com/Jiro-science/Jini.git /frontend
+# Render donne ici le commit déployé : l'interface est celle de l'API, jamais une copie en cache.
+ARG RENDER_GIT_COMMIT=
+RUN echo "Interface : ${RENDER_GIT_COMMIT:-dernier commit}" \
+ && git clone --depth 1 --branch test/render-demo https://github.com/Jiro-science/Jini.git /frontend \
+ && if [ -n "$RENDER_GIT_COMMIT" ]; then \
+      cd /frontend && git fetch --depth 1 origin "$RENDER_GIT_COMMIT" && git checkout -q FETCH_HEAD; \
+    fi
 WORKDIR /frontend/frontend
 RUN npm ci && npm run build
 
