@@ -124,9 +124,10 @@ async function paste(target: Locator, html: string, text: string) {
       const transfer = new DataTransfer()
       transfer.setData('text/html', data.html)
       transfer.setData('text/plain', data.text)
-      element.dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
-      )
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      // Firefox remplace par un presse-papiers vide celui qu'on donne au constructeur.
+      Object.defineProperty(event, 'clipboardData', { value: transfer })
+      element.dispatchEvent(event)
     },
     { html, text },
   )
@@ -201,7 +202,13 @@ test('selected words take and lose a format, together too', async ({ page }) => 
   await page.getByTestId('format-bold').click()
   await page.getByTestId('format-bold').click()
   await page.getByTestId('format-quote').click()
+  await expect(field(page).locator('blockquote')).toHaveText('calme')
+  await page.getByTestId('format-quote').click()
+  await expect(field(page).locator('blockquote')).toHaveCount(0)
+  await page.getByTestId('format-quote').click()
   await page.getByTestId('format-list').click()
+  await expect(field(page).locator('blockquote')).toHaveCount(0)
+  await expect(field(page).locator('li')).toHaveText('calme')
   await page.getByTestId('format-list').click()
   await send(page, sent)
   expect(bodyOf(sent)).toBe('calme')
@@ -229,6 +236,20 @@ test('pasting keeps only plain text', async ({ page }) => {
   await expect(page.getByTestId('message').last().locator('b')).toHaveCount(0)
   expect(await page.evaluate(() => 'pwned' in window)).toBe(false)
   expect(asked.filter((url) => url.includes('piege'))).toEqual([])
+})
+
+test('a real copy of a formatted message pastes as plain text', async ({ page, browserName }) => {
+  // WebKit sans écran écrit dans le presse-papiers de la machine : on ne le touche pas.
+  test.skip(browserName === 'webkit')
+  const sent = await open(page, message('m-1', 1, '**Rendez-vous** à *8 h*'))
+  await page.getByTestId('message').locator('.message-text').selectText()
+  await page.keyboard.press('ControlOrMeta+c')
+  await field(page).click()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(field(page)).toHaveText('Rendez-vous à 8 h')
+  await expect(field(page).locator('b, strong, i, em, p, [style], [class]')).toHaveCount(0)
+  await send(page, sent)
+  expect(bodyOf(sent)).toBe('Rendez-vous à 8 h')
 })
 
 test('undo works, then a mention is chosen with the keyboard', async ({ page }) => {

@@ -253,7 +253,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci --ignore-scripts
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
       - name: Tests Playwright
         if: success() || failure()
         working-directory: frontend

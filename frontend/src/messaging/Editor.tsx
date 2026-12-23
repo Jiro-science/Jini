@@ -106,13 +106,29 @@ export default function Editor({
     }
   }
 
+  /** Le curseur est sur une ligne vide. Firefox garde les lignes d'une citation dans un seul bloc,
+   * séparées par des <br>. */
+  function onEmptyLine(): boolean {
+    const { anchorNode: at, anchorOffset: offset } = getSelection() ?? {}
+    if (!(at instanceof Element)) return at?.textContent === ''
+    if (!at.textContent) return true
+    const around = [at.childNodes[(offset ?? 0) - 1], at.childNodes[offset ?? 0]]
+    return around.every((node) => !node || node.nodeName === 'BR')
+  }
+
+  function leaveQuote() {
+    run('formatBlock', 'div')
+    // Firefox garde la citation autour de la ligne : on la retire comme un retrait.
+    if (around('blockquote')) run('outdent')
+  }
+
   function apply(format: Format) {
     focus()
     if (format === 'bold' || format === 'italic') run(format)
     else if (format === 'list') {
-      if (around('blockquote')) run('formatBlock', 'div')
+      if (around('blockquote')) leaveQuote()
       run('insertUnorderedList')
-    } else if (around('blockquote')) run('formatBlock', 'div')
+    } else if (around('blockquote')) leaveQuote()
     else {
       if (around('ul')) run('insertUnorderedList')
       run('formatBlock', 'blockquote')
@@ -281,12 +297,18 @@ export default function Editor({
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
+          // Firefox ne fait pas toujours ces raccourcis lui-même.
+          const shortcut = { b: 'bold', i: 'italic' }[event.key.toLowerCase()]
+          if (shortcut && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+            event.preventDefault()
+            run(shortcut)
+            look()
+            return
+          }
           if (event.key !== 'Enter') return
           event.preventDefault()
           // Une ligne vide termine la citation ; le navigateur le fait déjà pour une liste.
-          const at = getSelection()?.anchorNode
-          const line = (at instanceof Element ? at : at?.parentElement)?.closest('blockquote')
-          if (line && field.current?.contains(line) && !line.textContent) run('formatBlock', 'div')
+          if (around('blockquote') && onEmptyLine()) leaveQuote()
           else run('insertParagraph')
         }}
         data-testid={testId}

@@ -60,6 +60,11 @@ export default function Menu({
     choices.at(next % choices.length)?.focus()
   }
 
+  const first = Math.max(
+    0,
+    entries.findIndex((entry) => entry.checked),
+  )
+
   return (
     <>
       <button
@@ -91,17 +96,17 @@ export default function Menu({
           put()
           // Le clavier d'un téléphone se ferme : la place change.
           addEventListener('resize', put)
-          const choices = menu.current
-          ;(
-            choices?.querySelector<HTMLElement>('[aria-checked=true]') ??
-            choices?.querySelector('button')
-          )?.focus()
         }}
         data-testid={`${testId}-menu`}
       >
-        {entries.map((entry) => (
+        {entries.map((entry, index) => (
           <button
             key={entry.key}
+            // Le navigateur y met le focus dès l'ouverture : aucune touche ne se perd. Posé ici, car
+            // React ne garde pas cet attribut.
+            ref={(element) => {
+              element?.toggleAttribute('autofocus', index === first)
+            }}
             type="button"
             role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'}
             aria-checked={entry.checked}
