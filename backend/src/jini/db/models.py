@@ -88,6 +88,7 @@ from jini.messaging.models import (
     ReportedMessage,
     SavedMessage,
     Team,
+    TeamExclusion,
     TeamMember,
     ThreadState,
 )
@@ -257,6 +258,7 @@ __all__ = [
     "StatutoryChangeEvent",
     "StoredFile",
     "Team",
+    "TeamExclusion",
     "TeamMember",
     "TemplateVersion",
     "ThreadState",

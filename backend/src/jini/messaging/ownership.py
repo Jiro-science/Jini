@@ -1,4 +1,5 @@
-"""Propriétaires des équipes communes et des canaux privés (ADR-0054, #209).
+"""Propriétaires des équipes communes et des canaux privés (ADR-0054, #209), et entrées et sorties
+des équipes automatiques (ADR-0056, #231).
 
 Un propriétaire qui perd l'accès à la messagerie ne laisse pas une équipe sans personne :
 - **équipe commune** : le Président devient propriétaire ;
@@ -42,6 +43,7 @@ def audit(
     by: uuid.UUID | None = None,
     kind: str = "message_team",
     context: Context | None = None,
+    rationale: str | None = None,
     **after: Any,
 ) -> None:
     """`by` vide : décidé par Jini. Que des identifiants, jamais le nom d'un canal."""
@@ -54,6 +56,7 @@ def audit(
         resource_id=target,
         occurred_at=at,
         after=after or None,
+        rationale=rationale,
         context=context,
     )
 
@@ -80,15 +83,88 @@ class TeamChange:
 def _team_change(team: policy.Team, everyone: People) -> TeamChange | None:
     if team.kind != "shared":
         return None
-    able = able_owners(team.owners, everyone)
+    able = frozenset(
+        uid for uid in able_owners(team.owners, everyone) if policy.in_team(everyone[uid], team)
+    )
     # Encore dans la messagerie, mais sans fonction. Un compte bloqué garde sa place : il ne peut
     # rien, et la retrouve à son déblocage.
     demoted = frozenset(uid for uid in team.owners - able if uid in everyone)
-    named = frozenset() if able else policy.next_owners(everyone.values())
+    named = (
+        frozenset()
+        if able
+        else (policy.next_owners(p for uid, p in everyone.items() if uid not in team.excluded))
+    )
     return TeamChange(demoted, named) if demoted or named else None
 
 
+@dataclass(frozen=True)
+class Passage:
+    entered: frozenset[uuid.UUID]
+    gone: frozenset[uuid.UUID]
+
+
+def _passage(team: policy.Team, everyone: People, placed: People) -> Passage | None:
+    """Écart entre la règle et les entrées inscrites. L'accès, lui, a déjà suivi la règle. Un
+    compte bloqué garde sa place, mais n'entre pas."""
+    if team.rule is None:
+        return None
+    entered = frozenset(
+        uid
+        for uid, p in everyone.items()
+        if uid not in team.members | team.recorded | team.excluded and policy.follows_rule(p, team)
+    )
+    gone = frozenset(
+        uid
+        for uid in team.recorded
+        if uid not in placed or not policy.keeps_place(placed[uid], team)
+    )
+    return Passage(entered, gone) if entered or gone else None
+
+
+def follow_rule(db: Session, team_id: uuid.UUID, at: datetime) -> None:
+    """Inscrit les entrées et les sorties d'une équipe automatique, chacune au journal."""
+    hold_team(db, team_id)
+    known = service.teams(db, {team_id}).get(team_id)
+    if known is None or known[0].rule is None:
+        return
+    team = known[0]
+    placed = service.people(db, team.recorded, at, acting=False)
+    change = _passage(team, service.everyone(db, at), placed)
+    if change is None:
+        return
+    for uid in sorted(change.entered):
+        db.execute(
+            insert(TeamMember)
+            .values(team_id=team_id, user_id=uid, added_by=uid, added_at=at, by_rule=True)
+            .on_conflict_do_nothing()
+        )
+        audit(db, "message_team.member_entered", team_id, at, user_id=uid)
+    for uid in sorted(change.gone):
+        end_membership(db, team_id, uid, at)
+        audit(db, "message_team.member_left", team_id, at, user_id=uid)
+        announce_team(db, team_id, uid, str(uid))
+    if change.entered:
+        announce_team(db, team_id, min(change.entered))
+
+
+def end_membership(db: Session, team_id: uuid.UUID, user_id: uuid.UUID, at: datetime) -> bool:
+    """Date la sortie, de l'équipe et de ses canaux privés."""
+    ended = db.scalar(
+        update(TeamMember)
+        .where(
+            TeamMember.team_id == team_id,
+            TeamMember.user_id == user_id,
+            TeamMember.removed_at.is_(None),
+        )
+        .values(removed_at=at, owner=False)
+        .returning(TeamMember.id)
+    )
+    leave_private_channels(db, team_id, user_id, at)
+    return ended is not None
+
+
 def settle_team(db: Session, team_id: uuid.UUID, at: datetime) -> None:
+    follow_rule(db, team_id, at)
     hold_team(db, team_id)
     known = service.teams(db, {team_id}).get(team_id)
     change = _team_change(known[0], service.everyone(db, at)) if known else None
@@ -252,7 +328,13 @@ def settle_all(engine: Engine, at: datetime) -> None:
     verrou, pour chaque équipe ou canal à reprendre."""
     with Session(engine) as db:
         known, everyone = service.teams(db), service.everyone(db, at)
-        teams = [tid for tid, (team, _) in known.items() if _team_change(team, everyone)]
+        recorded = {uid for team, _ in known.values() for uid in team.recorded}
+        ruled = service.people(db, recorded, at, acting=False)
+        teams = [
+            tid
+            for tid, (team, _) in known.items()
+            if _team_change(team, everyone) or _passage(team, everyone, ruled)
+        ]
         rows = db.scalars(select(Conversation).where(Conversation.kind == "private")).all()
         present = service.participants_of(db, [r.id for r in rows])
         inside = {uid for found in present.values() for uid in found}

@@ -75,6 +75,9 @@ GUIDE: tuple[Section, ...] = (
             "avez en commun.",
             "« Nouvelle équipe » réunit des personnes autour d'un sujet. Vous "
             "en êtes propriétaire et pouvez en nommer d'autres.",
+            "Une équipe peut être automatique : tous les employés, tous les associés, tout le "
+            "monde ou un pôle. On y entre et on en sort alors selon sa fonction, sans rien faire ; "
+            "la direction choisit cette règle, et un responsable pour son propre pôle.",
             "Un canal privé n'est lu que par les personnes choisies. Les propriétaires de l'équipe "
             "en voient le nom et peuvent le fermer, sans lire ses messages.",
             "Fermer un canal ou une équipe n'efface rien : tout se lit encore, et peut rouvrir.",

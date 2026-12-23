@@ -71,6 +71,55 @@ def test_new_team_colors_fall_back_to_green(
         command.upgrade(alembic_config, "head")
 
 
+def test_automatic_teams_become_manual_again(
+    alembic_config: Config, migrator_engine: Engine
+) -> None:
+    """0057 : une équipe existante reste manuelle ; l'annuler garde les membres du moment, entrés
+    par la règle compris."""
+    command.downgrade(alembic_config, "0056")
+    ids = {"u": uuid.uuid4(), "t": uuid.uuid4()}
+    try:
+        with migrator_engine.begin() as c:
+            c.execute(
+                text("INSERT INTO jini.users (id, idp_subject) VALUES (:u, 'essai-0057')"), ids
+            )
+            c.execute(
+                text(
+                    "INSERT INTO jini.message_teams (id, kind, name, color, created_at) "
+                    "VALUES (:t, 'shared', 'Essai', 'green', now())"
+                ),
+                ids,
+            )
+        command.upgrade(alembic_config, "0057")
+        with migrator_engine.begin() as c:
+            old = c.execute(
+                text("SELECT rule, rule_departments FROM jini.message_teams WHERE id = :t"), ids
+            ).one()
+            assert tuple(old) == (None, [])
+            c.execute(text("UPDATE jini.message_teams SET rule = 'employees' WHERE id = :t"), ids)
+            c.execute(
+                text(
+                    "INSERT INTO jini.message_team_members "
+                    "(team_id, user_id, added_by, added_at, by_rule) "
+                    "VALUES (:t, :u, :u, now(), true)"
+                ),
+                ids,
+            )
+        command.downgrade(alembic_config, "0056")
+        with migrator_engine.connect() as c:
+            kept = text(
+                "SELECT count(*) FROM jini.message_team_members "
+                "WHERE team_id = :t AND removed_at IS NULL"
+            )
+            assert c.scalar(kept, ids) == 1
+    finally:
+        with migrator_engine.begin() as c:
+            c.execute(text("DELETE FROM jini.message_team_members WHERE team_id = :t"), ids)
+            c.execute(text("DELETE FROM jini.message_teams WHERE id = :t"), ids)
+            c.execute(text("DELETE FROM jini.users WHERE id = :u"), ids)
+        command.upgrade(alembic_config, "head")
+
+
 def test_reading_preferences_keep_the_read_receipts(
     alembic_config: Config, migrator_engine: Engine
 ) -> None:

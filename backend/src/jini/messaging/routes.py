@@ -90,7 +90,7 @@ from jini.messaging.models import (
     Team,
 )
 from jini.messaging.reports import concerned, handles, waiting_reports
-from jini.organisation.models import PersonProfile
+from jini.organisation.models import Department, PersonProfile
 from jini.organisation.photos import current_photos
 from jini.policies import messaging as policy
 
@@ -214,6 +214,16 @@ class ConversationLine(BaseModel):
     notify: Notify
 
 
+class DepartmentOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class RuleOut(BaseModel):
+    kind: Literal["everyone", "employees", "shareholders", "departments"]
+    departments: list[DepartmentOut]
+
+
 class TeamOut(BaseModel):
     id: uuid.UUID
     kind: Literal["company", "department", "shared"]
@@ -231,12 +241,20 @@ class TeamOut(BaseModel):
     members_call: bool
     members: list[uuid.UUID]
     owners: list[uuid.UUID]
+    # Équipe commune automatique, et les membres que la règle place : ils ne se retirent pas.
+    rule: RuleOut | None
+    by_rule: list[uuid.UUID]
+    can_change_rule: bool
+    can_exclude: bool
 
 
 class Overview(BaseModel):
     me: uuid.UUID
     can_create_group: bool
     can_create_team: bool
+    # Règles et pôles que la personne peut choisir pour une équipe automatique.
+    team_rules: list[Literal["everyone", "employees", "shareholders", "departments"]]
+    rule_departments: list[DepartmentOut]
     read_receipts: bool
     preferences: "PreferencesOut"
     push_key: str | None
@@ -730,6 +748,7 @@ def _team_out(
     name: str,
     me: policy.Person,
     people: Mapping[uuid.UUID, policy.Person],
+    departments: list[DepartmentOut],
 ) -> TeamOut:
     owners = [uid for uid, p in people.items() if policy.owns_team(p, team)]
     return TeamOut(
@@ -742,11 +761,27 @@ def _team_out(
         can_add_channel=policy.may_create_channel(me, team).allowed,
         owner=me.id in owners,
         can_manage=policy.may_manage_team(me, team).allowed,
-        can_leave=team.kind == "shared" and policy.may_step_down(me.id, frozenset(owners)).allowed,
+        can_leave=team.kind == "shared"
+        and policy.may_be_removed(me, team).allowed
+        and policy.may_step_down(me.id, frozenset(owners)).allowed,
         members_create=team.members_create,
         members_call=team.members_call,
         members=[uid for uid, p in people.items() if policy.in_team(p, team)],
         owners=owners,
+        rule=RuleOut(
+            kind=team.rule,  # type: ignore[arg-type]
+            departments=[d for d in departments if d.id in team.departments],
+        )
+        if team.rule
+        else None,
+        by_rule=[
+            uid
+            for uid, p in people.items()
+            if policy.in_team(p, team) and policy.follows_rule(p, team)
+        ],
+        can_change_rule=policy.may_change_rule(me, team, None).allowed,
+        can_exclude=(team.automatic or bool(team.excluded))
+        and policy.may_exclude(me, team).allowed,
     )
 
 
@@ -831,12 +866,19 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
                 notify=state.notify or policy.default_level(s.row.kind),  # type: ignore[arg-type]
             )
         )
+    departments = [
+        DepartmentOut(id=d.id, name=d.name)
+        for d in db.scalars(select(Department).where(Department.active).order_by(Department.name))
+    ]
     my_teams = service.teams_of(db, me)
     team_rows = {row.id: row for row in db.scalars(select(Team).where(Team.id.in_(my_teams)))}
     team_lines = [
-        _team_out(team_rows[tid], team, name, me, people)
+        _team_out(team_rows[tid], team, name, me, people, departments)
         for tid, (team, name) in my_teams.items()
         if policy.in_team(me, team)
+    ]
+    allowed_departments = [
+        d for d in departments if policy.may_set_rule(me, "departments", {d.id}).allowed
     ]
     settings: Settings = request.app.state.settings
     profiles = db.scalars(
@@ -854,6 +896,13 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         me=me.id,
         can_create_group=policy.may_create_group(me).allowed,
         can_create_team=policy.may_create_team(me).allowed,
+        team_rules=[
+            rule  # type: ignore[misc]
+            for rule in policy.RULES
+            if (rule == "departments" and allowed_departments)
+            or policy.may_set_rule(me, rule, ()).allowed
+        ],
+        rule_departments=allowed_departments,
         read_receipts=_receipts_on(db, me.id),
         preferences=_preferences(db, me.id),
         push_key=push.public_key(settings),
