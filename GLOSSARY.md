@@ -145,6 +145,9 @@ _Avoid_ : chat, discussion (réservée au fil d'un signalement)
 Ensemble de personnes qui partagent des canaux ; chaque pôle a la sienne, toute personne interne peut en créer d'autres (équipes communes).
 _Avoid_ : pôle (l'unité de l'organisation)
 
+**Équipe automatique** :
+Équipe dont les membres suivent une règle (tout le monde, employés, associés, pôles) ; sinon elle est **manuelle**. Une **exclusion**, décidée par la direction, en écarte une personne qui correspond pourtant à la règle.
+
 **Canal** :
 Conversation d'une équipe, ouverte à tous ses membres, ou **privée** : lisible de ses seuls membres.
 
@@ -262,6 +265,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Conversation, participant | `conversation`, `participant` |
 | Message privé, groupe, canal | `direct`, `group`, `channel` |
 | Équipe | `team` |
+| Règle d'une équipe ; exclure, réintégrer | `rule` ; `exclude`, `readmit` |
 | Message, mention, carte | `message`, `mention`, `card` |
 | Message signalé | `message_report` |
 | Citation, réaction, fil | `reply`, `reaction`, `thread` |
