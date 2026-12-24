@@ -1265,6 +1265,11 @@ section > .table {
   font-weight: 600;
 }
 
+/* Un mot très long (nom, adresse mail) se coupe au lieu d'élargir la page. */
+dd {
+  overflow-wrap: anywhere;
+}
+
 .amount {
   word-spacing: 0.08em;
   font-weight: 650;
@@ -1275,7 +1280,11 @@ section > .table {
 
 /* Un montant démesuré passe à la ligne au lieu d'élargir la page. */
 .record .amount,
-.rows .amount {
+.rows .amount,
+.contribution .amount,
+.lines li > span:first-child,
+.payment,
+.stage {
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;

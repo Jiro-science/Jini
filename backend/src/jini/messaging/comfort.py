@@ -10,7 +10,7 @@ import uuid
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AwareDatetime, BaseModel, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -29,6 +29,7 @@ from jini.messaging.access import (
     conversation,
     message,
     names,
+    per_person,
     refused,
     reveal,
     seal_title,
@@ -77,7 +78,7 @@ class StatusIn(BaseModel):
     "/messages/{message_id}/forward",
     response_model=MessageOut,
     status_code=201,
-    dependencies=[Depends(forward_limit)],
+    dependencies=[per_person(forward_limit)],
 )
 def forward(
     request: Request,

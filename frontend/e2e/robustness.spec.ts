@@ -117,3 +117,22 @@ test('a finished session always offers to sign in again', async ({ page }) => {
     await expect(page.getByTestId('sign-in-link')).toHaveAttribute('href', '/api/auth/login')
   }
 })
+
+test('a busy server is asked again by itself, and the record is created once', async ({ page }) => {
+  let refused = 0
+  const { form, created } = await commitments(page, (route) => {
+    refused += 1
+    if (refused > 2) return json(route, 200, {})
+    return route.fulfill({ status: 503, headers: { 'Retry-After': '1' }, json: { detail: 'x' } })
+  })
+  await page.getByTestId('commitment-create-submit').click()
+  await expect(form).toHaveCount(0, { timeout: 10_000 })
+  expect(created()).toBe(3)
+})
+
+test('another 503 is shown at once, never sent again', async ({ page }) => {
+  const { form, created } = await commitments(page, (route) => json(route, 503, {}))
+  await page.getByTestId('commitment-create-submit').click()
+  await expect(form.locator('xpath=..').getByRole('alert')).toBeVisible()
+  expect(created()).toBe(1)
+})

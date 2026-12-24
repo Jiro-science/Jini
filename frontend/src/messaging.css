@@ -1679,6 +1679,54 @@ input.topic-title {
   margin-top: 0.7rem;
 }
 
+/* Glissé vers la droite pour répondre : le message suit le doigt, la flèche apparaît dessous. */
+@media (pointer: coarse) {
+  .message {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+.message > :not(.message-swipe) {
+  transition: transform var(--vite);
+}
+
+.message[data-swipe] {
+  /* Le message sort de l'écran sans l'élargir ; en hauteur, rien n'est coupé. */
+  overflow-x: clip;
+  user-select: none;
+}
+
+.message[data-swipe] > :not(.message-swipe) {
+  transform: translateX(var(--swipe));
+  transition: none;
+}
+
+.message-swipe {
+  position: absolute;
+  top: 50%;
+  left: 0.6rem;
+  display: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  align-items: center;
+  justify-content: center;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: var(--primaire-doux);
+  color: var(--primaire-fonce);
+}
+
+.message[data-swipe] > .message-swipe {
+  display: flex;
+  opacity: 0.5;
+}
+
+.message[data-swipe='ready'] > .message-swipe {
+  background: var(--primaire);
+  color: #fff;
+  opacity: 1;
+}
+
 .message.highlighted {
   background: var(--attente-doux);
 }

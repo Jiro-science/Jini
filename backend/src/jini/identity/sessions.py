@@ -36,6 +36,10 @@ CSRF_HEADER = "x-csrf-token"
 PASSIVE_HEADER = "x-jini-passive"
 PASSIVE_PATHS = ("/api/messaging/stream", "/api/messaging/attachments/")
 AUTHENTICATION_REQUIRED = "Authentification requise."
+# Une lecture ne note l'activité que si la dernière trace est plus vieille : une session peut finir
+# trente secondes plus tôt, jamais plus tard.
+ACTIVITY_STEP = timedelta(seconds=30)
+READING = frozenset({"GET", "HEAD"})
 
 
 def hash_token(token: str) -> bytes:
@@ -139,6 +143,20 @@ def end_session(session: UserSession, instant: datetime, reason: SessionEndReaso
     session.id_token = None
 
 
+def _open_row(db: Session, token: str, *, lock: bool) -> tuple[UserSession, User]:
+    query = (
+        select(UserSession, User)
+        .join(User, User.id == UserSession.user_id)
+        .where(UserSession.token_hash == hash_token(token))
+    )
+    if lock:
+        query = query.with_for_update(of=UserSession).execution_options(populate_existing=True)
+    row = db.execute(query).one_or_none()
+    if row is None or row[0].ended_at is not None:
+        raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
+    return row[0], row[1]
+
+
 def current_session(
     request: Request, db: Annotated[Session, Depends(db_session, scope="function")]
 ) -> CurrentSession:
@@ -146,21 +164,21 @@ def current_session(
     token = request.cookies.get(COOKIE_SESSION)
     if not token:
         raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
-    row = db.execute(
-        select(UserSession, User)
-        .join(User, User.id == UserSession.user_id)
-        .where(UserSession.token_hash == hash_token(token))
-        .with_for_update(of=UserSession)
-    ).one_or_none()
-    if row is None:
-        raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
-    session, user = row
-    if session.ended_at is not None:
-        raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
+    # Les écritures d'une même session passent une par une (double clic) ; les lectures se font
+    # ensemble, sinon une seule personne occuperait toutes les places du serveur.
+    reading = request.method in READING
+    session, user = _open_row(db, token, lock=not reading)
     settings: Settings = request.app.state.settings
     instant = now(request)
     idle = timedelta(minutes=settings.session_idle_minutes)
-    if instant >= session.expires_at or instant - session.last_seen_at > idle:
+
+    def expired() -> bool:
+        return instant >= session.expires_at or instant - session.last_seen_at > idle
+
+    if reading and (expired() or user.status != "active"):
+        # Fin de session : relue sous verrou, pour ne la clore et ne la noter qu'une fois.
+        session, user = _open_row(db, token, lock=True)
+    if expired():
         end_session(session, instant, "expired")
         db.commit()
         raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
@@ -178,7 +196,8 @@ def current_session(
         db.commit()
         logger.warning("Session refusée : compte désactivé")
         raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
-    if not (request.headers.get(PASSIVE_HEADER) or request.url.path.startswith(PASSIVE_PATHS)):
+    passive = request.headers.get(PASSIVE_HEADER) or request.url.path.startswith(PASSIVE_PATHS)
+    if not passive and (not reading or instant - session.last_seen_at >= ACTIVITY_STEP):
         session.last_seen_at = instant
     return CurrentSession(
         id=session.id,
