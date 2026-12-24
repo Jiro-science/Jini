@@ -16,7 +16,7 @@ from jini.messaging import ownership, push, service
 from jini.messaging.models import Message
 from jini.messaging.realtime import RESYNC, Hub
 
-from .capital_support import Team, _code
+from .capital_support import Team, _code, together
 from .test_files import store as store
 from .test_messaging import PRIVATE_TEXT, Chat
 from .test_messaging import chat as chat
@@ -44,8 +44,10 @@ def _teams_of(chat: Chat, sub: str) -> set[str]:
     return {t["id"] for t in chat.get(sub).json()["teams"]}
 
 
-def _channel(chat: Chat, sub: str, team_id: str, *people: str, private: bool = True) -> str:
-    body = {"name": HIDDEN_NAME, "private": private, "people": [chat.id(p) for p in people]}
+def _channel(
+    chat: Chat, sub: str, team_id: str, *people: str, private: bool = True, name: str = HIDDEN_NAME
+) -> str:
+    body = {"name": name, "private": private, "people": [chat.id(p) for p in people]}
     response = chat.post(sub, f"/teams/{team_id}/channels", body)
     assert response.status_code == 201, response.text
     return str(response.json()["id"])
@@ -541,3 +543,33 @@ def test_a_removed_member_only_learns_to_reload(
     event = {"kind": "conversation", "conversation": mine["general"], "by": gone, "removed": gone}
     hub.deliver(json.dumps(event))
     assert ({gone}, RESYNC) in told and all(not who or e == RESYNC for who, e in told)
+
+
+def test_a_channel_name_is_used_once_in_a_team(chat: Chat) -> None:
+    team = chat.team
+    mine = _create(chat, team.employee, team.finance)
+    path = f"/teams/{mine['id']}/channels"
+    body = {"name": "Projets", "private": False, "people": []}
+    # Quatre créations au même instant : une seule passe.
+    sent = together(lambda: chat.post(team.employee, path, body))
+    assert sorted(r.status_code for r in sent) == [201, 409, 409, 409]
+    assert _code(chat.post(team.employee, path, {**body, "name": " PROJETS "})) == (
+        "channel_name_taken"
+    )
+    # Fermé, il garde son nom : il peut rouvrir.
+    channel = next(r for r in sent if r.status_code == 201).json()["id"]
+    chat.post(team.employee, f"/conversations/{channel}/closed", {"closed": True})
+    assert _code(chat.post(team.employee, path, body)) == "channel_name_taken"
+    # Deux équipes peuvent porter le même nom, et chacune a ses canaux.
+    twin = _create(chat, team.employee, name="Lancement")
+    assert chat.post(team.employee, f"/teams/{twin['id']}/channels", body).status_code == 201
+
+
+def test_a_hidden_channel_is_not_given_away_by_its_name(chat: Chat) -> None:
+    team = chat.team
+    mine = _create(chat, team.employee, team.finance)
+    _channel(chat, team.employee, mine["id"])
+    body = {"name": HIDDEN_NAME, "private": False, "people": []}
+    # L'autre membre ne sait pas que ce canal privé existe : rien ne le lui apprend (RG-43).
+    path = f"/teams/{mine['id']}/channels"
+    assert chat.post(team.finance, path, body).status_code == 201

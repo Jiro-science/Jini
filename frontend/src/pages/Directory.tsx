@@ -165,5 +165,5 @@ function roles(person: Person, departments: Department[]): string {
       ? `${label(f.function)}, ${department.name}`
       : label(f.function)
   })
-  return held.join(' ; ') || 'Sans fonction pour le moment'
+  return held.join(' ; ') || 'Sans fonction pour le moment'
 }

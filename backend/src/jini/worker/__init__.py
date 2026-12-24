@@ -64,7 +64,7 @@ def run_schedule(
             by_name[name].run(slot)
         except Exception:
             # Détails dans le journal technique ; la tâche repasse à son créneau suivant.
-            logger.exception("Tâche planifiée en échec : %s", name)
+            logger.exception("Tâche planifiée en échec : %s", name)
         due[name] = by_name[name].next_after(max(clock(), slot))
 
 

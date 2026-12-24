@@ -118,7 +118,7 @@ def main() -> None:
         store: AnchorStore = S3AnchorStore(settings)
     except StorageNotConfiguredError:
         # Sans bucket, pas d'ancrage : seulement en local (refusé sur un serveur juste avant).
-        logger.warning("Ancrage désactivé : bucket non configuré (JINI_ANCHOR_S3_*)")
+        logger.warning("Ancrage désactivé : bucket non configuré (JINI_ANCHOR_S3_*)")
     else:
         sender = make_sender(settings)
         jobs += [
@@ -224,7 +224,7 @@ def main() -> None:
             ),
         ]
 
-    logger.info("Worker démarré : %s", ", ".join(job.name for job in jobs))
+    logger.info("Worker démarré : %s", ", ".join(job.name for job in jobs))
     try:
         run_schedule(
             jobs,

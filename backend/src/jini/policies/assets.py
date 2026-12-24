@@ -78,7 +78,7 @@ def status(
     if origin == "purchase":
         if expense == "approved":
             return AssetStatus.CONFIRMED
-        if expense == "rejected":
+        if expense in ("rejected", "cancelled"):
             return AssetStatus.CANCELLED
         return AssetStatus.PENDING
     if origin == "in_kind_contribution":

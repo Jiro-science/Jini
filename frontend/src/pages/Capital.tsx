@@ -49,12 +49,12 @@ const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'shareholder_exists') return 'Cette personne est déjà associée.'
     if (error.code === 'report_window_closed')
-      return 'Délai de 30 jours écoulé : demandez une correction à la finance (circuit du capital).'
+      return 'Délai de 30 jours écoulé : demandez une correction à la finance (circuit du capital).'
     if (error.code?.startsWith('movement_') && error.reason) return error.reason
-    if (error.status === 422) return 'Vérifiez les champs : une valeur est refusée.'
+    if (error.status === 422) return 'Vérifiez les champs : une valeur est refusée.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte pour ce mouvement.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -441,7 +441,7 @@ function ProposeForm({
         value={amount}
         onChange={set('amount_original')}
         readOnly={total !== null}
-        hint={total !== null && "Calculé : nombre d'actions × prix"}
+        hint={total !== null && "Calculé : nombre d'actions × prix"}
         currency={currency}
         {...(!round && { onCurrency: set('currency') })}
       />
@@ -518,7 +518,7 @@ function ProposeForm({
             {rounds.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name} · {r.reference_price} XAF
-                {r.founder_price ? ` (fondateurs : ${r.founder_price})` : ''}
+                {r.founder_price ? ` (fondateurs : ${r.founder_price})` : ''}
               </option>
             ))}
           </select>
@@ -557,7 +557,7 @@ function ProposeForm({
             ))}
           </select>
           <small>
-            La méthode de valorisation est un paramètre statutaire : accord unanime (décision liée)
+            La méthode de valorisation est un paramètre statutaire : accord unanime (décision liée)
             ou rapport, facture ou devis.
           </small>
         </label>
@@ -589,7 +589,7 @@ function ProposeForm({
         onChange={set('occurred_on')}
       />
       <Why
-        placeholder="Ex. : souscription de la deuxième levée"
+        placeholder="Ex. : souscription de la deuxième levée"
         value={form.rationale}
         onChange={set('rationale')}
       />
@@ -647,7 +647,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
       // Un classeur réel reconnu n'est pas un registre : ses problèmes de format sont attendus.
       const realFound = tables.some((t) => t.kind !== 'other')
       if (preview.problems.length && (preview.rows.length || !realFound))
-        onError(preview.problems.join(' ; '))
+        onError(preview.problems.join(' ; '))
       setFileId(stored.id)
       setRows(preview.rows)
       setSelected(new Set(preview.rows.filter((r) => r.problems.length === 0).map((r) => r.line)))
@@ -663,7 +663,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
         fileId,
         [...selected].sort((a, b) => a - b),
       )
-      setResult(`${created} mouvement(s) proposé(s) : ils suivent le circuit de validation.`)
+      setResult(`${created} mouvement(s) proposé(s) : ils suivent le circuit de validation.`)
       setRows([])
       setFileId(null)
       onDone()
@@ -677,7 +677,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
       <h2>Importer le registre existant (Excel)</h2>
       <p>
         <small>
-          Colonnes reconnues : Associé, Type (souscription, libération, cession, apport en
+          Colonnes reconnues : Associé, Type (souscription, libération, cession, apport en
           numéraire, apport en nature), Date, Nombre d'actions, Prix unitaire, Montant, Devise,
           Échéance, Cédant, Pourquoi. Les lignes retenues deviennent des propositions.
         </small>
@@ -710,7 +710,7 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
                   Ligne {r.line} · {MOVEMENT_TYPES[String(r.values.type)] ?? '?'} ·{' '}
                   {String(r.values.amount_original ?? '?')} {String(r.values.currency ?? '')}
                 </label>
-                {r.problems.length > 0 && <small> : {r.problems.join(', ')}</small>}
+                {r.problems.length > 0 && <small> : {r.problems.join(', ')}</small>}
               </li>
             ))}
           </ul>

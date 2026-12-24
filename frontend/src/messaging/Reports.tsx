@@ -74,7 +74,7 @@ export default function Reports({
           {report && (
             <>
               <p>
-                Signalé par {nameOf(report.reporter_id)} : {report.reason}
+                Signalé par {nameOf(report.reporter_id)} : {report.reason}
               </p>
               <ol className="reported-messages">
                 {report.messages.map((m, i) => (
@@ -92,7 +92,7 @@ export default function Reports({
                     )}
                     {m.replaced.length > 0 && (
                       <details open data-testid="report-replaced">
-                        <summary>Message corrigé : texte d'avant</summary>
+                        <summary>Message corrigé : texte d'avant</summary>
                         <ul>
                           {m.replaced.map((old, n) => (
                             <li key={n}>
@@ -109,7 +109,7 @@ export default function Reports({
                       </details>
                     )}
                     {m.card && <Card content={m.card.content} />}
-                    {m.options.length > 0 && <p>Choix proposés : {m.options.join(', ')}</p>}
+                    {m.options.length > 0 && <p>Choix proposés : {m.options.join(', ')}</p>}
                     {m.attachments.map((file) => (
                       <a
                         key={file.id}
@@ -125,7 +125,7 @@ export default function Reports({
               </ol>
               {report.closed_at ? (
                 <p>
-                  Traité le {formatDate(report.closed_at)} : {report.outcome}
+                  Traité le {formatDate(report.closed_at)} : {report.outcome}
                 </p>
               ) : (
                 <ReasonForm

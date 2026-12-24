@@ -261,7 +261,7 @@ def test_complete_rewrite_is_detected_by_the_anchors(
 
     problems = verify_against_anchors(app_engine, store, sender, datetime.now(UTC))
 
-    assert problems == [f"chaîne {chain} : entrée n°3 différente de l'ancrage"]
+    assert problems == [f"chaîne {chain} : entrée n°3 différente de l'ancrage"]
     alert = sender.sent[sent_before:]
     assert len(alert) == 1 and alice in alert[0].recipients
     # Mail d'alerte sans donnée : ni chaîne, ni numéro, ni empreinte.
@@ -328,7 +328,7 @@ def test_offline_verification_from_an_export(
     hashes, problems = check_chains(rewritten)
     assert problems == []  # réécriture cohérente : seule la comparaison la voit
     assert compare(hashes, mailed) == [
-        f"mail : chaîne {chain}, n°{sequence} différente de l'ancrage"
+        f"mail : chaîne {chain}, n°{sequence} différente de l'ancrage"
     ]
 
 
@@ -357,4 +357,4 @@ def test_restored_state_tolerates_newer_anchors_but_not_rewrites(
 
     _rewrite(migrator_engine, chain, "session.closed")
     rewritten = check(app_engine, store)
-    assert f"chaîne {chain} : n°2 différente de l'ancrage" in rewritten.problems
+    assert f"chaîne {chain} : n°2 différente de l'ancrage" in rewritten.problems

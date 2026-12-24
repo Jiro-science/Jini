@@ -539,7 +539,7 @@ def create_movement(
             raise _refused(
                 422,
                 "shares_already_being_sold",
-                f"Une cession en cours porte déjà sur {pending} actions du cédant : "
+                f"Une cession en cours porte déjà sur {pending} actions du cédant : "
                 f"il en reste {max(held - pending, 0)} à céder.",
             )
         if body.shares > held:
@@ -562,7 +562,7 @@ def create_movement(
             raise _refused(
                 422,
                 "movement_round_currency",
-                "Le prix de la levée est en XAF : le montant aussi.",
+                "Le prix de la levée est en XAF : le montant aussi.",
             )
     priced = may_amount(body.type, body.shares, body.unit_price, body.amount_original)
     if not priced.allowed:

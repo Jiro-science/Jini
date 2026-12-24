@@ -37,6 +37,8 @@ class ExpenseStatus(StrEnum):
     REJECTED = "rejected"
     # Personne d'éligible pour la validation attendue (§5.1).
     BLOCKED = "blocked"
+    # Annulée par l'auteur avant la fin de la validation (RG-52).
+    CANCELLED = "cancelled"
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,13 @@ class Expense:
     # Personnes ayant validé, dans l'ordre ; refusé : True.
     approvals: tuple[uuid.UUID, ...] = ()
     rejected: bool = False
+    # Annulée par son auteur (RG-52).
+    cancelled: bool = False
+
+    @property
+    def closed(self) -> bool:
+        """Plus rien à attendre : ni validation, ni justificatif, ni paiement."""
+        return self.rejected or self.cancelled
 
 
 def needs_second(expense: Expense, threshold: Decimal | None) -> bool:
@@ -104,7 +113,7 @@ def expected(
     expense: Expense, circuit: Circuit, threshold: Decimal | None
 ) -> frozenset[uuid.UUID] | None:
     """Valideurs attendus maintenant ; None si plus rien n'est attendu."""
-    if expense.rejected:
+    if expense.closed:
         return None
     state = circuits.progress(
         circuit.effective_rules(),
@@ -119,6 +128,8 @@ def expected(
 def status(expense: Expense, circuit: Circuit, threshold: Decimal | None) -> ExpenseStatus:
     if expense.rejected:
         return ExpenseStatus.REJECTED
+    if expense.cancelled:
+        return ExpenseStatus.CANCELLED
     waiting = expected(expense, circuit, threshold)
     if waiting is None:
         return ExpenseStatus.APPROVED
@@ -135,10 +146,22 @@ def may_decide(
     if waiting is None:
         return block("Cette dépense n'attend plus de validation")
     if not waiting:
-        return block("Aucun valideur éligible : dépense bloquée, alerte envoyée")
+        return block("Aucun valideur éligible : dépense bloquée, alerte envoyée")
     if actor not in waiting:
         return block("Validation réservée au valideur attendu, jamais à l'auteur")
     return allow(waiting)
+
+
+def may_withdraw(
+    actor: uuid.UUID, expense: Expense, circuit: Circuit, threshold: Decimal | None
+) -> PolicyDecision:
+    """L'auteur annule sa dépense tant que sa validation n'est pas finie (RG-52), même bloquée ou
+    à mi-circuit : ensuite, seule la finance l'annule."""
+    if actor != expense.author:
+        return block("Seul l'auteur annule sa dépense")
+    if expected(expense, circuit, threshold) is None:
+        return block("Cette dépense est déjà validée, refusée ou annulée")
+    return allow({actor})
 
 
 # --- Paiement par la finance (SPEC §6.C : « circuit 5.3, puis paiement par la finance ») ---
@@ -196,9 +219,9 @@ def may_settle(
     if current is None:
         return block("Dépense pas encore approuvée")
     if current in (PaymentStatus.PAID, PaymentStatus.CANCELLED):  # en retard : payable
-        return block("Paiement déjà réglé : une erreur se corrige par une écriture liée")
+        return block("Paiement déjà réglé : une erreur se corrige par une écriture liée")
     if current is PaymentStatus.BLOCKED:
-        return block("Aucun membre de la finance éligible : paiement bloqué, alerte envoyée")
+        return block("Aucun membre de la finance éligible : paiement bloqué, alerte envoyée")
     if actor not in payers(expense, circuit):
         return block("Paiement réservé à la finance, jamais à l'auteur de la dépense")
     return allow(payers(expense, circuit))

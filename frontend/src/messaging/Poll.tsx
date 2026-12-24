@@ -11,7 +11,7 @@ import { Face } from './people'
 const MAX_OPTIONS = 10
 /** Photos montrées sur une ligne. */
 const FACES = 3
-const NOT_A_VOTE = 'Simple avis : ce sondage ne vaut ni vote, ni décision.'
+const NOT_A_VOTE = 'Simple avis : ce sondage ne vaut ni vote, ni décision.'
 
 const both = new Intl.ListFormat('fr-FR')
 const quoted = (labels: string[]) => both.format(labels.map((l) => `«\u00a0${l}\u00a0»`))
@@ -84,7 +84,7 @@ export default function Poll({
       leaders.length === 0
         ? "Personne n'a voté."
         : leaders.length === 1
-          ? `Résultat : ${quoted([leaders[0]?.label ?? ''])} arrive en tête.`
+          ? `Résultat : ${quoted([leaders[0]?.label ?? ''])} arrive en tête.`
           : `Égalité entre ${quoted(leaders.map((o) => o.label))}.`
   else if (answered)
     hint =

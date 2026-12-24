@@ -415,7 +415,7 @@ def declare(
                 amount=body.amount,
                 currency=body.currency,
                 spent_on=body.acquired_on,
-                description=f"Achat : {body.name}",
+                description=f"Achat : {body.name}",
                 rationale=body.rationale,
                 paid_by=body.paid_by,
                 file_ids=file_ids,

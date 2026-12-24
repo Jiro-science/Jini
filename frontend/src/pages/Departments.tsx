@@ -19,7 +19,7 @@ import SignedOut from '../components/SignedOut'
 const ERRORS: Record<string, string> = {
   department_name_taken: 'Un pôle actif porte déjà ce nom.',
   department_in_use:
-    'Des personnes ont une fonction en cours dans ce pôle : désactivation impossible.',
+    'Des personnes ont une fonction en cours dans ce pôle : désactivation impossible.',
 }
 
 function message(error: unknown): string {
@@ -147,13 +147,13 @@ function CreateForm({ onCreate }: { onCreate: (name: string, why: string) => Pro
           minLength={2}
           maxLength={80}
           name="name"
-          placeholder="Ex. : Commercial"
+          placeholder="Ex. : Commercial"
           data-first
         />
       </label>
       <Why value={why} onChange={setWhy} />
       <FormFoot
-        outcome="Le « pourquoi » reste dans le journal : n'y mettez aucune donnée personnelle."
+        outcome="Le « pourquoi » reste dans le journal : n'y mettez aucune donnée personnelle."
         submit="Créer le pôle"
         testId="department-submit"
       />

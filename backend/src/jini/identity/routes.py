@@ -121,7 +121,7 @@ def _delete_cookie(response: Response, name: str) -> None:
 
 
 def _failure(reason: str) -> RedirectResponse:
-    logger.warning("Connexion refusée : %s", reason)
+    logger.warning("Connexion refusée : %s", reason)
     response = RedirectResponse(FAILURE_PAGE, status_code=302)
     _delete_cookie(response, LOGIN_COOKIE)
     return response
@@ -286,7 +286,7 @@ def logout(
     except OidcError as exc:
         # La session Jini se ferme quoi qu'il arrive chez Zitadel, qui redemandera de toute façon
         # une authentification complète à la prochaine connexion.
-        logger.warning("Déconnexion de Zitadel impossible : %s", exc)
+        logger.warning("Déconnexion de Zitadel impossible : %s", exc)
         url = home
     return LogoutResponse(logout_url=url)
 

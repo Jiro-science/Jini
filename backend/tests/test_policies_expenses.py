@@ -11,6 +11,8 @@ from jini.policies.expenses import (
     ExpenseStatus,
     first_validators,
     may_decide,
+    may_withdraw,
+    payment_status,
     second_validators,
     status,
 )
@@ -88,3 +90,29 @@ def test_blocked_when_nobody_is_eligible() -> None:
 )
 def test_may_decide(actor: uuid.UUID, expense: Expense, allowed: bool) -> None:
     assert may_decide(actor, expense, FULL, T).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("actor", "expense", "circuit", "allowed"),
+    [
+        (EMP, Expense(EMP, SMALL), FULL, True),
+        (EMP, Expense(EMP, BIG, (HEAD,)), FULL, True),  # à mi-circuit : pas encore validée
+        (FIN, Expense(FIN, SMALL), NO_HEAD, True),  # bloquée faute de valideur
+        (EMP, Expense(EMP, SMALL, (HEAD,)), FULL, False),  # validée
+        (EMP, Expense(EMP, SMALL, (), True), FULL, False),  # refusée
+        (EMP, Expense(EMP, SMALL, cancelled=True), FULL, False),  # déjà annulée
+        (HEAD, Expense(EMP, SMALL), FULL, False),  # un autre que l'auteur
+        (PRES, Expense(EMP, SMALL), FULL, False),
+    ],
+)
+def test_the_author_withdraws_before_the_validation(
+    actor: uuid.UUID, expense: Expense, circuit: Circuit, allowed: bool
+) -> None:
+    assert may_withdraw(actor, expense, circuit, T).allowed is allowed
+
+
+def test_a_cancelled_expense_waits_for_nothing() -> None:
+    cancelled = Expense(EMP, SMALL, cancelled=True)
+    assert status(cancelled, FULL, T) is ExpenseStatus.CANCELLED
+    assert not may_decide(HEAD, cancelled, FULL, T).allowed
+    assert payment_status(cancelled, FULL, T, None) is None

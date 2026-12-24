@@ -40,18 +40,18 @@ const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 's
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Signer est une action sensible : reconnectez-vous, puis recommencez.'
+      return 'Signer est une action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'partner_signature_refused')
       return 'Seul le référent envoie un partenariat en discussion à la signature.'
     if (error.code === 'partner_not_found') return 'Ce partenaire est introuvable.'
     if (error.code === 'signature_document_changed')
-      return 'Le document a changé depuis votre lecture : rechargez la page.'
+      return 'Le document a changé depuis votre lecture : rechargez la page.'
     if (error.code === 'signature_setup_invalid')
       return `${error.reason ?? 'Vérifiez les signataires et la date limite'}. Revenez à l’étape « Signataires ».`
     if (error.code === 'signature_pdf_required' || error.code === 'signature_pdf_unreadable')
       return 'Seul un PDF lisible peut être signé.'
     if (error.code === 'signature_field_invalid')
-      return 'Vérifiez les champs : un nom pour chacun, et une place sur la page.'
+      return 'Vérifiez les champs : un nom pour chacun, et une place sur la page.'
     if (error.code === 'signature_values_invalid') return 'Un champ est vide ou mal rempli.'
     if (error.code === 'signer_invalid') return 'Un signataire externe a une adresse et un nom.'
     if (error.status === 422) return 'Vérifiez les champs, et un motif d’au moins 3 caractères.'
@@ -133,7 +133,7 @@ export default function Signatures() {
       <PageHeader
         title="Signatures"
         help={<Help section="signatures" />}
-        lead="Chaque signature est tracée ; chacun reçoit sa copie."
+        lead="Chaque signature est tracée ; chacun reçoit sa copie."
         action={
           state.type === 'ready' &&
           state.list.can_send && (
@@ -228,7 +228,7 @@ export default function Signatures() {
           )}
           {sending && partner && (
             <p className="notice info" data-testid="signature-partner">
-              Cette demande est liée au partenaire : sa fiche passera à « Signé » une fois le
+              Cette demande est liée au partenaire : sa fiche passera à « Signé » une fois le
               document signé par tous, et le contrat sera rangé dans les documents.
             </p>
           )}
@@ -306,7 +306,7 @@ function List({
                   <button
                     type="button"
                     className="button"
-                    aria-label={`Lire et signer : ${item.title}`}
+                    aria-label={`Lire et signer : ${item.title}`}
                     onClick={() => onSign(item.id)}
                     data-testid="signature-read"
                   >

@@ -133,7 +133,7 @@ export function PastMessages({
             )}
             {!m.deleted && m.body === null && <p className="message-deleted">Message corrigé</p>}
             {m.card && <Card content={m.card.content} />}
-            {m.options.length > 0 && <p>Choix proposés : {m.options.join(', ')}</p>}
+            {m.options.length > 0 && <p>Choix proposés : {m.options.join(', ')}</p>}
             {m.attachments.map((file) => (
               <a key={file.id} href={attachmentUrl(file.id)} target="_blank" rel="noreferrer">
                 {file.name}

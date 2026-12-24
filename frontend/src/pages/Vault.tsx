@@ -40,15 +40,15 @@ const BROAD = ['all', 'employee']
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'vault_add_refused')
-      return 'Ajout refusé : la finance et le Président ajoutent les documents.'
+      return 'Ajout refusé : la finance et le Président ajoutent les documents.'
     if (error.code === 'vault_version_refused')
       return 'Ce document a déjà une version plus récente, ou la catégorie diffère.'
     if (error.code === 'vault_audience_unknown') return 'Un pôle ou une personne n’existe plus.'
     if (error.code === 'reading_not_opened') return 'Ouvrez d’abord le document, puis confirmez.'
     if (error.code === 'reading_due_invalid') return 'Choisissez une échéance dans les 6 mois.'
     if (error.code === 'reading_refused')
-      return 'Demande refusée : choisissez des personnes qui voient déjà ce document.'
-    if (error.status === 422) return 'Vérifiez les champs : intitulé et fichier.'
+      return 'Demande refusée : choisissez des personnes qui voient déjà ce document.'
+    if (error.status === 422) return 'Vérifiez les champs : intitulé et fichier.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -304,13 +304,13 @@ function DocumentSheet({
           {doc.readings.map((reading) => (
             <div key={reading.id} className="card" data-testid="vault-reading">
               <p>
-                {KIND[reading.kind]}, avant le {formatDay(reading.due_on)} :{' '}
+                {KIND[reading.kind]}, avant le {formatDay(reading.due_on)} :{' '}
                 {reading.people.filter((p) => p.read_at).length} sur {reading.people.length} lu
               </p>
               <ul>
                 {reading.people.map((person, n) => (
                   <li key={n} data-testid="vault-reader">
-                    {person.name} :{' '}
+                    {person.name} :{' '}
                     {person.read_at
                       ? `lu le ${formatDay(person.read_at.slice(0, 10))}`
                       : 'pas encore lu'}
@@ -528,7 +528,7 @@ function AddForm({
           required
           minLength={2}
           maxLength={160}
-          placeholder="Ex. : bail du bureau d'Akanda"
+          placeholder="Ex. : bail du bureau d'Akanda"
           defaultValue={ready?.title}
         />
       </label>
@@ -547,7 +547,7 @@ function AddForm({
           data-testid="vault-concerns"
           onChange={(e) => setConcerns(e.target.value)}
         >
-          <option value="">Aucune : document de l’entreprise</option>
+          <option value="">Aucune : document de l’entreprise</option>
           {view.people.map((person) => (
             <option key={person.id} value={person.id}>
               {person.name}
@@ -566,7 +566,7 @@ function AddForm({
               if (e.target.checked) setRoles(roles.filter((r) => !BROAD.includes(r)))
             }}
           />{' '}
-          Document sensible : jamais visible par tout le monde
+          Document sensible : jamais visible par tout le monde
         </label>
       )}
       <div className="audience" data-testid="vault-audience-form">

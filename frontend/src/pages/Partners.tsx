@@ -45,10 +45,10 @@ const STAGES: Record<string, string> = {
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'partner_refused')
-      return 'Refusé : la direction crée les fiches, avec un référent qui pourra les voir.'
+      return 'Refusé : la direction crée les fiches, avec un référent qui pourra les voir.'
     if (error.code === 'partner_status_refused') return 'Seul le référent change le statut.'
     if (error.code === 'partner_unknown_reference') return 'Un pôle ou le référent n’existe plus.'
-    if (error.status === 422) return 'Vérifiez les champs : nom, pourquoi et référent.'
+    if (error.status === 422) return 'Vérifiez les champs : nom, pourquoi et référent.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -261,7 +261,7 @@ function PartnerSheet({
         <ul data-testid="partner-history">
           {detail.history.map((item, index) => (
             <li key={index}>
-              {formatDay(item.at.slice(0, 10))} : {PARTNER_LABELS[item.status] ?? item.status},{' '}
+              {formatDay(item.at.slice(0, 10))} : {PARTNER_LABELS[item.status] ?? item.status},{' '}
               {item.by ?? 'par la signature électronique'} ({item.reason})
             </li>
           ))}
@@ -273,7 +273,7 @@ function PartnerSheet({
         <ul data-testid="partner-comments">
           {detail.comments.map((item, index) => (
             <li key={index}>
-              <strong>{item.author}</strong>, {formatDay(item.at.slice(0, 10))} : {item.body}
+              <strong>{item.author}</strong>, {formatDay(item.at.slice(0, 10))} : {item.body}
             </li>
           ))}
         </ul>
@@ -329,7 +329,7 @@ function CreateForm({
           required
           minLength={2}
           maxLength={160}
-          placeholder="Ex. : Garage du Port"
+          placeholder="Ex. : Garage du Port"
           data-first
         />
       </label>

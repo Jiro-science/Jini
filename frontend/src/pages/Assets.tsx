@@ -38,12 +38,12 @@ import SignedOut from '../components/SignedOut'
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'asset_state_refused')
-      return 'Changement impossible : pourquoi obligatoire (hors service, vendu) ; vendu est définitif.'
-    if (error.code === 'asset_in_future') return 'La date est dans le futur : corrigez-la.'
+      return 'Changement impossible : pourquoi obligatoire (hors service, vendu) ; vendu est définitif.'
+    if (error.code === 'asset_in_future') return 'La date est dans le futur : corrigez-la.'
     if (error.code === 'department_refused')
       return 'Vous ne saisissez une dépense que pour votre pôle.'
     if (error.status === 403) return 'Cette action ne vous revient pas (réglage du Président).'
-    if (error.status === 422) return 'Vérifiez les champs : nom, pourquoi, montant ou valeur.'
+    if (error.status === 422) return 'Vérifiez les champs : nom, pourquoi, montant ou valeur.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -342,13 +342,13 @@ function DeclareForm({
         }}
         testId="asset-files"
       />
-      {refused && <p role="alert">Fichier refusé : PDF, photo, Word ou Excel, 20 Mo au plus.</p>}
+      {refused && <p role="alert">Fichier refusé : PDF, photo, Word ou Excel, 20 Mo au plus.</p>}
       <label>
         Nom
         <input
           name="name"
           required
-          placeholder="Ex. : Toyota Corolla GR-118-CD"
+          placeholder="Ex. : Toyota Corolla GR-118-CD"
           value={form.name}
           onChange={(e) => set('name')(e.target.value)}
         />
@@ -365,7 +365,7 @@ function DeclareForm({
       </label>
       <Why
         label="Pourquoi l'acquisition"
-        placeholder="Ex. : remplacer le véhicule accidenté"
+        placeholder="Ex. : remplacer le véhicule accidenté"
         value={form.rationale}
         onChange={set('rationale')}
       />

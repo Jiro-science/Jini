@@ -95,7 +95,7 @@ def build_workbook(db: Session, author: str, at: datetime, period_days: int) -> 
     _row(info, ["Registre du capital", ""])
     _row(info, ["Exporté par", author])
     _row(info, ["Le (UTC)", at.strftime("%d/%m/%Y %H:%M")])
-    _row(info, ["Source", "Jini : mouvements effectifs seulement dans la répartition"])
+    _row(info, ["Source", "Jini : mouvements effectifs seulement dans la répartition"])
 
     split = book.create_sheet("Répartition")
     _row(split, ["Associé", "Qualité", "Actions", "Part (%)", "Souscrit", "Libéré", "Reste"])

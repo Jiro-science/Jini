@@ -55,11 +55,11 @@ BUILTINS: tuple[Builtin, ...] = (
             ("h", "4. Lieu et horaires"),
             ("p", "{{ lieu_et_horaires }}"),
             ("h", "5. Rémunération"),
-            ("p", "Salaire de base mensuel : {{ salaire_base }}."),
+            ("p", "Salaire de base mensuel : {{ salaire_base }}."),
             ("h", "6. Autres conditions"),
             (
                 "p",
-                "Période d'essai, congés, confidentialité et fin du contrat : {{ conditions }}",
+                "Période d'essai, congés, confidentialité et fin du contrat : {{ conditions }}",
             ),
             *_SIGN,
             ("two", "Pour TaxiPay|{{ nom_employe }}"),
@@ -97,7 +97,7 @@ BUILTINS: tuple[Builtin, ...] = (
             ("h", "2. Durée"),
             ("p", "Du {{ date_debut }} au {{ date_fin }}."),
             ("h", "3. Prix et paiement"),
-            ("p", "Prix : {{ montant_total }}. Paiement : {{ modalites_paiement }}."),
+            ("p", "Prix : {{ montant_total }}. Paiement : {{ modalites_paiement }}."),
             ("h", "4. Confidentialité"),
             (
                 "p",
@@ -151,8 +151,8 @@ BUILTINS: tuple[Builtin, ...] = (
         (
             (
                 "p",
-                "{{ societe }}, société au capital de {{ capital_social }}, siège : {{ siege }}, "
-                "RCCM : {{ rccm }}.",
+                "{{ societe }}, société au capital de {{ capital_social }}, siège : {{ siege }}, "
+                "RCCM : {{ rccm }}.",
             ),
             ("p", "Entre {{ nom_cedant }}, ci-après « le Cédant »,"),
             ("p", "et {{ nom_cessionnaire }}, ci-après « le Cessionnaire »."),
@@ -190,7 +190,7 @@ BUILTINS: tuple[Builtin, ...] = (
         "Ordre de mouvement de titres",
         "Se remplit depuis une cession du capital",
         (
-            ("p", "Société : {{ societe }}, RCCM : {{ rccm }}."),
+            ("p", "Société : {{ societe }}, RCCM : {{ rccm }}."),
             (
                 "p",
                 "{{ nom_cedant }} donne ordre à la société de transférer {{ nombre_actions }} "
@@ -207,7 +207,7 @@ BUILTINS: tuple[Builtin, ...] = (
         "Procès-verbal de décision",
         "Se remplit depuis une décision du registre",
         (
-            ("p", "{{ societe }}, siège : {{ siege }}, RCCM : {{ rccm }}."),
+            ("p", "{{ societe }}, siège : {{ siege }}, RCCM : {{ rccm }}."),
             ("pairs", "Décision|{{ decision }}"),
             ("pairs", "Date|{{ date_decision }}"),
             ("pairs", "Forme|{{ forme_decision }}"),
@@ -225,7 +225,7 @@ BUILTINS: tuple[Builtin, ...] = (
         "Fiche de paie",
         "Remplie par le fichier du comptable",
         (
-            ("p", "Période : {{ periode }}"),
+            ("p", "Période : {{ periode }}"),
             ("pairs", "Employé|{{ nom_employe }}|Poste|{{ poste }}"),
             ("pairs", "Pôle|{{ pole }}|Embauche|{{ date_embauche }}"),
             ("lines", ""),

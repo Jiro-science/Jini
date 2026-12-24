@@ -621,7 +621,7 @@ def _rectified(
         return None, None
     if not rationale or len(rationale.strip()) < 3:
         raise _refused(
-            409, "payslip_exists", "Une fiche existe déjà ce mois-ci : dites pourquoi la corriger."
+            409, "payslip_exists", "Une fiche existe déjà ce mois-ci : dites pourquoi la corriger."
         )
     return previous[0].id, rationale.strip()
 
@@ -674,7 +674,7 @@ def commit(request: Request, body: CommitIn, session: ManagerSensitive, db: DB) 
             raise _refused(
                 422,
                 "payslip_template_fields",
-                f"Le modèle de fiche a un champ que la paie ne connaît pas : {sorted(unknown)[0]}.",
+                f"Le modèle de fiche a un champ que la paie ne connaît pas : {sorted(unknown)[0]}.",
             )
         lines = [("Salaire de base", values["salaire_base"])]
         for kind, title in (("bonus", "Primes"), ("advance", "Avances déjà versées")):

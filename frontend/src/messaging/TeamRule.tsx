@@ -177,7 +177,7 @@ export function ExcludeForm({
         <h2>Exclure {name}</h2>
         <p>Pour un cas grave et exceptionnel. Le blocage du compte reste la voie normale.</p>
         <label>
-          Pourquoi ?
+          Pourquoi ?
           <textarea
             required
             minLength={3}

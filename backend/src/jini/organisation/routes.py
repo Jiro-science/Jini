@@ -33,7 +33,7 @@ DB = Annotated[Session, Depends(db_session, scope="function")]
 NAME_TAKEN = {"code": "department_name_taken", "message": "Un pôle actif porte déjà ce nom."}
 IN_USE = {
     "code": "department_in_use",
-    "message": "Des fonctions en cours sont rattachées à ce pôle : désactivation impossible.",
+    "message": "Des fonctions en cours sont rattachées à ce pôle : désactivation impossible.",
 }
 NOT_FOUND = "Pôle introuvable."
 

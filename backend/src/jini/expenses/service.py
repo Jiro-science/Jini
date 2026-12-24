@@ -179,6 +179,7 @@ def as_policy(row: Expense, events: list[ExpenseEvent]) -> policy.Expense:
         amount_xaf=row.amount_xaf,
         approvals=tuple(e.actor_id for e in events if e.kind == "approved"),
         rejected=any(e.kind == "rejected" for e in events),
+        cancelled=any(e.kind == "cancelled" for e in events),
     )
 
 
@@ -201,8 +202,8 @@ def remind_missing_receipts(
     - après `author_days` jours sans justificatif : rappel à l'auteur ;
     - après `validator_days` jours : l'auteur à nouveau, et le valideur attendu (la finance si la
       dépense est déjà approuvée ; le Président et la finance si elle est bloquée).
-    Un seul mail par étape (table `expense_reminders`) ; rien pour une dépense refusée. Le mail
-    ne contient aucune donnée (modèle typé, lien vers Jini)."""
+    Un seul mail par étape (table `expense_reminders`) ; rien pour une dépense refusée ou
+    annulée. Le mail ne contient aucune donnée (modèle typé, lien vers Jini)."""
     sent = 0
     stages = (("validator", validator_days), ("author", author_days))
     with Session(engine) as db, db.begin():
@@ -223,7 +224,7 @@ def remind_missing_receipts(
         }
         for row in rows:
             current = as_policy(row, events[row.id])
-            if current.rejected:
+            if current.closed:
                 continue
             for stage, days in stages:
                 if row.submitted_at > at - timedelta(days=days) or (row.id, stage) in done:

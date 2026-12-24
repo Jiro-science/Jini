@@ -17,6 +17,8 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
+from jini.capital.notify import notify
+from jini.capital.service import holders
 from jini.company_settings.models import SettingChange
 from jini.company_settings.service import overrides
 from jini.config import Settings
@@ -24,6 +26,7 @@ from jini.db.session import db_session
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import request_anchor
+from jini.mail import JiniPath, NotificationTitle
 from jini.organisation.models import PersonProfile
 from jini.policies.settings import CATALOG, SettingKind, consistent, normalize, typed
 
@@ -185,4 +188,14 @@ def change_setting(
         ),
     )
     request_anchor(db, "setting.changed", instant)
+    if body.key == "capital_lift_objection_days":
+        # Le Président lève les oppositions et règle ce délai : les fondateurs doivent le savoir.
+        db.commit()
+        notify(
+            db,
+            request.app.state.mail_sender,
+            holders(db, instant).founders,
+            NotificationTitle.LIFT_OBJECTION_CHANGED,
+            path=JiniPath("/reglages"),
+        )
     return SettingSaved(key=body.key, value=value)

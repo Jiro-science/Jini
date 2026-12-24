@@ -34,5 +34,5 @@ def may_link(
         return block("Seule une souscription se rattache à une levée")
     expected = price_for(round_, shareholder_kind)
     if unit_price is None or unit_price != expected:
-        return block(f"Prix unitaire attendu pour cette levée : {expected}")
+        return block(f"Prix unitaire attendu pour cette levée : {expected}")
     return allow()

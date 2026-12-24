@@ -91,7 +91,7 @@ export default function Donut({
               strokeDashoffset={-(starts[i] ?? 0) * TURN}
               transform={`rotate(-90 ${CENTER} ${CENTER})`}
             >
-              <title>{`${s.label} : ${s.value}`}</title>
+              <title>{`${s.label} : ${s.value}`}</title>
             </circle>
           )
         })}

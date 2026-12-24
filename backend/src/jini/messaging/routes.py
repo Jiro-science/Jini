@@ -65,6 +65,7 @@ from jini.messaging.access import (
     locked_message,
     message,
     names,
+    one_line,
     refused,
     reveal,
     reveal_title,
@@ -247,6 +248,8 @@ class TeamOut(BaseModel):
     by_rule: list[uuid.UUID]
     can_change_rule: bool
     can_exclude: bool
+    # Ceux que la personne peut exclure : jamais le Président (RG-44).
+    excludable: list[uuid.UUID]
 
 
 class Overview(BaseModel):
@@ -532,7 +535,7 @@ def _fold(text: str) -> str:
 def _excerpt(text: str | None) -> str | None:
     if text is None:
         return None
-    line = " ".join(text.split())
+    line = one_line(text)
     return line if len(line) <= EXCERPT else line[: EXCERPT - 1] + "…"
 
 
@@ -754,6 +757,7 @@ def _team_out(
     departments: list[DepartmentOut],
 ) -> TeamOut:
     owners = [uid for uid, p in people.items() if policy.owns_team(p, team)]
+    can_exclude = (team.automatic or bool(team.excluded)) and policy.may_exclude(me, team).allowed
     return TeamOut(
         id=row.id,
         kind=team.kind,  # type: ignore[arg-type]
@@ -783,8 +787,14 @@ def _team_out(
             if policy.in_team(p, team) and policy.follows_rule(p, team)
         ],
         can_change_rule=policy.may_change_rule(me, team, None).allowed,
-        can_exclude=(team.automatic or bool(team.excluded))
-        and policy.may_exclude(me, team).allowed,
+        can_exclude=can_exclude,
+        excludable=[
+            uid
+            for uid, p in people.items()
+            if can_exclude
+            and policy.in_team(p, team)
+            and policy.may_be_excluded(p, me, team).allowed
+        ],
     )
 
 
@@ -1618,7 +1628,7 @@ def _keep(
         raise refused(422, "file_empty", "Fichier vide.")
     kind = detect(data)
     if kind is None:
-        raise refused(415, "file_type_refused", "Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX.")
+        raise refused(415, "file_type_refused", "Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX.")
     if kind is not announced:
         raise refused(415, "file_type_mismatch", "Le contenu ne correspond pas à l'extension.")
     at = now(request)

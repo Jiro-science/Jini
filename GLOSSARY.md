@@ -249,6 +249,8 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Consultation écrite | `written_resolution` |
 | Dépense, recette | `expense`, `revenue` |
 | Correction d'une dépense payée | `expense_correction` |
+| Annuler sa dépense (auteur) | `withdraw` |
+| Distribution corrigée ; elle en corrige une autre | `corrected` ; `corrects_id` |
 | Note de frais | `expense_claim` |
 | Engagement récurrent | `recurring_commitment` |
 | Rapprochement (bancaire) | `bank_reconciliation` |
@@ -286,7 +288,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 |---|---|
 | Mouvement de capital | souscription → `subscription` ; libération → `capital_payment` ; cession → `share_transfer` ; apport en numéraire → `cash_contribution` ; apport en nature → `in_kind_contribution` ; correction → `correction` |
 | Cession (étapes) | intention → `intent` ; inaliénabilité → `lock_up` ; agrément → `approval_clause` ; préemption → `pre_emption_right` ; expertise → `expert_valuation` ; sortie conjointe → `tag_along` ; acquéreur désigné → `buyer_designated` ; documents générés → `documents_generated` ; signé → `signed` ; proposé au registre → `register_proposed` ; en opposition → `in_objection` ; inscrit → `registered` ; formalités → `formalities` ; terminé → `completed` ; annulé → `cancelled` |
-| Dépense (validation) | brouillon → `draft` ; soumise → `submitted` ; validée → `approved` ; refusée → `rejected` ; bloquée → `blocked` |
+| Dépense (validation) | brouillon → `draft` ; soumise → `submitted` ; validée → `approved` ; refusée → `rejected` ; bloquée → `blocked` ; annulée par l'auteur → `cancelled` |
 | Dépense (paiement) | à payer → `to_pay` ; payée → `paid` ; en retard → `overdue` ; annulée → `cancelled` |
 | Paie (élément du mois) | prime → `bonus` ; heures supplémentaires → `overtime` ; absence → `absence` ; congé → `leave` ; avance → `advance` |
 | Contrat d'une personne | CDI → `permanent` ; CDD → `fixed_term` ; stage → `internship` ; autre → `other` |

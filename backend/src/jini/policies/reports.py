@@ -73,7 +73,7 @@ def may_report_now(
     effective, et pendant `window` après son effet ; ensuite, correction par le circuit 5.2."""
     if effective_at is None or now <= effective_at + window:
         return allow(frozenset())
-    return block("Délai de signalement écoulé : demandez une correction par le circuit du capital")
+    return block("Délai de signalement écoulé : demandez une correction par le circuit du capital")
 
 
 def followup_stage(

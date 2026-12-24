@@ -118,7 +118,7 @@ def may_propose(actor: uuid.UUID, parties: Iterable[uuid.UUID], holders: Holders
     if not eligible:
         return block("Aucune personne éligible pour proposer ce mouvement (finance ou Président)")
     if actor not in eligible:
-        return block("Seule la finance, non partie au mouvement, propose (recours : Président)")
+        return block("Seule la finance, non partie au mouvement, propose (recours : Président)")
     return allow(eligible)
 
 
@@ -182,7 +182,7 @@ def may_validate(
         return block("Ce mouvement n'attend plus de validation")
     eligible = eligible_validators(movement, holders)
     if not eligible:
-        return block("Aucun valideur éligible : mouvement bloqué, alerte envoyée")
+        return block("Aucun valideur éligible : mouvement bloqué, alerte envoyée")
     if actor not in eligible:
         return block("Validation réservée au Président (ou à la finance), ni auteur ni partie")
     return allow(eligible)
@@ -231,5 +231,5 @@ def may_amount(
         return allow()
     expected = abs(shares) * unit_price
     if amount != expected:
-        return block(f"Montant attendu : {expected}, pour {abs(shares)} actions à {unit_price}.")
+        return block(f"Montant attendu : {expected}, pour {abs(shares)} actions à {unit_price}.")
     return allow()

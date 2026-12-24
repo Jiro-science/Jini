@@ -179,7 +179,7 @@ def may_create_more(recent: int, limit: int) -> PolicyDecision:
     """Une équipe ou un canal ne se supprime jamais : leur nombre se borne à la création."""
     if recent < limit:
         return allow()
-    return block(f"Vous en avez déjà créé {limit} en 30 jours : réessayez plus tard")
+    return block(f"Vous en avez déjà créé {limit} en 30 jours : réessayez plus tard")
 
 
 def owns_team(person: Person, team: Team) -> bool:
@@ -191,6 +191,25 @@ def owns_team(person: Person, team: Team) -> bool:
     if team.kind == "company":
         return bool(person.roles & DIRECTION)
     return team.department in person.heads or bool(person.roles & (DIRECTION - {HEAD}))
+
+
+def same_channel_name(one: str, other: str) -> bool:
+    """Sans égard aux majuscules ni aux espaces : « Projets » et « projets  » se confondent."""
+    return " ".join(one.split()).casefold() == " ".join(other.split()).casefold()
+
+
+def may_name_channel(
+    person: Person, name: str, taken: Iterable[tuple[str, Conversation]]
+) -> PolicyDecision:
+    """Un nom par équipe, comme Teams, canaux fermés compris (RG-50). Un canal privé que la
+    personne ne connaît pas ne compte pas : le refus lui apprendrait qu'il existe (RG-43)."""
+    for other, conversation in taken:
+        known = may_read(person, conversation) or (
+            conversation.team is not None and owns_team(person, conversation.team)
+        )
+        if known and same_channel_name(name, other):
+            return block("Un canal de cette équipe porte déjà ce nom")
+    return allow()
 
 
 def may_read(person: Person, conversation: Conversation) -> bool:
@@ -222,11 +241,11 @@ def may_write(
     if conversation.kind == "direct" and (other is None or not may_contact(person, other)):
         return block("Vous ne pouvez plus écrire à cette personne")
     if conversation.team is not None and not conversation.team.active:
-        return block("Ce pôle est fermé : le canal se lit seulement")
+        return block("Ce pôle est fermé : le canal se lit seulement")
     if conversation.team is not None and conversation.team.closed:
-        return block("Cette équipe est fermée : elle se lit seulement")
+        return block("Cette équipe est fermée : elle se lit seulement")
     if conversation.closed:
-        return block("Ce canal est fermé : il se lit seulement")
+        return block("Ce canal est fermé : il se lit seulement")
     return allow()
 
 
@@ -342,7 +361,7 @@ def may_join_team(person: Person, team: Team | None = None) -> PolicyDecision:
     if not person.member:
         return block("Cette personne n'a pas accès à la messagerie")
     if team is not None and person.id in team.excluded:
-        return block("La direction a exclu cette personne : elle seule peut la réintégrer")
+        return block("La direction a exclu cette personne : elle seule peut la réintégrer")
     return allow()
 
 
@@ -377,7 +396,7 @@ def may_change_rule(
 def may_be_removed(person: Person, team: Team) -> PolicyDecision:
     """Partir, ou être retiré par un propriétaire. `person` : ses rôles en cours."""
     if person.id not in team.excluded and follows_rule(person, team):
-        return block("La règle de l'équipe y place cette personne : elle en sort avec la règle")
+        return block("La règle de l'équipe y place cette personne : elle en sort avec la règle")
     return allow()
 
 
@@ -394,8 +413,10 @@ def may_exclude(person: Person, team: Team) -> PolicyDecision:
 def may_be_excluded(person: Person, by: Person, team: Team) -> PolicyDecision:
     if person.id == by.id:
         return block("On ne s'exclut pas soi-même")
+    if PRESIDENT in person.roles:
+        return block("Personne n'exclut le Président d'une équipe automatique")
     if not team.automatic or not follows_rule(person, team):
-        return block("La règle ne place pas cette personne ici : un propriétaire la retire")
+        return block("La règle ne place pas cette personne ici : un propriétaire la retire")
     return allow()
 
 

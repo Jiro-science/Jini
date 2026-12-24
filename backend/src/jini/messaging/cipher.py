@@ -29,11 +29,11 @@ def parse_keys(raw: str) -> dict[int, bytes]:
     for part in raw.split(","):
         number, separator, secret = part.strip().partition(":")
         if not separator or not number.isdigit() or not 1 <= int(number) <= 0xFFFF:
-            raise ValueError("JINI_MESSAGE_KEYS : attendu « 1:secret,2:secret »")
+            raise ValueError("JINI_MESSAGE_KEYS : attendu « 1:secret,2:secret »")
         if len(secret) < MIN_SECRET:
-            raise ValueError("JINI_MESSAGE_KEYS : un secret a au moins 32 caractères")
+            raise ValueError("JINI_MESSAGE_KEYS : un secret a au moins 32 caractères")
         if int(number) in keys:
-            raise ValueError("JINI_MESSAGE_KEYS : version en double")
+            raise ValueError("JINI_MESSAGE_KEYS : version en double")
         keys[int(number)] = HKDF(
             algorithm=hashes.SHA256(), length=32, salt=None, info=b"jini-messages"
         ).derive(secret.encode())

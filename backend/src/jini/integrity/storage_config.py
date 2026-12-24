@@ -25,7 +25,7 @@ ALREADY_THERE = {"BucketAlreadyOwnedByYou", "BucketAlreadyExists"}
 
 def configure_bucket(settings: Settings) -> None:
     if settings.environment not in ("local", "ci"):
-        raise RuntimeError("Bucket des ancrages : configuré chez l'hébergeur hors local et CI")
+        raise RuntimeError("Bucket des ancrages : configuré chez l'hébergeur hors local et CI")
     client = s3_client(settings)
     bucket = settings.anchor_s3_bucket
     try:
@@ -54,7 +54,7 @@ def configure_files_bucket(settings: Settings, bucket: str | None = None) -> Non
     """Bucket privé sans verrou : fichiers (#21) ; sauvegardes en local (#25, avec le même
     stockage et les mêmes identifiants ; sur un serveur, R2 et Scaleway, ADR-0027)."""
     if settings.environment not in ("local", "ci"):
-        raise RuntimeError("Bucket des fichiers : configuré chez l'hébergeur hors local et CI")
+        raise RuntimeError("Bucket des fichiers : configuré chez l'hébergeur hors local et CI")
     client = make_client(
         settings.files_s3_endpoint,
         settings.files_s3_region,
@@ -64,7 +64,7 @@ def configure_files_bucket(settings: Settings, bucket: str | None = None) -> Non
     )
     try:
         client.create_bucket(Bucket=bucket or settings.files_s3_bucket)
-        logger.info("Bucket privé créé : %s", bucket or settings.files_s3_bucket)
+        logger.info("Bucket privé créé : %s", bucket or settings.files_s3_bucket)
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") not in ALREADY_THERE:
             raise

@@ -18,8 +18,9 @@ const STATUS: Record<ExpenseItem['status'], State> = {
   blocked: {
     label: 'Bloquée',
     tone: 'ko',
-    detail: 'Personne ne peut la valider : une alerte a été envoyée.',
+    detail: 'Personne ne peut la valider : une alerte a été envoyée.',
   },
+  cancelled: { label: 'Annulée', tone: '' },
 }
 
 const PAYMENT: Record<NonNullable<ExpenseItem['payment_status']>, State> = {
@@ -34,7 +35,7 @@ const PAYMENT: Record<NonNullable<ExpenseItem['payment_status']>, State> = {
   blocked: {
     label: 'Paiement bloqué',
     tone: 'ko',
-    detail: 'Personne ne peut la payer : une alerte a été envoyée.',
+    detail: 'Personne ne peut la payer : une alerte a été envoyée.',
   },
 }
 
@@ -51,21 +52,23 @@ export function expenseFailure(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'department_refused') return 'Vous ne saisissez que pour votre pôle.'
     if (error.code === 'expense_in_future') return 'Une dépense ne peut pas être datée du futur.'
-    if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
+    if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
     if (error.code === 'category_exists') return 'Cette catégorie existe déjà.'
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'expense_paid_on_future')
       return 'La date de paiement ne peut pas être dans le futur.'
+    if (error.code === 'expense_cancelled_refused')
+      return 'Trop tard : cette dépense est déjà validée, refusée ou annulée.'
     if (error.code === 'expense_correction_same') return 'Ce montant est déjà celui de la dépense.'
     if (error.code === 'expense_correction_refused')
       return 'Cette correction est déjà décidée, ou une autre attend le Président.'
     if (error.status === 409)
-      return 'Paiement déjà réglé : une erreur se corrige par une écriture liée.'
+      return 'Paiement déjà réglé : une erreur se corrige par une écriture liée.'
     if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
-    if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
+    if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
     if (error.status === 403) return "Cette action n'est pas ouverte pour vous."
-    if (error.status === 422) return 'Vérifiez les champs : un texte est trop court ou vide.'
+    if (error.status === 422) return 'Vérifiez les champs : un texte est trop court ou vide.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }

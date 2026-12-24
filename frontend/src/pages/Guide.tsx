@@ -57,7 +57,7 @@ export default function Guide() {
       {state.type === 'ready' && (
         <>
           <SearchBox
-            label="Chercher : dépense, signer, photo…"
+            label="Chercher : dépense, signer, photo…"
             value={query}
             onChange={setQuery}
             testId="guide-search"

@@ -1,5 +1,6 @@
 """Dépenses (SPEC §6.C, §5.3) : saisie, périmètre, circuit, refus motivé, chaîne, notifications."""
 
+import threading
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -927,3 +928,61 @@ def test_simultaneous_decisions_and_payments_leave_one(office: Office) -> None:
     sent = together(lambda: _correct(office, team.finance, expense, "9000"))
     assert [r.status_code < 300 for r in sent].count(True) == 1, [r.text for r in sent]
     assert all(r.status_code < 500 for r in sent)
+
+
+def test_the_author_cancels_before_the_validation(
+    office: Office, application: Any, migrator_engine: Engine
+) -> None:
+    team = office.team
+    expense = office.submit(team.employee).json()
+    assert expense["can_withdraw"] is True
+    path = expense["id"]
+    # Un pourquoi, et l'auteur seulement ; pour qui ne la voit pas, elle n'existe pas.
+    assert office.act(team.employee, path, "withdraw", " ").status_code == 422
+    for sub in (office.head, team.finance, team.president):
+        assert _code(office.act(sub, path, "withdraw", "Erreur")) == "expense_cancelled_refused"
+    assert office.act(office.other, path, "withdraw", "Erreur").status_code == 404
+
+    done = office.act(team.employee, path, "withdraw", "Saisie en double")
+    assert done.status_code == 200, done.text
+    seen = done.json()
+    assert (seen["status"], seen["payment_status"]) == ("cancelled", None)
+    assert seen["cancel_reason"] == "Saisie en double" and seen["can_withdraw"] is False
+    # Plus rien ne l'attend : ni validation, ni paiement, ni justificatif, ni tâche.
+    assert path in office.ids(team.employee)
+    assert office.act(office.head, path, "approve").status_code == 403
+    assert office.act(team.employee, path, "withdraw", "Encore").status_code == 403
+    assert _pay(office, team.finance, path).status_code == 403
+    for sub in (team.employee, office.head, team.finance):
+        tasks = team.as_(sub)[0].get("/api/todo").json()["tasks"]
+        assert path not in {t["resource_id"] for t in tasks}
+    with migrator_engine.connect() as c:
+        event = c.execute(
+            text(
+                "SELECT rationale, chain FROM jini.audit_events "
+                "WHERE resource_id = :e AND action = 'expense.withdrawn'"
+            ),
+            {"e": path},
+        ).one()
+    assert (event.rationale, event.chain) == ("Saisie en double", "validations")
+
+
+def test_a_validated_expense_is_no_longer_the_authors_to_cancel(office: Office) -> None:
+    expense = office.submit(office.team.employee).json()["id"]
+    office.act(office.head, expense, "approve")
+    late = office.act(office.team.employee, expense, "withdraw", "Trop tard")
+    assert _code(late) == "expense_cancelled_refused"
+
+
+def test_a_validation_and_a_cancellation_do_not_both_pass(office: Office) -> None:
+    expense = office.submit(office.team.employee).json()["id"]
+    office.team.as_(office.head), office.team.as_(office.team.employee)
+    gestures = iter([(office.head, "approve", None), (office.team.employee, "withdraw", "Erreur")])
+    lock = threading.Lock()
+
+    def one() -> Any:
+        with lock:
+            sub, action, reason = next(gestures)
+        return office.act(sub, expense, action, reason)
+
+    assert sorted(r.status_code for r in together(one, times=2)) == [200, 403]

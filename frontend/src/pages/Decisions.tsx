@@ -48,18 +48,18 @@ type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; 
 // finance, à la confirmation du Président. Effet possible : lever ou annuler un mouvement de capital
 // suspendu par une opposition.
 
-const LIFTED = "Un nouveau délai d'opposition s'ouvre ; les fondateurs sont prévenus."
+const LIFTED = "Un nouveau délai d'opposition s'ouvre ; les fondateurs sont prévenus."
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'decision_in_future') return 'Une décision ne peut pas être datée du futur.'
     if (error.code === 'movement_not_suspended') return "Ce mouvement n'est pas suspendu."
     if (error.code === 'target_not_suspended') return "Cet élément n'est pas suspendu."
     if (error.code === 'department_required') return 'Un responsable de pôle a un pôle.'
     if (error.status === 403)
-      return 'Le Président ou la finance inscrivent (la présidence : un fondateur).'
+      return 'Le Président ou la finance inscrivent (la présidence : un fondateur).'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -100,14 +100,14 @@ async function load(signal?: AbortSignal) {
       .map((c) => ({
         type: 'statutory_change' as const,
         id: c.id,
-        label: `${statuteLabel(c.key)} : ${c.value}`,
+        label: `${statuteLabel(c.key)} : ${c.value}`,
       })),
     ...(dividends?.distributions ?? [])
       .filter((d) => d.status === 'suspended')
       .map((d) => ({
         type: 'dividend_distribution' as const,
         id: d.id,
-        label: `Dividendes ${d.fiscal_year} : ${formatXaf(d.amount_xaf)}`,
+        label: `Dividendes ${d.fiscal_year} : ${formatXaf(d.amount_xaf)}`,
       })),
   ]
   return {
@@ -236,7 +236,7 @@ export default function Decisions() {
                   [
                     'Se rattache à',
                     (d.links ?? [])
-                      .map((l) => `${DECISION_LINKS[l.target_type] ?? ''} : ${l.label}`)
+                      .map((l) => `${DECISION_LINKS[l.target_type] ?? ''} : ${l.label}`)
                       .join(', '),
                   ],
                   ['Effet', effects(d)],
@@ -257,18 +257,18 @@ export default function Decisions() {
                 <div className="tags">
                   {(d.appointments ?? []).map((a, index) => (
                     <span key={index} className="pill info" data-testid="decision-appointment">
-                      {a.kind === 'appoint' && `${a.person} : ${functionLabel(a.function ?? '')}`}
+                      {a.kind === 'appoint' && `${a.person} : ${functionLabel(a.function ?? '')}`}
                       {a.kind === 'end_function' &&
-                        `${a.person} : fin de ${functionLabel(a.function ?? '')}`}
+                        `${a.person} : fin de ${functionLabel(a.function ?? '')}`}
                       {a.kind === 'grant_capacity' &&
-                        `${a.person} : ${capacityLabel(a.capacity ?? '')}`}
+                        `${a.person} : ${capacityLabel(a.capacity ?? '')}`}
                       {a.kind === 'end_capacity' &&
-                        `${a.person} : fin de la qualité ${capacityLabel(a.capacity ?? '')}`}
+                        `${a.person} : fin de la qualité ${capacityLabel(a.capacity ?? '')}`}
                     </span>
                   ))}
                   {(d.rights ?? []).map((r, index) => (
                     <span key={`r-${index}`} className="pill info" data-testid="decision-right">
-                      {r.granted ? 'Donne' : 'Retire'} à {roleLabel(r.role)} :{' '}
+                      {r.granted ? 'Donne' : 'Retire'} à {roleLabel(r.role)} :{' '}
                       {PERMISSION_LABELS[r.permission] ?? r.permission}
                     </span>
                   ))}
@@ -415,7 +415,7 @@ function RecordForm({
           required
           minLength={3}
           maxLength={200}
-          placeholder="Ex. : achat de deux véhicules"
+          placeholder="Ex. : achat de deux véhicules"
           value={form.title}
           onChange={(e) => set('title')(e.target.value)}
           name="title"
@@ -441,7 +441,7 @@ function RecordForm({
         onChange={set('decided_on')}
       />
       <small>
-        Pas de donnée personnelle inutile : ce texte est conservé dans le journal d'audit chaîné.
+        Pas de donnée personnelle inutile : ce texte est conservé dans le journal d'audit chaîné.
       </small>
       <DecisionDetails people={people} value={details} onChange={setDetails} />
       {suspended.length > 0 && (
@@ -511,7 +511,7 @@ function RecordForm({
       <fieldset className="appointments" data-testid="decision-appointments">
         <legend>Fonctions et qualités prévues par la décision</legend>
         <small>
-          La présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les
+          La présidence est inscrite par un fondateur et confirmée par un autre fondateur ; les
           autres décisions inscrites par la finance attendent le Président.
         </small>
         {appointments.map((a, index) => (
@@ -665,7 +665,7 @@ function RecordForm({
         </fieldset>
       )}
       <FormFoot
-        outcome="Inscrite par le Président, elle prend effet tout de suite ; par la finance, à sa confirmation."
+        outcome="Inscrite par le Président, elle prend effet tout de suite ; par la finance, à sa confirmation."
         submit="Inscrire la décision"
         testId="decision-submit"
       />

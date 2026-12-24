@@ -21,8 +21,8 @@ function message(error: unknown): string {
     if (error.code === 'signature_not_your_turn')
       return 'Ce n’est pas encore votre tour, ou la demande n’est plus en cours.'
     if (error.code === 'signature_document_changed')
-      return 'Le document a changé depuis votre lecture : rechargez la page.'
-    if (error.status === 429) return 'Trop de tentatives : patientez quelques minutes.'
+      return 'Le document a changé depuis votre lecture : rechargez la page.'
+    if (error.status === 429) return 'Trop de tentatives : patientez quelques minutes.'
     if (error.status === 404) return 'Lien inconnu.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -137,7 +137,7 @@ export default function ExternalSign({ token }: { token: string }) {
             <div className="form">
               {codeInput}
               <label>
-                Pourquoi refusez-vous ?
+                Pourquoi refusez-vous ?
                 <input value={reason} onChange={(e) => setReason(e.target.value)} />
               </label>
               <div className="actions">

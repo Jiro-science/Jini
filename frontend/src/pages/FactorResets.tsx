@@ -23,10 +23,10 @@ const METHOD: Record<string, string> = { in_person: 'En face à face', video: 'E
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'accounts_unavailable')
-      return 'Zitadel n’a pas tout débloqué. Rien n’est annoncé comme fait : réessayez.'
-    if (error.status === 422) return 'Vérifiez les champs : la personne et ce qu’elle a perdu.'
+      return 'Zitadel n’a pas tout débloqué. Rien n’est annoncé comme fait : réessayez.'
+    if (error.status === 422) return 'Vérifiez les champs : la personne et ce qu’elle a perdu.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -71,7 +71,7 @@ export default function FactorResets() {
       <PageHeader
         title="Débloquer un compte"
         help={<Help section="reinitialisations" />}
-        lead="Pour une personne qui a perdu toutes ses passkeys : vérifiez que c’est bien elle, puis débloquez-la."
+        lead="Pour une personne qui a perdu toutes ses passkeys : vérifiez que c’est bien elle, puis débloquez-la."
         action={
           state.type === 'ready' &&
           state.list.people.length > 0 && (

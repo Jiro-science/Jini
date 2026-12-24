@@ -405,7 +405,7 @@ export function CheckList({
         <input
           type="search"
           placeholder="Chercher"
-          aria-label={`Chercher : ${legend}`}
+          aria-label={`Chercher : ${legend}`}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

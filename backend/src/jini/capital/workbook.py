@@ -115,7 +115,7 @@ class Table:
             computed = sum((v for v in values if v is not None), Decimal(0))
             if computed != expected:
                 found.append(
-                    f"{self.sheet} : la somme de « {column} » ({computed}) ne correspond pas "
+                    f"{self.sheet} : la somme de « {column} » ({computed}) ne correspond pas "
                     f"au total du fichier ({expected})"
                 )
         return found
@@ -156,7 +156,7 @@ def read_tables(data: bytes, keywords: set[str]) -> tuple[list[Table], list[str]
     problems: list[str] = []
     try:
         if len(workbook.worksheets) > MAX_SHEETS:
-            problems.append(f"Plus de {MAX_SHEETS} feuilles : seules les premières sont lues")
+            problems.append(f"Plus de {MAX_SHEETS} feuilles : seules les premières sont lues")
         for sheet in workbook.worksheets[:MAX_SHEETS]:
             grid: list[list[object]] = [list(row) for row in sheet.iter_rows(values_only=True)]
             tables += _tables_of(sheet.title, grid, keywords)
@@ -186,7 +186,7 @@ def _tables_of(name: str, grid: list[list[object]], keywords: set[str]) -> list[
             if first.startswith("total"):
                 table.total = values
             elif len(table.rows) >= MAX_ROWS:
-                table.problems.append(f"{name} : plus de {MAX_ROWS} lignes, tableau tronqué")
+                table.problems.append(f"{name} : plus de {MAX_ROWS} lignes, tableau tronqué")
                 break
             else:
                 table.rows.append((index + 1, values))

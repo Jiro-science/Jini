@@ -39,6 +39,11 @@ class DividendDistribution(Base):
             name="amounts_valid",
         ),
         CheckConstraint("rule IN ('pro_rata_shares', 'pro_rata_paid_capital')", name="rule_known"),
+        CheckConstraint(
+            "(corrects_id IS NULL) = (correction_reason IS NULL) AND corrects_id <> id "
+            "AND char_length(correction_reason) BETWEEN 3 AND 500",
+            name="correction_whole",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -58,6 +63,12 @@ class DividendDistribution(Base):
     rule: Mapped[str] = mapped_column(String(32))
     proposed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Correction liée d'une distribution effective, avec son pourquoi (RG-51).
+    corrects_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jini.dividend_distributions.id", name="fk_dividend_distributions_corrects"),
+        index=True,
+    )
+    correction_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class DividendLine(Base):

@@ -85,7 +85,7 @@ def test_notification_arrives_in_mailpit(mailpit_sender: SmtpSender) -> None:
     )
 
     received = _single_received(recipient)
-    assert received["Subject"] == "Jini : Message d'essai de Jini"
+    assert received["Subject"] == "Jini : Message d'essai de Jini"
     assert received["From"] == {"Name": "", "Address": "noreply@taxipay-gabon.ga"}
 
 

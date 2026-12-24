@@ -158,7 +158,7 @@ def test_the_profile_card_says_no_more_than_the_directory(
     _department(migrator_engine, team.employee, team.founder)
     mine = _create(chat, team.finance, team.employee, team.president)
     both = _channel(chat, team.finance, mine["id"], team.employee)
-    without_me = _channel(chat, team.finance, mine["id"], team.president)
+    without_me = _channel(chat, team.finance, mine["id"], team.president, name="Autre")
     group = chat.group(team.employee, team.finance)
     alone = chat.group(team.employee, team.founder)
 

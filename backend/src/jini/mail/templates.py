@@ -36,9 +36,9 @@ class NotificationTitle(StrEnum):
     TEST = "Message d'essai de Jini"
     BOOTSTRAP_CONTESTED = "L'initialisation de Jini a été contestée"
     # Écart entre les chaînes et leurs ancrages (ADR-0025) : examen par deux fondateurs (§10.4).
-    INTEGRITY_ALERT = "Alerte d'intégrité : un écart a été détecté dans Jini"
+    INTEGRITY_ALERT = "Alerte d'intégrité : un écart a été détecté dans Jini"
     # Personne d'éligible pour valider un mouvement de capital (§5.1) : blocage et alerte.
-    CAPITAL_BLOCKED = "Un mouvement de capital est bloqué : personne ne peut le valider"
+    CAPITAL_BLOCKED = "Un mouvement de capital est bloqué : personne ne peut le valider"
     # Signalement à traiter (§5.6) et lignes à vérifier (D20).
     REPORT_ASSIGNED = "Un signalement sur le capital vous est confié"
     CAPITAL_LINES_TO_VERIFY = "Des lignes du capital attendent votre vérification"
@@ -47,17 +47,17 @@ class NotificationTitle(StrEnum):
     CAPITAL_OBJECTION_OPEN = "Un mouvement de capital validé est ouvert à l'opposition"
     # Dépenses (§5.3) : à valider, ou bloquée faute de valideur éligible.
     EXPENSE_TO_VALIDATE = "Une dépense attend votre validation"
-    EXPENSE_BLOCKED = "Une dépense est bloquée : personne ne peut la valider"
+    EXPENSE_BLOCKED = "Une dépense est bloquée : personne ne peut la valider"
     EXPENSE_RECEIPT_MISSING = "Un justificatif de dépense manque"
     # Paiement par la finance (§6.C) : à payer, ou bloqué faute de payeur éligible.
     EXPENSE_TO_PAY = "Une dépense approuvée attend son paiement"
-    EXPENSE_PAYMENT_BLOCKED = "Une dépense approuvée est bloquée : personne ne peut la payer"
+    EXPENSE_PAYMENT_BLOCKED = "Une dépense approuvée est bloquée : personne ne peut la payer"
     # Dépense payée au mauvais montant (ADR-0055) : le Président valide la correction.
     EXPENSE_CORRECTION_TO_VALIDATE = "Une correction de dépense attend votre validation"
     # Moyen de remboursement modifié : l'employé et la finance sont prévenus (fraude au RIB).
     PAYOUT_CHANGED = "Un moyen de remboursement a été modifié dans Jini"
     # Engagement récurrent (§6.D) : le référent confirme avant la date limite de résiliation.
-    COMMITMENT_STILL_USEFUL = "Un engagement arrive à renouvellement : toujours utile ?"
+    COMMITMENT_STILL_USEFUL = "Un engagement arrive à renouvellement : toujours utile ?"
     # Montant corrigé après coup (RG-15, #213) : ni le montant ni l'engagement dans le mail.
     COMMITMENT_EXPENSES_OUTDATED = "Des dépenses portent l'ancien montant d'un engagement"
     # Budget mensuel d'un pôle (§6.C) : 80 % atteints, puis dépassé.
@@ -73,11 +73,11 @@ class NotificationTitle(StrEnum):
     MONTHLY_REPORT = "Le rapport mensuel de TaxiPay est disponible dans Jini"
     # Registre des décisions (§5.4, #18) : à confirmer, ou bloquée faute de personne éligible.
     DECISION_TO_CONFIRM = "Une décision inscrite au registre attend votre confirmation"
-    DECISION_BLOCKED = "Une décision est bloquée : personne ne peut la confirmer"
+    DECISION_BLOCKED = "Une décision est bloquée : personne ne peut la confirmer"
     # Audit F3 : un employé inscrit par l'administrateur technique.
     EMPLOYEE_REGISTERED = "Un employé a été inscrit dans Jini"
     # Audit E4 : l'auteur se nomme lui-même, ou un rôle sensible change (porteur, 22/12/2026).
-    DECISION_SENSITIVE = "Une décision du registre change un rôle sensible : à vérifier"
+    DECISION_SENSITIVE = "Une décision du registre change un rôle sensible : à vérifier"
     # Coffre-fort (§6.F) : un document arrive à échéance, ou est échu.
     VAULT_EXPIRING = "Un document du coffre-fort arrive à échéance"
     VAULT_EXPIRED = "Un document du coffre-fort est arrivé à échéance"
@@ -89,8 +89,11 @@ class NotificationTitle(StrEnum):
     SIGNATURE_TO_SIGN = "Un document vous attend pour signature dans Jini"
     SIGNATURE_DECLINED = "Une demande de signature a été refusée"
     SIGNATURE_COMPLETED = "Un document a été signé par tous ses signataires"
-    SIGNATURE_REMINDER = "Rappel : un document attend une signature avant son échéance"
+    SIGNATURE_REMINDER = "Rappel : un document attend une signature avant son échéance"
     SIGNATURE_EXPIRED = "Une demande de signature est arrivée à échéance sans être terminée"
+    # Délai après la levée d'une opposition changé par le Président (RG-53) : le pourquoi est dans
+    # Jini, jamais dans le mail (ADR-0008).
+    LIFT_OBJECTION_CHANGED = "Le délai d'opposition après une levée a changé : voir le pourquoi"
     # Inscription (#19) : un compte attend une décision pour recevoir une qualité.
     SIGNUP_PENDING = "Une personne s'est inscrite et attend une décision"
     # Déblocage d'une personne (ADR-0052, #70) : tous les fondateurs sont prévenus (sans nom).
@@ -106,7 +109,7 @@ class MailTemplate:
         for field_name in fields(self):
             expected = types[field_name.name]
             if not isinstance(getattr(self, field_name.name), expected):
-                raise ValueError(f"Variable « {field_name.name} » : {expected.__name__} attendu")
+                raise ValueError(f"Variable « {field_name.name} » : {expected.__name__} attendu")
 
     def render(self, settings: Settings, recipients: tuple[str, ...]) -> MailMessage:
         raise NotImplementedError
@@ -126,11 +129,11 @@ class NotificationAction(MailTemplate):
     def render(self, settings: Settings, recipients: tuple[str, ...]) -> MailMessage:
         text = (
             f"Bonjour,\n\n{self.title.value}.\n\n"
-            f"Ouvrir dans Jini : {_link(settings, self.path)}\n\n"
-            "Ce message ne contient aucune donnée : connectez-vous à Jini pour voir le détail.\n"
+            f"Ouvrir dans Jini : {_link(settings, self.path)}\n\n"
+            "Ce message ne contient aucune donnée : connectez-vous à Jini pour voir le détail.\n"
             f"{FOOTER}"
         )
-        return MailMessage(recipients, f"Jini : {self.title.value}", text)
+        return MailMessage(recipients, f"Jini : {self.title.value}", text)
 
 
 @dataclass(frozen=True)
@@ -148,22 +151,22 @@ class AccountInvitation(MailTemplate):
         text = (
             "Bonjour,\n\n"
             "Un compte Jini, l'outil interne de TaxiPay, a été créé pour vous.\n"
-            f"Pour l'activer, ouvrez ce lien : {link}\n\n"
-            "Sur la page qui s'ouvre, choisissez « Passkey » plutôt que « Mot de passe » :\n"
+            f"Pour l'activer, ouvrez ce lien : {link}\n\n"
+            "Sur la page qui s'ouvre, choisissez « Passkey » plutôt que « Mot de passe » :\n"
             "votre empreinte, votre visage ou le code de votre appareil suffiront ensuite pour\n"
-            "vous connecter. Préférez la passkey de votre téléphone : si l'ordinateur affiche\n"
+            "vous connecter. Préférez la passkey de votre téléphone : si l'ordinateur affiche\n"
             "un QR code, scannez-le avec votre téléphone. N'enregistrez pas de passkey sur un\n"
             "ordinateur partagé.\n\n"
             "Si vous êtes fondateur, Président, à la finance ou administrateur technique, la\n"
-            "passkey est obligatoire : Jini l'exigera avant d'ouvrir vos accès. Vous pouvez\n"
+            "passkey est obligatoire : Jini l'exigera avant d'ouvrir vos accès. Vous pouvez\n"
             "en ajouter d'autres sur vos autres appareils (ordinateur personnel, clé de\n"
-            "sécurité) : si vous perdez le premier, elles vous permettront encore de vous\n"
+            "sécurité) : si vous perdez le premier, elles vous permettront encore de vous\n"
             "connecter. Sans elles, il faudra un déblocage confirmé par deux personnes.\n\n"
-            "Ce lien vous est personnel : ne le transférez à personne. Si vous n'attendiez pas\n"
+            "Ce lien vous est personnel : ne le transférez à personne. Si vous n'attendiez pas\n"
             "ce message, ignorez-le.\n"
             f"{FOOTER}"
         )
-        return MailMessage(recipients, "Jini : activez votre compte", text)
+        return MailMessage(recipients, "Jini : activez votre compte", text)
 
 
 @dataclass(frozen=True)
@@ -181,15 +184,15 @@ class FactorRecovery(MailTemplate):
             "Bonjour,\n\n"
             "Vos moyens de connexion à Jini ont été réinitialisés, après la vérification de\n"
             "votre identité. Vos sessions ouvertes ont été fermées.\n\n"
-            f"Choisissez un nouveau mot de passe : {link}\n\n"
+            f"Choisissez un nouveau mot de passe : {link}\n\n"
             "Connectez-vous ensuite à Jini, puis enregistrez une nouvelle passkey dans\n"
             "« Mon compte », de préférence sur votre téléphone. Pour un rôle sensible, vos accès\n"
             "s'ouvrent dès que la passkey est enregistrée.\n\n"
-            "Ce lien vous est personnel : ne le transférez à personne. Si vous n'avez pas\n"
+            "Ce lien vous est personnel : ne le transférez à personne. Si vous n'avez pas\n"
             "demandé cette réinitialisation, prévenez aussitôt le Président.\n"
             f"{FOOTER}"
         )
-        return MailMessage(recipients, "Jini : vos moyens de connexion ont été réinitialisés", text)
+        return MailMessage(recipients, "Jini : vos moyens de connexion ont été réinitialisés", text)
 
 
 @dataclass(frozen=True)
@@ -204,15 +207,15 @@ class IntegrityAnchor(MailTemplate):
     def render(self, settings: Settings, recipients: tuple[str, ...]) -> MailMessage:
         text = (
             "Bonjour,\n\n"
-            f"Ancrage d'intégrité de Jini, chaîne « {self.chain.value} » :\n"
+            f"Ancrage d'intégrité de Jini, chaîne « {self.chain.value} » :\n"
             f"  date (UTC)  : {self.timestamp.text()}\n"
             f"  entrée n°   : {self.sequence.value}\n"
             f"  empreinte   : {self.digest.value}\n\n"
-            "Conservez ce message : il permet de vérifier, hors du serveur, que l'historique de\n"
+            "Conservez ce message : il permet de vérifier, hors du serveur, que l'historique de\n"
             "Jini n'a pas été modifié.\n"
             f"{FOOTER}"
         )
-        subject = f"Jini : ancrage d'intégrité ({self.chain.value}, n° {self.sequence.value})"
+        subject = f"Jini : ancrage d'intégrité ({self.chain.value}, n° {self.sequence.value})"
         return MailMessage(recipients, subject, text)
 
 
@@ -227,13 +230,13 @@ class ExternalSignatureCode(MailTemplate):
     def render(self, settings: Settings, recipients: tuple[str, ...]) -> MailMessage:
         text = (
             "Bonjour,\n\n"
-            f"Votre code pour signer un document dans Jini : {self.code.value}\n"
+            f"Votre code pour signer un document dans Jini : {self.code.value}\n"
             f"Il est valable {self.validity.value} minutes et ne sert qu'une fois.\n"
-            f"Page de signature : {_link(settings, self.path)}\n\n"
+            f"Page de signature : {_link(settings, self.path)}\n\n"
             "Ne communiquez ce code à personne. Si vous n'attendiez pas ce message, ignorez-le.\n"
             f"{FOOTER}"
         )
-        return MailMessage(recipients, "Jini : votre code de signature", text)
+        return MailMessage(recipients, "Jini : votre code de signature", text)
 
 
 @dataclass(frozen=True)
@@ -249,13 +252,13 @@ class SignedDocumentCopy(MailTemplate):
         text = (
             "Bonjour,\n\n"
             "Vous trouverez en pièces jointes le document signé et son certificat de preuve.\n"
-            f"Code de vérification : {self.verification.value}\n"
-            f"Vérifier l'authenticité : {_link(settings, self.verification_path)}\n\n"
+            f"Code de vérification : {self.verification.value}\n"
+            f"Vérifier l'authenticité : {_link(settings, self.verification_path)}\n\n"
             f"{FOOTER}"
         )
         return MailMessage(
             recipients,
-            "Jini : copie du document signé",
+            "Jini : copie du document signé",
             text,
             attachments=(self.document, self.certificate),
         )

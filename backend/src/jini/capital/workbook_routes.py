@@ -313,7 +313,7 @@ def commit(
     for line in plan:
         if not line.ready:
             raise _refused(
-                422, "import_line_problem", f"{line.sheet}, ligne {line.line} : {line.blocking[0]}"
+                422, "import_line_problem", f"{line.sheet}, ligne {line.line} : {line.blocking[0]}"
             )
     record = CapitalImport(
         file_id=body.file_id,
@@ -340,7 +340,7 @@ def commit(
         for part in line.subscribe:
             if shareholder_id is None or settings.occurred_on is None:  # exclu par le plan
                 raise _refused(422, "import_line_problem", "Ligne incomplète.")
-            why = f"Import du classeur, {line.sheet} ligne {line.line} : {body.rationale}"[:500]
+            why = f"Import du classeur, {line.sheet} ligne {line.line} : {body.rationale}"[:500]
             subscription, is_blocked = _movement(
                 request,
                 db,

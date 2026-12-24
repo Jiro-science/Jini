@@ -120,7 +120,7 @@ export default function NewConversation({
   const plural = chosen.length > 1 ? 's' : ''
   const outcome = {
     people: blocked
-      ? "Ajoutez quelqu'un d'autre : vous ne pouvez pas lui écrire seul à seul."
+      ? "Ajoutez quelqu'un d'autre : vous ne pouvez pas lui écrire seul à seul."
       : group
         ? `Un groupe de ${chosen.length + 1} personnes, vous compris.`
         : only
@@ -201,7 +201,7 @@ export default function NewConversation({
                 {
                   value: 'private',
                   label: 'Personnes choisies',
-                  help: "Canal privé ; les propriétaires de l'équipe voient son nom, pas ses messages",
+                  help: "Canal privé ; les propriétaires de l'équipe voient son nom, pas ses messages",
                 },
               ]}
               value={secret ? 'private' : 'open'}
@@ -266,7 +266,7 @@ export default function NewConversation({
             <input
               maxLength={80}
               value={name}
-              placeholder="Ex. : Lancement Port-Gentil"
+              placeholder="Ex. : Lancement Port-Gentil"
               onChange={(event) => setName(event.target.value)}
               name="conversation-name"
               autoComplete="off"

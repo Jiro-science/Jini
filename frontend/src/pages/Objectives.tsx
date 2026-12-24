@@ -61,9 +61,9 @@ const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 's
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'objective_status_refused')
-      return 'Statut impossible : abandon motivé ; un objectif atteint ou abandonné est figé.'
+      return 'Statut impossible : abandon motivé ; un objectif atteint ou abandonné est figé.'
     if (error.status === 403) return 'Seuls le porteur et les pôles concernés modifient.'
-    if (error.status === 422) return 'Vérifiez les champs : intitulé et pourquoi.'
+    if (error.status === 422) return 'Vérifiez les champs : intitulé et pourquoi.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -350,7 +350,7 @@ function Objective({
             {o.history.map((h, index) => (
               <li key={index}>
                 <strong>
-                  {h.item ? `${h.item} : ` : ''}
+                  {h.item ? `${h.item} : ` : ''}
                   {OBJECTIVE_LABELS[h.value] ?? h.value}
                 </strong>
                 <small>
@@ -439,7 +439,7 @@ function CreateForm({
           name="title"
           required
           minLength={3}
-          placeholder="Ex. : ouvrir une station à Port-Gentil"
+          placeholder="Ex. : ouvrir une station à Port-Gentil"
           value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
           data-first
@@ -447,7 +447,7 @@ function CreateForm({
       </label>
       <Why
         label="Pourquoi (impact attendu)"
-        placeholder="Ex. : doubler nos courses dans la ville"
+        placeholder="Ex. : doubler nos courses dans la ville"
         value={form.rationale}
         onChange={(rationale) => setForm({ ...form, rationale })}
       />

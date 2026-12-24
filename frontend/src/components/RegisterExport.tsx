@@ -44,7 +44,7 @@ export default function RegisterExport() {
       <h2>Exporter le registre</h2>
       <p>
         Un Excel chiffré, qui s'ouvre avec le mot de passe que vous choisissez ici (12 caractères au
-        moins). Jini ne le garde pas : notez-le et transmettez-le à part.
+        moins). Jini ne le garde pas : notez-le et transmettez-le à part.
       </p>
       <label>
         Mot de passe du fichier

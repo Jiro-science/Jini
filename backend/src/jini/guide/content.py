@@ -50,16 +50,16 @@ GUIDE: tuple[Section, ...] = (
         "Écrire à mes collègues",
         "/messagerie",
         (
-            "Ouvrez « Messagerie », puis le crayon : nouveau message, nouveau canal ou nouvelle "
+            "Ouvrez « Messagerie », puis le crayon : nouveau message, nouveau canal ou nouvelle "
             "équipe.",
             "Ajoutez une personne pour lui écrire en privé, ou plusieurs pour créer un groupe.",
             "Écrivez votre message, puis « Envoyer ». Le trombone joint une photo ou un document.",
             "Pour répondre, réagir, corriger ou supprimer, ouvrez les trois points du message.",
-            "Pour être prévenu sur votre téléphone : « … » en haut de la liste, « Préférences de "
+            "Pour être prévenu sur votre téléphone : « … » en haut de la liste, « Préférences de "
             "la messagerie », puis « Me prévenir sur cet appareil ».",
         ),
         tour=(
-            "« Messagerie » remplace WhatsApp pour le travail : messages privés, groupes, et des "
+            "« Messagerie » remplace WhatsApp pour le travail : messages privés, groupes, et des "
             "équipes avec leurs canaux."
         ),
         theme="work",
@@ -71,72 +71,74 @@ GUIDE: tuple[Section, ...] = (
             "« Activité » garde 30 jours de mentions, de réponses et de réactions.",
             "La recherche trouve une personne, une discussion ou un message. « Écrire », à côté "
             "d'une personne, ouvre votre conversation.",
-            "Touchez une photo ou un nom : la carte montre la fonction, le pôle et ce que vous "
+            "Touchez une photo ou un nom : la carte montre la fonction, le pôle et ce que vous "
             "avez en commun.",
             "« Nouvelle équipe » réunit des personnes autour d'un sujet. Vous "
             "en êtes propriétaire et pouvez en nommer d'autres.",
-            "Une équipe peut être automatique : tous les employés, tous les associés, tout le "
-            "monde ou un pôle. On y entre et on en sort alors selon sa fonction, sans rien faire ; "
-            "la direction choisit cette règle, et un responsable pour son propre pôle.",
+            "Une équipe peut être automatique : tous les employés, tous les associés, tout le "
+            "monde ou un pôle. On y entre et on en sort alors selon sa fonction, sans rien faire ; "
+            "la direction choisit cette règle, et un responsable pour son propre pôle. Personne "
+            "n'en exclut le Président.",
+            "Deux équipes peuvent porter le même nom, mais pas deux canaux d'une même équipe.",
             "Un canal privé n'est lu que par les personnes choisies. Les propriétaires de l'équipe "
             "en voient le nom et peuvent le fermer, sans lire ses messages.",
-            "Fermer un canal ou une équipe n'efface rien : tout se lit encore, et peut rouvrir.",
+            "Fermer un canal ou une équipe n'efface rien : tout se lit encore, et peut rouvrir.",
             "Les trois points d'un canal règlent ce qui vous prévient, ou le masquent pour vous "
             "seul.",
             "@canal et @équipe préviennent tout le monde, @tous dans un groupe. À garder pour ce "
             "qui concerne vraiment tout le monde.",
             "L'onglet « Documents » d'une conversation réunit les fichiers qui y sont envoyés.",
-            "Sur ordinateur, choisissez en haut : « Plein écran », « Panneau » à côté d'une page "
+            "Sur ordinateur, choisissez en haut : « Plein écran », « Panneau » à côté d'une page "
             "de Jini, ou « Fenêtre » à part. Jini retient votre choix.",
-            "Votre photo ouvre ce qui n'est qu'à vous : statut, messages enregistrés, envois à "
+            "Votre photo ouvre ce qui n'est qu'à vous : statut, messages enregistrés, envois à "
             "venir et conversations quittées.",
             "« Préférences de la messagerie », dans « … », règle la touche Entrée, la densité et "
             "la liste. Vos choix vous suivent sur tous vos appareils.",
             "« … » marque aussi tout comme lu, et réduit les sections de la liste.",
-            "Un groupe peut rester sans nom : il s'affiche avec les prénoms.",
+            "Un groupe peut rester sans nom : il s'affiche avec les prénoms.",
             "« Ajouter des personnes », dans une conversation à deux, crée un nouveau groupe. Vous "
-            "choisissez d'y montrer ou non vos messages d'avant ; l'autre personne le voit.",
+            "choisissez d'y montrer ou non vos messages d'avant ; l'autre personne le voit.",
             "Écrivez @ puis un nom pour appeler quelqu'un.",
-            "Absent ou en déplacement ? « Mon statut » l'affiche à côté de votre nom, puis "
+            "Absent ou en déplacement ? « Mon statut » l'affiche à côté de votre nom, puis "
             "s'efface seul.",
-            "Une dépense, un document ou un objectif se partage depuis sa fiche : « Partager dans "
+            "Une dépense, un document ou un objectif se partage depuis sa fiche : « Partager dans "
             "la messagerie ». Seules les personnes qui le voient déjà dans Jini en lisent le "
             "contenu.",
             "Le canal de votre pôle montre aussi les documents du coffre-fort et, pour son "
             "responsable, le budget du mois et les dépenses à valider.",
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
-            "« Aa » ouvre la mise en forme : gras, italique, liste, citation. Ctrl+B et Ctrl+I "
+            "« Aa » ouvre la mise en forme : gras, italique, liste, citation. Ctrl+B et Ctrl+I "
             "marchent aussi. Sur ordinateur, Entrée envoie et Maj+Entrée va à la "
-            "ligne ; au téléphone, Entrée va à la ligne et le bouton envoie.",
+            "ligne ; au téléphone, Entrée va à la ligne et le bouton envoie.",
             "« + », puis « Envoyer plus tard », prévoit l'envoi d'un texte. Il se change ou "
-            "s'annule dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : "
+            "s'annule dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : "
             "vous décidez.",
             "« Me le rappeler », dans les actions d'un message, vous prévient à l'heure choisie.",
-            "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "
+            "Un message d'un canal se transfère ; un message privé ou de groupe ne sort pas de sa "
             "conversation.",
-            "Le bouton « ! Normal » marque un message Important ou Urgent. Une conversation réglée "
+            "Le bouton « ! Normal » marque un message Important ou Urgent. Une conversation réglée "
             "sur « Rien » reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
-            "Dans un canal, « Répondre » garde les réponses sous le message : cliquez sur leur "
+            "Dans un canal, « Répondre » garde les réponses sous le message : cliquez sur leur "
             "nombre pour les lire. Au téléphone, gardez le doigt sur le message.",
-            "Une annonce à retrouver ? « Ajouter un titre » en fait un sujet, rappelé en haut du "
+            "Une annonce à retrouver ? « Ajouter un titre » en fait un sujet, rappelé en haut du "
             "canal tant qu'on y répond. « Tous les sujets » donne la liste.",
-            "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de "
+            "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de "
             "tous. Jusqu'à sa fermeture, touchez un autre choix pour en changer, ou le même pour "
             "retirer votre vote. Seules comptent les personnes qui lisent encore la "
             "conversation. Il ne vaut ni vote, ni décision.",
             "Un message supprimé disparaît tout de suite. Son contenu est effacé après 30 jours.",
             "Une correction garde l'ancien texte 30 jours. Personne ne le voit, sauf la personne "
             "qui traite un signalement de ce message ou d'un message voisin.",
-            "Un message déplacé ? « Signaler ce message » le transmet au Président, ou à un "
+            "Un message déplacé ? « Signaler ce message » le transmet au Président, ou à un "
             "fondateur si le Président est concerné.",
-            "Vous avez quitté un groupe, ou on vous en a retiré ? Pendant 30 jours, "
+            "Vous avez quitté un groupe, ou on vous en a retiré ? Pendant 30 jours, "
             "« Conversations quittées », sous votre photo, vous laisse relire ce qui s'est écrit "
             "quand vous y étiez, et le signaler.",
-            "Téléphone perdu ou volé ? Dans les préférences, « Couper sur tous mes appareils » "
-            "arrête les notifications partout ; vous les réactivez ensuite sur ceux que vous "
-            "gardez. Demandez aussi au Président de débloquer votre compte : vos sessions se "
+            "Téléphone perdu ou volé ? Dans les préférences, « Couper sur tous mes appareils » "
+            "arrête les notifications partout ; vous les réactivez ensuite sur ceux que vous "
+            "gardez. Demandez aussi au Président de débloquer votre compte : vos sessions se "
             "ferment partout. Vous déconnecter les arrête sur l'appareil utilisé.",
             "Une dépense ou un document officiel se traite dans sa page, pas dans un message.",
         ),
@@ -148,17 +150,17 @@ GUIDE: tuple[Section, ...] = (
         "/",
         (
             "Ouvrez l'accueil et regardez le cadre « À faire pour moi ».",
-            "Cliquez sur le bouton au bout de la ligne : Jini ouvre la bonne page.",
+            "Cliquez sur le bouton au bout de la ligne : Jini ouvre la bonne page.",
             "Répondez. La ligne disparaît quand c'est fait.",
         ),
         tour=(
-            "Commencez chaque visite par « À faire pour moi », sur l'accueil : tout ce qui vous "
+            "Commencez chaque visite par « À faire pour moi », sur l'accueil : tout ce qui vous "
             "attend y est."
         ),
         theme="start",
         summary=("L'accueil rassemble tout ce qui attend une réponse de votre part."),
         tips=(
-            "Le cadre est vide ? Rien ne vous attend.",
+            "Le cadre est vide ? Rien ne vous attend.",
             "Un mail vous prévient aussi. Il contient seulement un lien vers Jini.",
         ),
     ),
@@ -170,9 +172,9 @@ GUIDE: tuple[Section, ...] = (
         (
             "Ouvrez « Mon compte », puis « Ajouter une passkey ».",
             "Suivez l'écran. Si un QR code s'affiche, scannez-le avec votre téléphone.",
-            "Revenez dans Jini et cliquez sur « C'est fait : vérifier ».",
+            "Revenez dans Jini et cliquez sur « C'est fait : vérifier ».",
         ),
-        tour=("Votre compte : vos rôles, vos passkeys et votre dernière connexion."),
+        tour=("Votre compte : vos rôles, vos passkeys et votre dernière connexion."),
         theme="start",
         summary=(
             "Une passkey remplace le mot de passe par votre empreinte, votre visage ou le "
@@ -181,7 +183,7 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "N'enregistrez jamais de passkey sur un ordinateur partagé.",
             "Fondateurs, Président et finance en ont besoin de deux, sur deux appareils.",
-            "Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite "
+            "Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite "
             "l'administrateur technique.",
         ),
     ),
@@ -215,10 +217,12 @@ GUIDE: tuple[Section, ...] = (
         summary=("Une dépense se saisit dès qu'elle a lieu, depuis votre téléphone."),
         tips=(
             (
-                "Vous avez payé de votre poche ? Indiquez une fois comment vous rembourser, "
+                "Vous avez payé de votre poche ? Indiquez une fois comment vous rembourser, "
                 "dans « Mon compte »."
             ),
             "Un reçu qui manque vous est rappelé.",
+            "Une erreur ? Tant que la dépense n'est pas validée, ouvrez-la, puis « Annuler ma "
+            "dépense » en disant pourquoi. Elle reste visible, marquée « Annulée ».",
         ),
     ),
     Section(
@@ -233,7 +237,7 @@ GUIDE: tuple[Section, ...] = (
         theme="work",
         summary=("Tous vos reçus et documents envoyés restent disponibles."),
         tips=(
-            "Formats acceptés : PDF, photo, Word et Excel.",
+            "Formats acceptés : PDF, photo, Word et Excel.",
             "Un fichier envoyé ne s'efface pas.",
         ),
     ),
@@ -245,7 +249,7 @@ GUIDE: tuple[Section, ...] = (
         (
             "Ouvrez « Signatures » et choisissez le document.",
             (
-                "Lisez-le, puis appuyez sur le bouton du bas : il vous mène à chaque champ à "
+                "Lisez-le, puis appuyez sur le bouton du bas : il vous mène à chaque champ à "
                 "remplir."
             ),
             "Dessinez votre signature.",
@@ -255,7 +259,7 @@ GUIDE: tuple[Section, ...] = (
         theme="work",
         summary=("Lisez le document, puis signez du doigt ou à la souris."),
         tips=(
-            "Vous n'êtes pas d'accord ? Refusez et dites pourquoi.",
+            "Vous n'êtes pas d'accord ? Refusez et dites pourquoi.",
             ("Quand tout le monde a signé, chacun reçoit le document et sa preuve par mail."),
         ),
     ),
@@ -297,7 +301,7 @@ GUIDE: tuple[Section, ...] = (
         theme="work",
         summary=("Jini remplit un modèle Word à votre place et vous donne un PDF."),
         tips=(
-            "Pour changer un modèle : téléchargez le Word, modifiez-le, puis renvoyez-le.",
+            "Pour changer un modèle : téléchargez le Word, modifiez-le, puis renvoyez-le.",
             ("La mention « PROVISOIRE » reste tant que le Président n'a pas validé le modèle."),
         ),
     ),
@@ -316,7 +320,7 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Vous ne voyez que les documents qui vous concernent.",
             "Le Président, la finance, les responsables de pôle et la personne qui a ajouté un "
-            "document peuvent en demander la lecture, avec une échéance, à qui le voit déjà ; "
+            "document peuvent en demander la lecture, avec une échéance, à qui le voit déjà ; "
             "« Demander une lecture » montre ensuite qui a lu.",
             "Gardez toujours les originaux importants ailleurs.",
         ),
@@ -359,7 +363,7 @@ GUIDE: tuple[Section, ...] = (
             "Faites le paiement avec vos moyens habituels.",
             "Notez la date et la référence du paiement.",
         ),
-        tour=("Les paiements à faire : chaque dépense validée attend sa date et sa référence."),
+        tour=("Les paiements à faire : chaque dépense validée attend sa date et sa référence."),
         theme="money",
         summary=("Une fois le virement fait, notez-le dans Jini."),
         tips=(
@@ -368,7 +372,7 @@ GUIDE: tuple[Section, ...] = (
                 "consultation est notée."
             ),
             (
-                "Payée au mauvais montant ? Ouvrez-la, puis « Corriger le montant ». Le "
+                "Payée au mauvais montant ? Ouvrez-la, puis « Corriger le montant ». Le "
                 "Président valide, et l'ancien montant reste dans l'historique."
             ),
         ),
@@ -392,7 +396,7 @@ GUIDE: tuple[Section, ...] = (
         "/revenues",
         (
             "Ouvrez « Recettes ».",
-            "« Tous les mois » montre l'évolution ; « Un seul mois » montre le détail du mois.",
+            "« Tous les mois » montre l'évolution ; « Un seul mois » montre le détail du mois.",
         ),
         theme="money",
         summary=("Ce que l'entreprise a encaissé, mois par mois."),
@@ -400,7 +404,7 @@ GUIDE: tuple[Section, ...] = (
             "Un mois fermé ne change plus. Une correction se note dans le mois en cours.",
             "Une correction à la baisse ne dépasse jamais ce qui reste de la recette.",
             (
-                "Une correction garde la catégorie. Mauvaise catégorie ? Corrigez la recette "
+                "Une correction garde la catégorie. Mauvaise catégorie ? Corrigez la recette "
                 "jusqu'à zéro, puis saisissez-la dans la bonne."
             ),
         ),
@@ -412,7 +416,7 @@ GUIDE: tuple[Section, ...] = (
         "/budgets",
         (
             "Ouvrez « Budgets des pôles ».",
-            "Regardez la barre de chaque pôle : elle montre ce qui est utilisé.",
+            "Regardez la barre de chaque pôle : elle montre ce qui est utilisé.",
             "Choisissez un pôle pour ne suivre que lui, sur un mois ou sur tous.",
         ),
         theme="money",
@@ -426,13 +430,13 @@ GUIDE: tuple[Section, ...] = (
         (
             "Ouvrez « Engagements récurrents ».",
             "Cliquez sur une ligne pour voir la prochaine échéance.",
-            "Si vous en êtes responsable, répondez à « Toujours utile ? ».",
+            "Si vous en êtes responsable, répondez à « Toujours utile ? ».",
         ),
         theme="money",
         summary=("Jini crée tout seul la dépense à chaque échéance."),
         tips=(
             "Un montant corrigé remplace l'ancien, qui reste dans l'historique.",
-            "Une dépense déjà créée ne change pas : la finance est prévenue.",
+            "Une dépense déjà créée ne change pas : la finance est prévenue.",
         ),
     ),
     Section(
@@ -441,11 +445,11 @@ GUIDE: tuple[Section, ...] = (
         "Préparer la paie du mois",
         "/paie",
         (
-            "La première fois : créez le contrat de chaque personne.",
-            "Chaque mois : ajoutez primes, absences, congés et avances.",
+            "La première fois : créez le contrat de chaque personne.",
+            "Chaque mois : ajoutez primes, absences, congés et avances.",
             "Téléchargez le fichier du mois et donnez-le au comptable.",
             "Renvoyez son fichier dans Jini, vérifiez, puis créez les fiches.",
-            "Le comptable fait ses fiches lui-même ? Choisissez « Déposer les fiches du mois ».",
+            "Le comptable fait ses fiches lui-même ? Choisissez « Déposer les fiches du mois ».",
             "Vérifiez à qui va chaque fiche, corrigez ou retirez une ligne, puis envoyez.",
         ),
         theme="money",
@@ -454,7 +458,7 @@ GUIDE: tuple[Section, ...] = (
         ),
         tips=(
             "Jini ne calcule ni cotisation ni impôt.",
-            "Une erreur ? Faites une fiche corrigée. L'ancienne reste visible.",
+            "Une erreur ? Faites une fiche corrigée. L'ancienne reste visible.",
         ),
     ),
     Section(
@@ -463,18 +467,18 @@ GUIDE: tuple[Section, ...] = (
         "Suivre les partenaires",
         "/partenaires",
         (
-            "Ouvrez « Partenaires » : une ligne par partenaire, avec son statut.",
+            "Ouvrez « Partenaires » : une ligne par partenaire, avec son statut.",
             "Cliquez sur un partenaire pour voir pourquoi, l'historique et les commentaires.",
-            "Le référent change le statut en disant pourquoi ; les autres commentent.",
+            "Le référent change le statut en disant pourquoi ; les autres commentent.",
             "Quand c'est prêt, le référent clique sur « Envoyer à la signature ».",
         ),
         theme="work",
         summary=("De la première prise de contact à la signature, chacun suit où on en est."),
         tips=(
             "La direction crée les fiches et choisit un référent.",
-            "Vous voyez les partenaires de votre pôle ;"
+            "Vous voyez les partenaires de votre pôle ;"
             " la direction et les fondateurs voient tout.",
-            "« Signé » arrive seul quand tout le monde a signé ; le contrat va dans les documents.",
+            "« Signé » arrive seul quand tout le monde a signé ; le contrat va dans les documents.",
         ),
     ),
     Section(
@@ -484,7 +488,7 @@ GUIDE: tuple[Section, ...] = (
         "/reinitialisations",
         (
             "Vérifiez vous-même que c'est bien elle, en face à face ou en visio.",
-            "Ouvrez « Débloquer un compte », cliquez sur « Débloquer quelqu'un » : la"
+            "Ouvrez « Débloquer un compte », cliquez sur « Débloquer quelqu'un » : la"
             " personne, ce qu'elle a perdu et comment vous l'avez vérifiée.",
             "La personne reçoit un mail pour choisir un nouveau mot de passe, puis"
             " enregistre une nouvelle passkey dans « Mon compte ».",
@@ -495,9 +499,9 @@ GUIDE: tuple[Section, ...] = (
             " connexion."
         ),
         tips=(
-            "Ses sessions sont fermées avant ; tous les fondateurs sont prévenus après.",
+            "Ses sessions sont fermées avant ; tous les fondateurs sont prévenus après.",
             "Personne ne se débloque soi-même.",
-            "Son ancien mot de passe ne marche plus : elle en choisit un nouveau avec le lien.",
+            "Son ancien mot de passe ne marche plus : elle en choisit un nouveau avec le lien.",
         ),
     ),
     Section(
@@ -507,7 +511,7 @@ GUIDE: tuple[Section, ...] = (
         "/masse-salariale",
         (
             "Ouvrez « Masse salariale ».",
-            "Choisissez le mois : le total, puis une ligne par pôle.",
+            "Choisissez le mois : le total, puis une ligne par pôle.",
         ),
         theme="money",
         summary=("Ce que coûtent les salaires de base, au total et par pôle."),
@@ -523,7 +527,7 @@ GUIDE: tuple[Section, ...] = (
         "/rapport-mensuel",
         (
             "Ouvrez « Rapport mensuel ».",
-            "« Un seul mois » ouvre le rapport du mois ; « Tous les mois » réunit les mois "
+            "« Un seul mois » ouvre le rapport du mois ; « Tous les mois » réunit les mois "
             "clôturés.",
         ),
         theme="money",
@@ -551,19 +555,19 @@ GUIDE: tuple[Section, ...] = (
         "Voir mes actions",
         "/capital",
         (
-            "Ouvrez « Capital », puis « Tableau de bord » : la part de chacun est en haut.",
+            "Ouvrez « Capital », puis « Tableau de bord » : la part de chacun est en haut.",
             "Cliquez sur un actionnaire pour voir ses apports, phase par phase, et leurs preuves.",
             (
-                "Dans « Registre des mouvements », vérifiez chaque ligne : « Cette ligne est "
+                "Dans « Registre des mouvements », vérifiez chaque ligne : « Cette ligne est "
                 "juste », ou signalez un problème."
             ),
         ),
-        tour=("Votre part du capital : vérifiez vos lignes et signalez toute erreur."),
+        tour=("Votre part du capital : vérifiez vos lignes et signalez toute erreur."),
         theme="capital",
         summary=("Combien d'actions vous avez, et la part de chacun."),
         tips=(
             (
-                "« Souscrit » : ce que vous avez promis de verser. « Libéré » : ce que vous "
+                "« Souscrit » : ce que vous avez promis de verser. « Libéré » : ce que vous "
                 "avez déjà versé."
             ),
             "Le détail est dans « Ma fiche d'associé ».",
@@ -628,7 +632,7 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Le mouvement est suspendu jusqu'à une décision.",
             (
-                "Si la décision lève l'opposition, un nouveau délai s'ouvre : les fondateurs sont "
+                "Si la décision lève l'opposition, un nouveau délai s'ouvre : les fondateurs sont "
                 "prévenus et peuvent encore s'opposer."
             ),
         ),
@@ -642,7 +646,7 @@ GUIDE: tuple[Section, ...] = (
             "Ouvrez « Registre des mouvements », puis « Céder des actions ».",
             ("Choisissez qui cède, qui reçoit, combien et à quel prix. Jini calcule le total."),
             (
-                "Cliquez sur « Faire signer » : l'acte est déjà rempli et les deux personnes "
+                "Cliquez sur « Faire signer » : l'acte est déjà rempli et les deux personnes "
                 "déjà choisies."
             ),
         ),
@@ -660,7 +664,7 @@ GUIDE: tuple[Section, ...] = (
         "Voir les règles des statuts",
         "/statuts",
         (
-            "Ouvrez « Paramètres statutaires » : les règles y sont rangées par sujet.",
+            "Ouvrez « Paramètres statutaires » : les règles y sont rangées par sujet.",
             ("Pour en changer une, cliquez dessus et choisissez la décision qui l'autorise."),
         ),
         theme="capital",
@@ -688,7 +692,7 @@ GUIDE: tuple[Section, ...] = (
         "/decisions",
         (
             "Ouvrez « Décisions » pour lire celles déjà prises.",
-            "Pour en ajouter une : « Nouvelle décision », un titre et un résumé.",
+            "Pour en ajouter une : « Nouvelle décision », un titre et un résumé.",
             "Ajoutez les participants et les motifs si vous voulez un procès-verbal.",
         ),
         theme="company",
@@ -723,7 +727,7 @@ GUIDE: tuple[Section, ...] = (
         ),
         tour=("Les biens qui vous sont confiés et leur état sont dans « Patrimoine »."),
         theme="company",
-        summary=("Véhicules, ordinateurs, terminaux : chaque bien a sa fiche."),
+        summary=("Véhicules, ordinateurs, terminaux : chaque bien a sa fiche."),
         tips=("Un bien cassé ou vendu se note avec la raison.",),
     ),
     Section(
@@ -828,7 +832,7 @@ NOTICE_SUMMARY: tuple[tuple[str, str], ...] = (
     ),
     (
         "Qui les voit",
-        "Chacun selon son rôle. Vos conversations : leurs participants, sauf message signalé ou "
+        "Chacun selon son rôle. Vos conversations : leurs participants, sauf message signalé ou "
         "échange à deux que l'autre personne partage avec un groupe.",
     ),
     (
@@ -837,7 +841,7 @@ NOTICE_SUMMARY: tuple[tuple[str, str], ...] = (
     ),
     (
         "Combien de temps",
-        "Pièces comptables 10 ans, connexions 12 mois, messages sans limite ; un message que vous "
+        "Pièces comptables 10 ans, connexions 12 mois, messages sans limite ; un message que vous "
         "supprimez est effacé après 30 jours.",
     ),
     ("Vos droits", "Pour consulter ou corriger vos données, écrivez à {contact}."),
@@ -845,7 +849,7 @@ NOTICE_SUMMARY: tuple[tuple[str, str], ...] = (
 NOTICE: tuple[tuple[str, str], ...] = (
     (
         "Qui traite vos données",
-        "TaxiPay SAS, pour gérer l'entreprise dans Jini : capital, dépenses, patrimoine, "
+        "TaxiPay SAS, pour gérer l'entreprise dans Jini : capital, dépenses, patrimoine, "
         "objectifs et décisions.",
     ),
     (
@@ -853,7 +857,7 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Votre identité et votre adresse mail, vos rôles et votre pôle, les opérations que vous "
         "saisissez ou validez et leurs justificatifs, votre moyen de remboursement si vous "
         "avancez des frais, et, pour la sécurité, l'adresse IP et l'appareil de vos connexions. "
-        "Dans la messagerie : vos messages et fichiers, vos réponses aux sondages, ce que vous "
+        "Dans la messagerie : vos messages et fichiers, vos réponses aux sondages, ce que vous "
         "avez lu ou gardé, vos envois prévus et vos rappels, et le statut que vous affichez, "
         "sans historique.",
     ),
@@ -862,12 +866,12 @@ NOTICE: tuple[tuple[str, str], ...] = (
         "Chacun ne voit que ce que son rôle permet. Votre moyen de remboursement n'est visible "
         "que par la finance, et chaque consultation est journalisée. Une conversation n'est lue "
         "que par ses participants, un canal ouvert par les membres de son équipe, qui peuvent "
-        "compter un associé extérieur invité ; la personne avec qui vous parlez à deux peut "
+        "compter un associé extérieur invité ; la personne avec qui vous parlez à deux peut "
         "toutefois ouvrir vos échanges passés à un groupe dont vous êtes, et le groupe l'affiche. "
         "Un message signalé est montré, avec quelques messages voisins, "
         "et leur texte d'avant une correction récente, à la personne qui traite le signalement. "
         "« En ligne » n'est jamais enregistré. "
-        "Les messages sont chiffrés dans la base ; une personne qui contrôle le serveur en marche "
+        "Les messages sont chiffrés dans la base ; une personne qui contrôle le serveur en marche "
         "pourrait techniquement les lire.",
     ),
     (
@@ -879,17 +883,17 @@ NOTICE: tuple[tuple[str, str], ...] = (
     ),
     (
         "Combien de temps",
-        "Les pièces comptables 10 ans ; le registre du capital et les décisions toute la vie de "
-        "la société ; les adresses IP et appareils 12 mois ; les messages sans limite, sauf ceux "
-        "que vous supprimez et le texte d'avant une correction, effacés après 30 jours ; le motif "
-        "d'un signalement un an après sa clôture ; un appareil qui ne reçoit plus de notifications "
+        "Les pièces comptables 10 ans ; le registre du capital et les décisions toute la vie de "
+        "la société ; les adresses IP et appareils 12 mois ; les messages sans limite, sauf ceux "
+        "que vous supprimez et le texte d'avant une correction, effacés après 30 jours ; le motif "
+        "d'un signalement un an après sa clôture ; un appareil qui ne reçoit plus de notifications "
         "30 jours. Un compte désactivé est ensuite "
         "anonymisé, sauf pour les associés et les fondateurs.",
     ),
     (
         "Vos droits",
         "Vous pouvez demander l'accès à vos données et leur rectification en écrivant à "
-        "{contact}. Hors messagerie, rien ne s'efface dans Jini : une correction est une "
+        "{contact}. Hors messagerie, rien ne s'efface dans Jini : une correction est une "
         "écriture liée, avec son pourquoi.",
     ),
 )

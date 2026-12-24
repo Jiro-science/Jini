@@ -82,7 +82,7 @@ export default function AddPeople({
           </p>
         )}
         <FormFoot
-          outcome={`Un nouveau groupe de ${chosen.length + 2} personnes ; votre conversation à deux ne change pas.`}
+          outcome={`Un nouveau groupe de ${chosen.length + 2} personnes ; votre conversation à deux ne change pas.`}
           submit="Créer le groupe"
           busy={busy}
           disabled={chosen.length === 0}

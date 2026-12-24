@@ -224,7 +224,7 @@ def may_request_reading(
     if target.id == requester.id:
         return block("On ne se demande pas une lecture à soi-même")
     if not may_see(target, document):
-        return block("Cette personne ne voit pas ce document : la tâche ne donne aucun droit")
+        return block("Cette personne ne voit pas ce document : la tâche ne donne aucun droit")
     if requester.roles & {"president", "finance"} or requester.id == document.added_by:
         return allow()
     if "department_head" in requester.roles and headed & target.departments:

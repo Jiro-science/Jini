@@ -86,7 +86,7 @@ def write(period: date, people: list[Person]) -> bytes:
     book.remove(book.worksheets[0])
     sheet = book.create_sheet("Paie")
     sheet["A1"], sheet["B1"] = "Période", f"{period:%Y-%m}"
-    sheet["C1"] = f"Paie de {label(period)}. Complétez les colonnes vertes ; ajoutez une colonne "
+    sheet["C1"] = f"Paie de {label(period)}. Complétez les colonnes vertes ; ajoutez une colonne "
     sheet["C1"] = f"{sheet['C1'].value}par cotisation ou indemnité si vous le souhaitez."
     bold, green = Font(bold=True), PatternFill("solid", fgColor="D6F0E0")
     for index, title in enumerate((*KNOWN, *TO_FILL), start=1):
@@ -151,7 +151,7 @@ def read(data: bytes) -> tuple[date | None, list[Row]]:
             break
     if head is None:
         raise WorkbookRefusedError(
-            "Colonnes introuvables : gardez au moins « Référence », « Salaire brut », "
+            "Colonnes introuvables : gardez au moins « Référence », « Salaire brut », "
             "« Total des retenues » et « Net à payer »."
         )
     missing = [
@@ -160,7 +160,7 @@ def read(data: bytes) -> tuple[date | None, list[Row]]:
         if columns[k] is None
     ]
     if missing:
-        raise WorkbookRefusedError(f"Colonne introuvable : {', '.join(missing)}.")
+        raise WorkbookRefusedError(f"Colonne introuvable : {', '.join(missing)}.")
     used = {i for i in columns.values() if i is not None}
     informative = {normalize(t) for t in KNOWN}
     extra = [

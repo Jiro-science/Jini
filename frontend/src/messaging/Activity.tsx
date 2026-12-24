@@ -124,7 +124,7 @@ export default function Activity({
                     </small>
                     {item.excerpt && (
                       <small>
-                        {item.title && item.kind !== 'reply' && <b>{item.title} : </b>}«{' '}
+                        {item.title && item.kind !== 'reply' && <b>{item.title} : </b>}«{' '}
                         {withoutMarks(item.excerpt)} »
                       </small>
                     )}

@@ -196,7 +196,7 @@ export default function TeamSettings({
           {team.kind === 'shared' &&
             (team.rule || (team.can_change_rule && overview.team_rules.length > 0)) && (
               <section>
-                <h3>Qui en fait partie ?</h3>
+                <h3>Qui en fait partie ?</h3>
                 <p data-testid="team-rule-now">
                   {team.rule ? (
                     <>
@@ -270,7 +270,7 @@ export default function TeamSettings({
                           data-testid={owner ? 'owner-remove' : 'owner-add'}
                         >
                           {owner ? 'Redevient membre' : 'Nommer propriétaire'}
-                          <span className="sr-only"> : {nameOf(id)}</span>
+                          <span className="sr-only"> : {nameOf(id)}</span>
                         </button>
                         {id !== overview.me && !team.by_rule.includes(id) && (
                           <button
@@ -284,7 +284,7 @@ export default function TeamSettings({
                         )}
                       </>
                     )}
-                    {team.can_exclude && id !== overview.me && team.by_rule.includes(id) && (
+                    {team.excludable.includes(id) && (
                       <button
                         type="button"
                         onClick={() => setExcluding(id)}
@@ -320,7 +320,7 @@ export default function TeamSettings({
                                 'Privé',
                                 `${c.members} ${c.members > 1 ? 'personnes' : 'personne'}`,
                                 c.owners.length > 0 &&
-                                  `propriétaire : ${c.owners.map(nameOf).join(', ')}`,
+                                  `propriétaire : ${c.owners.map(nameOf).join(', ')}`,
                               ]
                                 .filter(Boolean)
                                 .join(' · ')

@@ -136,7 +136,7 @@ function Evolution({ steps, caption, testId }: { steps: Step[]; caption: string;
           const late = x(s.time) > width - 130
           return (
             <g key={s.time} className="mark">
-              <title>{`${DAY.format(new Date(s.time))} : ${count(s.total)} actions`}</title>
+              <title>{`${DAY.format(new Date(s.time))} : ${count(s.total)} actions`}</title>
               <circle cx={x(s.time)} cy={y(s.total)} r={5} className="serie-1 point" />
               <text
                 x={x(s.time) + (late ? -4 : i === 0 ? 4 : 0)}

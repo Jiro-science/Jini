@@ -83,7 +83,7 @@ export default function Account() {
           {state.account.bootstrap_review_pending && (
             <div className="notice" role="alert" data-testid="bootstrap-review-pending">
               <p>
-                L'initialisation de Jini attend votre réponse : vérifiez qu'elle correspond au
+                L'initialisation de Jini attend votre réponse : vérifiez qu'elle correspond au
                 fichier que vous avez relu, puis confirmez ou contestez.
               </p>
               <a className="button" href="/initialisation" data-testid="bootstrap-review-link">
@@ -123,7 +123,7 @@ export default function Account() {
                 />
               )}
               <p className="discreet">
-                Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite l'administrateur
+                Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite l'administrateur
                 technique.
               </p>
             </section>
@@ -291,26 +291,26 @@ function PasskeySetup({
     >
       {advice === 'required' && (
         <p>
-          Votre fonction exige une passkey. Jini n'a pas encore pu la compter : vos accès
-          s'ouvriront dès qu'elle sera relevée. Après l'avoir ajoutée, choisissez « C'est fait :
+          Votre fonction exige une passkey. Jini n'a pas encore pu la compter : vos accès
+          s'ouvriront dès qu'elle sera relevée. Après l'avoir ajoutée, choisissez « C'est fait :
           vérifier ».
         </p>
       )}
       {advice === 'first' && (
         <p>
-          Ajoutez une passkey : vous vous connecterez d'un seul geste (empreinte, visage ou code de
+          Ajoutez une passkey : vous vous connecterez d'un seul geste (empreinte, visage ou code de
           l'appareil), sans mot de passe ni code à recopier.
         </p>
       )}
       {advice === 'backup' && (
         <p>
-          Vous pouvez ajouter une passkey sur un autre appareil : si vous perdez le premier, vous
+          Vous pouvez ajouter une passkey sur un autre appareil : si vous perdez le premier, vous
           pourrez encore vous connecter.
         </p>
       )}
       <p>
         {advice === 'first' &&
-          "Préférez la passkey de votre téléphone : si l'ordinateur affiche un QR code, scannez-le avec votre téléphone. "}
+          "Préférez la passkey de votre téléphone : si l'ordinateur affiche un QR code, scannez-le avec votre téléphone. "}
         N'enregistrez pas de passkey sur un ordinateur partagé.
       </p>
       <a
@@ -329,7 +329,7 @@ function PasskeySetup({
         disabled={checking}
         data-testid="passkey-refresh"
       >
-        C'est fait : vérifier
+        C'est fait : vérifier
       </button>
       {failed && (
         <p role="alert" data-testid="passkey-refresh-error">

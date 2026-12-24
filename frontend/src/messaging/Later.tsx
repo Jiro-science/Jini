@@ -20,8 +20,8 @@ import When from './When'
 
 const STATE: Record<Scheduled['state'], string | null> = {
   waiting: null,
-  late: "Pas parti : plus d'une heure de retard",
-  refused: 'Pas parti : vous ne pouvez plus y écrire',
+  late: "Pas parti : plus d'une heure de retard",
+  refused: 'Pas parti : vous ne pouvez plus y écrire',
 }
 
 /** Envois prévus et rappels, pour soi seul. */
@@ -162,7 +162,7 @@ export default function Later({
                     </p>
                     {due && <span className="pill attente">C'est l'heure</span>}
                     <p className="later-text">
-                      {message.title && <b>{message.title} : </b>}
+                      {message.title && <b>{message.title} : </b>}
                       {withoutMarks(message.excerpt)}
                     </p>
                     <div className="later-actions">

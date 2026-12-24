@@ -49,11 +49,11 @@ def convert(settings: Settings, data: bytes, kind: FileKind) -> bytes:
             timeout=60,
         )
     except httpx.HTTPError as exc:
-        logger.error("Conversion en PDF injoignable : %s", type(exc).__name__)
+        logger.error("Conversion en PDF injoignable : %s", type(exc).__name__)
         raise _refused(503, "conversion_unavailable", "Réessayez dans un instant.") from exc
     pdf = response.content
     if response.status_code != 200 or len(pdf) > MAX_PDF_BYTES or not readable(pdf):
-        logger.warning("Conversion en PDF refusée : statut %s", response.status_code)
+        logger.warning("Conversion en PDF refusée : statut %s", response.status_code)
         raise _refused(422, "conversion_failed", "Ce document ne se convertit pas en PDF.")
     return pdf
 
@@ -76,7 +76,7 @@ def prepare(
         return file_out(row)
     if kind not in CONVERTIBLE:
         raise _refused(
-            422, "conversion_failed", "Ce format ne se signe pas : PDF, Word, Excel, JPG ou PNG."
+            422, "conversion_failed", "Ce format ne se signe pas : PDF, Word, Excel, JPG ou PNG."
         )
     settings: Settings = request.app.state.settings
     at = now(request)

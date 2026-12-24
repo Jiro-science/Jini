@@ -136,7 +136,7 @@ def may_record(author: Person, record: DecisionRecord) -> PolicyDecision:
         # Red team H1 : un fondateur inscrit la présidence ou les droits des rôles, jamais une
         # autre nomination glissée dans la même décision (elle passe par le Président).
         return block(
-            "un fondateur n'inscrit que la présidence et les droits des rôles ; les autres "
+            "un fondateur n'inscrit que la présidence et les droits des rôles ; les autres "
             "nominations passent par le Président ou la finance"
         )
     malformed = _malformed(record)
@@ -179,7 +179,7 @@ def eligible_confirmers(
     if not eligible:
         return block(
             f"aucun {who} pour confirmer (hors auteur de l'inscription et personnes "
-            "nommées) : décision bloquée, alerte"
+            "nommées) : décision bloquée, alerte"
         )
     return allow(eligible)
 

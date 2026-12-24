@@ -49,7 +49,7 @@ router = APIRouter(tags=["files"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
 MAX_NAME = 160
 NOT_FOUND = {"code": "file_not_found", "message": "Fichier introuvable."}
-FORMATS = "Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX."
+FORMATS = "Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX."
 # Téléversements : 30 par minute et par adresse.
 MAX_UPLOADS, UPLOAD_WINDOW_SECONDS = 30, 60
 # Envois lus en même temps pour une personne, silence admis, et durée totale : vingt mégaoctets
@@ -307,7 +307,7 @@ def read_stored(request: Request, row: StoredFile) -> bytes:
     """Contenu d'un fichier, empreinte revérifiée. L'appelant a déjà vérifié le périmètre."""
     data = _store(request).get(row.storage_key)
     if hashlib.sha256(data).digest() != row.sha256:
-        logger.error("Fichier altéré dans le stockage : %s", row.id)
+        logger.error("Fichier altéré dans le stockage : %s", row.id)
         raise _refused(409, "file_integrity_error", "Fichier indisponible.")
     return data
 
