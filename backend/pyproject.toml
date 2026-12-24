@@ -32,6 +32,8 @@ line-length = 100
 target-version = "py313"
 
 [tool.ruff.lint]
+# L'espace insécable est voulue dans les textes affichés (tests/test_typography.py).
+allowed-confusables = ["\u00a0"]
 # E/F : erreurs de base ; I : imports ; B : bugs probables ; UP : syntaxe moderne ;
 # S : règles de sécurité (bandit) ; N : nommage ; SIM : simplifications ; RUF : règles ruff.
 select = ["E", "F", "I", "B", "UP", "S", "N", "SIM", "RUF"]

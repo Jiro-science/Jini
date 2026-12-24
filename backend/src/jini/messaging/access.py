@@ -1,5 +1,6 @@
 """Ce que les routes de la messagerie partagent : session, droits, clés et refus."""
 
+import re
 import uuid
 from datetime import datetime
 from typing import Annotated
@@ -85,7 +86,12 @@ def title_of(box: Cipher, row: Message) -> str | None:
 
 def headed(title: str | None, text: str) -> str:
     """Un message en une phrase : « titre : texte »."""
-    return " : ".join(part for part in (title, text) if part)
+    return " : ".join(part for part in (title, text) if part)
+
+
+def one_line(text: str) -> str:
+    """Sur une ligne ; une espace insécable le reste (« Titre : texte »)."""
+    return re.sub(r"[^\S\u00a0\u202f]+", " ", text).strip()
 
 
 def reveal(box: Cipher, stored: bytes | None, bound_to: uuid.UUID) -> str | None:

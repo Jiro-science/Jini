@@ -16,13 +16,15 @@ Interface pure ; tests/test_policies_dividends.py en est la spécification (D24)
 
 import math
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from jini.policies.common import PolicyDecision, allow, block
 from jini.policies.statutes import DIVIDEND_RULES
 
 HUNDRED = Decimal(100)
+# Une distribution refusée, annulée ou remplacée ne compte plus.
+ENDED = frozenset({"rejected", "cancelled", "corrected"})
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,55 @@ class Proposal:
     reserve_before_xaf: Decimal
     reserve_allocation_xaf: Decimal
     amount_xaf: Decimal
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """Une distribution déjà enregistrée, et celle qu'elle corrige."""
+
+    id: uuid.UUID
+    decision: uuid.UUID
+    fiscal_year: int
+    status: str
+    corrects: uuid.UUID | None = None
+
+
+def with_corrections(recorded: list[Recorded]) -> list[Recorded]:
+    """Une distribution effective est « corrigée » dès que sa correction est effective."""
+    replaced = {r.corrects for r in recorded if r.corrects and r.status == "effective"}
+    return [
+        replace(r, status="corrected") if r.id in replaced and r.status == "effective" else r
+        for r in recorded
+    ]
+
+
+def may_correct(target: uuid.UUID, recorded: list[Recorded]) -> PolicyDecision:
+    """Une correction liée, une à la fois, d'une distribution effective (RG-51). Avant l'effet,
+    un refus ou une opposition suffit."""
+    known = with_corrections(recorded)
+    if not any(r.id == target and r.status == "effective" for r in known):
+        return block("Seule une distribution effective se corrige")
+    if any(r.corrects == target and r.status not in ENDED for r in known):
+        return block("Une correction de cette distribution attend déjà")
+    return allow()
+
+
+def may_record(
+    decision: uuid.UUID,
+    fiscal_year: int,
+    recorded: list[Recorded],
+    corrects: uuid.UUID | None = None,
+) -> PolicyDecision:
+    """Une seule distribution par décision et par exercice (RG-51)."""
+    if corrects is not None:
+        correctable = may_correct(corrects, recorded)
+        if not correctable.allowed:
+            return correctable
+    for r in with_corrections(recorded):
+        same = r.decision == decision and r.fiscal_year == fiscal_year
+        if same and r.id != corrects and r.status not in ENDED:
+            return block("Cette décision a déjà sa distribution pour cet exercice")
+    return allow()
 
 
 def missing(statutes: Statutes) -> list[str]:

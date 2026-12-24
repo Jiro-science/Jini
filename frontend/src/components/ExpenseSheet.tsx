@@ -6,6 +6,7 @@ import {
   decideExpense,
   payExpense,
   uploadFile,
+  withdrawExpense,
   type ExpenseItem,
 } from '../api'
 import { expenseState } from '../expenseState'
@@ -35,8 +36,10 @@ export default function ExpenseSheet({
   payout: ReactNode
 }) {
   const [refusing, setRefusing] = useState(false)
+  const [withdrawing, setWithdrawing] = useState(false)
+  const stopped = e.status === 'rejected' || e.status === 'cancelled'
   const state = expenseState(e)
-  const unpaid = e.payment_status !== 'paid' && e.payment_status !== 'cancelled'
+  const unpaid = !stopped && e.payment_status !== 'paid' && e.payment_status !== 'cancelled'
   const correctable = e.can_correct || e.corrections.some((c) => c.can_decide)
   const author = e.mine ? 'Vous' : e.author
   const facts: [string, string | null][] = [
@@ -90,12 +93,12 @@ export default function ExpenseSheet({
             module="expenses"
             id={e.id}
             count={e.files}
-            onAdd={e.mine && e.status !== 'rejected' ? addFiles : undefined}
+            onAdd={e.mine && !stopped ? addFiles : undefined}
           />
           {payout}
           <ShareButton kind="expense" id={e.id} />
         </div>
-        {(e.can_decide || e.can_settle || correctable) && (
+        {(e.can_decide || e.can_settle || e.can_withdraw || correctable) && (
           <div className="sheet-actions">
             {e.can_decide && !refusing && (
               <div className="actions">
@@ -125,6 +128,28 @@ export default function ExpenseSheet({
                 testId="expense-reject-confirm"
                 onBack={() => setRefusing(false)}
                 onSubmit={(reason) => run(() => decideExpense(e.id, 'reject', reason))}
+              />
+            )}
+            {e.can_withdraw && !withdrawing && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setWithdrawing(true)}
+                  data-testid="expense-withdraw"
+                >
+                  Annuler ma dépense
+                </button>
+              </div>
+            )}
+            {e.can_withdraw && withdrawing && (
+              <ReasonForm
+                label="Pourquoi annuler"
+                name="reason"
+                submit="Confirmer l'annulation"
+                testId="expense-withdraw-confirm"
+                onBack={() => setWithdrawing(false)}
+                onSubmit={(reason) => run(() => withdrawExpense(e.id, reason))}
               />
             )}
             {e.can_settle && (

@@ -134,10 +134,20 @@ async def refuse_nul(request: Request) -> None:
         raise RequestValidationError([{"loc": loc} for loc in found])
 
 
+_TOO_MANY_DIGITS = frozenset({"decimal_max_digits", "decimal_whole_digits"})
+
+
 async def validation_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     """422 sans recopier la saisie : la valeur envoyée peut être sensible (montant, nom…)."""
     if not isinstance(exc, RequestValidationError):
         raise exc
+    if any(detail.get("type") in _TOO_MANY_DIGITS for detail in exc.errors()):
+        # Limite technique de la base, pas un plafond : dite clairement.
+        too_large = {
+            "code": "amount_too_large",
+            "message": "Montant trop grand : trop de chiffres.",
+        }
+        return JSONResponse(status_code=422, content={"detail": too_large})
     fields = [
         {
             "field": ".".join(str(part) for part in detail.get("loc", ())),
@@ -163,7 +173,7 @@ async def already_done_handler(_request: Request, exc: Exception) -> JSONRespons
     cause = exc.orig if isinstance(exc, IntegrityError) else None
     if not isinstance(cause, UniqueViolation):
         raise exc
-    logger.warning("Doublon simultané refusé par la base : %s", cause.diag.constraint_name)
+    logger.warning("Doublon simultané refusé par la base : %s", cause.diag.constraint_name)
     message = "Cela vient d'être fait, peut-être par quelqu'un d'autre. Rechargez la page."
     return JSONResponse(
         status_code=409, content={"detail": {"code": "already_done", "message": message}}

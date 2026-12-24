@@ -596,6 +596,7 @@ def create_channel(
         Conversation.team_id.is_not(None),
         ~Conversation.general,
     )
+    _free_name(db, me, team_id, data.name)
     row = Conversation(
         kind="private" if data.private else "channel",
         name=data.name,
@@ -623,6 +624,20 @@ def create_channel(
         )
     service.announce(db, "conversation", row.id, by=me.id)
     return ConversationRef(id=row.id)
+
+
+def _free_name(db: DB, me: policy.Person, team_id: uuid.UUID, name: str) -> None:
+    """Sous le verrou de l'équipe : deux créations simultanées se suivent."""
+    rows = db.scalars(select(Conversation).where(Conversation.team_id == team_id)).all()
+    present = service.participants_of(db, [r.id for r in rows])
+    known = service.teams(db, {team_id})
+    decision = policy.may_name_channel(
+        me,
+        name,
+        [(r.name or "", service.rule_of(r, present.get(r.id, {}), known)) for r in rows],
+    )
+    if not decision.allowed:
+        raise refused(409, "channel_name_taken", decision.reason or "Nom déjà pris.")
 
 
 def _invited(person: policy.Person, team: policy.Team) -> None:

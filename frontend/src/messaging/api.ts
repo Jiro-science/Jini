@@ -87,6 +87,8 @@ export type Team = {
   by_rule: string[]
   can_change_rule: boolean
   can_exclude: boolean
+  // Ceux que la personne peut exclure : jamais le Président.
+  excludable: string[]
 }
 export type ChannelLine = {
   id: string

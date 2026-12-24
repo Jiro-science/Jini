@@ -10,7 +10,7 @@ from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import DBAPIError
 
 from jini.capital.service import make_effective, objection_period
-from jini.mail import NotificationTitle
+from jini.mail import MemorySender, NotificationTitle
 
 from .capital_support import Team, _act, _code, _propose, _register, _subscription, _view, together
 
@@ -118,6 +118,48 @@ def test_finance_records_and_president_confirms_a_cancellation(
     assert _status(team, movement) == "cancelled"
     again = client.post(f"/api/decisions/{decision}/confirm", headers=csrf)
     assert again.status_code == 409
+
+
+def test_founders_are_told_when_the_period_after_a_lift_changes(
+    team: Team, app_engine: Engine, migrator_engine: Engine, application: Any
+) -> None:
+    sender = application.state.mail_sender = MemorySender(application.state.settings)
+    with migrator_engine.begin() as c:
+        for sub, email in (
+            (team.founder, "fondateur@example.org"),
+            (team.finance, "finance@example.org"),
+        ):
+            c.execute(
+                text(
+                    "INSERT INTO jini.person_profiles (user_id, given_name, family_name, email) "
+                    "SELECT id, 'Eli', 'Fictif', :m FROM jini.users WHERE idp_subject = :s "
+                    "ON CONFLICT (user_id) DO UPDATE SET email = :m"
+                ),
+                {"m": email, "s": sub},
+            )
+    client, csrf = team.as_(team.president)
+    change = {"key": "capital_lift_objection_days", "rationale": "Équipe en voyage"}
+    # Jamais moins d'un jour, même par un détour : le Président lève aussi les oppositions.
+    for value in ("0", "-1", "00", "0,5", ""):
+        refused = client.post("/api/settings", json={**change, "value": value}, headers=csrf)
+        assert refused.status_code == 422, value
+    assert sender.sent == []
+    for value in ("1", "4"):
+        sender.sent.clear()
+        changed = client.post("/api/settings", json={**change, "value": value}, headers=csrf)
+        assert changed.status_code == 200, changed.text
+        [mail] = sender.sent
+        assert mail.recipients == ("fondateur@example.org",)
+        assert NotificationTitle.LIFT_OBJECTION_CHANGED.value in mail.text
+        # Le pourquoi se lit dans Jini, jamais dans le mail (ADR-0008).
+        assert "/reglages" in mail.text and "voyage" not in mail.text
+    history = team.as_(team.founder)[0].get("/api/settings").json()["history"]
+    assert history[0]["rationale"] == "Équipe en voyage"
+    # Un autre réglage ne prévient personne.
+    sender.sent.clear()
+    other = {"key": "commitment_lead_days", "value": "20", "rationale": "Plus tôt"}
+    assert client.post("/api/settings", json=other, headers=csrf).status_code == 200
+    assert sender.sent == []
 
 
 def test_the_president_sets_the_period_after_a_lift(team: Team, app_engine: Engine) -> None:

@@ -120,6 +120,48 @@ def test_automatic_teams_become_manual_again(
         command.upgrade(alembic_config, "head")
 
 
+def test_an_authors_cancellation_becomes_a_refusal_again(
+    alembic_config: Config, migrator_engine: Engine
+) -> None:
+    """0059 : l'annuler garde l'arrêt de la dépense, son motif et son auteur, en refus ; sans
+    cela, l'ancien code la remettrait à valider."""
+    command.upgrade(alembic_config, "head")
+    ids = {k: uuid.uuid4() for k in ("u", "d", "c", "e")}
+    try:
+        with migrator_engine.begin() as c:
+            for sql in (
+                "INSERT INTO jini.users (id, idp_subject) VALUES (:u, 'essai-0059')",
+                "INSERT INTO jini.departments (id, code, name) VALUES (:d, 'E59', 'Essai 0059')",
+                "INSERT INTO jini.expense_categories (id, name, created_by, created_at) "
+                "VALUES (:c, 'Essai 0059', :u, now())",
+                "INSERT INTO jini.expenses (id, author_id, department_id, category_id, "
+                "amount_original, currency, amount_xaf, spent_on, description, rationale, "
+                "paid_by, submitted_at) VALUES (:e, :u, :d, :c, 1000, 'XAF', 1000, "
+                "'2026-11-10', 'Essai', 'Essai', 'employee', now())",
+                "INSERT INTO jini.expense_events (id, expense_id, actor_id, kind, reason, "
+                "occurred_at) VALUES (gen_random_uuid(), :e, :u, 'cancelled', 'En double', now())",
+            ):
+                c.execute(text(sql), ids)
+        command.downgrade(alembic_config, "0058")
+        with migrator_engine.connect() as c:
+            kept = c.execute(
+                text("SELECT kind, reason, actor_id FROM jini.expense_events WHERE expense_id=:e"),
+                ids,
+            ).one()
+        assert tuple(kept) == ("rejected", "En double", ids["u"])
+    finally:
+        with migrator_engine.begin() as c:
+            for table, key, value in (
+                ("expense_events", "expense_id", "e"),
+                ("expenses", "id", "e"),
+                ("expense_categories", "id", "c"),
+                ("departments", "id", "d"),
+                ("users", "id", "u"),
+            ):
+                c.execute(text(f"DELETE FROM jini.{table} WHERE {key} = :{value}"), ids)  # noqa: S608
+        command.upgrade(alembic_config, "head")
+
+
 def test_reading_preferences_keep_the_read_receipts(
     alembic_config: Config, migrator_engine: Engine
 ) -> None:

@@ -7,10 +7,13 @@ import './forms.css'
 import './people.css'
 import './signing.css'
 import './messaging.css'
+import { limitAmounts } from './amountLimit.ts'
 import App from './App.tsx'
 
 const racine = document.getElementById('root')
 if (!racine) throw new Error('Élément #root introuvable')
+
+limitAmounts(document)
 
 createRoot(racine).render(
   <StrictMode>

@@ -661,3 +661,23 @@ def test_exclusion_is_only_for_who_the_rule_places() -> None:
     assert policy.may_be_excluded(OUTSIDER, PRESIDENT, by_hand).allowed
     manual = Team("shared", members=frozenset({EMPLOYEE.id}))
     assert not policy.may_be_excluded(EMPLOYEE, PRESIDENT, manual).allowed
+
+
+@pytest.mark.parametrize("rule", ["everyone", "employees", "shareholders"])
+def test_nobody_excludes_the_president(rule: str) -> None:
+    president = replace(PRESIDENT, roles=PRESIDENT.roles | {"external_shareholder"})
+    team = Team("shared", rule=rule, owners=frozenset({FINANCE.id}))
+    for by in (FINANCE, TOP_MANAGER, replace(PRESIDENT, id=uuid.uuid4())):
+        assert not policy.may_be_excluded(president, by, team).allowed
+
+
+def test_a_channel_name_is_used_once_unless_hidden() -> None:
+    team = Team("shared", members=frozenset({EMPLOYEE.id, HEAD.id}), owners=frozenset({HEAD.id}))
+    public = policy.Conversation("channel", frozenset(), team=team)
+    hidden = policy.Conversation("private", frozenset({HEAD.id}), team=team)
+    for name in ("Projets", "  projets ", "PROJETS"):
+        assert not policy.may_name_channel(EMPLOYEE, name, [("Projets", public)]).allowed
+    assert policy.may_name_channel(EMPLOYEE, "Projets 2", [("Projets", public)]).allowed
+    # Le canal privé des autres ne se devine pas (RG-43) ; un propriétaire en connaît le nom.
+    assert policy.may_name_channel(EMPLOYEE, "Projets", [("Projets", hidden)]).allowed
+    assert not policy.may_name_channel(HEAD, "Projets", [("Projets", hidden)]).allowed

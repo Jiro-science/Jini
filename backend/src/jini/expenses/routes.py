@@ -171,7 +171,9 @@ class ExpenseOut(BaseModel):
     # Paiement (§6.C) : None tant que la dépense n'est pas approuvée.
     payment_status: str | None
     paid_on: date | None
+    # Annulation par la finance, ou par l'auteur avant la fin de la validation (RG-52).
     cancel_reason: str | None
+    can_withdraw: bool
     can_settle: bool
     corrections: list[CorrectionOut]
     can_correct: bool
@@ -259,6 +261,7 @@ def _out(
         circuit = circuits[row.department_id]
         current = as_policy(row, events[row.id])
         rejection = next((e.reason for e in events[row.id] if e.kind == "rejected"), None)
+        withdrawal = next((e.reason for e in events[row.id] if e.kind == "cancelled"), None)
         payment = payments.get(row.id)
         settled = payment.kind if payment else None
         linked = corrections[row.id]
@@ -287,7 +290,8 @@ def _out(
                 can_decide=policy.may_decide(viewer, current, circuit, limit).allowed,
                 payment_status=paying.value if paying else None,
                 paid_on=payment.paid_on if payment else None,
-                cancel_reason=payment.reason if payment else None,
+                cancel_reason=payment.reason if payment else withdrawal,
+                can_withdraw=policy.may_withdraw(viewer, current, circuit, limit).allowed,
                 can_settle=policy.may_settle(viewer, current, circuit, limit, settled).allowed,
                 corrections=[
                     CorrectionOut(
@@ -379,7 +383,7 @@ def _notify_expected(
     state = policy.status(current, circuit, limit)
     sender = request.app.state.mail_sender
     if state is policy.ExpenseStatus.BLOCKED:
-        logger.warning("Dépense bloquée : aucun valideur éligible")
+        logger.warning("Dépense bloquée : aucun valideur éligible")
         notify(
             db,
             sender,
@@ -392,7 +396,7 @@ def _notify_expected(
         if payers:
             notify(db, sender, payers, NotificationTitle.EXPENSE_TO_PAY)
         else:
-            logger.warning("Paiement bloqué : aucun membre de la finance éligible")
+            logger.warning("Paiement bloqué : aucun membre de la finance éligible")
             notify(
                 db,
                 sender,
@@ -490,9 +494,10 @@ def _decide(
     db: Session,
     session: CurrentSession,
     expense_id: uuid.UUID,
-    kind: Literal["approved", "rejected"],
+    kind: Literal["approved", "rejected", "cancelled"],
     reason: str | None,
 ) -> ExpenseOut:
+    """Une étape avant le paiement : le valideur attendu valide ou refuse, l'auteur annule."""
     instant = now(request)
     limit = threshold(current_settings(request, db))
     # Verrou consultatif : deux décisions simultanées sur la même dépense se suivent (ajout seul).
@@ -508,7 +513,8 @@ def _decide(
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     circuit = circuit_for(db, row.department_id, instant)
     current = as_policy(row, events_of(db, [row.id])[row.id])
-    decision = policy.may_decide(session.user_id, current, circuit, limit)
+    rule = policy.may_withdraw if kind == "cancelled" else policy.may_decide
+    decision = rule(session.user_id, current, circuit, limit)
     if not decision.allowed:
         scope = _visible(db, session, instant)
         if scope is not None and db.scalar(query.where(scope)) is None:
@@ -522,7 +528,7 @@ def _decide(
     record_event(
         db,
         category=Category.BUSINESS,
-        action=f"expense.{kind}",
+        action="expense.withdrawn" if kind == "cancelled" else f"expense.{kind}",
         actor_id=session.user_id,
         resource_type="expense",
         resource_id=row.id,
@@ -558,8 +564,8 @@ def add_files(
     )
     if row is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    if as_policy(row, events_of(db, [row.id])[row.id]).rejected:
-        raise _refused(409, "expense_rejected", "Dépense refusée : rien à ajouter.")
+    if as_policy(row, events_of(db, [row.id])[row.id]).closed:
+        raise _refused(409, "expense_closed", "Dépense refusée ou annulée : rien à ajouter.")
     wanted = set(body.file_ids) - set(
         db.scalars(select(ExpenseFile.file_id).where(ExpenseFile.expense_id == row.id))
     )
@@ -656,6 +662,18 @@ def reject(
     db: DB,
 ) -> ExpenseOut:
     return _decide(request, db, session, expense_id, "rejected", body.reason)
+
+
+@router.post("/expenses/{expense_id}/withdraw", response_model=ExpenseOut)
+def withdraw(
+    request: Request,
+    expense_id: uuid.UUID,
+    body: ReasonIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_SUBMIT, csrf=True)],
+    db: DB,
+) -> ExpenseOut:
+    """L'auteur annule sa dépense pas encore validée (RG-52) : rien n'est effacé."""
+    return _decide(request, db, session, expense_id, "cancelled", body.reason)
 
 
 class PayIn(BaseModel):
@@ -849,7 +867,7 @@ def propose_correction(
     proposed = correction_policy.Correction(session.user_id, difference)
     waiting = correction_policy.validators(proposed, row.author_id, circuit.presidents)
     if not waiting:
-        logger.warning("Correction bloquée : aucun valideur éligible")
+        logger.warning("Correction bloquée : aucun valideur éligible")
     notify(
         db,
         request.app.state.mail_sender,

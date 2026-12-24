@@ -193,3 +193,79 @@ test('an associate sees only their own effective dividend', async ({ page }) => 
   await expect(page.getByTestId('dividend-form')).toHaveCount(0)
   await expect(page.getByTestId('distribution-validate')).toHaveCount(0)
 })
+
+test('finance corrects an effective distribution, prefilled, with a reason', async ({ page }) => {
+  await session(page)
+  const calls: unknown[] = []
+  const wrong = {
+    id: 'v-1',
+    decision_title: 'Assemblée annuelle',
+    decided_on: '2026-11-10',
+    fiscal_year: 2026,
+    profit_xaf: '10000000',
+    reserve_allocation_xaf: '1000000',
+    amount_xaf: '5000000',
+    rule: 'pro_rata_shares',
+    status: 'effective',
+    lines: [],
+    can_validate: false,
+    can_oppose: false,
+    correction_reason: null,
+    can_correct: true,
+    proposal: {
+      decision_id: 'd-1',
+      retained_xaf: '0',
+      share_capital_xaf: '10000000',
+      reserve_before_xaf: '0',
+    },
+  }
+  await page.route('**/api/dividends**', (route) => {
+    if (route.request().method() === 'POST') {
+      calls.push(route.request().postDataJSON())
+      return json(route, 200, {
+        allowed: true,
+        reason: null,
+        missing: [],
+        share_capital_xaf: '10000000',
+        reserve_before_xaf: '0',
+        minimum_reserve_xaf: '1000000',
+        distributable_xaf: '9000000',
+        nearest_exact_xaf: null,
+        lines: [],
+      })
+    }
+    return json(route, 200, {
+      distributions: [
+        wrong,
+        { ...wrong, id: 'v-0', status: 'corrected', can_correct: false, proposal: null },
+      ],
+      detail: true,
+      can_propose: true,
+      statutes: { reserve_rate: '10', reserve_cap: '20', rule: 'pro_rata_shares', missing: [] },
+      decisions: [DECISION],
+      reserve_before_xaf: '1000000',
+    })
+  })
+  await page.goto('/dividendes')
+  await page.getByTestId('distribution').first().getByRole('button').click()
+  await page.getByTestId('dividend-correct').click()
+  const form = page.getByTestId('dividend-form')
+  await form.locator('input[name=correction_reason]').fill('Montant mal recopié')
+  await form.locator('input[name=amount]').fill('4000000')
+  await page.getByTestId('dividend-compute').click()
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      animations: 'disabled',
+      path: `${process.env.JINI_SCREENSHOTS}/dividend-correct-${test.info().project.name}.png`,
+    })
+  await page.getByTestId('dividend-submit').click()
+  await expect.poll(() => calls.length).toBe(2)
+  expect(calls[1]).toMatchObject({
+    decision_id: 'd-1',
+    fiscal_year: 2026,
+    amount_xaf: '4000000',
+    reserve_before_xaf: '0',
+    corrects_id: 'v-1',
+    correction_reason: 'Montant mal recopié',
+  })
+})

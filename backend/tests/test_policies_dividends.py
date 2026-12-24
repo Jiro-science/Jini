@@ -8,13 +8,17 @@ import pytest
 from jini.policies.dividends import (
     Holding,
     Proposal,
+    Recorded,
     Statutes,
     check,
+    may_correct,
+    may_record,
     minimum_reserve,
     missing,
     nearest_exact,
     split,
     weights,
+    with_corrections,
 )
 
 A, B, C = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
@@ -96,3 +100,47 @@ def test_inexact_split_is_signalled_with_the_nearest_exact_amount() -> None:
     assert split(Decimal(1_001), shares) is None
     assert nearest_exact(Decimal(1_001), shares) == Decimal(1_000)
     assert nearest_exact(Decimal(5), shares) is None
+
+
+D1, D2, X, Y = (uuid.uuid4() for _ in range(4))
+
+
+@pytest.mark.parametrize(
+    ("status", "allowed"),
+    [
+        ("proposed", False),
+        ("validated", False),
+        ("suspended", False),
+        ("effective", False),
+        ("rejected", True),
+        ("cancelled", True),
+    ],
+)
+def test_one_distribution_per_decision_and_year(status: str, allowed: bool) -> None:
+    known = [Recorded(X, D1, 2026, status)]
+    assert may_record(D1, 2026, known).allowed is allowed
+    assert may_record(D1, 2025, known).allowed
+    assert may_record(D2, 2026, known).allowed
+
+
+def test_a_mistake_is_corrected_by_a_linked_distribution() -> None:
+    wrong = Recorded(X, D1, 2026, "effective")
+    assert may_record(D1, 2026, [wrong], X).allowed
+    # Avant l'effet, un refus ou une opposition suffit ; une inconnue ne se corrige pas.
+    assert not may_record(D1, 2026, [Recorded(X, D1, 2026, "validated")], X).allowed
+    assert not may_record(D1, 2026, [wrong], Y).allowed
+    # Une correction à la fois ; refusée, elle laisse la place à une autre.
+    assert not may_record(D1, 2026, [wrong, Recorded(Y, D1, 2026, "proposed", X)], X).allowed
+    assert may_record(D1, 2026, [wrong, Recorded(Y, D1, 2026, "rejected", X)], X).allowed
+
+
+def test_an_effective_correction_replaces_the_first() -> None:
+    known = [Recorded(X, D1, 2026, "effective"), Recorded(Y, D1, 2026, "effective", X)]
+    assert [r.status for r in with_corrections(known)] == ["corrected", "effective"]
+    # On corrige ensuite la correction, jamais la première ; et pas de seconde distribution.
+    assert not may_correct(X, known).allowed
+    assert may_correct(Y, known).allowed
+    assert not may_record(D1, 2026, known).allowed
+    # Avant l'effet de la correction, la première compte encore.
+    pending = [known[0], Recorded(Y, D1, 2026, "validated", X)]
+    assert with_corrections(pending)[0].status == "effective"
