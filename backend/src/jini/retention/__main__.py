@@ -13,8 +13,8 @@ def main() -> None:
     configure_logging()
     settings = get_settings()
     now = datetime.now(UTC)
-    app_engine = create_engine(settings.app_database_url())
-    purge_engine = create_engine(settings.purge_database_url())
+    app_engine = create_engine(settings.app_database_url(), hide_parameters=True)
+    purge_engine = create_engine(settings.purge_database_url(), hide_parameters=True)
     try:
         run_retention(app_engine, purge_engine, settings, now)
     finally:

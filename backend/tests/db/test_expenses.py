@@ -772,10 +772,14 @@ def test_employee_records_a_bank_account_and_sees_only_its_end(
     recipients = {r for m in sender.sent for r in m.recipients}
     assert {"employe@example.org", "finance@example.org"} <= recipients
     assert all("40001" not in m.text for m in sender.sent)
-    # Le journal garde le fait, jamais le RIB.
+    # Le journal garde le fait, jamais le RIB. Le code de banque seul (cinq chiffres) se trouve
+    # parfois par hasard dans un UUID : on cherche avec ce qui le précède, ou le numéro de compte.
     with migrator_engine.begin() as c:
         logged = c.execute(
-            text("SELECT count(*) FROM jini.audit_events WHERE after::text LIKE '%40001%'")
+            text(
+                "SELECT count(*) FROM jini.audit_events "
+                "WHERE after::text ~ 'GA021 ?40001|01234567890'"
+            )
         ).scalar()
     assert logged == 0
 

@@ -39,7 +39,7 @@ def write_export(connection: Connection, out: TextIO) -> int:
 
 
 def main() -> int:
-    engine = create_engine(get_settings().app_database_url())
+    engine = create_engine(get_settings().app_database_url(), hide_parameters=True)
     try:
         with engine.connect() as connection:
             count = write_export(connection, sys.stdout)

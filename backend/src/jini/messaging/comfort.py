@@ -43,8 +43,8 @@ from jini.messaging.routes import (
     Done,
     Hit,
     MessageOut,
-    _clean,
     _excerpt,
+    clean_text,
     deliver,
     messages_out,
 )
@@ -210,7 +210,7 @@ def saved(request: Request, session: Reader, db: DB) -> SavedOut:
 @router.post("/status", response_model=Done)
 def set_status(request: Request, data: StatusIn, session: Writer, db: DB) -> Done:
     at = now(request)
-    shown = " ".join(_clean(data.text).split())
+    shown = " ".join(clean_text(data.text).split())
     if not shown:
         raise refused(422, "status_empty", "Écrivez votre statut.")
     if not at < data.until <= at + LONGEST_STATUS:

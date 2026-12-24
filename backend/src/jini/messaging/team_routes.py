@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
@@ -30,7 +30,7 @@ from jini.identity.sessions import now
 from jini.messaging import ownership, service
 from jini.messaging.access import DB, Reader, Writer, act_limit, check, refused, settled
 from jini.messaging.models import Conversation, Team, TeamExclusion, TeamMember
-from jini.messaging.routes import ConversationRef, Done, Name, PersonIn
+from jini.messaging.routes import ConversationRef, Done, Name, PersonIn, clean_text
 from jini.organisation.models import Department
 from jini.organisation.photos import light_photo
 from jini.policies import messaging as policy
@@ -65,7 +65,12 @@ class TeamRuleIn(BaseModel):
 class ExclusionIn(BaseModel):
     person_id: uuid.UUID
     # Au journal d'audit ; l'interface rappelle de n'y mettre aucune donnée inutile.
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+    reason: Annotated[
+        str,
+        StringConstraints(max_length=500),
+        AfterValidator(clean_text),
+        StringConstraints(strip_whitespace=True, min_length=3),
+    ]
 
 
 class ExclusionLine(BaseModel):

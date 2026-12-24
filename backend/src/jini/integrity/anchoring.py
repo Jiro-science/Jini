@@ -286,7 +286,7 @@ def main() -> int:
 
     configure_logging()
     settings = get_settings()
-    engine = create_engine(settings.app_database_url())
+    engine = create_engine(settings.app_database_url(), hide_parameters=True)
     try:
         outcome = anchor(
             engine, S3AnchorStore(settings), make_sender(settings), datetime.now(UTC), "immediate"
