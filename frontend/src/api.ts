@@ -3,6 +3,7 @@
 // modifiantes dans l'en-tête X-CSRF-Token.
 
 import { call } from './busy'
+import { confirmIdentity } from './identity'
 import { forget, keep, memoryAge, recalled } from './memory'
 import { leaveAccount } from './session'
 
@@ -99,6 +100,32 @@ export async function fetchCsrfToken(): Promise<string> {
   return body.csrf_token
 }
 
+const PASSIVE = { 'X-Jini-Passive': '1' }
+
+/** Quand la session se fermera, sans la prolonger (`awake` : la personne est là, elle repart pour la
+ * durée entière). Null : elle est fermée. */
+export async function sessionEnd(
+  awake = false,
+): Promise<{ closesAt: number; expiresAt: number } | null> {
+  const response = await call('/api/auth/session', {
+    credentials: 'same-origin',
+    headers: awake ? {} : PASSIVE,
+  })
+  if (response.status === 401) return null
+  const body: unknown = await response.json()
+  if (!isObject(body) || typeof body.closes_at !== 'string' || typeof body.expires_at !== 'string')
+    throw new Error('Réponse inattendue')
+  return { closesAt: Date.parse(body.closes_at), expiresAt: Date.parse(body.expires_at) }
+}
+
+/** Qui est connecté en ce moment, et depuis quand, sans prolonger la session. */
+export async function whoIsHere(): Promise<{ user: string; since: string } | null> {
+  const response = await call('/api/me', { credentials: 'same-origin', headers: PASSIVE })
+  if (!response.ok) return null
+  const account = asAccount(await response.json())
+  return { user: account.user_id, since: account.connected_at }
+}
+
 /** Ferme la session Jini, puis renvoie l'adresse de déconnexion de Zitadel. */
 export async function signOut(): Promise<string> {
   // Plus de notification sur un appareil dont on se déconnecte ; un échec n'empêche pas de partir.
@@ -170,9 +197,19 @@ async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
 /** Émis après chaque action enregistrée par le serveur : les compteurs se relisent. */
 export const CHANGE_EVENT = 'jini:change'
 
-/** Émis quand une action sensible demande une connexion récente : `Reconnect` propose de se
- * reconnecter. */
-export const REAUTHENTICATION_EVENT = 'jini:reauthentication'
+/** Envoie ; si le serveur veut d'abord savoir que c'est bien la personne, le lui demande puis renvoie
+ * la même chose, une seule fois. Refusée avant tout traitement, la première n'a rien enregistré. */
+async function sensitive(send: () => Promise<Response>): Promise<Response> {
+  const response = await send()
+  if (response.status !== 403) return response
+  const payload: unknown = await response
+    .clone()
+    .json()
+    .catch(() => null)
+  const detail = isObject(payload) ? payload.detail : null
+  if (!isObject(detail) || detail.code !== 'reauthentication_required') return response
+  return (await confirmIdentity()) ? send() : response
+}
 
 /** L'erreur à lever pour une réponse refusée, avec le code et la phrase du serveur. */
 async function refusal(response: Response): Promise<Error> {
@@ -181,7 +218,6 @@ async function refusal(response: Response): Promise<Error> {
   const detail = isObject(payload) ? payload.detail : null
   const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
   const reason = isObject(detail) && typeof detail.message === 'string' ? detail.message : null
-  if (code === 'reauthentication_required') window.dispatchEvent(new Event(REAUTHENTICATION_EVENT))
   return new ApiError(response.status, code, reason)
 }
 
@@ -198,17 +234,23 @@ function sendJson(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown)
   return request
 }
 
+/** Un envoi en JSON, avec le jeton de la session du moment. */
+const post = (path: string, body: unknown, method = 'POST') =>
+  sensitive(async () =>
+    call(path, {
+      method,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
+      body: JSON.stringify(body),
+    }),
+  )
+
 async function sendOnce(
   method: 'POST' | 'PATCH' | 'PUT',
   path: string,
   body: unknown,
 ): Promise<unknown> {
-  const response = await call(path, {
-    method,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
-    body: JSON.stringify(body),
-  })
+  const response = await post(path, body, method)
   if (!response.ok) throw await refusal(response)
   // Avant la relecture qui suit : aucune page ne remontre un chiffre d'avant.
   forget()
@@ -1409,12 +1451,7 @@ export async function actOnDividend(
 
 /** Télécharge le classeur chiffré ; le mot de passe n'est envoyé qu'une fois, jamais gardé. */
 export async function exportRegister(password: string): Promise<Blob> {
-  const response = await call('/api/capital/export', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
-    body: JSON.stringify({ password }),
-  })
+  const response = await post('/api/capital/export', { password })
   if (!response.ok) throw await refusal(response)
   return response.blob()
 }
@@ -2212,12 +2249,7 @@ export async function previewPayroll(period: string, fileId: string): Promise<Pa
 }
 
 export async function exportPayroll(period: string): Promise<Blob> {
-  const response = await call('/api/payroll/export', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
-    body: JSON.stringify({ period }),
-  })
+  const response = await post('/api/payroll/export', { period })
   if (!response.ok) throw await refusal(response)
   return response.blob()
 }

@@ -107,6 +107,8 @@ test('an old authentication asks to sign in again', async ({ page }) => {
   await page.goto('/initialisation')
   await page.getByTestId('bootstrap-confirm').click()
 
+  // Sans confirmation d'identité, rien ne part et la page le dit.
+  await page.getByTestId('reconnect').getByTestId('dialog-close').click()
   await expect(page.getByTestId('bootstrap-reauthentication')).toBeVisible()
   await expect(page.getByTestId('bootstrap-my-review')).toHaveCount(0)
 })

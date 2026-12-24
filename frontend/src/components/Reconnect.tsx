@@ -1,47 +1,91 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { REAUTHENTICATION_EVENT } from '../api'
+import { whoIsHere } from '../api'
+import { IDENTITY_EVENT, settleIdentity } from '../identity'
+import { enterAccount } from '../session'
+import { openSignIn } from '../signin'
 import Dialog from './Dialog'
 
-/** Action sensible trop longtemps après la connexion : se reconnecter, sans perdre la saisie. */
+/** Action sensible quelque temps après la connexion : confirmer que c'est bien soi, dans une petite
+ * fenêtre. L'action reprend ensuite toute seule. */
 export default function Reconnect() {
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
-    const show = () => setOpen(true)
-    window.addEventListener(REAUTHENTICATION_EVENT, show)
-    return () => window.removeEventListener(REAUTHENTICATION_EVENT, show)
+    const ask = (event: Event) => {
+      event.preventDefault()
+      setOpen(true)
+    }
+    window.addEventListener(IDENTITY_EVENT, ask)
+    return () => {
+      window.removeEventListener(IDENTITY_EVENT, ask)
+      settleIdentity(false)
+    }
   }, [])
 
   if (!open) return null
-  // Application installée sur un téléphone : un nouvel onglet n'aurait pas la même session.
-  const installed = window.matchMedia('(display-mode: standalone)').matches
   return (
-    <Dialog
-      label="Reconnectez-vous pour continuer"
-      onClose={() => setOpen(false)}
-      testId="reconnect"
-    >
+    <Confirm
+      onDone={(confirmed) => {
+        setOpen(false)
+        settleIdentity(confirmed)
+      }}
+    />
+  )
+}
+
+function Confirm({ onDone }: { onDone: (confirmed: boolean) => void }) {
+  const [away, setAway] = useState(false)
+  const before = useRef<ReturnType<typeof whoIsHere>>(null)
+  const done = useRef(onDone)
+  useEffect(() => {
+    done.current = onDone
+  })
+  useEffect(() => {
+    before.current = whoIsHere().catch(() => null)
+  }, [])
+
+  // La fenêtre ouverte, on demande au serveur si la connexion est plus récente. Il répond pour la
+  // personne vraiment connectée : une autre personne recharge Jini, rien n'est renvoyé à sa place.
+  useEffect(() => {
+    if (!away) return
+    let over = false
+    const check = async () => {
+      const [first, now] = await Promise.all([before.current, whoIsHere().catch(() => null)])
+      if (over || !now) return
+      if (!first) before.current = Promise.resolve(now)
+      if (!first || now.since === first.since) return
+      over = true
+      enterAccount(now.user)
+      done.current(first.user === now.user)
+    }
+    const every = window.setInterval(() => void check(), 1500)
+    window.addEventListener('focus', check)
+    return () => {
+      over = true
+      window.clearInterval(every)
+      window.removeEventListener('focus', check)
+    }
+  }, [away])
+
+  return (
+    <Dialog label="Confirmez que c'est bien vous" onClose={() => onDone(false)} testId="reconnect">
       <div className="form">
-        <h2>Reconnectez-vous pour continuer</h2>
-        <p>
-          Cette action est sensible et votre connexion date de plus de quelques minutes. Il faut
-          retaper votre mot de passe ou utiliser votre passkey. Rien n'a été enregistré.
+        <h2>Confirmez que c'est bien vous</h2>
+        <p>Un geste suffit avec votre passkey.</p>
+        <p className="discreet" role="status">
+          {away
+            ? "En attente de la petite fenêtre. L'action reprendra ensuite toute seule."
+            : 'Cette action est sensible. Votre saisie est gardée.'}
         </p>
-        <p>
-          {installed
-            ? "Reconnectez-vous, puis refaites l'action."
-            : "Reconnectez-vous dans l'onglet qui s'ouvre, puis revenez ici et recommencez : votre saisie est gardée."}
-        </p>
-        <a
+        <button
+          type="button"
           className="button"
-          href="/api/auth/login"
-          target={installed ? undefined : '_blank'}
-          rel="noopener"
-          onClick={() => setOpen(false)}
+          onClick={() => setAway(openSignIn())}
+          data-testid="reconnect-open"
         >
-          Me reconnecter
-        </a>
+          {away ? 'Rouvrir la fenêtre' : 'Confirmer'}
+        </button>
       </div>
     </Dialog>
   )

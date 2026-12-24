@@ -19,6 +19,7 @@ import { useAddress } from './navigation'
 import Waiting from './components/Waiting'
 import { enterAccount } from './session'
 import Reconnect from './components/Reconnect'
+import SessionEnd from './components/SessionEnd'
 
 // Chaque page arrive à part ; celles du menu se préparent dès que la première est affichée.
 const pending: (() => Promise<unknown>)[] = []
@@ -113,6 +114,7 @@ export default function App() {
     >
       <Welcome />
       <Reconnect />
+      {account && <SessionEnd />}
       <Suspense fallback={<Pending />}>
         <Page key={`${path}${search} ${turn}`} path={path} account={account} todo={todo} />
       </Suspense>

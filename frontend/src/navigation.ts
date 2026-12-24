@@ -17,7 +17,7 @@ const STALE = 60 * 60_000
 const started = Date.now()
 
 /** Hors de l'application, ou fenêtres sans menu : le navigateur s'en charge. */
-const OUTSIDE = /^\/(api|sign-in|signer|inscription|messagerie\/fenetre)(\/|$)/
+const OUTSIDE = /^\/(api|sign-in|reconnexion|signer|inscription|messagerie\/fenetre)(\/|$)/
 
 const inside = (url: URL) =>
   url.origin === location.origin &&

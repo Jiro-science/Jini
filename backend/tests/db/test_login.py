@@ -365,18 +365,18 @@ def test_logout_ends_session_and_zitadel(
     assert client.get("/api/me").status_code == 401
 
 
-def test_session_expires_after_30_minutes_idle(
+def test_session_expires_after_8_hours_idle(
     client: TestClient, idp: FakeOidcProvider, clock: Clock, create_user: Callable[..., str]
 ) -> None:
     _signed_in(client, idp, create_user())
-    clock.advance(minutes=29)
+    clock.advance(minutes=3 * 60)
     assert client.get("/api/me").status_code == 200
 
-    clock.advance(minutes=31)
+    clock.advance(minutes=8 * 60 + 1)
 
     assert client.get("/api/me").status_code == 401
     # Terminée : même redevenue « récente », elle ne rouvre pas.
-    clock.advance(minutes=-31)
+    clock.advance(minutes=-(8 * 60 + 1))
     assert client.get("/api/me").status_code == 401
 
 

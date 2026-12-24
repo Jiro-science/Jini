@@ -631,7 +631,7 @@ def test_only_a_paid_expense_is_corrected_with_a_recent_sign_in(office: Office) 
     expense = _paid(office, team.employee)
     correction = _correct(office, team.finance, expense, "30000").json()["corrections"][0]["id"]
     team.as_(team.president)
-    team.clock.advance(minutes=6)
+    team.clock.advance(minutes=16)
     late = office.act(team.president, expense, f"corrections/{correction}/approve")
     assert late.status_code == 403 and _code(late) == "reauthentication_required"
 
@@ -816,7 +816,7 @@ def test_mobile_money_is_normalized_and_checked(office: Office) -> None:
 def test_changing_the_payout_method_needs_a_recent_authentication(office: Office) -> None:
     team = office.team
     client, csrf = team.as_(team.employee)
-    team.clock.advance(minutes=6)
+    team.clock.advance(minutes=16)
     body = {"kind": "bank", "holder": "Eli Fictif", "rib": RIB}
     refused = client.post("/api/me/payout-method", json=body, headers=csrf)
     assert refused.status_code == 403 and _code(refused) == "reauthentication_required"

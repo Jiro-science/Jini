@@ -701,3 +701,40 @@ button.setting:hover .record-main strong {
     text-align: right;
   }
 }
+
+/* Fin de session annoncée. */
+.session-end {
+  position: fixed;
+  z-index: 30;
+  inset-inline: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--bord-action);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+
+.session-end p {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.session-end .button {
+  margin: 0;
+}
+
+/* Au-dessus de la barre du bas. */
+@media (max-width: 47.99rem) {
+  .session-end {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}

@@ -442,6 +442,10 @@ def _sensitive(roles: Roles) -> bool:
     return bool(held & SENSITIVE_ROLES)
 
 
+def holds_sensitive_role(db: Session, user_id: uuid.UUID, at: datetime) -> bool:
+    return _sensitive(roles_of(db, user_id, at))
+
+
 # Comptes de test en local seulement (`Settings.passkeys_waived`), fixé au démarrage de l'API.
 _waived = False
 

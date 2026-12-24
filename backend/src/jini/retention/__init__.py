@@ -120,6 +120,8 @@ def end_expired_sessions(app_engine: Engine, settings: Settings, now: datetime) 
     with app_engine.begin() as connection:
         result = connection.execute(
             END_EXPIRED_SESSIONS,
+            # La plus longue des deux durées : une session de rôle sensible, déjà refusée avant,
+            # est close ici au plus tard.
             {"idle": settings.session_idle_minutes, "now": now},
         )
         connection.execute(FORGET_ABANDONED_REQUESTS, {"now": now})

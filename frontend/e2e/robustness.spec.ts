@@ -2,6 +2,8 @@
 // sensible sans connexion récente, erreur hors de vue, page fermée, adresse inconnue.
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { ACCOUNT } from './messaging.ts'
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
@@ -72,17 +74,91 @@ test('an amount that is not a number is refused before sending', async ({ page }
   expect(created()).toBe(0)
 })
 
-test('a sensitive action offers to sign in again and keeps the form', async ({ page }) => {
-  const { form } = await commitments(page, (route) =>
-    json(route, 403, { detail: { code: 'reauthentication_required', message: '…' } }),
-  )
+const refusedOnce = { detail: { code: 'reauthentication_required', message: '…' } }
+
+/** Zitadel, simulé : la petite fenêtre revient aussitôt à l'accueil, connectée. */
+async function signInAgain(page: Page, me: { user_id: string; connected_at: string }) {
+  await page.context().route('**/api/auth/login', (route) => {
+    Object.assign(me, { connected_at: '2026-12-18T12:00:00Z' })
+    return route.fulfill({ status: 302, headers: { location: '/' } })
+  })
+}
+
+async function identified(page: Page) {
+  const me = { ...ACCOUNT }
+  await page.route('**/api/me', (route) => json(route, 200, me))
+  return me
+}
+
+test('a sensitive action resumes by itself, once, after a confirmation', async ({ page }) => {
+  const me = await identified(page)
+  await signInAgain(page, me)
+  let asked = 0
+  const { form, created } = await commitments(page, (route) => {
+    asked += 1
+    return asked === 1 ? json(route, 403, refusedOnce) : json(route, 201, {})
+  })
+  await page.getByTestId('commitment-create-submit').click()
+  const popup = page.waitForEvent('popup')
+  await page.getByTestId('reconnect-open').click()
+  await popup
+  await expect(form).toHaveCount(0, { timeout: 10_000 })
+  await expect(page.getByTestId('reconnect')).toHaveCount(0)
+  // La demande refusée, puis la même, une seule fois.
+  expect(created()).toBe(2)
+})
+
+test('someone else signing in never sends the action', async ({ page }) => {
+  const me = await identified(page)
+  await page.context().route('**/api/auth/login', (route) => {
+    Object.assign(me, { connected_at: '2026-12-18T12:00:00Z', user_id: 'someone-else' })
+    return route.fulfill({ status: 302, headers: { location: '/' } })
+  })
+  const { created } = await commitments(page, (route) => json(route, 403, refusedOnce))
+  await page.getByTestId('commitment-create-submit').click()
+  const reload = page.waitForEvent('load')
+  await page.getByTestId('reconnect-open').click()
+  await reload
+  await expect(page.getByTestId('reconnect')).toHaveCount(0)
+  expect(created()).toBe(1)
+})
+
+test('giving up the confirmation keeps the form', async ({ page }) => {
+  await identified(page)
+  const { form, created } = await commitments(page, (route) => json(route, 403, refusedOnce))
   await page.getByTestId('commitment-create-submit').click()
   const reconnect = page.getByTestId('reconnect')
-  const link = reconnect.locator('a[href="/api/auth/login"]')
-  await expect(link).toHaveAttribute('target', '_blank')
   await reconnect.getByTestId('dialog-close').click()
   await expect(reconnect).toHaveCount(0)
   await expect(form.locator('input[name=name]')).toHaveValue('Loyer')
+  expect(created()).toBe(1)
+})
+
+test('the end of the session is announced, and one click continues', async ({ page }) => {
+  await identified(page)
+  let awake = false
+  await page.route('**/api/auth/session', (route) => {
+    if (!route.request().headers()['x-jini-passive']) awake = true
+    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+    return json(route, 200, {
+      csrf_token: 'x',
+      closes_at: at(awake ? 120 : 1),
+      expires_at: at(600),
+    })
+  })
+  await page.goto('/account')
+  const notice = page.getByTestId('session-end')
+  await expect(notice).toHaveAttribute('data-state', 'soon')
+  await notice.getByRole('button').click()
+  await expect(notice).toHaveCount(0)
+  expect(awake).toBe(true)
+})
+
+test('a closed session says so', async ({ page }) => {
+  await identified(page)
+  await page.route('**/api/auth/session', (route) => json(route, 401, {}))
+  await page.goto('/account')
+  await expect(page.getByTestId('session-end')).toHaveAttribute('data-state', 'closed')
 })
 
 test('a closed page says so', async ({ page }) => {
