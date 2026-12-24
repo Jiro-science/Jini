@@ -707,6 +707,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-46 | Un mouvement de capital ne peut pas avoir une date future. | porteur (23/12/2026) |
 | RG-47 | Quand le prix par action d'un mouvement de capital est rempli, son montant est calculé (nombre d'actions × prix) et tout autre montant est refusé ; quand il ne l'est pas (cession gratuite, prix inconnu), le montant reste libre. | RG-07, porteur (23/12/2026) |
 | RG-48 | Une correction de recette garde toujours la catégorie de la recette d'origine. Si la catégorie était fausse, on annule toute la recette par une correction jusqu'à zéro, puis on la ressaisit dans la bonne catégorie. | RG-03, RG-45, porteur (24/12/2026) |
+| RG-49 | Le mois de paie choisi va de janvier 2025 (création de TaxiPay) à douze mois après le mois en cours. La date d'achat d'un bien va du 1er janvier 2025 au jour même ; un bien apporté par un associé entre dans l'entreprise à la date de l'apport, avec la même limite. | ADR-0057, porteur (24/12/2026) |
 
 ---
 

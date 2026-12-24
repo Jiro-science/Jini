@@ -21,8 +21,8 @@ Trois points restaient ouverts après les essais sur la démo en ligne :
   délai d'opposition est un garde-fou de Jini (D29), pas une règle des statuts.
 - **Correction d'une recette** (RG-48) : elle garde la catégorie d'origine. Si la catégorie était
   fausse, on annule toute la recette par une correction jusqu'à zéro, puis on la ressaisit.
-- **Paie** : le mois choisi va de janvier 2025 (création de TaxiPay) à douze mois d'avance.
-- **Biens** : la date d'achat va du 1er janvier 2025 au jour même. Un bien apporté par un associé
+- **Paie** (RG-49) : le mois choisi va de janvier 2025 (création de TaxiPay) à douze mois d'avance.
+- **Biens** (RG-49) : la date d'achat va du 1er janvier 2025 au jour même. Un bien apporté par un associé
   entre dans l'entreprise à la date de l'apport : même limite.
 
 ## Choix de mise en œuvre
