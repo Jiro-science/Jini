@@ -44,7 +44,8 @@ Décision du porteur, 24 décembre 2026 : « rendons ça solide ». But : un out
 ## 2. Valider plus vite
 
 **À faire** :
-- **Valider depuis « À faire pour moi » et depuis la cloche** : chaque tâche de validation montre un résumé (qui, quoi, combien, pôle, justificatif) et deux boutons **« Valider »** et **« Refuser »** directement sur la ligne. « Refuser » ouvre le motif obligatoire (RG-11). Un clic sur la ligne ouvre le détail complet comme aujourd'hui.
+- **Valider une dépense depuis « À faire pour moi » et depuis la cloche** : la tâche montre un résumé (qui, quoi, combien, pôle, justificatif visible d'un toucher) et deux boutons **« Valider »** et **« Refuser »** directement sur la ligne. « Refuser » ouvre le motif obligatoire (RG-11). Un clic sur la ligne ouvre le détail complet comme aujourd'hui.
+- **Pour tout le reste** (capital, décisions, paramètres, paie, signatures, prêts, dividendes) : **pas de bouton sur la ligne**, seulement « Ouvrir », parce qu'il faut lire les justificatifs et le détail avant de décider. Ces validations gardent leur écran actuel et leur reconnexion récente (RG-22).
 - **Validation groupée des dépenses** : dans la liste « À valider » des dépenses, cases à cocher et bouton **« Valider la sélection (n) »**.
   - réservée aux dépenses **sous le seuil de double validation** (`expense_double_validation_xaf`) ; les autres se valident une par une ;
   - **jamais** pour le capital, les décisions, les paramètres, la paie, les signatures ;
@@ -52,25 +53,25 @@ Décision du porteur, 24 décembre 2026 : « rendons ça solide ». But : un out
   - un récapitulatif avant de confirmer : nombre, total, liste.
 - **Pas de validation par mail** : un mail peut contenir le lien vers la tâche (ADR-0008, chemin interne), mais jamais un bouton qui valide sans ouvrir Jini.
 
-**Tests** : boutons sur la ligne pour chaque famille de validation ; validation groupée mêlant une dépense valide, une dépense de l'utilisateur lui-même et une au-dessus du seuil (seule la première passe, les deux autres sont listées) ; un événement d'audit par dépense ; refus sans motif impossible.
+**Tests** : boutons sur la ligne pour les dépenses, seulement « Ouvrir » pour les autres familles ; validation groupée mêlant une dépense valide, une dépense de l'utilisateur lui-même et une au-dessus du seuil (seule la première passe, les deux autres sont listées) ; un événement d'audit par dépense ; refus sans motif impossible.
 
 ## 3. Administrateur technique élargi
 
 **Principe** : il décharge le Président de tout ce qui est technique, **sans aucun pouvoir sur le métier**.
 
 **Il peut désormais** :
-- **inscrire directement un employé sans pouvoir** (sans demande préalable du Président), le rattacher à un pôle, renvoyer une invitation non encore utilisée, désactiver un compte d'employé qui part (fin de fonction déjà décidée ou départ enregistré) ;
-- **gérer les équipes et canaux de la messagerie** : créer, renommer, archiver, gérer les membres et les propriétaires des équipes communes, **sans lire leurs messages** et **sans pouvoir s'y ajouter lui-même** (s'il veut lire, un propriétaire l'ajoute) ;
+- **inscrire directement un employé sans pouvoir** (sans demande préalable du Président), le rattacher à un pôle, renvoyer une invitation non encore utilisée. Le **départ** d'un collaborateur ne change pas (SPEC §3.5 : réattribution des biens, validations et actions avant la fermeture du compte) ;
+- **gérer les équipes communes de la messagerie** (celles créées à la main) : créer, renommer, archiver, gérer les membres et les propriétaires, **sans lire leurs messages** et **sans pouvoir s'y ajouter lui-même** (s'il veut lire, un propriétaire l'ajoute). Il ne touche **pas** aux équipes automatiques (leurs règles restent à la direction et au responsable du pôle, ADR-0056), ni aux équipes de pôle, ni à « Toute l'entreprise » ;
 - **modifier les réglages techniques** : par défaut seulement `file_max_mb` (taille maximale des fichiers) et `signup_link_days` (durée d'un lien d'inscription). Tous les autres réglages restent au Président. Si tu penses qu'un autre réglage est purement technique, **propose-le dans le rapport sans l'implémenter** ;
 - **aider les utilisateurs** : voir l'état technique d'un compte (dernière connexion, nombre de passkeys enregistrées, invitation en attente), sans aucune donnée métier.
 
-**Il ne peut toujours pas** : inscrire un rôle sensible ou donner une fonction, une qualité ou un droit (cela vient des décisions, ADR-0017) ; débloquer un compte qui a perdu ses facteurs (ADR-0052) ; voir l'argent, le capital, la paie, les salaires, les RIB, les décisions, les documents métier ; lire une conversation dont il n'est pas membre ; modifier le journal d'audit.
+**Il ne peut toujours pas** : choisir ou changer la règle d'une équipe automatique ; exclure quelqu'un d'une équipe automatique ; inscrire un rôle sensible ou donner une fonction, une qualité ou un droit (cela vient des décisions, ADR-0017) ; débloquer un compte qui a perdu ses facteurs (ADR-0052) ; voir l'argent, le capital, la paie, les salaires, les RIB, les décisions, les documents métier ; lire une conversation dont il n'est pas membre ; modifier le journal d'audit.
 
 **Garde-fous** : passkey obligatoire (inchangé) ; chaque action est **tracée au journal d'audit** ; les **fondateurs et le Président sont prévenus** (mail typé, sans donnée personnelle superflue) quand il inscrit ou désactive un compte, ou change un réglage technique.
 
 **Où** : `identity/permissions.py` (`Function.TECH_ADMIN`, aujourd'hui `EMPLOYEES_REGISTER` et `MESSAGING_USE`), `messaging/ownership`, `policies/settings.py` (marquer quels réglages sont techniques), SPEC §3 (matrice) et §6.L.
 
-**Tests** : un test de refus par interdit listé ci-dessus (dont : s'ajouter à une équipe, lire un canal, modifier un réglage non technique, accéder à une route métier) ; un test d'autorisation par nouveau droit ; notification envoyée.
+**Tests** : un test de refus par interdit listé ci-dessus (dont : s'ajouter à une équipe, lire un canal, toucher une équipe automatique, de pôle ou « Toute l'entreprise », modifier un réglage non technique, accéder à une route métier) ; un test d'autorisation par nouveau droit ; notification envoyée.
 
 ## 4. Moins d'options à l'écran
 
@@ -92,7 +93,11 @@ Ajouter à `docs/agents/REPRISE.md` (§1, le mandat) une règle : **les question
 
 Recettes saisies par semaine puis récupérées depuis l'application TaxiPay ; trésorerie à 3 mois (#168) ; application mobile ; qui peut exclure quelqu'un d'une équipe automatique de pôle sans en être membre.
 
-## 7. Ordre
+## 7. Cohérence avec le ticket #242
+
+Ce lot vient **après** #242 et s'appuie dessus : les bandeaux, les bulles et le composant commun pour joindre un fichier sont déjà là. Ne pas y revenir, sauf pour ajouter les droits de l'administrateur technique sur les équipes communes. La règle « Bandeau : propriétaires seulement dans un canal » reste ; l'administrateur technique n'en publie pas, sauf s'il est propriétaire.
+
+## 8. Ordre
 
 1. Reconnexion et sessions (1).
 2. Administrateur technique élargi (3).
