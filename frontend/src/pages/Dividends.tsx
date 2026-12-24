@@ -39,11 +39,13 @@ function digits(value: string): string {
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === 'dividend_blocked') return 'Distribution impossible : voir le calcul.'
+    if (error.code === 'dividend_blocked') return 'Distribution impossible : voir le calcul.'
     if (error.code === 'decision_not_effective')
       return 'Choisissez une décision effective du registre.'
+    if (error.code === 'dividend_already_recorded')
+      return error.reason ?? 'Cette décision a déjà sa distribution pour cet exercice.'
     if (error.status === 403) return 'Cette action ne vous revient pas (circuit de validation).'
-    if (error.status === 422) return 'Vérifiez les montants : des nombres entiers en XAF.'
+    if (error.status === 422) return 'Vérifiez les montants : des nombres entiers en XAF.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -115,7 +117,7 @@ export default function Dividends() {
           <h2>{state.view.detail ? 'Distributions' : 'Mes dividendes'}</h2>
           {state.view.distributions.length === 0 && <p>Aucune distribution.</p>}
           {state.view.distributions.length > 0 && (
-            <Distributions items={state.view.distributions} failure={failure} run={run} />
+            <Distributions view={state.view} failure={failure} run={run} />
           )}
         </>
       )}
@@ -128,7 +130,7 @@ function Rules({ statutes }: { statutes: NonNullable<DividendView['statutes']> }
     return (
       <div className="notice attente" role="alert" data-testid="dividend-blocked">
         <p>
-          <strong>Distribution bloquée.</strong> À définir d'abord dans les paramètres statutaires :
+          <strong>Distribution bloquée.</strong> À définir d'abord dans les paramètres statutaires :
         </p>
         <ul>
           {statutes.missing.map((key) => (
@@ -156,21 +158,31 @@ function Rules({ statutes }: { statutes: NonNullable<DividendView['statutes']> }
   )
 }
 
+/** Nouvelle distribution, ou correction liée d'une distribution en vigueur (`corrects`). */
 function ProposalForm({
   view,
+  corrects,
   run,
 }: {
   view: DividendView
+  corrects?: Distribution
   run: (action: () => Promise<unknown>) => Promise<boolean>
 }) {
-  const [decision, setDecision] = useState(view.decisions[0]?.id ?? '')
-  const [year, setYear] = useState(() => String(new Date().getFullYear() - 1))
-  const [profit, setProfit] = useState('')
-  const [retained, setRetained] = useState('0')
-  const [capital, setCapital] = useState('')
-  const [reserveBefore, setReserveBefore] = useState(view.reserve_before_xaf ?? '0')
-  const [allocation, setAllocation] = useState('')
-  const [amount, setAmount] = useState('')
+  const [decision, setDecision] = useState(
+    corrects?.proposal?.decision_id ?? view.decisions[0]?.id ?? '',
+  )
+  const [year, setYear] = useState(() =>
+    String(corrects?.fiscal_year ?? new Date().getFullYear() - 1),
+  )
+  const [profit, setProfit] = useState(corrects?.profit_xaf ?? '')
+  const [retained, setRetained] = useState(corrects?.proposal?.retained_xaf ?? '0')
+  const [capital, setCapital] = useState(corrects?.proposal?.share_capital_xaf ?? '')
+  const [reserveBefore, setReserveBefore] = useState(
+    corrects?.proposal?.reserve_before_xaf ?? view.reserve_before_xaf ?? '0',
+  )
+  const [allocation, setAllocation] = useState(corrects?.reserve_allocation_xaf ?? '')
+  const [amount, setAmount] = useState(groupDigits(corrects?.amount_xaf ?? ''))
+  const [reason, setReason] = useState('')
   const [preview, setPreview] = useState<DividendPreview | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
 
@@ -184,6 +196,7 @@ function ProposalForm({
       reserve_before_xaf: digits(reserveBefore) || '0',
       reserve_allocation_xaf: digits(allocation),
       amount_xaf: digits(amount),
+      ...(corrects && { corrects_id: corrects.id, correction_reason: reason }),
     }
   }
 
@@ -202,7 +215,7 @@ function ProposalForm({
 
   return (
     <form className="form" onSubmit={compute} data-testid="dividend-form">
-      <h2>Nouvelle distribution</h2>
+      <h2>{corrects ? 'Corriger la distribution' : 'Nouvelle distribution'}</h2>
       <AmountField
         label="Montant distribué voté"
         name="amount"
@@ -211,9 +224,22 @@ function ProposalForm({
         integer
         first={true}
       />
+      {corrects && (
+        <label>
+          Pourquoi corriger
+          <input
+            name="correction_reason"
+            required
+            minLength={3}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </label>
+      )}
       {view.decisions.length === 0 ? (
         <p className="notice">
-          Aucune décision effective : inscrivez d'abord celle de l'assemblée.
+          Aucune décision effective : inscrivez d'abord celle de l'assemblée.
         </p>
       ) : (
         <ShortChoice
@@ -323,7 +349,9 @@ function ProposalForm({
           <Icon name="info" />
           <span>
             {preview?.allowed
-              ? 'La distribution suit ensuite son circuit de validation.'
+              ? corrects
+                ? "La correction suit son circuit, puis remplace l'autre distribution."
+                : 'La distribution suit ensuite son circuit de validation.'
               : 'Jini vérifie la réserve légale et le partage avant toute proposition.'}
           </span>
         </p>
@@ -342,7 +370,7 @@ function ProposalForm({
                 })
               }
             >
-              Proposer la distribution
+              {corrects ? 'Proposer la correction' : 'Proposer la distribution'}
             </button>
           )}
         </div>
@@ -377,14 +405,15 @@ function Lines({ lines }: { lines: Distribution['lines'] }) {
 }
 
 function Distributions({
-  items,
+  view,
   failure,
   run,
 }: {
-  items: Distribution[]
+  view: DividendView
   failure: string | null
   run: (action: () => Promise<unknown>) => Promise<boolean>
 }) {
+  const items = view.distributions
   const [openId, setOpenId] = useState<string | null>(null)
   const status = (d: Distribution) => ({
     label: CIRCUIT_STATUS_LABELS[d.status] ?? d.status,
@@ -419,15 +448,22 @@ function Distributions({
             ['Décision', open.decision_title],
             ['Réserve légale', xaf(open.reserve_allocation_xaf)],
             ['Répartition', choiceLabel(open.rule)],
+            ['Corrige une distribution car', open.correction_reason],
           ]}
           actions={
-            (open.can_validate || open.can_oppose) && (
+            open.can_validate || open.can_oppose ? (
               <CircuitActions
                 canValidate={open.can_validate}
                 canOppose={open.can_oppose}
                 testId="distribution"
                 onAct={(action, reason) => run(() => actOnDividend(open.id, action, reason))}
               />
+            ) : (
+              open.can_correct && (
+                <NewItem label="Corriger" testId="dividend-correct" failure={failure} secondary>
+                  {(closing) => <ProposalForm view={view} corrects={open} run={closing(run)} />}
+                </NewItem>
+              )
             )
           }
         >

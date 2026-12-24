@@ -32,6 +32,7 @@ const EXPENSE = {
   payment_status: null,
   paid_on: null,
   cancel_reason: null,
+  can_withdraw: false,
   can_settle: false,
   corrections: [] as object[],
   can_correct: false,
@@ -479,4 +480,42 @@ test('a huge amount wraps instead of widening the page', async ({ page }) => {
     await page.screenshot({
       path: `${process.env.JINI_SCREENSHOTS}/montant-${test.info().project.name}.png`,
     })
+})
+
+test('the author cancels an expense not yet validated, with a reason', async ({ page }) => {
+  const calls = await mock(page, [
+    { ...EXPENSE, can_decide: false, mine: true, can_withdraw: true },
+    { ...EXPENSE, id: 'e-2', status: 'cancelled', can_decide: false, mine: true, files: 0 },
+  ])
+  await page.goto('/expenses')
+  // Annulée, elle ne réclame plus son reçu.
+  await expect(page.getByTestId('expense-missing-receipt')).toHaveCount(0)
+  await page.locator('[data-testid=expense][data-status=submitted]').getByRole('button').click()
+  await page.getByTestId('expense-withdraw').click()
+  await page.locator('input[name=reason]').fill('Saisie en double')
+  if (process.env.JINI_SCREENSHOTS)
+    await page.getByTestId('expense-sheet').screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/withdraw-${test.info().project.name}.png`,
+    })
+  await page.getByTestId('expense-withdraw-confirm').click()
+  await expect.poll(() => calls.at(-1)?.url).toContain('/api/expenses/e-1/withdraw')
+  expect(calls.at(-1)?.body).toEqual({ reason: 'Saisie en double' })
+})
+
+test('a number too long is refused with a clear message before sending', async ({ page }) => {
+  await mock(page)
+  await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
+  const form = page.getByTestId('expense-submit')
+  const amount = form.locator('input[name=amount]')
+  const message = () => amount.evaluate((field) => (field as HTMLInputElement).validationMessage)
+  // Au téléphone, l'étape suivante ; à l'ordinateur, l'envoi.
+  const next = page.getByTestId('step-next').or(form.locator('button[type=submit]'))
+  await amount.fill('9'.repeat(16))
+  await next.filter({ visible: true }).click()
+  expect(await message()).toContain('15')
+  // Corrigé, le champ se débloque.
+  await amount.fill('9'.repeat(15))
+  await next.filter({ visible: true }).click()
+  expect(await message()).toBe('')
 })

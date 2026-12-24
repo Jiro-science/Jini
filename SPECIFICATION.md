@@ -252,6 +252,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 - Les deux valideurs sont toujours deux personnes différentes de l'auteur. Personne d'éligible → blocage et alerte.
 - **Pas de fondateur** dans le circuit des dépenses.
 - Refus : **motif obligatoire**.
+- **Annulation par l'auteur**, avec un pourquoi, tant que la validation n'est pas finie (RG-52). Ensuite, la finance seule annule, avant le paiement.
 - Seuil de double validation : réglage courant, 1 000 000 XAF (ADR-0031).
 - **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2. Une dépense **déjà payée** au mauvais montant se corrige de la même façon, mois clos ou non : une écriture liée porte la différence et son pourquoi, et ne compte qu'une fois validée, dans le mois de la dépense ou, s'il est clos, dans le premier mois ouvert (porteur, 23/12/2026, ADR-0055).
 
@@ -332,6 +333,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Dotation à la **réserve légale** d'abord (taux et plafond : paramètres statutaires ; **tant qu'ils ne sont pas saisis, aucune distribution n'est possible**, porteur 17/11/2026), puis répartition selon la **règle des statuts, elle-même paramètre** (au prorata des actions ou du capital libéré, **à la date de la décision** ; rien de figé, porteur 18/11/2026, ADR-0037).
 - Dotation et montant sont **ceux votés** : Jini vérifie le minimum légal, le plafond et le distribuable (bénéfice + report − dotation). Une part qui ne tombe pas juste au franc près **bloque**, sans arrondi, avec le montant exact le plus proche.
 - Même circuit que le capital (§5.2) : la finance propose, le Président valide, opposition des fondateurs. Un associé ne voit que ses dividendes effectifs.
+- **Une seule distribution par décision et par exercice** ; une erreur se corrige par une distribution liée (RG-51). L'associé voit alors les deux, la première marquée « Corrigée ».
 
 **Graphiques** : répartition, évolution dans le temps, souscrit et libéré.
 
@@ -505,7 +507,7 @@ Messagerie d'équipe du type Teams, construite dans Jini, pour remplacer WhatsAp
 - Logo : PNG ou JPG, règles de fichiers du §4.7 ; sinon l'initiale sur une couleur.
 
 **Canaux privés**
-- Un canal est **ouvert** à l'équipe ou **privé**, lisible de ses seuls membres, choisis dans l'équipe ; choix fait à la création, définitif. « Général » n'est jamais privé.
+- Un canal est **ouvert** à l'équipe ou **privé**, lisible de ses seuls membres, choisis dans l'équipe ; choix fait à la création, définitif. « Général » n'est jamais privé. Un nom ne sert qu'une fois par équipe (RG-50).
 - Dans une équipe commune, tout membre crée un canal, sauf si les propriétaires se le réservent. Dans une équipe de pôle, seuls ses propriétaires en créent.
 - Le créateur en est propriétaire. Si le dernier propriétaire part, le membre le plus ancien le devient ; sans membre, le canal se ferme.
 - **Rien n'en paraît à un non-membre** : ni nom, ni existence, ni compteur, ni notification, ni recherche, ni activité (RG-43).
@@ -618,7 +620,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Délai de signalement sur les investissements | **30 jours** après l'effet de la ligne (ADR-0032) |
 | Engagements : dépense créée avant l'échéance | **15 jours** (porteur, 18/11/2026) |
 | Intérêts d'un prêt : validation du Président | **Oui** (porteur, 18/11/2026 ; réglable) |
-| Nouveau délai d'opposition après une levée (§5.2) | **3 jours** (porteur, 24/12/2026, ADR-0057) |
+| Nouveau délai d'opposition après une levée (§5.2) | **3 jours**, 1 jour au moins ; fondateurs notifiés de tout changement (porteur, 24/12/2026, ADR-0057, ADR-0058) |
 | Délai de clôture | Fin du mois M+1 |
 | Taille maximale des fichiers | **20 Mo** (porteur, 15 novembre 2026) |
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
@@ -702,11 +704,17 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-41 | Un message signalé n'est transmis qu'au Président, ou à un fondateur si le Président est concerné, avec les seuls messages voisins ; la lecture est auditée. | ADR-0053 |
 | RG-42 | Dans la messagerie, les limites de l'associé extérieur ne visent que la personne sans fonction en cours ; un employé associé garde ses droits d'employé et ceux d'associé. | RG-01, ADR-0053 |
 | RG-43 | Un canal privé ne laisse rien paraître à qui n'en est pas membre ; seuls les propriétaires de son équipe en voient le nom, dans les réglages, sans lire ses messages. | ADR-0054 |
-| RG-44 | L'accès à une équipe automatique suit sa règle à chaque lecture ; une personne exclue par la direction n'y revient que par la direction. | ADR-0056 |
+| RG-44 | L'accès à une équipe automatique suit sa règle à chaque lecture ; une personne exclue par la direction n'y revient que par la direction. Personne n'exclut le Président. | ADR-0056, ADR-0058 |
 | RG-45 | Une correction ne rend jamais une recette négative : la recette d'origine plus toutes ses corrections reste supérieure ou égale à zéro ; une correction à la hausse reste permise. | RG-03, porteur (23/12/2026) |
 | RG-46 | Un mouvement de capital ne peut pas avoir une date future. | porteur (23/12/2026) |
 | RG-47 | Quand le prix par action d'un mouvement de capital est rempli, son montant est calculé (nombre d'actions × prix) et tout autre montant est refusé ; quand il ne l'est pas (cession gratuite, prix inconnu), le montant reste libre. | RG-07, porteur (23/12/2026) |
 | RG-48 | Une correction de recette garde toujours la catégorie de la recette d'origine. Si la catégorie était fausse, on annule toute la recette par une correction jusqu'à zéro, puis on la ressaisit dans la bonne catégorie. | RG-03, RG-45, porteur (24/12/2026) |
+| RG-49 | Le mois de paie choisi va de janvier 2025 (création de TaxiPay) à douze mois après le mois en cours. La date d'achat d'un bien va du 1er janvier 2025 au jour même ; un bien apporté par un associé entre dans l'entreprise à la date de l'apport, avec la même limite. | ADR-0057, porteur (24/12/2026) |
+| RG-50 | Deux équipes peuvent porter le même nom ; deux canaux de la même équipe non, canaux fermés compris. Le refus ne révèle jamais un canal privé à qui n'en est pas membre (RG-43). | ADR-0058, porteur (24/12/2026) |
+| RG-51 | Une décision d'assemblée donne une seule distribution de dividendes par exercice. Une erreur se corrige par une distribution liée, avec un pourquoi, qui suit le circuit §5.2 et remplace la première une fois effective. Une distribution refusée ou annulée peut être proposée de nouveau. | RG-03, ADR-0058, porteur (24/12/2026) |
+| RG-52 | L'auteur d'une dépense peut l'annuler, avec un pourquoi, tant qu'elle n'est ni validée ni payée. Elle passe à « annulée » et reste visible. | RG-03, ADR-0058, porteur (24/12/2026) |
+| RG-53 | Le délai d'opposition après une levée ne descend jamais sous 1 jour. Chaque changement est notifié aux fondateurs, avec le pourquoi à lire dans Jini. | ADR-0057, ADR-0058, porteur (24/12/2026) |
+| RG-54 | Des actions déjà comprises dans une cession en cours ne peuvent pas être cédées une seconde fois. | ADR-0058, porteur (24/12/2026) |
 
 ---
 

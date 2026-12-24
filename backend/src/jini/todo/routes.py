@@ -264,15 +264,15 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
         .where(ExpenseEvent.expense_id == Expense.id, ExpenseEvent.kind == "approved")
         .scalar_subquery()
     )
-    rejected = exists().where(
-        ExpenseEvent.expense_id == Expense.id, ExpenseEvent.kind == "rejected"
+    closed = exists().where(
+        ExpenseEvent.expense_id == Expense.id, ExpenseEvent.kind.in_(("rejected", "cancelled"))
     )
     has_file = exists().where(ExpenseFile.expense_id == Expense.id)
-    rows = list(db.scalars(select(Expense).where(~rejected, approvals < 2)))
+    rows = list(db.scalars(select(Expense).where(~closed, approvals < 2)))
     events = expense_events_of(db, [row.id for row in rows])
     limit = expense_threshold(settings)
     settled = exists().where(ExpensePayment.expense_id == Expense.id)
-    to_pay = list(db.scalars(select(Expense).where(~rejected, approvals >= 1, ~settled)))
+    to_pay = list(db.scalars(select(Expense).where(~closed, approvals >= 1, ~settled)))
     circuits = circuits_for(db, {r.department_id for r in [*rows, *to_pay]}, at)
     tasks = []
     for row in rows:
@@ -312,7 +312,7 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
             for c in corrections[row.id]
         )
     ]
-    missing = db.scalars(select(Expense.id).where(Expense.author_id == me, ~rejected, ~has_file))
+    missing = db.scalars(select(Expense.id).where(Expense.author_id == me, ~closed, ~has_file))
     tasks += [
         Task(kind="expense_receipt_missing", path="/expenses", resource_id=expense_id, due_at=None)
         for expense_id in missing

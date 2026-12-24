@@ -63,7 +63,7 @@ function needsMe(e: ExpenseItem): boolean {
     e.can_decide ||
     e.can_settle ||
     e.corrections.some((c) => c.can_decide) ||
-    (e.mine && e.files === 0 && e.status !== 'rejected')
+    (e.mine && e.files === 0 && e.status !== 'rejected' && e.status !== 'cancelled')
   )
 }
 
@@ -188,7 +188,7 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
       <Figures expenses={view.expenses} filter={filter} onFilter={choose} />
       <Chips expenses={view.expenses} filter={filter} onFilter={choose} />
       {view.departments.length > 0 && view.categories.length === 0 && (
-        <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
+        <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
       )}
       {view.expenses.length === 0 && <p>Aucune dépense pour l'instant.</p>}
       {filter === 'all' && waiting.length > 0 && (
@@ -266,7 +266,7 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
           <summary>Gérer les catégories</summary>
           <p>
             {view.categories.length > 0
-              ? `Catégories actuelles : ${view.categories.map((c) => c.name).join(', ')}.`
+              ? `Catégories actuelles : ${view.categories.map((c) => c.name).join(', ')}.`
               : 'Aucune catégorie pour le moment.'}
           </p>
           <CategoryForm onSubmit={(name) => run(() => createExpenseCategory(name))} />
@@ -302,9 +302,13 @@ const FILTERS = {
     keeps: (e: ExpenseItem) => e.status === 'blocked' || e.payment_status === 'blocked',
   },
   rejected: { label: 'Refusées', keeps: (e: ExpenseItem) => e.status === 'rejected' },
+  cancelled: {
+    label: 'Annulées',
+    keeps: (e: ExpenseItem) => e.status === 'cancelled' || e.payment_status === 'cancelled',
+  },
 }
 type Filter = keyof typeof FILTERS
-const CHIPS: Filter[] = ['all', 'decide', 'pay', 'late', 'paid', 'blocked', 'rejected']
+const CHIPS: Filter[] = ['all', 'decide', 'pay', 'late', 'paid', 'blocked', 'rejected', 'cancelled']
 
 /** « /expenses#decide » ouvre directement les dépenses à valider (depuis l'accueil). */
 function fromAddress(): Filter {
@@ -548,7 +552,7 @@ function SubmitForm({
                     required
                     minLength={3}
                     maxLength={500}
-                    placeholder="Ex. : plein à la station d'Owendo"
+                    placeholder="Ex. : plein à la station d'Owendo"
                     value={form.description}
                     onChange={(e) => set('description')(e.target.value)}
                     name="description"
@@ -560,7 +564,7 @@ function SubmitForm({
                     required
                     minLength={3}
                     maxLength={500}
-                    placeholder="Ex. : tournée des stations"
+                    placeholder="Ex. : tournée des stations"
                     value={form.rationale}
                     onChange={(e) => set('rationale')(e.target.value)}
                     name="rationale"
@@ -750,7 +754,7 @@ function Summary({ summary }: { summary: ExpenseSummary }) {
                   <small>
                     {e.category}, {e.department}, {formatDay(e.spent_on)}
                   </small>
-                  <small>Pourquoi : {e.rationale}</small>
+                  <small>Pourquoi : {e.rationale}</small>
                 </div>
                 <div className="amount">{formatXaf(e.amount_xaf)}</div>
               </li>

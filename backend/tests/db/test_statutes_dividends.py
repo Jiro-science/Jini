@@ -22,7 +22,7 @@ from jini.capital.service import make_effective, objection_period
 from jini.dividends.service import CIRCUIT as DIVIDENDS
 from jini.statutes.service import CIRCUIT as STATUTES
 
-from .capital_support import Team, _act, _code, _propose, _register, _subscription
+from .capital_support import Team, _act, _code, _propose, _register, _subscription, together
 
 
 def _post(team: Team, sub: str, path: str, body: Any = None) -> Any:
@@ -266,3 +266,79 @@ def test_export_is_encrypted_founders_only_and_anchored(
             text("SELECT count(*) FROM jini.audit_events WHERE CAST(after AS text) LIKE '%phrase%'")
         ).scalar_one()
     assert leaked == 0
+
+
+def _ready(team: Team, app_engine: Engine, settings: Any) -> dict[str, Any]:
+    _capital(team, app_engine, settings)
+    statutes = _decision(team, team.president)
+    for key, value in (
+        ("legal_reserve_rate", "10"),
+        ("legal_reserve_cap", "20"),
+        ("dividend_rule", "pro_rata_shares"),
+    ):
+        _set(team, statutes, key, value)
+    _later(team, app_engine, settings)
+    return {**PROPOSAL, "decision_id": _decision(team, team.president, "2026-11-10")}
+
+
+def test_a_decision_gives_one_distribution_per_year(
+    team: Team, app_engine: Engine, settings: Any
+) -> None:
+    body = _ready(team, app_engine, settings)
+    # Quatre propositions au même instant : une seule passe.
+    sent = together(lambda: _post(team, team.finance, "/api/dividends", body))
+    assert sorted(r.status_code for r in sent) == [201, 409, 409, 409]
+    first = next(r for r in sent if r.status_code == 201).json()["id"]
+    for path in ("/api/dividends", "/api/dividends/preview"):
+        assert _code(_post(team, team.finance, path, body)) == "dividend_already_recorded"
+    assert (
+        _post(team, team.finance, "/api/dividends", {**body, "fiscal_year": 2025}).status_code
+        == 201
+    )
+    # Refusée, elle laisse la place à une autre.
+    _post(team, team.president, f"/api/dividends/{first}/reject", {"reason": "Montant faux"})
+    assert _post(team, team.finance, "/api/dividends", body).status_code == 201
+
+
+def test_a_wrong_distribution_is_replaced_by_its_correction(
+    team: Team, app_engine: Engine, settings: Any
+) -> None:
+    body = _ready(team, app_engine, settings)
+    wrong = _post(team, team.finance, "/api/dividends", body).json()["id"]
+    fixed = {
+        **body,
+        "amount_xaf": "4000000",
+        "reserve_allocation_xaf": "1000000",
+        "reserve_before_xaf": "0",
+        "corrects_id": wrong,
+        "correction_reason": "Montant mal recopié",
+    }
+    # Pas encore effective : rien à corriger. Et jamais sans pourquoi.
+    assert _code(_post(team, team.finance, "/api/dividends", fixed)) == "dividend_already_recorded"
+    _post(team, team.president, f"/api/dividends/{wrong}/validate")
+    _later(team, app_engine, settings)
+    for reason in (None, "  "):
+        silent = {**fixed, "correction_reason": reason}
+        assert _post(team, team.finance, "/api/dividends", silent).status_code == 422
+    assert _post(team, team.president, "/api/dividends", fixed).status_code == 403
+
+    created = _post(team, team.finance, "/api/dividends", fixed)
+    assert created.status_code == 201, created.text
+    correction = created.json()["id"]
+    # Tant qu'elle suit son circuit, la première compte, et une seconde correction attend.
+    assert _code(_post(team, team.finance, "/api/dividends", fixed)) == "dividend_already_recorded"
+    seen = _get(team, team.associate, "/api/dividends").json()["distributions"]
+    assert [(d["id"], d["status"]) for d in seen] == [(wrong, "effective")]
+    _post(team, team.president, f"/api/dividends/{correction}/validate")
+    _later(team, app_engine, settings)
+
+    view = _get(team, team.finance, "/api/dividends").json()
+    found = {d["id"]: d for d in view["distributions"]}
+    assert found[wrong]["status"] == "corrected" and found[wrong]["can_correct"] is False
+    assert found[correction]["status"] == "effective" and found[correction]["can_correct"] is True
+    assert found[correction]["correction_reason"] == "Montant mal recopié"
+    # La réserve ne compte qu'une fois ; l'associé voit les deux, sans le pourquoi interne.
+    assert view["reserve_before_xaf"] == "1000000"
+    mine = _get(team, team.associate, "/api/dividends").json()["distributions"]
+    assert {d["status"] for d in mine} == {"effective", "corrected"}
+    assert all(d["correction_reason"] is None and d["proposal"] is None for d in mine)

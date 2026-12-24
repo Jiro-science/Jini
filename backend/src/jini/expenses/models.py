@@ -98,11 +98,12 @@ class ExpenseReminder(Base):
 
 
 class ExpenseEvent(Base):
-    """Validation ou refus (motif obligatoire), aussi inscrit dans la chaîne « validations »."""
+    """Validation, refus, ou annulation par l'auteur (RG-52), les deux derniers avec un motif ;
+    aussi inscrit dans la chaîne « validations »."""
 
     __tablename__ = "expense_events"
     __table_args__ = (
-        CheckConstraint("kind IN ('approved', 'rejected')", name="kind_known"),
+        CheckConstraint("kind IN ('approved', 'rejected', 'cancelled')", name="kind_known"),
         CheckConstraint("kind = 'approved' OR char_length(reason) >= 3", name="reason_required"),
     )
 

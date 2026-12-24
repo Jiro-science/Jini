@@ -243,6 +243,17 @@ def test_who_the_rule_places_cannot_leave_others_can(chat: Chat, team: Team) -> 
     assert chat.post(team.employee, remove, _member(chat, team.employee)).status_code == 200
 
 
+def test_nobody_excludes_the_president(chat: Chat, team: Team) -> None:
+    mine = _automatic(chat, team.president, "everyone")
+    assert _code(_exclude(chat, team.finance, mine["id"], team.president)) == "messaging_refused"
+    assert mine["id"] in _teams_of(chat, team.president)
+    offered = _team(chat, team.finance, mine["id"])["excludable"]
+    assert chat.id(team.employee) in offered
+    assert chat.id(team.president) not in offered and chat.id(team.finance) not in offered
+    # Qui n'exclut personne n'apprend rien de cette liste.
+    assert _team(chat, team.employee, mine["id"])["excludable"] == []
+
+
 def test_the_direction_excludes_with_a_reason_until_it_readmits(chat: Chat, team: Team) -> None:
     mine = _automatic(chat, team.president, "employees", team.associate)
     target, path = team.employee, f"/teams/{mine['id']}"

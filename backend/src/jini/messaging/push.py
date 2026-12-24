@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from jini.config import Settings
 from jini.messaging import service, threads
+from jini.messaging.access import one_line
 from jini.messaging.models import (
     Conversation,
     ConversationState,
@@ -153,7 +154,7 @@ def authorization(settings: Settings, endpoint: str) -> str:
 def plain(body: str, names: dict[uuid.UUID, str]) -> str:
     """Début du message, sur une ligne, mentions remplacées par les noms."""
     text = service.with_names(body, names, "Ancien compte")
-    text = " ".join(re.sub(r"[*_]{1,2}(?=\S)|(?<=\S)[*_]{1,2}", "", text).split())
+    text = one_line(re.sub(r"[*_]{1,2}(?=\S)|(?<=\S)[*_]{1,2}", "", text))
     return text if len(text) <= PREVIEW else text[: PREVIEW - 1].rstrip() + "…"
 
 
@@ -348,7 +349,7 @@ def deliver(
     ) as client:
         for device in devices:
             if time.monotonic() > deadline:
-                logger.warning("Notifications interrompues : services trop lents")
+                logger.warning("Notifications interrompues : services trop lents")
                 break
             send = SENDERS.get(device.kind)
             if send is None:
@@ -356,14 +357,14 @@ def deliver(
             try:
                 status = send(client, settings, device, payload)
             except Exception as exc:  # Un appareil fautif ne prive pas les suivants.
-                logger.warning("Notification non envoyée : %s", type(exc).__name__)
+                logger.warning("Notification non envoyée : %s", type(exc).__name__)
                 continue
             if status in GONE:
                 gone.append(device.id)
             elif status is not None and 200 <= status < 300:
                 sent += 1
             elif status is not None:
-                logger.warning("Notification refusée : statut %d", status)
+                logger.warning("Notification refusée : statut %d", status)
     if gone:
         with Session(engine) as db, db.begin():
             db.execute(

@@ -39,23 +39,23 @@ export const STATUTE_LABELS: Record<string, string> = {
   tag_along: 'Sortie conjointe',
   drag_along_threshold: 'Seuil de sortie forcée (%)',
   capital_increase_rule: "Règle de décision pour l'augmentation de capital",
-  legal_reserve_rate: 'Réserve légale : taux (% du bénéfice)',
-  legal_reserve_cap: 'Réserve légale : plafond (% du capital social)',
+  legal_reserve_rate: 'Réserve légale : taux (% du bénéfice)',
+  legal_reserve_cap: 'Réserve légale : plafond (% du capital social)',
   dividend_rule: 'Règle de répartition des dividendes',
-  written_consultation_min_days: 'Consultation écrite : délai minimal (jours)',
-  written_consultation_no_answer: 'Consultation écrite : règle de non-réponse',
+  written_consultation_min_days: 'Consultation écrite : délai minimal (jours)',
+  written_consultation_no_answer: 'Consultation écrite : règle de non-réponse',
   president_election: 'Élection du Président',
   president_term_years: 'Durée du mandat du Président (années)',
   founders_objection_days: "Délai d'opposition des fondateurs (jours)",
   in_kind_valuation: 'Valorisation des apports en nature',
-  ordinary_decision_majority: 'Décisions ordinaires : majorité des actions (%)',
-  extraordinary_decision_majority: 'Décisions extraordinaires : majorité (%)',
-  extraordinary_quorum_first_call: 'Décisions extraordinaires : quorum, 1re convocation (%)',
-  extraordinary_quorum_second_call: 'Décisions extraordinaires : quorum, 2e convocation (%)',
+  ordinary_decision_majority: 'Décisions ordinaires : majorité des actions (%)',
+  extraordinary_decision_majority: 'Décisions extraordinaires : majorité (%)',
+  extraordinary_quorum_first_call: 'Décisions extraordinaires : quorum, 1re convocation (%)',
+  extraordinary_quorum_second_call: 'Décisions extraordinaires : quorum, 2e convocation (%)',
   initial_payment_minimum: 'Libération minimale à la souscription (%)',
   payment_deadline_years: 'Délai pour libérer le solde (années)',
-  guarantee_approval_majority: 'Caution ou aval de la société : agrément (% des actions)',
-  heirs_opposition_days: 'Héritiers : délai d’opposition du Président (jours)',
+  guarantee_approval_majority: 'Caution ou aval de la société : agrément (% des actions)',
+  heirs_opposition_days: 'Héritiers : délai d’opposition du Président (jours)',
   non_compete_years: 'Non-concurrence après la sortie (années)',
   pact_duration_years: 'Durée du pacte d’associés (années)',
 }
@@ -129,7 +129,7 @@ export const CHOICE_LABELS: Record<string, string> = {
   invoice_or_quote: 'Facture ou devis',
   finance_president: 'La finance et le Président',
   department_heads: 'La finance, le Président et les responsables de pôle (leur pôle)',
-  everyone_declares: 'Tout le monde déclare ; la finance ou le Président confirment',
+  everyone_declares: 'Tout le monde déclare ; la finance ou le Président confirment',
 }
 
 // Réglages courants (SPEC §7.2) : libellés et unités.
@@ -168,7 +168,7 @@ export const SETTING_GROUPS: {
       ],
       expense_shareholder_detail_xaf: [
         'Détail des dépenses visible',
-        'À partir de ce montant ; en dessous, les totaux.',
+        'À partir de ce montant ; en dessous, les totaux.',
       ],
       payment_requires_receipt: [
         'Exiger un justificatif pour payer',
@@ -198,7 +198,7 @@ export const SETTING_GROUPS: {
         "Intérêts d'un prêt validés par le Président",
         'Sinon, le choix de la finance suffit.',
       ],
-      closing_lag_months: ["Clôture d'un mois", '1 : le mois se ferme à la fin du mois suivant.'],
+      closing_lag_months: ["Clôture d'un mois", '1 : le mois se ferme à la fin du mois suivant.'],
     },
   },
   {
@@ -266,9 +266,9 @@ export const SETTING_GROUPS: {
         'Délai pour signaler une ligne du capital',
         'Après son entrée en vigueur.',
       ],
-      report_reminder_days: ['Signalement sans réponse : rappel', 'Nombre de jours d’attente.'],
+      report_reminder_days: ['Signalement sans réponse : rappel', 'Nombre de jours d’attente.'],
       report_escalation_days: [
-        'Signalement sans réponse : remontée',
+        'Signalement sans réponse : remontée',
         'Il passe alors au registre des décisions.',
       ],
       privacy_contact_email: [
@@ -328,6 +328,7 @@ export const CIRCUIT_STATUS_LABELS: Record<string, string> = {
   suspended: 'Suspendu par une opposition',
   cancelled: 'Annulé',
   effective: 'En vigueur',
+  corrected: 'Corrigée',
 }
 
 export function statuteLabel(key: string): string {
@@ -360,7 +361,7 @@ export function formatValue(parameter: { kind: string }, value: string): string 
 // Couleur secondaire d'un état du circuit : vert en vigueur, orange en attente, rouge refusé.
 export function circuitTone(status: string): 'ok' | 'attente' | 'ko' {
   if (status === 'effective') return 'ok'
-  if (status === 'rejected' || status === 'cancelled' || status === 'suspended') return 'ko'
+  if (['rejected', 'cancelled', 'suspended', 'corrected'].includes(status)) return 'ko'
   return 'attente'
 }
 

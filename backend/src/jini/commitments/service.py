@@ -145,10 +145,11 @@ def outdated_expenses(db: Session, items: list[State]) -> dict[uuid.UUID, list[O
             select(Expense.id, Expense.amount_xaf).where(Expense.id.in_(ids))
         )
     }
-    rejected = set(
+    stopped = set(
         db.scalars(
             select(ExpenseEvent.expense_id).where(
-                ExpenseEvent.expense_id.in_(ids), ExpenseEvent.kind == "rejected"
+                ExpenseEvent.expense_id.in_(ids),
+                ExpenseEvent.kind.in_(("rejected", "cancelled")),
             )
         )
     )
@@ -163,7 +164,7 @@ def outdated_expenses(db: Session, items: list[State]) -> dict[uuid.UUID, list[O
     for state in items:
         for o in state.occurrences:
             payment = settled.get(o.expense_id)
-            closed = o.expense_id in rejected or payment == "cancelled"
+            closed = o.expense_id in stopped or payment == "cancelled"
             amount = charged[o.expense_id]
             expected = state.amount_at(o.due_on)
             if expected is not None and policy.is_outdated(amount, state.dated, o.due_on, closed):
@@ -202,7 +203,7 @@ def generate_expenses(
             for due in dues:
                 amount = state.amount_at(due)
                 if amount is None:
-                    logger.warning("Engagement sans montant en vigueur : échéance non générée")
+                    logger.warning("Engagement sans montant en vigueur : échéance non générée")
                     continue
                 expense = Expense(
                     department_id=c.department_id,

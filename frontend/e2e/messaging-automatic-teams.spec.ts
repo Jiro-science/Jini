@@ -33,6 +33,7 @@ const AUTOMATIC = {
   by_rule: [ME, OTHER],
   can_change_rule: true,
   can_exclude: true,
+  excludable: [OTHER],
 }
 
 async function open(page: Page, overview: object) {
@@ -167,7 +168,7 @@ test('the direction excludes with a reason, then readmits', async ({ page }) => 
 })
 
 test('an owner outside the direction does not see the exclusion', async ({ page }) => {
-  await settings(page, { ...AUTOMATIC, can_exclude: false, can_change_rule: false })
+  await settings(page, { ...AUTOMATIC, can_exclude: false, excludable: [], can_change_rule: false })
   await expect(page.getByTestId('team-rule-now')).toBeVisible()
   await expect(page.getByTestId('rule-change')).toHaveCount(0)
   await expect(page.getByTestId('member-exclude')).toHaveCount(0)

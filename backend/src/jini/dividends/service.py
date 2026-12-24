@@ -7,11 +7,12 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from jini.capital.circuit import Circuit, events_of, is_effective
+from jini.capital.circuit import Circuit, events_of, status_of
 from jini.capital.models import CapitalMovement
 from jini.capital.service import current_status, positions
 from jini.capital.service import events_of as movement_events
 from jini.dividends.models import DividendDistribution, DividendEvent
+from jini.policies import dividends as policy
 from jini.policies.capital import MovementStatus, ObjectionPeriod
 from jini.policies.dividends import Holding
 
@@ -50,12 +51,36 @@ def subscribed_capital(db: Session, day: date, at: datetime, period: ObjectionPe
     )
 
 
-def reserve_so_far(db: Session, at: datetime, period: ObjectionPeriod) -> Decimal:
-    """Pré-remplissage : dotations des distributions effectives enregistrées dans Jini."""
-    rows = db.scalars(select(DividendDistribution)).all()
+def recorded(
+    db: Session, at: datetime, period: ObjectionPeriod
+) -> list[tuple[DividendDistribution, policy.Recorded]]:
+    """Toutes les distributions, avec leur statut, corrections comprises (RG-51)."""
+    rows = db.scalars(
+        select(DividendDistribution).order_by(DividendDistribution.proposed_at.desc())
+    ).all()
     events = events_of(db, CIRCUIT, [r.id for r in rows])
+    known = [
+        policy.Recorded(
+            r.id,
+            r.decision_id,
+            r.fiscal_year,
+            status_of(r, events[r.id], at, period),
+            r.corrects_id,
+        )
+        for r in rows
+    ]
+    return list(zip(rows, policy.with_corrections(known), strict=True))
+
+
+def reserve_so_far(db: Session, at: datetime, period: ObjectionPeriod) -> Decimal:
+    """Pré-remplissage : dotations des distributions effectives enregistrées dans Jini. Une
+    distribution corrigée ne compte plus : sa correction la remplace."""
     return sum(
-        (r.reserve_allocation_xaf for r in rows if is_effective(r, events[r.id], at, period)),
+        (
+            row.reserve_allocation_xaf
+            for row, known in recorded(db, at, period)
+            if known.status == MovementStatus.EFFECTIVE.value
+        ),
         Decimal(0),
     )
 

@@ -817,13 +817,15 @@ export type ExpenseItem = {
   author: string
   mine: boolean
   submitted_at: string
-  status: 'submitted' | 'partially_approved' | 'approved' | 'rejected' | 'blocked'
+  status: 'submitted' | 'partially_approved' | 'approved' | 'rejected' | 'blocked' | 'cancelled'
   files: number
   rejection_reason: string | null
   can_decide: boolean
   payment_status: 'to_pay' | 'overdue' | 'paid' | 'cancelled' | 'blocked' | null
   paid_on: string | null
   cancel_reason: string | null
+  // L'auteur, tant que la validation n'est pas finie.
+  can_withdraw: boolean
   can_settle: boolean
   corrections: {
     id: string
@@ -875,6 +877,11 @@ export async function payExpense(id: string, paidOn: string, reference?: string)
 
 export async function cancelExpense(id: string, reason: string): Promise<void> {
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/cancel`, { reason })
+}
+
+/** L'auteur annule sa propre dépense, pas encore validée. */
+export async function withdrawExpense(id: string, reason: string): Promise<void> {
+  await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/withdraw`, { reason })
 }
 
 // Dépense payée au mauvais montant (ADR-0055) : la finance propose, le Président décide.
@@ -1322,6 +1329,15 @@ export type Distribution = {
   lines: DividendLine[]
   can_validate: boolean
   can_oppose: boolean
+  correction_reason: string | null
+  can_correct: boolean
+  // Présent seulement pour qui peut proposer une correction.
+  proposal: {
+    decision_id: string
+    retained_xaf: string
+    share_capital_xaf: string
+    reserve_before_xaf: string
+  } | null
 }
 export type DividendView = {
   distributions: Distribution[]
