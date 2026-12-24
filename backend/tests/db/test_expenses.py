@@ -21,7 +21,16 @@ from jini.mail import MemorySender
 from jini.monthly.service import months
 from jini.policies import closing
 
-from .capital_support import MESSAGING_TABLES, Team, _act, _code, _propose, _register, _subscription
+from .capital_support import (
+    MESSAGING_TABLES,
+    Team,
+    _act,
+    _code,
+    _propose,
+    _register,
+    _subscription,
+    together,
+)
 
 
 class Office:
@@ -440,7 +449,7 @@ def test_finance_pays_an_approved_expense_once(
     # L'auteur et le responsable n'ont pas la permission ; la finance paie.
     assert _pay(office, team.employee, expense).status_code == 403
     assert _pay(office, office.head, expense).status_code == 403
-    future = _pay(office, team.finance, expense, paid_on="2999-01-01")
+    future = _pay(office, team.finance, expense, paid_on="2099-01-01")
     assert _code(future) == "expense_paid_on_future"
     paid = _pay(office, team.finance, expense, reference="VIR-2026-0042")
     assert paid.status_code == 200, paid.text
@@ -870,11 +879,11 @@ def test_an_upcoming_expense_carries_its_due_date(office: Office) -> None:
     team = office.team
     wrong = office.submit(team.employee, spent_on="2026-11-10", due_on="2026-11-01")
     assert wrong.status_code == 422 and _code(wrong) == "expense_due_before"
-    upcoming = office.submit(team.employee, spent_on="2026-11-10", due_on="2999-12-31")
+    upcoming = office.submit(team.employee, spent_on="2026-11-10", due_on="2099-12-31")
     assert upcoming.status_code == 201, upcoming.text
     expense = upcoming.json()["id"]
     approved = office.act(office.head, expense, "approve").json()
-    assert approved["due_on"] == "2999-12-31" and approved["payment_status"] == "to_pay"
+    assert approved["due_on"] == "2099-12-31" and approved["payment_status"] == "to_pay"
     late = office.submit(team.employee, spent_on="2026-11-10", due_on="2026-11-10").json()["id"]
     body = office.act(office.head, late, "approve").json()
     assert body["payment_status"] == "overdue"  # l'horloge des tests est après le 10/11/2026
@@ -900,3 +909,17 @@ def test_an_amount_below_one_franc_or_an_absurd_date_is_refused(office: Office) 
     assert refused.status_code == 422
     assert _code(refused) == "amount_invalid"
     assert office.submit(office.team.employee, spent_on="1900-01-01").status_code == 422
+
+
+def test_simultaneous_decisions_and_payments_leave_one(office: Office) -> None:
+    """Deux personnes, ou deux clics, au même instant (essais du 24/12/2026)."""
+    team = office.team
+    expense = str(office.submit(team.employee).json()["id"])
+    sent = together(lambda: office.act(office.head, expense, "approve"))
+    assert sorted(r.status_code for r in sent) == [200, 403, 403, 403]
+    sent = together(lambda: _pay(office, team.finance, expense))
+    assert [r.status_code for r in sent].count(200) == 1, [r.text for r in sent]
+    assert all(r.status_code in (200, 403, 409) for r in sent)
+    sent = together(lambda: _correct(office, team.finance, expense, "9000"))
+    assert [r.status_code < 300 for r in sent].count(True) == 1, [r.text for r in sent]
+    assert all(r.status_code < 500 for r in sent)

@@ -18,6 +18,21 @@ def effective_shares(db: Session, user_id: uuid.UUID) -> int:
     return effective_shares_of(db, [user_id])[user_id]
 
 
+def shares_being_sold(db: Session, shareholder_id: uuid.UUID) -> int:
+    """Actions engagées dans une cession en cours : ni effective, ni refusée, ni annulée."""
+    closed = select(CapitalMovementEvent.movement_id).where(
+        CapitalMovementEvent.kind.in_(("effective", "rejected", "cancelled"))
+    )
+    total = db.scalar(
+        select(func.sum(CapitalMovement.shares)).where(
+            CapitalMovement.type == "share_transfer",
+            CapitalMovement.from_shareholder_id == shareholder_id,
+            CapitalMovement.id.not_in(closed),
+        )
+    )
+    return int(total or 0)
+
+
 def effective_shares_of(db: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
     """Actions de plusieurs personnes, en un nombre fixe de requêtes ; 0 sans compte d'associé."""
     totals = dict.fromkeys(user_ids, 0)

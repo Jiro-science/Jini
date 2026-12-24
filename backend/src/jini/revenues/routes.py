@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
 from jini.company_settings.service import current
-from jini.dates import local_day
+from jini.dates import MONTH_PATTERN, local_day
 from jini.db.session import db_session
 from jini.files.models import StoredFile
 from jini.identity.permissions import Permission, requires
@@ -40,7 +40,7 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
 
 class RevenueIn(BaseModel):
     # Mois concerné, au format AAAA-MM.
-    period: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    period: str = Field(pattern=MONTH_PATTERN)
     category: Literal["sales", "funding_round", "other"]
     amount: Decimal = Field(max_digits=18, decimal_places=2)
     currency: Literal["XAF", "EUR"] = "XAF"

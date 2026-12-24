@@ -116,7 +116,9 @@ function TopBar({
       <a className="bell" href="/" data-testid="task-bell">
         <Icon name="bell" />
         <Count value={taskCount} />
-        <span className="sr-only">{taskCount > 0 ? 'choses à faire' : 'Rien à faire'}</span>
+        <span className="sr-only">
+          {taskCount > 1 ? 'choses à faire' : taskCount === 1 ? 'chose à faire' : 'Rien à faire'}
+        </span>
       </a>
       <Me path={path} account={account} />
     </div>

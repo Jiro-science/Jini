@@ -6,13 +6,13 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import DBAPIError
 
 from jini.capital.service import make_effective, objection_period
 from jini.mail import NotificationTitle
 
-from .capital_support import Team, _act, _code, _propose, _register, _subscription, _view
+from .capital_support import Team, _act, _code, _propose, _register, _subscription, _view, together
 
 
 def _suspended(team: Team, app_engine: Engine) -> str:
@@ -111,9 +111,10 @@ def test_finance_records_and_president_confirms_a_cancellation(
     client, csrf = team.as_(team.finance)
     assert client.post(f"/api/decisions/{decision}/confirm", headers=csrf).status_code == 403
     client, csrf = team.as_(team.president)
-    assert (
-        client.post(f"/api/decisions/{decision}/confirm", headers=csrf).json()["effective"] is True
-    )
+    # Quatre confirmations au même instant : une seule passe, sans erreur interne.
+    sent = together(lambda: client.post(f"/api/decisions/{decision}/confirm", headers=csrf))
+    assert sorted(r.status_code for r in sent) == [200, 409, 409, 409]
+    assert next(r for r in sent if r.status_code == 200).json()["effective"] is True
     assert _status(team, movement) == "cancelled"
     again = client.post(f"/api/decisions/{decision}/confirm", headers=csrf)
     assert again.status_code == 409
@@ -163,3 +164,27 @@ def test_decisions_are_append_only(app_engine: Engine, migrated_db: None) -> Non
             with pytest.raises(DBAPIError, match="permission"):
                 c.execute(text(statement))
             c.rollback()
+
+
+def test_the_list_does_not_query_once_per_decision(team: Team) -> None:
+    """Trouvé sur la démo (24/12/2026) : une quinzaine de requêtes par décision."""
+    client, _ = team.as_(team.president)
+    queries: list[str] = []
+
+    def count(_connection: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+        queries.append(statement)
+
+    def cost() -> int:
+        queries.clear()
+        assert client.get("/api/decisions").status_code == 200
+        return len(queries)
+
+    _decide(team, team.president)
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        few = cost()
+        for _ in range(5):
+            _decide(team, team.president)
+        assert cost() == few
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)

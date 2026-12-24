@@ -269,7 +269,7 @@ class ObjectiveIn(BaseModel):
     priority: Priority = "medium"
     owner_id: uuid.UUID | None = None
     department_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
-    items: list[str] = Field(default_factory=list, max_length=30)
+    items: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=30)
 
     _texts = field_validator("title", "rationale")(_text)
 

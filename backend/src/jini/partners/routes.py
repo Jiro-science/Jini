@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
+from jini.db.locks import one_at_a_time
 from jini.db.session import db_session
 from jini.entries import EntryModel
 from jini.identity.models import User
@@ -333,6 +334,7 @@ def move(
 ) -> PartnerOut:
     at = now(request)
     me = service.member(db, session.user_id, at)
+    one_at_a_time(db, "partner", partner_id)
     row, current = _visible(db, me, partner_id)
     decision = policy.may_move(me, current, body.status)
     if not decision.allowed:

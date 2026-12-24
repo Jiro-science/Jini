@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.company_settings.service import current
-from jini.dates import local_day
+from jini.dates import MONTH_PATTERN, local_day
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
@@ -128,7 +128,7 @@ def monthly_report(
     request: Request,
     session: Annotated[CurrentSession, requires(Permission.MONTHLY_REPORT_READ)],
     db: DB,
-    month: Annotated[str | None, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")] = None,
+    month: Annotated[str | None, Query(pattern=MONTH_PATTERN)] = None,
 ) -> MonthlyReport:
     instant = now(request)
     settings = current(request, db)
