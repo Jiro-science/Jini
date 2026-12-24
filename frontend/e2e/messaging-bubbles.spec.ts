@@ -490,3 +490,48 @@ test('a slow conversation says that it is loading', async ({ page }) => {
   await expect(page.getByTestId('message').first()).toBeVisible()
   await expect(wait).toHaveCount(0)
 })
+
+for (const scheme of ['light', 'dark'] as const)
+  test(`an unread conversation never looks like a loading page (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+    const last = {
+      at: ago(5),
+      author_id: OTHER,
+      excerpt: 'Bonjour Awa',
+      has_files: false,
+      has_card: false,
+    }
+    const direct = {
+      ...LINE,
+      kind: 'direct',
+      name: 'Marc Ndong',
+      team_id: null,
+      general: false,
+      last,
+    }
+    await signIn(page, {
+      ...OVERVIEW,
+      conversations: [
+        { ...direct, person_id: OTHER, unread: 3 },
+        { ...direct, id: DOCUMENT, kind: 'group', name: 'Lu', unread: 0 },
+      ],
+    })
+    await page.goto('/messagerie')
+    const unread = page.getByTestId('conversation').filter({ hasText: '3 non lus' })
+    await expect(unread).toBeVisible()
+    const read = page.getByTestId('conversation').filter({ hasText: 'Lu' }).last()
+    const look = (row: typeof unread) =>
+      row.locator('.conversation-main, .conversation-main *').evaluateAll((parts) =>
+        parts.map((part) => {
+          const style = getComputedStyle(part)
+          return [style.backgroundColor, style.opacity, style.animationName]
+        }),
+      )
+    for (const part of await look(unread)) expect(part).toEqual(['rgba(0, 0, 0, 0)', '1', 'none'])
+    const count = await unread.locator('.count').boundingBox()
+    expect(count?.width).toBeLessThan(40)
+    expect(count?.height).toBeLessThan(30)
+    // Une conversation non lue tient la même place qu'une conversation lue.
+    const [tall, usual] = [await unread.boundingBox(), await read.boundingBox()]
+    expect(Math.abs((tall?.height ?? 0) - (usual?.height ?? 99))).toBeLessThan(4)
+  })
