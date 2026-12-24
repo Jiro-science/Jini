@@ -144,7 +144,11 @@ export default function AssetSheet({
                     onChange={(e) => setReason(e.target.value)}
                   />
                 </label>
-                <Buttons testId="asset-state-submit" onBack={() => setEditing(null)} />
+                <Buttons
+                  testId="asset-state-submit"
+                  disabled={state === a.state}
+                  onBack={() => setEditing(null)}
+                />
               </form>
             )}
             {editing === 'assignee' && (
@@ -180,9 +184,17 @@ export default function AssetSheet({
   )
 }
 
-function Buttons({ testId, onBack }: { testId: string; onBack: () => void }) {
+function Buttons({
+  testId,
+  disabled,
+  onBack,
+}: {
+  testId: string
+  disabled?: boolean
+  onBack: () => void
+}) {
   return (
-    <FormFoot submit="Enregistrer" testId={testId}>
+    <FormFoot submit="Enregistrer" testId={testId} disabled={disabled}>
       <button type="button" className="button secondary" onClick={onBack}>
         Revenir
       </button>
