@@ -95,7 +95,8 @@ test('a joined file shows its size, and is replaced or removed', async ({ page }
   await page.getByTestId('expense-files').setInputFiles([photo, pdf])
   const joined = page.getByTestId('file-joined')
   await expect(joined).toHaveCount(2)
-  await expect(joined.nth(0).locator('img')).toBeVisible()
+  // Dessinée pour de bon : la CSP refuse une image « blob: ».
+  await expect(joined.nth(0).getByTestId('file-preview')).toHaveAttribute('data-drawn', '')
   await expect(joined.nth(1)).toContainText('facture.pdf')
   await expect(joined.nth(1)).toContainText('1,2 Mo · PDF')
   await shot(page, 'depense-jointe')

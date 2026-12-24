@@ -292,7 +292,7 @@ main:has(dialog:modal [role='alert']) > [role='alert'] {
   border-radius: 0.9rem;
 }
 
-.file-drop li > :is(img, .subject) {
+.file-drop li > :is(canvas, .subject) {
   width: 3.4rem;
   height: 3.4rem;
   border-radius: 0.6rem;
