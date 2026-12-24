@@ -139,3 +139,28 @@ test('the menu keeps its place while the rights are loading', async ({ page }) =
   answer()
   await expect(page.locator('.nav-wait')).toHaveCount(0)
 })
+
+test('a very long name wraps instead of widening the page', async ({ page }) => {
+  await signIn(page, ['directory.read'])
+  const long = 'Anticonstitutionnellement'.repeat(6)
+  await page.route('**/api/departments', (route) =>
+    json(route, { departments: [{ id: 'd', code: 'd', name: long, active: true }] }),
+  )
+  await page.route('**/api/directory', (route) =>
+    json(route, {
+      people: ['president', 'employee'].map((name) => ({
+        user_id: name,
+        given_name: long,
+        family_name: long,
+        functions: [{ function: name, department_id: 'd' }],
+      })),
+    }),
+  )
+  await page.goto('/directory')
+  await expect(page.locator('.org-person').first()).toBeVisible()
+  const { page: width, screen } = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    screen: Math.min(window.innerWidth, window.screen.width),
+  }))
+  expect(width).toBeLessThanOrEqual(screen)
+})

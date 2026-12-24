@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from jini.capital.service import make_effective, objection_period, unverified_owner_emails
 
-from .capital_support import Team, _act, _code, _propose, _register, _subscription, _view
+from .capital_support import Team, _act, _code, _propose, _register, _subscription, _view, together
 
 
 @pytest.fixture
@@ -46,8 +46,9 @@ def test_owner_verifies_own_effective_line_once(
     )
     with Session(app_engine) as db:
         assert unverified_owner_emails(db) == ["associe@example.org"]
-    done = _post(team, team.associate, f"/api/capital/movements/{effective_line}/verify")
-    assert done.status_code == 200
+    path = f"/api/capital/movements/{effective_line}/verify"
+    sent = together(lambda: _post(team, team.associate, path))
+    assert sorted(r.status_code for r in sent) == [200, 409, 409, 409]
     again = _post(team, team.associate, f"/api/capital/movements/{effective_line}/verify")
     assert again.status_code == 409 and _code(again) == "line_already_verified"
     [movement] = _view(team, team.associate).json()["movements"]
@@ -103,12 +104,10 @@ def test_report_is_handled_by_an_unconcerned_founder(
         == "under_review"
     )
     _post(team, team.associate, f"{base}/messages", {"body": "Voici le bon prix"})
-    closed = _post(
-        team,
-        team.founder,
-        f"{base}/status",
-        {"status": "resolved", "reason": "Correction proposée"},
-    )
+    solved = {"status": "resolved", "reason": "Correction proposée"}
+    sent = together(lambda: _post(team, team.founder, f"{base}/status", solved))
+    assert sorted(r.status_code for r in sent) == [200, 403, 403, 403]
+    closed = next(r for r in sent if r.status_code == 200)
     assert closed.json()["status"] == "resolved" and len(closed.json()["messages"]) == 1
     assert _view(team, team.associate).json()["movements"][0]["contested"] is False
 

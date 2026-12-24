@@ -4,7 +4,8 @@ Fixtures enregistrées dans conftest.py, partagées par les tests du registre, d
 et des signalements.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -248,6 +249,12 @@ def _act(team: Team, sub: str, movement: str, action: str, reason: str | None = 
     client, csrf = team.as_(sub)
     body = {"reason": reason} if reason is not None else None
     return client.post(f"/api/capital/movements/{movement}/{action}", json=body, headers=csrf)
+
+
+def together(call: Callable[[], Any], times: int = 4) -> list[Any]:
+    """Le même geste, au même instant."""
+    with ThreadPoolExecutor(times) as pool:
+        return [f.result() for f in [pool.submit(call) for _ in range(times)]]
 
 
 def _view(team: Team, sub: str) -> Any:

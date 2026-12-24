@@ -5,6 +5,7 @@ l'en-tête X-Request-ID et repris dans les journaux. Une erreur inattendue renvo
 générique et cet identifiant ; le détail (trace, message interne) ne va que dans les journaux.
 """
 
+import json
 import logging
 import re
 import time
@@ -14,6 +15,9 @@ from contextvars import ContextVar
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from psycopg.errors import UniqueViolation
+from sqlalchemy.exc import IntegrityError
+from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from jini.capital.amounts import AmountTooSmallError
@@ -54,6 +58,10 @@ class RequestHandling:
 
         try:
             await self.app(scope, receive, send_tracked)
+        except ClientDisconnect:
+            # La personne a perdu le réseau ou fermé la page : personne à qui répondre, et rien
+            # d'anormal côté serveur (499, convention de nginx).
+            status = 499
         except Exception:
             logger.exception("Erreur inattendue", extra={"request_id": identifier})
             if response_started:
@@ -85,6 +93,35 @@ def loggable_path(path: str) -> str:
     return _SECRET_SEGMENTS.sub(r"\1***", path)
 
 
+def _has_nul(value: object) -> bool:
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_has_nul(key) or _has_nul(item) for key, item in value.items())
+    return isinstance(value, list) and any(_has_nul(item) for item in value)
+
+
+async def refuse_nul(request: Request) -> None:
+    """422 pour un caractère nul, où qu'il soit : PostgreSQL ne sait pas l'enregistrer.
+
+    Posée sur toute l'application : aucun champ n'a à y penser. Seul le corps des appels de la
+    messagerie passe : elle retire elle-même les caractères cachés d'un texte collé."""
+    addressed = [*request.path_params.items(), *request.query_params.multi_items()]
+    found = [("query", name) for name, value in addressed if _has_nul(value)]
+    # Recherche rapide d'abord : presque aucun corps ne contient cette séquence.
+    json_body = request.headers.get("content-type", "").startswith("application/json")
+    cleaned_later = request.url.path.startswith("/api/messaging/")
+    if json_body and not cleaned_later and b"\\u0000" in (body := await request.body()):
+        try:
+            content = json.loads(body)
+        except ValueError:
+            content = None  # refusé ensuite comme JSON illisible
+        fields = content.items() if isinstance(content, dict) else [("", content)]
+        found += [("body", str(name)) for name, value in fields if _has_nul(value)]
+    if found:
+        raise RequestValidationError([{"loc": loc} for loc in found])
+
+
 async def validation_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     """422 sans recopier la saisie : la valeur envoyée peut être sensible (montant, nom…)."""
     if not isinstance(exc, RequestValidationError):
@@ -105,3 +142,17 @@ async def amount_too_small_handler(_request: Request, exc: Exception) -> JSONRes
         raise exc
     detail = {"code": "amount_invalid", "message": "Le montant vaut moins d'un franc."}
     return JSONResponse(status_code=422, content={"detail": detail})
+
+
+async def already_done_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """409 quand la base refuse un doublon : deux personnes ont fait le même geste au même instant.
+
+    Rien n'est enregistré deux fois. Toute autre contrainte reste une erreur interne."""
+    cause = exc.orig if isinstance(exc, IntegrityError) else None
+    if not isinstance(cause, UniqueViolation):
+        raise exc
+    logger.warning("Doublon simultané refusé par la base : %s", cause.diag.constraint_name)
+    message = "Cela vient d'être fait, peut-être par quelqu'un d'autre. Rechargez la page."
+    return JSONResponse(
+        status_code=409, content={"detail": {"code": "already_done", "message": message}}
+    )

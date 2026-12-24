@@ -4,8 +4,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import IntegrityError
 
 from jini.assets.routes import router as assets_router
 from jini.bootstrap.routes import router as bootstrap_router
@@ -34,7 +35,13 @@ from jini.files.storage import FileStore
 from jini.guide.routes import router as guide_router
 from jini.health.routes import router as health_router
 from jini.http.origin import OriginCheck
-from jini.http.request import RequestHandling, amount_too_small_handler, validation_error_handler
+from jini.http.request import (
+    RequestHandling,
+    already_done_handler,
+    amount_too_small_handler,
+    refuse_nul,
+    validation_error_handler,
+)
 from jini.http.route_check import check_routes
 from jini.http.security_headers import SecurityHeaders
 from jini.identity.oidc import OidcProvider
@@ -107,6 +114,7 @@ def create_app(
         redoc_url=None,
         openapi_url=f"{API_PREFIX}/openapi.json" if docs else None,
         lifespan=startup,
+        dependencies=[Depends(refuse_nul)],
     )
     app.state.settings = settings
     app.state.clock = _clock
@@ -168,6 +176,7 @@ def create_app(
     app.include_router(message_reports_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(AmountTooSmallError, amount_too_small_handler)
+    app.add_exception_handler(IntegrityError, already_done_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et
     # erreurs inattendues → contrôle d'origine → routes.

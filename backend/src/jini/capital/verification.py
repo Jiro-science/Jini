@@ -25,6 +25,7 @@ from jini.audit.journal import Category, Context, record_event
 from jini.capital.models import CapitalLineVerification, CapitalMovement, CapitalMovementEvent
 from jini.capital.service import CHAIN, holders, shareholder_users
 from jini.company_settings.service import current
+from jini.db.locks import one_at_a_time
 from jini.db.session import db_session
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
@@ -117,6 +118,7 @@ def verify(
     session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ_OWN, csrf=True)],
     db: DB,
 ) -> VerifiedOut:
+    one_at_a_time(db, "capital_line", movement_id)
     row = _movement(db, movement_id)
     if session.user_id not in _owners(row, shareholder_users(db)):
         # Périmètre : seulement ses propres lignes, sans révéler les autres.
@@ -363,6 +365,7 @@ def change_status(
     session: Annotated[CurrentSession, requires(Permission.CAPITAL_READ_OWN, csrf=True)],
     db: DB,
 ) -> ReportOut:
+    one_at_a_time(db, "report", report_id)
     item = _report(db, report_id)
     target = ReportStatus(body.status)
     reason = " ".join((body.reason or "").split()) or None

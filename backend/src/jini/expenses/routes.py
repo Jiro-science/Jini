@@ -41,6 +41,7 @@ from jini.expenses.service import (
     CHAIN,
     as_policy,
     circuit_for,
+    circuits_for,
     corrected,
     corrections_of,
     departments_of,
@@ -252,11 +253,10 @@ def _out(
         select(ExpenseFile.expense_id).where(ExpenseFile.expense_id.in_([r.id for r in rows]))
     ):
         files[expense_id] = files.get(expense_id, 0) + 1
-    circuits: dict[uuid.UUID, policy.Circuit] = {}
+    circuits = circuits_for(db, {r.department_id for r in rows}, at)
     result = []
     for row in rows:
-        circuit = circuits.get(row.department_id) or circuit_for(db, row.department_id, at)
-        circuits[row.department_id] = circuit
+        circuit = circuits[row.department_id]
         current = as_policy(row, events[row.id])
         rejection = next((e.reason for e in events[row.id] if e.kind == "rejected"), None)
         payment = payments.get(row.id)
@@ -986,12 +986,10 @@ def summary(
     corrections = corrections_of(db, [r.id for r in rows])
     departments = {d.id: d.name for d in db.scalars(select(Department))}
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
-    circuits: dict[uuid.UUID, policy.Circuit] = {}
+    circuits = circuits_for(db, {r.department_id for r in rows}, instant)
     totals: dict[tuple[date, str, str], Decimal] = {}
     large: list[LargeExpense] = []
     for row in rows:
-        if row.department_id not in circuits:
-            circuits[row.department_id] = circuit_for(db, row.department_id, instant)
         current = as_policy(row, events[row.id])
         if policy.status(current, circuits[row.department_id], limit) is not (
             policy.ExpenseStatus.APPROVED

@@ -38,10 +38,12 @@ async function open(page: Page, id: string, onRead?: () => Promise<void>) {
       readyState = 1
       onmessage: ((event: { data: string }) => void) | null = null
       onerror = null
+      onopen: (() => void) | null = null
       constructor() {
         super()
         Object.assign(window, {
           deliver: (event: object) => this.onmessage?.({ data: JSON.stringify(event) }),
+          reopen: () => this.onopen?.(),
         })
       }
       close() {}
@@ -168,4 +170,28 @@ test('reading an open channel lowers the count in the menu', async ({ page }) =>
   await expect(menu).toContainText('1')
   release()
   await expect(menu).not.toContainText('1')
+})
+
+// Trouvé sur la démo (24/12/2026) : après une coupure, l'écran restait figé sans rien dire.
+test('a cut connection or a failed reading never freezes the discussion', async ({ page }) => {
+  await open(page, DIRECT)
+  await expect(page.getByText('Bonjour', { exact: true }).last()).toBeVisible()
+  const found = [message('m-1', 1, 'Bonjour')]
+  let failures = 1
+  await page.route('**/api/messaging/conversations/*/messages**', (route) => {
+    if (failures-- > 0) return route.fulfill({ status: 503, json: {} })
+    return route.fulfill({
+      json: { messages: found, replies: [], notices: [], has_older: false, has_newer: false },
+    })
+  })
+  // La première relecture échoue : la page recommence d'elle-même.
+  found.push(message('m-2', 2, 'Arrivé pendant la panne', { author_id: OTHER }))
+  await deliver(page, { kind: 'message', conversation: DIRECT, by: OTHER })
+  await expect(page.getByText('Arrivé pendant la panne').last()).toBeVisible({ timeout: 8000 })
+  // Coupure, puis retour : ce qui est arrivé entre-temps n'est annoncé par personne.
+  const reopen = () => page.evaluate(() => (window as unknown as { reopen: () => void }).reopen())
+  await reopen()
+  found.push(message('m-3', 3, 'Arrivé pendant la coupure', { author_id: OTHER }))
+  await reopen()
+  await expect(page.getByText('Arrivé pendant la coupure').last()).toBeVisible()
 })

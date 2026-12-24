@@ -465,3 +465,18 @@ test('the page behind an open window does not scroll', async ({ page }) => {
   await expect(page.locator('dialog:modal')).toHaveCount(0)
   await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden')
 })
+
+test('a huge amount wraps instead of widening the page', async ({ page }) => {
+  await mock(page, [
+    { ...EXPENSE, amount_original: '9999999999999999', amount_xaf: '9999999999999999' },
+  ])
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense').first()).toBeVisible()
+  const extra = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(await extra()).toBeLessThanOrEqual(0)
+  // Les autres montants, eux, tiennent toujours sur une ligne.
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/montant-${test.info().project.name}.png`,
+    })
+})

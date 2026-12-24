@@ -9,7 +9,7 @@ from sqlalchemy import Engine, text
 
 from jini.capital.service import make_effective, objection_period
 
-from .capital_support import Team, _act, _code, _propose, _register, _subscription
+from .capital_support import Team, _act, _code, _propose, _register, _subscription, together
 
 
 def _post(team: Team, sub: str, path: str, body: Any) -> Any:
@@ -50,6 +50,11 @@ def test_finance_records_loans_and_repayments(team: Team, migrator_engine: Engin
     principal = _post(team, team.finance, path, {**base, "kind": "principal", "amount": "400000"})
     assert principal.json()["outstanding_xaf"] == "600000"
     assert principal.json()["interest_paid_xaf"] == "50000"
+    # Rembourser trop, à quatre au même instant : un seul remboursement tient dans le reste dû.
+    most = {**base, "kind": "principal", "amount": "350000"}
+    other = _post(team, team.finance, "/api/loans", THIRD).json()["id"]
+    sent = together(lambda: _post(team, team.finance, f"/api/loans/{other}/repayments", most))
+    assert sorted(r.status_code for r in sent) == [201, 201, 409, 409]
     too_much = _post(team, team.finance, path, {**base, "kind": "principal", "amount": "600001"})
     assert too_much.status_code == 409 and _code(too_much) == "repayment_refused"
     early = _post(
@@ -75,7 +80,7 @@ def test_lender_shape_is_checked(team: Team, app_engine: Engine) -> None:
         {**THIRD, "rationale": "x"},
     ):
         assert _post(team, team.finance, "/api/loans", wrong).status_code == 422
-    future = _post(team, team.finance, "/api/loans", {**THIRD, "granted_on": "2999-01-01"})
+    future = _post(team, team.finance, "/api/loans", {**THIRD, "granted_on": "2099-01-01"})
     assert _code(future) == "loan_in_future"
 
 

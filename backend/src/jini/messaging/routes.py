@@ -89,6 +89,7 @@ from jini.messaging.models import (
     SavedMessage,
     Team,
 )
+from jini.messaging.realtime import ALIVE
 from jini.messaging.reports import concerned, handles, waiting_reports
 from jini.organisation.models import Department, PersonProfile
 from jini.organisation.photos import current_photos
@@ -515,7 +516,7 @@ class DeviceOut(BaseModel):
 
 
 class DeviceRef(BaseModel):
-    endpoint: str = Field(max_length=1000)
+    endpoint: str = Field(max_length=1000, pattern=r"^[!-~]+$")
 
 
 # --- Aides ---
@@ -943,8 +944,8 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         conversations=lines,
         former=former.groups(db, me, at),
         reports_to_handle=len(waiting_reports(db, me.id, people.values())),
-        later=later.to_look_at(db, me),
-        activity=activity.count(db, me, at),
+        later=later.to_look_at(db, me, seen),
+        activity=activity.count(db, me, at, seen),
     )
 
 
@@ -1859,7 +1860,8 @@ async def stream(request: Request, session: Reader) -> EventStreamResponse:
                     if not await run_in_threadpool(_still_allowed, request, session.id):
                         return
                     checked = time.monotonic()
-                yield ": en vie\n\n" if event is None else f"data: {event}\n\n"
+                # Un vrai événement, pas un commentaire : la page sait ainsi que le direct vit.
+                yield f"data: {ALIVE if event is None else event}\n\n"
         finally:
             center.close(opened)
 

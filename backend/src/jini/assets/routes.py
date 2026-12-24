@@ -31,7 +31,7 @@ from jini.dates import AcquiredDate, local_day
 from jini.db.session import db_session
 from jini.expenses.models import Expense, ExpenseCategory
 from jini.expenses.routes import ExpenseIn, after_submit, create_expense
-from jini.expenses.service import as_policy, circuit_for, events_of, threshold
+from jini.expenses.service import as_policy, circuits_for, events_of, threshold
 from jini.files.models import StoredFile
 from jini.files.routes import FileList, LinkOut, attached, issue_link, serve, take_link
 from jini.http.file_response import VerifiedFileResponse
@@ -162,10 +162,12 @@ def _statuses(
     if expense_ids:
         limit = threshold(current(request, db))
         events = events_of(db, expense_ids)
-        for expense in db.scalars(select(Expense).where(Expense.id.in_(expense_ids))):
+        expenses = db.scalars(select(Expense).where(Expense.id.in_(expense_ids))).all()
+        circuits = circuits_for(db, {e.department_id for e in expenses}, at)
+        for expense in expenses:
             expense_states[expense.id] = expense_policy.status(
                 as_policy(expense, events[expense.id]),
-                circuit_for(db, expense.department_id, at),
+                circuits[expense.department_id],
                 limit,
             ).value
     movement_states: dict[uuid.UUID, str] = {}

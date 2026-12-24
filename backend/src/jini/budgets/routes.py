@@ -101,7 +101,7 @@ def view(
     request: Request,
     session: Annotated[CurrentSession, requires(Permission.BUDGETS_READ)],
     db: DB,
-    month: Annotated[date | None, Query()] = None,
+    month: Annotated[EntryDate | None, Query()] = None,
 ) -> BudgetView:
     instant = now(request)
     chosen = first_day(month or local_day(instant))

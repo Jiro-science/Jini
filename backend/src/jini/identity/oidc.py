@@ -98,10 +98,13 @@ class OidcProvider:
         """Document de découverte, mis en cache ; l'émetteur annoncé doit être celui attendu."""
         with self._lock:
             if self._metadata is None:
-                with self._http() as http:
-                    response = http.get(f"{self.issuer}/.well-known/openid-configuration")
-                response.raise_for_status()
-                metadata: dict[str, Any] = response.json()
+                try:
+                    with self._http() as http:
+                        response = http.get(f"{self.issuer}/.well-known/openid-configuration")
+                    response.raise_for_status()
+                    metadata: dict[str, Any] = response.json()
+                except (httpx.HTTPError, ValueError) as exc:
+                    raise OidcError(f"Zitadel injoignable ({exc.__class__.__name__})") from exc
                 if str(metadata.get("issuer", "")).rstrip("/") != self.issuer:
                     raise OidcError("émetteur annoncé différent de l'émetteur configuré")
                 self._metadata = metadata
@@ -155,8 +158,11 @@ class OidcProvider:
     def _verify(self, id_token: str, nonce: str) -> VerifiedIdentity:
         client_id, _ = self._settings.oidc_client_credentials()
         # Clés relues à chaque connexion : une rotation chez Zitadel est prise en compte aussitôt.
-        with self._http() as http:
-            response = http.get(self.metadata()["jwks_uri"])
+        try:
+            with self._http() as http:
+                response = http.get(self.metadata()["jwks_uri"])
+        except httpx.HTTPError as exc:
+            raise OidcError(f"Zitadel injoignable ({exc.__class__.__name__})") from exc
         if response.status_code != 200:
             raise OidcError("clés publiques indisponibles")
         try:

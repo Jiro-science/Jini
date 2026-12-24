@@ -308,8 +308,8 @@ function DocumentSheet({
                 {reading.people.filter((p) => p.read_at).length} sur {reading.people.length} lu
               </p>
               <ul>
-                {reading.people.map((person) => (
-                  <li key={person.name} data-testid="vault-reader">
+                {reading.people.map((person, n) => (
+                  <li key={n} data-testid="vault-reader">
                     {person.name} :{' '}
                     {person.read_at
                       ? `lu le ${formatDay(person.read_at.slice(0, 10))}`

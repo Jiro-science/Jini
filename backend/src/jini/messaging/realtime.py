@@ -35,6 +35,7 @@ MAX_WAITING_EVENTS = 200
 # Le canal de `service.CHANNEL`, écrit en toutes lettres : jamais de SQL assemblé.
 LISTEN = "LISTEN jini_messaging"
 RESYNC = json.dumps({"kind": "resync"})
+ALIVE = json.dumps({"kind": "alive"})
 
 
 class Stream:

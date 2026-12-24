@@ -651,6 +651,7 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "L'acte peut aussi se créer plus tard, depuis la fiche de la cession.",
             "Si les statuts demandent un accord, Jini vous le dit.",
+            "Des actions déjà dans une cession en cours ne peuvent pas être cédées une autre fois.",
         ),
     ),
     Section(
