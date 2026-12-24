@@ -16,7 +16,7 @@ l'ID token gardés dans la session :
 - un rôle sensible qui n'a pas encore deux passkeys enregistrées (D19, ADR-0023), ou dont le
   nombre est inconnu, ne garde aussi que les permissions de base : 403 `second_passkey_required` ;
 - une action sensible (`requires(..., recent_auth=True)`) exige une authentification avec second
-  facteur (`mfa` dans `amr`) datant de moins de 5 minutes (`auth_time`) : 403
+  facteur (`mfa` dans `amr`) datant de moins de 15 minutes (`auth_time`) : 403
   `reauthentication_required` sinon.
 """
 
