@@ -120,6 +120,13 @@ def _delete_cookie(response: Response, name: str) -> None:
     response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
 
 
+def _failure(reason: str) -> RedirectResponse:
+    logger.warning("Connexion refusée : %s", reason)
+    response = RedirectResponse(FAILURE_PAGE, status_code=302)
+    _delete_cookie(response, LOGIN_COOKIE)
+    return response
+
+
 @router.get(
     "/auth/login",
     response_class=RedirectResponse,
@@ -135,23 +142,19 @@ def login(request: Request, db: DB) -> RedirectResponse:
         created_at=instant,
         expires_at=instant + LOGIN_REQUEST_LIFETIME,
     )
-    url = _provider(request).authorization_url(
-        state=login_request.state,
-        nonce=login_request.nonce or "",
-        code_verifier=login_request.code_verifier or "",
-        redirect_uri=_callback_url(request),
-    )
+    try:
+        url = _provider(request).authorization_url(
+            state=login_request.state,
+            nonce=login_request.nonce or "",
+            code_verifier=login_request.code_verifier or "",
+            redirect_uri=_callback_url(request),
+        )
+    except OidcError as exc:
+        return _failure(str(exc))
     db.add(login_request)
     response = RedirectResponse(url, status_code=302)
     # Lie le retour à CE navigateur : sans ce cookie, un retour est refusé (connexion forcée).
     _set_cookie(response, LOGIN_COOKIE, login_request.state, LOGIN_REQUEST_LIFETIME)
-    return response
-
-
-def _failure(reason: str) -> RedirectResponse:
-    logger.warning("Connexion refusée : %s", reason)
-    response = RedirectResponse(FAILURE_PAGE, status_code=302)
-    _delete_cookie(response, LOGIN_COOKIE)
     return response
 
 
@@ -277,7 +280,14 @@ def logout(
             ),
         )
     _delete_cookie(response, COOKIE_SESSION)
-    url = _provider(request).logout_url(post_logout_url(_app_settings(request).app_url), id_token)
+    home = post_logout_url(_app_settings(request).app_url)
+    try:
+        url = _provider(request).logout_url(home, id_token)
+    except OidcError as exc:
+        # La session Jini se ferme quoi qu'il arrive chez Zitadel, qui redemandera de toute façon
+        # une authentification complète à la prochaine connexion.
+        logger.warning("Déconnexion de Zitadel impossible : %s", exc)
+        url = home
     return LogoutResponse(logout_url=url)
 
 

@@ -1,19 +1,23 @@
 """Couture 1 (API HTTP) : socle de sécurité HTTP (ticket #10, SPEC §10.5)."""
 
+import asyncio
 import io
 import json
 import logging
 import re
 import uuid
 from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
+from starlette.requests import ClientDisconnect
 
 from jini.config import Settings
 from jini.http.rate_limit import RateLimit
+from jini.http.request import RequestHandling
 from jini.identity.permissions import PUBLIC
 from jini.log_config import configure_logging
 from jini.main import create_app
@@ -103,6 +107,25 @@ def test_unexpected_error_generic_message_without_internal_detail(
     # Le détail reste dans les journaux internes, rattaché à la même référence.
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert any(getattr(r, "request_id", None) == identifier and r.exc_info for r in errors)
+
+
+def test_a_lost_connection_is_not_reported_as_a_failure(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Un téléphone qui perd le réseau pendant l'envoi : ni erreur interne, ni trace."""
+
+    async def lost(_scope: Any, _receive: Any, _send: Any) -> None:
+        raise ClientDisconnect
+
+    async def nothing(*_: Any) -> None:
+        return None
+
+    scope = {"type": "http", "method": "POST", "path": "/api/expenses"}
+    with caplog.at_level(logging.INFO):
+        asyncio.run(RequestHandling(lost)(scope, nothing, nothing))
+
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+    assert [getattr(r, "status", None) for r in caplog.records if r.name == "jini.access"] == [499]
 
 
 def test_validation_error_does_not_echo_input() -> None:

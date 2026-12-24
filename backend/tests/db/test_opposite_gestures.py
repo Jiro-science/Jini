@@ -12,6 +12,7 @@ from jini.files.storage import MemoryFileStore
 
 from .capital_support import Team, together
 from .test_expenses import Office, office  # noqa: F401 (décor partagé)
+from .test_messaging import Chat, chat, store  # noqa: F401 (décor partagé)
 from .test_signatures import _send, _sender
 
 ROUNDS = 6  # une course ne se voit pas à chaque essai
@@ -82,3 +83,45 @@ def test_an_account_is_closed_once(team: Team, app_engine: Engine) -> None:
             {"u": employee},
         ).scalar_one()
     assert traces == 1
+
+
+def test_a_team_never_loses_both_owners(chat: Chat, team: Team) -> None:  # noqa: F811
+    """Chacun retire l'autre, ou les deux partent, au même instant : il en reste un."""
+    boss, finance = chat.id(team.president), chat.id(team.finance)
+    for n in range(ROUNDS):
+        created = chat.post(team.president, "/teams", {"name": f"Duo {n}", "people": [finance]})
+        assert created.status_code == 201, created.text
+        found = next(t for t in chat.get(team.president).json()["teams"] if t["name"] == f"Duo {n}")
+        path = f"/teams/{found['id']}"
+        named = chat.post(team.president, f"{path}/owners", {"person_id": finance, "owner": True})
+        assert named.status_code == 200, named.text
+        crossed = n % 2 == 0
+        answers = _against(
+            lambda p=path, who=finance if crossed else boss: chat.post(
+                team.president, f"{p}/members/remove", {"person_id": who}
+            ),
+            lambda p=path, who=boss if crossed else finance: chat.post(
+                team.finance, f"{p}/members/remove", {"person_id": who}
+            ),
+        )
+        _one_wins(answers)
+
+
+def test_a_closed_poll_takes_no_more_votes(chat: Chat, team: Team) -> None:  # noqa: F811
+    group = chat.group(team.finance, team.president, team.employee)
+    for _ in range(ROUNDS):
+        poll = {"question": "Quel jour ?", "options": ["Lundi", "Mardi"]}
+        sent = chat.post(team.finance, f"/conversations/{group}/polls", poll).json()
+        option = sent["poll"]["options"][0]["id"]
+        path = f"/messages/{sent['id']}"
+        closed, *votes = _against(
+            lambda p=path: chat.post(team.finance, f"{p}/close-poll"),
+            *(
+                lambda p=path, w=who, o=option: chat.post(w, f"{p}/vote", {"option_id": o})
+                for who in (team.president, team.employee)
+            ),
+        )
+        assert closed.status_code == 200, closed.text
+        assert {v.status_code for v in votes} <= {200, 409}
+        counted = next(m for m in chat.read(team.finance, group) if m["id"] == sent["id"])["poll"]
+        assert len(counted["options"][0]["people"]) == [v.status_code for v in votes].count(200)
