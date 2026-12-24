@@ -617,3 +617,56 @@ test('the votes of others arrive without reloading', async ({ page }) => {
   await expect(options.nth(1)).toContainText('100 %')
   await expect(options.nth(0)).toContainText('0 %')
 })
+
+// --- Glisser pour répondre (demandé par le porteur le 24/12/2026) ---
+
+/** Un vrai doigt (protocole du navigateur) : défilement et gestes se départagent comme au
+ * téléphone. */
+async function slide(page: Page, dx: number, dy = 0, during?: () => Promise<void>) {
+  const box = await page.getByTestId('message').first().boundingBox()
+  if (!box) throw new Error('message introuvable')
+  const touch = await page.context().newCDPSession(page)
+  const at = (step: number) => ({
+    touchPoints: [{ x: box.x + 90 + (dx * step) / 8, y: box.y + box.height / 2 + (dy * step) / 8 }],
+  })
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(0) })
+  for (let step = 1; step <= 8; step += 1)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(step) })
+  await during?.()
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+test('sliding a message to the right answers it', async ({ page }) => {
+  test.skip(test.info().project.name !== 'telephone', 'geste du doigt, protocole de Chromium')
+  const sent = await open(page)
+  const row = page.getByTestId('message').first()
+  const banner = page.locator('.composer-context')
+
+  // Trop court, vers la gauche, ou en faisant défiler : rien.
+  for (const [dx, dy] of [
+    [35, 0],
+    [-120, 0],
+    [40, 160],
+  ] as const) {
+    await slide(page, dx, dy)
+    await expect(row).not.toHaveAttribute('data-swipe')
+    await expect(banner).toHaveCount(0)
+  }
+
+  await slide(page, 120, 6, async () => {
+    await expect(row).toHaveAttribute('data-swipe', 'ready')
+    // Le message suit le doigt sans élargir la page.
+    const extra = await page
+      .getByRole('log')
+      .evaluate((area) => area.scrollWidth - area.clientWidth)
+    expect(extra).toBeLessThanOrEqual(0)
+    if (process.env.JINI_SCREENSHOTS)
+      await page.screenshot({ path: `${process.env.JINI_SCREENSHOTS}/swipe.png` })
+  })
+  await expect(row).not.toHaveAttribute('data-swipe')
+  await expect(banner).toBeVisible()
+  await expect(field(page)).toBeFocused()
+  await page.keyboard.type('Oui')
+  await send(page, sent)
+  expect(sent.at(-1)?.body.reply_to).toBe('m-1')
+})

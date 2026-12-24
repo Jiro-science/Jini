@@ -2,6 +2,8 @@
 // jamais manipulé par le frontend, sauf le jeton CSRF de la session, joint aux requêtes
 // modifiantes dans l'en-tête X-CSRF-Token.
 
+import { call } from './busy'
+
 export type Account = {
   // Prénom de la personne connectée ; null sans fiche d'annuaire.
   given_name: string | null
@@ -38,7 +40,7 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
-  const response = await fetch('/api/me', { signal, credentials: 'same-origin' })
+  const response = await call('/api/me', { signal, credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
   if (!response.ok) throw new Error('Réponse inattendue')
   return asAccount(await response.json())
@@ -89,7 +91,7 @@ function asAccount(body: unknown): Account {
 }
 
 export async function fetchCsrfToken(): Promise<string> {
-  const response = await fetch('/api/auth/session', { credentials: 'same-origin' })
+  const response = await call('/api/auth/session', { credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
   const body: unknown = await response.json()
   if (!isObject(body) || typeof body.csrf_token !== 'string') {
@@ -103,7 +105,7 @@ export async function signOut(): Promise<string> {
   // Plus de notification sur un appareil dont on se déconnecte ; un échec n'empêche pas de partir.
   const { disableDevice } = await import('./messaging/device')
   await disableDevice().catch(() => undefined)
-  const response = await fetch('/api/auth/logout', {
+  const response = await call('/api/auth/logout', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'X-CSRF-Token': await fetchCsrfToken() },
@@ -151,7 +153,7 @@ export function unavailable(error: unknown): { type: 'signed-out' | 'forbidden' 
 }
 
 async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(path, { signal, credentials: 'same-origin' })
+  const response = await call(path, { signal, credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
   if (!response.ok) throw new ApiError(response.status, null)
   return response.json()
@@ -193,7 +195,7 @@ async function sendOnce(
   path: string,
   body: unknown,
 ): Promise<unknown> {
-  const response = await fetch(path, {
+  const response = await call(path, {
     method,
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
@@ -332,7 +334,7 @@ function asBootstrapReview(body: unknown): BootstrapReview {
 
 /** Lit l'initialisation à examiner. L'API répond 404 à qui n'a pas à la voir. */
 export async function fetchBootstrapReview(signal?: AbortSignal): Promise<BootstrapReview> {
-  const response = await fetch('/api/bootstrap/review', { signal, credentials: 'same-origin' })
+  const response = await call('/api/bootstrap/review', { signal, credentials: 'same-origin' })
   if (response.status === 401) throw new NotSignedInError()
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null)
@@ -394,7 +396,7 @@ export async function setPhoto(fileId: string | null): Promise<void> {
 }
 
 export async function uploadFile(file: File): Promise<StoredFile> {
-  const response = await fetch('/api/files', {
+  const response = await call('/api/files', {
     method: 'POST',
     credentials: 'same-origin',
     headers: {
@@ -1391,7 +1393,7 @@ export async function actOnDividend(
 
 /** Télécharge le classeur chiffré ; le mot de passe n'est envoyé qu'une fois, jamais gardé. */
 export async function exportRegister(password: string): Promise<Blob> {
-  const response = await fetch('/api/capital/export', {
+  const response = await call('/api/capital/export', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
@@ -1960,14 +1962,14 @@ export async function prepareForSignature(fileId: string): Promise<StoredFile> {
 /** Octets d'un document servi par Jini (lien à usage unique ou lien personnel). */
 export async function fetchBytes(url: string): Promise<ArrayBuffer> {
   if (!url.startsWith('/api/')) throw new Error('Adresse inattendue')
-  const response = await fetch(url, { credentials: 'same-origin' })
+  const response = await call(url, { credentials: 'same-origin' })
   if (!response.ok) throw new ApiError(response.status, null)
   return response.arrayBuffer()
 }
 
 // Pages publiques (signataire externe, vérification) : sans session ni jeton CSRF.
 async function publicJson(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-  const response = await fetch(path, {
+  const response = await call(path, {
     method,
     credentials: 'omit',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -2194,7 +2196,7 @@ export async function previewPayroll(period: string, fileId: string): Promise<Pa
 }
 
 export async function exportPayroll(period: string): Promise<Blob> {
-  const response = await fetch('/api/payroll/export', {
+  const response = await call('/api/payroll/export', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
@@ -2256,7 +2258,7 @@ export async function registerEmployee(
 
 // Page publique : ni cookie, ni jeton de session.
 async function signupRequest(token: string, options: RequestInit = {}): Promise<unknown> {
-  const response = await fetch(`/api/signup/${encodeURIComponent(token)}`, {
+  const response = await call(`/api/signup/${encodeURIComponent(token)}`, {
     ...options,
     credentials: 'omit',
   })

@@ -66,6 +66,7 @@ from jini.messaging.access import (
     message,
     names,
     one_line,
+    per_person,
     refused,
     reveal,
     reveal_title,
@@ -113,9 +114,8 @@ REPLIERS = 3
 SEARCHED, FOUND = 20_000, 50
 IMAGES = {FileKind.JPEG, FileKind.PNG}
 HEARTBEAT_SECONDS = 20
-# Compteurs par adresse : larges, tout un bureau peut partager la même.
-send_limit = RateLimit(maximum=300, window_seconds=60)
 # Par personne : un bureau partage la même adresse, et chacun garde sa part.
+send_limit = RateLimit(maximum=300, window_seconds=60)
 overview_limit = RateLimit(maximum=360, window_seconds=60)
 search_limit = RateLimit(maximum=60, window_seconds=60)
 typing_limit = RateLimit(maximum=600, window_seconds=60)
@@ -1297,7 +1297,7 @@ def mark_all_read(request: Request, session: Writer, db: DB) -> Done:
 @router.post(
     "/conversations/{conversation_id}/typing",
     response_model=Done,
-    dependencies=[Depends(typing_limit)],
+    dependencies=[per_person(typing_limit)],
 )
 def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB) -> Done:
     """« … est en train d'écrire » : un événement, rien en base. À deux ou en groupe
@@ -1396,7 +1396,7 @@ def _root(db: Session, me: policy.Person, seen: service.Seen, message_id: uuid.U
     "/conversations/{conversation_id}/messages",
     response_model=MessageOut,
     status_code=201,
-    dependencies=[Depends(send_limit)],
+    dependencies=[per_person(send_limit)],
 )
 def send(
     request: Request,
@@ -1713,7 +1713,7 @@ def read_attachment(
 # --- Recherche ---
 
 
-@router.post("/search", response_model=SearchOut, dependencies=[Depends(search_limit)])
+@router.post("/search", response_model=SearchOut, dependencies=[per_person(search_limit)])
 def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchOut:
     """Déchiffre et parcourt les seules conversations de la personne, des plus récents aux plus
     anciens. Un POST : les mots cherchés ne vont ni dans l'adresse ni dans les journaux."""

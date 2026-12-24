@@ -17,6 +17,7 @@ from joserfc import jwt
 from sqlalchemy import Engine, text
 
 from jini.audit.verify import verify_chain
+from jini.config import Settings
 from jini.identity.oidc import OidcProvider
 
 from .fake_oidc_provider import CLIENT_ID, ISSUER, FakeOidcProvider, other_key
@@ -49,6 +50,23 @@ def test_unknown_session_cookie_refused(client: TestClient) -> None:
 
 
 # --- Départ vers Zitadel ---
+
+
+def test_thirty_people_of_one_office_sign_in_within_a_minute(client: TestClient) -> None:
+    """Deux appels par connexion, une seule adresse pour le bureau ; un robot reste freiné."""
+    statuses = [client.get("/api/auth/login").status_code for _ in range(61)]
+
+    assert statuses == [302] * 60 + [429]
+
+
+def test_the_sign_in_limit_is_an_environment_setting(
+    application: Any, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("JINI_LOGIN_CALLS_PER_MINUTE", "3")
+    limit = Settings().login_calls_per_minute
+    monkeypatch.setattr(application.state.settings, "login_calls_per_minute", limit)
+
+    assert [client.get("/api/auth/login").status_code for _ in range(4)] == [302] * 3 + [429]
 
 
 def test_login_redirects_to_zitadel_with_pkce(client: TestClient) -> None:

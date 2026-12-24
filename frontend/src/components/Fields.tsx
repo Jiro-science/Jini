@@ -148,7 +148,7 @@ export function AmountField({
     <div className="hero amount-field">
       <label>
         {label}
-        <span>
+        <span data-long={shown.length > 12 || undefined}>
           <input
             name={name}
             required={required}

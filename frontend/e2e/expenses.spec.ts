@@ -519,3 +519,29 @@ test('a number too long is refused with a clear message before sending', async (
   await next.filter({ visible: true }).click()
   expect(await message()).toBe('')
 })
+
+test('the longest amount never covers the choice of currency', async ({ page }) => {
+  await mock(page)
+  await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
+  const field = page.getByTestId('expense-submit').locator('.amount-field')
+  await field.locator('input[name=amount]').fill('999 999 999 999 999')
+  if (process.env.JINI_SCREENSHOTS)
+    await field.screenshot({
+      animations: 'disabled',
+      path: `${process.env.JINI_SCREENSHOTS}/long-amount-${test.info().project.name}.png`,
+    })
+  // Les deux places au même instant : la fenêtre glisse encore en s'ouvrant.
+  const apart = await field.evaluate((box) => {
+    const unit = box.querySelector('label > span > span')?.getBoundingClientRect()
+    const choice = box.querySelector('[role=radiogroup]')?.getBoundingClientRect()
+    if (!unit || !choice) throw new Error('champ introuvable')
+    return unit.right <= choice.left || choice.top >= unit.bottom
+  })
+  expect(apart).toBe(true)
+  // Tout le nombre se lit, sans défiler dans le champ.
+  const hidden = await field
+    .locator('input[name=amount]')
+    .evaluate((input) => input.scrollWidth - input.clientWidth)
+  expect(hidden).toBeLessThanOrEqual(1)
+})

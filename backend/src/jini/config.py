@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # depuis la connexion, conservation des sessions terminées avant leur purge.
     session_idle_minutes: int = Field(default=30, ge=1)
     session_max_hours: int = Field(default=12, ge=1)
+    # Appels de connexion par minute et par adresse, deux par connexion : 60 laisse entrer trente
+    # personnes par minute dans un même bureau (porteur, 24/12/2026).
+    login_calls_per_minute: int = Field(default=60, ge=2)
     session_retention_months: int = Field(default=12, ge=1)
     # Adresses IP et appareils de l'audit, hors de la chaîne (ADR-0010, SPEC §11.3).
     ip_retention_months: int = Field(default=12, ge=1)

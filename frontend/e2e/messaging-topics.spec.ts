@@ -319,7 +319,7 @@ test('answering opens one box, under that message', async ({ page, isMobile }) =
   if (isMobile) {
     // Un appui long ouvre les actions ; un doigt qui glisse, non.
     const target = plain.getByTestId('message')
-    const at = { pointerType: 'touch', bubbles: true, clientX: 100, clientY: 100 }
+    const at = { pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 100, clientY: 100 }
     await target.dispatchEvent('pointerdown', at)
     await target.dispatchEvent('pointermove', { ...at, clientY: 160 })
     await page.waitForTimeout(700)

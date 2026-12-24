@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -24,6 +24,7 @@ from jini.messaging.access import (
     cipher,
     conversation,
     locked_message,
+    per_person,
     refused,
     writable,
 )
@@ -50,7 +51,7 @@ class VoteIn(BaseModel):
     "/conversations/{conversation_id}/polls",
     response_model=MessageOut,
     status_code=201,
-    dependencies=[Depends(send_limit)],
+    dependencies=[per_person(send_limit)],
 )
 def create_poll(
     request: Request,

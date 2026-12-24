@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { useState } from 'react'
 
 import { formatClock, formatMoment } from './dates'
 import Card from './Card'
@@ -17,6 +17,7 @@ import { REACTIONS } from './reactions'
 import { excerptOf } from './mentions'
 import { formatSize } from './size'
 import { MessageText } from './text'
+import { useTouch } from './touch'
 import Icon from '../components/Icon'
 
 function Files({ files }: { files: Attachment[] }) {
@@ -64,7 +65,6 @@ function Files({ files }: { files: Attachment[] }) {
   )
 }
 
-const HOLD = 500
 const QUICK = REACTIONS.slice(0, 3)
 
 export default function MessageItem({
@@ -96,7 +96,8 @@ export default function MessageItem({
   fresh: boolean
   /** Heure avec le jour : réponse sous un message. */
   dated?: boolean
-  /** Dans un canal : réactions rapides au survol, appui long au téléphone. */
+  /** Dans un canal : réactions rapides au survol, appui long au téléphone. Le glissé vers la
+   *  droite pour répondre marche partout. */
   channel?: boolean
   nameOf: (id: string) => string
   canAct: boolean
@@ -114,34 +115,11 @@ export default function MessageItem({
     () => new Set(message.reactions.map((r) => `${r.reaction}-${r.people.length}`)),
   )
   const [wasPinned] = useState(message.pinned)
-  const hold = useRef<{ timer: number; x: number; y: number } | null>(null)
   const actionable = !message.deleted || message.author_id !== me
-  function letGo() {
-    if (hold.current) window.clearTimeout(hold.current.timer)
-    hold.current = null
-  }
-  const touch =
-    channel && actionable
-      ? {
-          onPointerDown: (event: PointerEvent) => {
-            letGo()
-            if (event.pointerType !== 'touch' || (event.target as Element).closest('a, button'))
-              return
-            const timer = window.setTimeout(() => {
-              hold.current = null
-              onMore()
-            }, HOLD)
-            hold.current = { timer, x: event.clientX, y: event.clientY }
-          },
-          // Le doigt glisse : la page défile.
-          onPointerMove: (event: PointerEvent) => {
-            const from = hold.current
-            if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 10) letGo()
-          },
-          onPointerUp: letGo,
-          onPointerCancel: letGo,
-        }
-      : {}
+  const touch = useTouch({
+    onHold: channel && actionable ? onMore : undefined,
+    onSwipe: canAct && !message.deleted ? onReply : undefined,
+  })
   const name = author ? fullName(author) : nameOf(message.author_id)
   return (
     <li
@@ -150,6 +128,11 @@ export default function MessageItem({
       data-testid="message"
       {...touch}
     >
+      {canAct && !message.deleted && (
+        <span className="message-swipe" aria-hidden>
+          <Icon name="reply" />
+        </span>
+      )}
       {first ? <PersonFace person={author} /> : <span className="message-gap" aria-hidden />}
       <div className="message-main">
         <p className="message-head">
