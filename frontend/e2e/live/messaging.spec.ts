@@ -265,6 +265,8 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await other.getByTestId('dialog-close').click()
 
   // Un message urgent, visible en face avec le statut de son auteur.
+  // Le bouton paraît dès qu'on touche la zone de saisie.
+  await other.getByTestId('message-field').click()
   await other.getByTestId('message-priority-choice').click()
   await other.getByTestId('message-priority-choice-urgent').click()
   await write(other, `Urgent ${text}`)
