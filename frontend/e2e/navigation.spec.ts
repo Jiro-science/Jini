@@ -58,7 +58,7 @@ test('what was read shows at once, then is updated', async ({ page }) => {
   await page.goBack()
   // Le serveur n'a pas répondu.
   await expect(page.getByTestId('file')).toHaveCount(1)
-  await expect(page.locator('.waiting')).toHaveCount(0)
+  await expect(page.locator('.page-skeleton')).toHaveCount(0)
   answer()
   await expect(page.getByTestId('file')).toHaveCount(2)
 })
@@ -76,7 +76,7 @@ test('a first reading shows the shape of the page', async ({ page }) => {
   await expect(page.getByRole('main')).not.toContainText('Chargement')
   answer()
   await expect(page.getByTestId('files-empty')).toBeVisible()
-  await expect(page.locator('.waiting')).toHaveCount(0)
+  await expect(page.locator('.page-skeleton')).toHaveCount(0)
 })
 
 test('nothing of an account is left after signing out', async ({ page, context }) => {
@@ -104,7 +104,7 @@ test('nothing of an account is left after signing out', async ({ page, context }
   for (const tab of [page, other]) {
     // Pendant le rechargement, la page ne répond pas.
     await expect.poll(() => same(tab).catch(() => true)).toBe(false)
-    await expect(tab.locator('.waiting')).toBeVisible()
+    await expect(tab.locator('.page-skeleton')).toBeVisible()
     await expect(tab.getByTestId('file')).toHaveCount(0)
   }
 })
