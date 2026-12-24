@@ -78,7 +78,7 @@ export default function SettingsPage() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
   const [openKey, setOpenKey] = useState<string | null>(null)
-  const [category = '', target] = useHash().split('/')
+  const [wanted = '', target] = useHash().split('/')
   const [query, setQuery] = useState('')
 
   useEffect(() => {
@@ -114,6 +114,10 @@ export default function SettingsPage() {
 
   const all = state.type === 'ready' ? grouped(state.view.settings) : []
   const technical = state.type === 'ready' && state.technical
+  // Un ancien lien vers un sujet disparu ramène à la liste.
+  const category = ['validation', 'historique', ...all.map((group) => group.id)].includes(wanted)
+    ? wanted
+    : ''
   // Sur ordinateur, la première catégorie est ouverte d'office.
   const shown = category || (all[0]?.id ?? 'validation')
   const groups = query.trim()
