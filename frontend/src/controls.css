@@ -433,10 +433,6 @@ button:disabled {
   font-weight: 600;
 }
 
-.chip:not(.button, .nav-link) {
-  white-space: nowrap;
-}
-
 .chip:not(.button, .nav-link)[aria-pressed='true'] small {
   color: inherit;
 }

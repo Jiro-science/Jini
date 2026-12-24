@@ -45,6 +45,10 @@
   background: var(--surface);
 }
 
+.org.tall .org-person > span:not(.portrait) {
+  min-width: 0;
+}
+
 .org-person strong,
 .org-person small,
 .people strong,
@@ -110,6 +114,7 @@
 }
 
 .org.tall .org-level .org-person {
+  max-width: 100%;
   flex: 0 1 28rem;
 }
 
