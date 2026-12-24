@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   CHANGE_EVENT,
@@ -13,7 +13,7 @@ import { fetchUnread } from './messaging/api'
 import { onRecount } from './messaging/unread'
 import { claimDevice } from './messaging/device'
 import { FULL_PATH, usePanel, WINDOW_PATH } from './messaging/display'
-import { useLive } from './messaging/live'
+import { useLive, useReread } from './messaging/live'
 import Panel from './messaging/Panel'
 
 import Account from './pages/Account'
@@ -132,23 +132,20 @@ function useUnread(account: AccountData | null | undefined): number {
   const userId = account?.permissions.includes('messaging.use') ? account.user_id : null
   const connectedAt = account?.connected_at
   const wait = useRef<number | undefined>(undefined)
-  const load = () => {
+  const keepUp = useReread(() => fetchUnread().then(({ conversations }) => setCount(conversations)))
+  const load = useCallback(() => {
     window.clearTimeout(wait.current)
-    wait.current = window.setTimeout(() => {
-      fetchUnread()
-        .then(({ conversations }) => setCount(conversations))
-        .catch(() => undefined)
-    }, 300)
-  }
+    wait.current = window.setTimeout(keepUp, 300)
+  }, [keepUp])
   useEffect(() => {
     if (!userId || !connectedAt) return
     load()
     claimDevice(userId, connectedAt).catch(() => undefined)
-  }, [userId, connectedAt])
+  }, [userId, connectedAt, load])
   useLive(userId !== null, (event) => {
     if (event.kind !== 'presence' && event.kind !== 'typing') load()
   })
-  useEffect(() => (userId ? onRecount(load) : undefined), [userId])
+  useEffect(() => (userId ? onRecount(load) : undefined), [userId, load])
   return count
 }
 
