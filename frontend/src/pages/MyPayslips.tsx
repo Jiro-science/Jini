@@ -76,7 +76,7 @@ export default function MyPayslips() {
                 key={p.id}
                 testId="my-payslip"
                 title={formatMonth(p.period)}
-                note={p.rationale ? `Corrigée : ${p.rationale}` : null}
+                note={p.rationale ? `Corrigée : ${p.rationale}` : null}
                 date={`Reçue le ${formatDay(p.created_at)}`}
                 status={
                   latest.has(p.id) ? { label: 'Ouvrir le PDF', tone: 'ok' } : { label: 'Remplacée' }

@@ -25,9 +25,9 @@ function formatDay(value: string): string {
 }
 
 const STATUS_LABELS: Record<Review['status'], string> = {
-  pending: 'En attente de confirmation : les droits ne sont pas encore ouverts.',
-  confirmed: 'Confirmée : les droits issus de l’initialisation sont ouverts.',
-  contested: 'Contestée : cette initialisation n’ouvrira jamais de droit.',
+  pending: 'En attente de confirmation : les droits ne sont pas encore ouverts.',
+  confirmed: 'Confirmée : les droits issus de l’initialisation sont ouverts.',
+  contested: 'Contestée : cette initialisation n’ouvrira jamais de droit.',
 }
 
 type Failure = 'reauthentication' | 'passkey' | 'refused' | 'other'
@@ -97,13 +97,13 @@ export default function BootstrapReview() {
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure === 'reauthentication' && (
         <SignInAgain testId="bootstrap-reauthentication">
-          Pour répondre, reconnectez-vous avec votre passkey : votre dernière authentification est
+          Pour répondre, reconnectez-vous avec votre passkey : votre dernière authentification est
           trop ancienne.
         </SignInAgain>
       )}
       {failure === 'refused' && (
         <p role="alert" data-testid="bootstrap-error">
-          Votre réponse n'a pas été enregistrée : l'initialisation a changé entre-temps. Rechargez
+          Votre réponse n'a pas été enregistrée : l'initialisation a changé entre-temps. Rechargez
           la page.
         </p>
       )}
@@ -233,7 +233,7 @@ function Answer({
           onClick={() => void onConfirm()}
           data-testid="bootstrap-confirm"
         >
-          Je confirme : c'est le fichier que j'ai relu
+          Je confirme : c'est le fichier que j'ai relu
         </button>
       </div>
       <form className="form" onSubmit={contest} data-testid="bootstrap-contest">
@@ -254,7 +254,7 @@ function Answer({
           />
         </label>
         <small>
-          Pas de donnée personnelle inutile dans le motif : il est conservé dans le journal d'audit.
+          Pas de donnée personnelle inutile dans le motif : il est conservé dans le journal d'audit.
         </small>
         <button type="submit" className="button" disabled={busy || reason.trim().length < 3}>
           Contester

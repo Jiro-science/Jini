@@ -112,7 +112,7 @@ def _due_column(line: PreviewLine) -> Decimal | None:
 def _subscribe(amount: Decimal, paid: Decimal, value: Decimal, what: str) -> Subscribe | str:
     shares = shares_for(amount, value)
     if shares is None:
-        return f"{what} : {amount} ÷ {value} ne tombe pas juste, ligne bloquée sans arrondi"
+        return f"{what} : {amount} ÷ {value} ne tombe pas juste, ligne bloquée sans arrondi"
     return Subscribe(shares=shares, unit_price=value, subscribed=amount, paid=paid)
 
 
@@ -138,7 +138,7 @@ def _capital(line: PreviewLine, settings: Settings, sheet: str) -> PlannedLine:
     if plan.excess > 0:
         chosen = settings.excess.get((sheet, line.line))
         if chosen is None:
-            plan.blocking.append(f"excédent de {plan.excess} : choisir son sort et dire pourquoi")
+            plan.blocking.append(f"excédent de {plan.excess} : choisir son sort et dire pourquoi")
         else:
             plan.excess_choice = chosen.choice
             if chosen.choice is ExcessChoice.ADDITIONAL_SUBSCRIPTION:
@@ -148,7 +148,7 @@ def _capital(line: PreviewLine, settings: Settings, sheet: str) -> PlannedLine:
                 else:
                     plan.subscribe.append(extra)
     if not line.known and plan.subscribe:
-        plan.blocking.append("personne inconnue de Jini : l'enregistrer comme associé d'abord")
+        plan.blocking.append("personne inconnue de Jini : l'enregistrer comme associé d'abord")
     return plan
 
 
@@ -171,7 +171,7 @@ def _charges(line: PreviewLine, settings: Settings, sheet: str) -> PlannedLine:
         else:
             plan.subscribe.append(made)
         if not line.known:
-            plan.blocking.append("personne inconnue de Jini : l'enregistrer comme associé d'abord")
+            plan.blocking.append("personne inconnue de Jini : l'enregistrer comme associé d'abord")
     return plan
 
 
@@ -189,7 +189,7 @@ def _promises(line: PreviewLine, settings: Settings, sheet: str) -> PlannedLine:
         shares = shares_for(amount, price)
         if shares is None:
             plan.blocking.append(
-                f"{column} : {amount} ÷ {price} ne tombe pas juste, ligne bloquée sans arrondi"
+                f"{column} : {amount} ÷ {price} ne tombe pas juste, ligne bloquée sans arrondi"
             )
         else:
             plan.promised[column] = shares

@@ -176,7 +176,7 @@ def current_session(
             after={"status": "ended", "reason": "user_disabled"},
         )
         db.commit()
-        logger.warning("Session refusée : compte désactivé")
+        logger.warning("Session refusée : compte désactivé")
         raise HTTPException(status_code=401, detail=AUTHENTICATION_REQUIRED)
     if not (request.headers.get(PASSIVE_HEADER) or request.url.path.startswith(PASSIVE_PATHS)):
         session.last_seen_at = instant
@@ -200,6 +200,6 @@ def require_csrf(
     requête. Un autre site ne peut pas le lire (CORS fermé), donc pas le joindre."""
     received = request.headers.get(CSRF_HEADER, "")
     if not hmac.compare_digest(received.encode(), session.csrf_token.encode()):
-        logger.warning("Requête refusée : jeton CSRF absent ou invalide")
+        logger.warning("Requête refusée : jeton CSRF absent ou invalide")
         raise HTTPException(status_code=403, detail="Requête refusée.")
     return session

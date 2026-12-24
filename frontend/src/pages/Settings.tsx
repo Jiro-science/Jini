@@ -382,7 +382,7 @@ function History({ view }: { view: SettingsView }) {
         {view.history.map((change, index) => (
           <li key={`${change.changed_at}-${index}`}>
             <strong>
-              {settingLabel(change.key)} :{' '}
+              {settingLabel(change.key)} :{' '}
               {settingValue(
                 view.settings.find((s) => s.key === change.key)?.kind ?? 'text',
                 change.value,
@@ -581,7 +581,7 @@ function Change({
         </label>
       )}
       <Why
-        placeholder="Ex. : décidé en réunion de direction"
+        placeholder="Ex. : décidé en réunion de direction"
         value={rationale}
         onChange={setRationale}
       />

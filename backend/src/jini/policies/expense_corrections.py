@@ -47,7 +47,7 @@ def may_propose(
     corrections: Iterable[Correction],
 ) -> PolicyDecision:
     if settled != "paid":
-        return block("Seule une dépense payée se corrige ainsi ; sinon, refusez-la ou annulez-la")
+        return block("Seule une dépense payée se corrige ainsi ; sinon, refusez-la ou annulez-la")
     if actor not in finance or actor == author:
         return block("Correction proposée par la finance, jamais par l'auteur de la dépense")
     if any(c.decided is None for c in corrections):
@@ -84,7 +84,7 @@ def may_decide(
         return block("Cette correction est déjà décidée")
     eligible = validators(correction, author, presidents)
     if not eligible:
-        return block("Aucun valideur éligible : correction bloquée, alerte envoyée")
+        return block("Aucun valideur éligible : correction bloquée, alerte envoyée")
     if actor not in eligible:
         return block(
             "Validation réservée au Président, ni auteur de la dépense ni de la correction"

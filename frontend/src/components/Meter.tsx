@@ -15,7 +15,7 @@ export default function Meter({
   const shown = Math.max(0, Math.round(value))
   const width = Math.min(100, shown)
   return (
-    <div className="meter" title={`${label} : ${shown} %`}>
+    <div className="meter" title={`${label} : ${shown} %`}>
       <div
         className="meter-track"
         role="progressbar"

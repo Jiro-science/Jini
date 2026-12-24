@@ -112,7 +112,7 @@ export default function DepartureForm({
             >
               <Why value={rationale} onChange={setRationale} />
               <FormFoot
-                outcome="La personne ne pourra plus se connecter ; ce qu'elle a fait reste."
+                outcome="La personne ne pourra plus se connecter ; ce qu'elle a fait reste."
                 submit="Clore le compte"
                 disabled={rationale.trim().length < 3}
                 testId="departure-close"

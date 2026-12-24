@@ -73,10 +73,10 @@ def main() -> int:
     broken = [r for r in results if not r.ok]
     for result in results:
         if result.ok:
-            logger.info("Chaîne %s intègre : %d entrées", result.chain, result.count)
+            logger.info("Chaîne %s intègre : %d entrées", result.chain, result.count)
         else:
             logger.error(
-                "Chaîne %s CASSÉE à l'entrée %s : %s",
+                "Chaîne %s CASSÉE à l'entrée %s : %s",
                 result.chain,
                 result.first_bad_sequence,
                 result.reason,

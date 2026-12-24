@@ -43,7 +43,7 @@ def may_review_interest(
         return block("Cette méthode a déjà été examinée")
     eligible = presidents - {proposer}
     if not eligible:
-        return block("Aucun Président éligible : méthode bloquée")
+        return block("Aucun Président éligible : méthode bloquée")
     if actor not in eligible:
         return block("Validation réservée au Président, jamais l'auteur")
     return allow()

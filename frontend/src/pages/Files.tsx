@@ -21,8 +21,8 @@ import SignedOut from '../components/SignedOut'
 const TOO_LARGE = 'Fichier trop volumineux (20 Mo au plus).'
 
 const ERRORS: Record<string, string> = {
-  file_type_refused: 'Format refusé. Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX.',
-  file_type_mismatch: 'Le contenu du fichier ne correspond pas à son extension : il est refusé.',
+  file_type_refused: 'Format refusé. Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX.',
+  file_type_mismatch: 'Le contenu du fichier ne correspond pas à son extension : il est refusé.',
   file_too_large: TOO_LARGE,
   file_empty: 'Ce fichier est vide.',
   upload_too_slow: 'L’envoi s’est arrêté en route. Vérifiez la connexion et recommencez.',

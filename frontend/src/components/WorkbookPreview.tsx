@@ -53,9 +53,9 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'import_already_done') return 'Ce classeur a déjà été importé.'
     if (error.code === 'import_line_problem' || error.code === 'import_file_problem')
-      return `Import refusé : ${error.message}`
+      return `Import refusé : ${error.message}`
     if (error.status === 422)
-      return 'Vérifiez les paramètres : un pourquoi manque ou un prix est vide.'
+      return 'Vérifiez les paramètres : un pourquoi manque ou un prix est vide.'
     if (error.status === 403) return "L'import ne vous est pas ouvert."
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -132,7 +132,7 @@ export default function WorkbookPreview({
     try {
       const done = await commitWorkbook(fileId, settingsOf(draft), why)
       onDone(
-        `${done.movements} mouvement(s) proposé(s) au registre (circuit de validation) ; ${done.kept} ligne(s) gardée(s) avec l'import.`,
+        `${done.movements} mouvement(s) proposé(s) au registre (circuit de validation) ; ${done.kept} ligne(s) gardée(s) avec l'import.`,
       )
     } catch (error) {
       onError(message(error))
@@ -144,7 +144,7 @@ export default function WorkbookPreview({
       <h3>Lecture du classeur</h3>
       {data.already_imported && (
         <p role="alert" data-testid="workbook-already">
-          Ce classeur a déjà été importé : un second import est refusé.
+          Ce classeur a déjà été importé : un second import est refusé.
         </p>
       )}
       <form className="form" onSubmit={(e) => void recompute(e)} data-testid="workbook-settings">
@@ -211,7 +211,7 @@ export default function WorkbookPreview({
           return (
             <div key={key} data-testid="workbook-excess" className="step">
               <Choice
-                legend={`${p.sheet}, ligne ${p.line} : excédent de ${amount(p.excess)} XAF`}
+                legend={`${p.sheet}, ligne ${p.line} : excédent de ${amount(p.excess)} XAF`}
                 name={`excess-${key}`}
                 value={current.choice}
                 onChange={(choice) => set({ ...current, choice })}
@@ -261,7 +261,7 @@ export default function WorkbookPreview({
           />
         </label>
         <button type="submit" className="button" disabled={!ready} data-testid="workbook-commit">
-          {ready ? 'Importer' : `Import impossible : ${blocked.length} ligne(s) à régler`}
+          {ready ? 'Importer' : `Import impossible : ${blocked.length} ligne(s) à régler`}
         </button>
       </form>
     </div>
@@ -274,10 +274,10 @@ function result(plan: WorkbookPlanLine | undefined): string {
   for (const s of plan.subscribe)
     parts.push(`${s.shares} actions à ${amount(s.unit_price)} (libéré ${amount(s.paid)})`)
   for (const [phase, shares] of Object.entries(plan.promised))
-    parts.push(`${phase} : ${shares} actions promises`)
+    parts.push(`${phase} : ${shares} actions promises`)
   if (plan.excess_choice)
-    parts.push(`excédent : ${EXCESS[plan.excess_choice] ?? plan.excess_choice}`)
-  return parts.join(' ; ')
+    parts.push(`excédent : ${EXCESS[plan.excess_choice] ?? plan.excess_choice}`)
+  return parts.join(' ; ')
 }
 
 function Table({ table, plan }: { table: WorkbookTable; plan: WorkbookPlanLine[] }) {
@@ -329,7 +329,7 @@ function Table({ table, plan }: { table: WorkbookTable; plan: WorkbookPlanLine[]
                     ))}
                     <td>
                       {planned && !planned.ready
-                        ? planned.blocking.join(' ; ')
+                        ? planned.blocking.join(' ; ')
                         : result(planned) || 'OK'}
                     </td>
                   </tr>

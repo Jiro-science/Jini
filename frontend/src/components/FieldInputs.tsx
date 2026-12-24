@@ -34,7 +34,7 @@ export default function FieldInputs({
           <label key={field.id}>
             {field.label}
             {field.required && ' *'}
-            {field.kind === 'mention' && <small> (recopiez : « {field.expected} »)</small>}
+            {field.kind === 'mention' && <small> (recopiez : « {field.expected} »)</small>}
             <input
               {...inputFor(field.kind)}
               value={values[field.id] ?? ''}

@@ -249,7 +249,7 @@ def execute(
         except (ZitadelConfigError, MailSendError, ValueError) as exc:
             failed += 1
             logger.warning(
-                "Invitation non envoyée (compte %s) : %s", invitation.user_id, type(exc).__name__
+                "Invitation non envoyée (compte %s) : %s", invitation.user_id, type(exc).__name__
             )
             continue
         sent += 1

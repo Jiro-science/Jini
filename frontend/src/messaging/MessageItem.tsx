@@ -223,7 +223,7 @@ export default function MessageItem({
                         type="button"
                         className={settled.has(count) ? 'reaction' : 'reaction new'}
                         aria-pressed={mine}
-                        aria-label={`${known?.label} : ${from.map(nameOf).join(', ')}`}
+                        aria-label={`${known?.label} : ${from.map(nameOf).join(', ')}`}
                         title={from.map(nameOf).join(', ')}
                         disabled={!canAct}
                         onClick={() => onReact(reaction, !mine)}

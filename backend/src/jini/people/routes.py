@@ -122,14 +122,14 @@ def invite_shareholder(
     known = db.scalar(select(PersonProfile.user_id).where(PersonProfile.email == email))
     if known is not None:
         raise _refused(
-            409, "person_exists", "Cette personne a déjà un compte : l'enregistrer directement."
+            409, "person_exists", "Cette personne a déjà un compte : l'enregistrer directement."
         )
     accounts = directory(request)
     try:
         subject = accounts.ensure_person(body.given_name, body.family_name, email)
         activated = accounts.is_activated(subject)
     except (ZitadelConfigError, httpx.HTTPError, OSError) as exc:
-        logger.warning("Compte non créé : %s", type(exc).__name__)
+        logger.warning("Compte non créé : %s", type(exc).__name__)
         raise _refused(502, "accounts_unavailable", "Création du compte impossible.") from exc
     if db.scalar(select(User.id).where(User.idp_subject == subject)) is not None:
         raise _refused(409, "person_exists", "Ce compte est déjà inscrit dans Jini.")
@@ -173,7 +173,7 @@ def invite_shareholder(
             )
             invited = True
         except (ZitadelConfigError, MailSendError, ValueError, httpx.HTTPError) as exc:
-            logger.warning("Invitation non envoyée : %s", type(exc).__name__)
+            logger.warning("Invitation non envoyée : %s", type(exc).__name__)
     if invited:
         record_event(
             db,
@@ -300,7 +300,7 @@ def close_account(
     try:
         directory(request).deactivate(user.idp_subject)
     except (ZitadelConfigError, httpx.HTTPError, OSError) as exc:
-        logger.warning("Compte non désactivé dans Zitadel : %s", type(exc).__name__)
+        logger.warning("Compte non désactivé dans Zitadel : %s", type(exc).__name__)
         raise _refused(502, "accounts_unavailable", "Désactivation impossible.") from exc
     user.status = "disabled"
     for assignment in db.scalars(

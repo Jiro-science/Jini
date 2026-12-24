@@ -235,7 +235,7 @@ def report_message(
         service.everyone(db, at).values(), author=row.author_id, reporter=me.id
     )
     if not handlers:
-        logger.warning("Signalement de message bloqué : personne ne peut le traiter")
+        logger.warning("Signalement de message bloqué : personne ne peut le traiter")
         return ReportSent(handled=False)
     notify(
         db,

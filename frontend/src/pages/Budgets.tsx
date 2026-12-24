@@ -41,7 +41,7 @@ const ROWS = 8
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 403) return 'Seuls la finance et le Président fixent les budgets.'
-    if (error.status === 422) return 'Vérifiez les champs : un montant ou un pourquoi manque.'
+    if (error.status === 422) return 'Vérifiez les champs : un montant ou un pourquoi manque.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -402,7 +402,7 @@ function Consumption({
       )}
       {!month && (
         <p className="discreet">
-          Un mois sans budget n'est pas compté : ses dépenses ne se comparent à rien.
+          Un mois sans budget n'est pas compté : ses dépenses ne se comparent à rien.
         </p>
       )}
     </>
@@ -450,7 +450,7 @@ function BudgetForm({
         integer
         value={amount}
         onChange={setAmount}
-        hint={current && `Aujourd'hui : ${formatXaf(current)}`}
+        hint={current && `Aujourd'hui : ${formatXaf(current)}`}
       />
       <ShortChoice
         legend="Pôle"
@@ -474,7 +474,7 @@ function BudgetForm({
           required
           minLength={3}
           maxLength={500}
-          placeholder="Ex. : deux véhicules de plus à entretenir"
+          placeholder="Ex. : deux véhicules de plus à entretenir"
           value={rationale}
           onChange={(e) => setRationale(e.target.value)}
           name="rationale"

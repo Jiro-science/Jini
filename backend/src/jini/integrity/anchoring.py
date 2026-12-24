@@ -72,7 +72,7 @@ class AnchorOutcome:
 def request_anchor(db: Session, reason: str, at: datetime) -> None:
     """Demande un ancrage immédiat (RG-32), validée avec la transaction de l'appelant."""
     if not _REASON.fullmatch(reason):
-        raise ValueError("Ancrage : motif attendu sous forme de code")
+        raise ValueError("Ancrage : motif attendu sous forme de code")
     db.add(AnchorRequest(reason=reason, requested_at=at))
 
 
@@ -125,10 +125,10 @@ def founder_emails(db: Session, at: datetime) -> list[str]:
 
 def _alert(db: Session, sender: MailSender, at: datetime, problems: list[str]) -> None:
     for problem in problems:
-        logger.error("Écart d'intégrité : %s", problem)
+        logger.error("Écart d'intégrité : %s", problem)
     recipients = founder_emails(db, at)
     if not recipients:
-        logger.error("Alerte d'intégrité sans destinataire : aucun fondateur actif")
+        logger.error("Alerte d'intégrité sans destinataire : aucun fondateur actif")
         return
     try:
         sender.send(
@@ -180,21 +180,21 @@ def anchor(
             )
         db.commit()
         sent = _mail_founders(db, sender, at, heads)
-    logger.info("Ancrage %s écrit : %d chaîne(s), %d mail(s)", trigger, len(heads), sent)
+    logger.info("Ancrage %s écrit : %d chaîne(s), %d mail(s)", trigger, len(heads), sent)
     return AnchorOutcome(run_id, key, heads, sent)
 
 
 def _mail_founders(db: Session, sender: MailSender, at: datetime, heads: tuple[Head, ...]) -> int:
     recipients = tuple(founder_emails(db, at))
     if not recipients:
-        logger.warning("Ancrage sans mail : aucun fondateur actif")
+        logger.warning("Ancrage sans mail : aucun fondateur actif")
         return 0
     sent = 0
     for head in heads:
         try:
             chain = ChainName[head.chain.upper()]
         except KeyError:
-            logger.error("Chaîne sans nom de mail : %s", head.chain)
+            logger.error("Chaîne sans nom de mail : %s", head.chain)
             continue
         try:
             sender.send(
@@ -247,7 +247,7 @@ def verify_against_anchors(
         if problems:
             _alert(db, sender, at, problems)
         else:
-            logger.info("Vérification d'intégrité : %d ancrage(s) concordant(s)", len(keys))
+            logger.info("Vérification d'intégrité : %d ancrage(s) concordant(s)", len(keys))
     return problems
 
 
@@ -261,7 +261,7 @@ def _compare(db: Session, key: str, body: bytes) -> list[str]:
     for chain, sequence, digest in anchored:
         if sequence == 0:
             if digest != GENESIS:
-                problems.append(f"ancrage {key} : chaîne {chain} vide mais empreinte non nulle")
+                problems.append(f"ancrage {key} : chaîne {chain} vide mais empreinte non nulle")
             continue
         current = db.scalar(
             select(AuditEvent.hash).where(
@@ -269,9 +269,9 @@ def _compare(db: Session, key: str, body: bytes) -> list[str]:
             )
         )
         if current is None:
-            problems.append(f"chaîne {chain} : entrée ancrée n°{sequence} absente")
+            problems.append(f"chaîne {chain} : entrée ancrée n°{sequence} absente")
         elif current != digest:
-            problems.append(f"chaîne {chain} : entrée n°{sequence} différente de l'ancrage")
+            problems.append(f"chaîne {chain} : entrée n°{sequence} différente de l'ancrage")
     return problems
 
 

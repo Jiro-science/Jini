@@ -275,43 +275,43 @@ def check_values(
         raw = (values.get(str(field.id)) or "").strip()
         if not raw:
             if field.required:
-                return {}, f"Champ obligatoire : {field.label}"
+                return {}, f"Champ obligatoire : {field.label}"
             continue
         if field.kind == "signature":
             if not valid_drawing(raw):
-                return {}, f"Dessinez votre signature : {field.label}"
+                return {}, f"Dessinez votre signature : {field.label}"
             result[field.id] = raw
             continue
         if len(raw) > MAX_VALUE:
-            return {}, f"Valeur trop longue : {field.label}"
+            return {}, f"Valeur trop longue : {field.label}"
         if field.kind == "date":
             try:
                 datetime.strptime(raw, "%Y-%m-%d")
             except ValueError:
-                return {}, f"Date invalide : {field.label}"
+                return {}, f"Date invalide : {field.label}"
         if field.kind == "number" and not _NUMBER.match(raw):
-            return {}, f"Nombre invalide : {field.label}"
+            return {}, f"Nombre invalide : {field.label}"
         if field.kind == "full_name" and not 2 <= len(raw) <= 120:
-            return {}, f"Nom invalide : {field.label}"
+            return {}, f"Nom invalide : {field.label}"
         if field.kind == "phone" and not _PHONE.match(raw):
-            return {}, f"Numéro de téléphone invalide : {field.label}"
+            return {}, f"Numéro de téléphone invalide : {field.label}"
         if field.kind == "id_number" and not _ID_NUMBER.match(raw):
-            return {}, f"Numéro invalide : {field.label}"
+            return {}, f"Numéro invalide : {field.label}"
         if field.kind == "amount":
             # Le franc CFA n'a pas de centimes : un entier, écrit en chiffres et en lettres.
             digits = re.sub(r"[\s.]", "", raw.removesuffix("FCFA").removesuffix("XAF"))
             if not (digits.isascii() and digits.isdigit() and 0 < int(digits) <= MAX_AMOUNT):
-                return {}, f"Montant invalide (en FCFA, sans centimes) : {field.label}"
+                return {}, f"Montant invalide (en FCFA, sans centimes) : {field.label}"
             raw = f"{xaf(int(digits))} FCFA ({in_words(int(digits))} francs CFA)"
         if field.kind == "checkbox":
             if raw not in ("oui", "non"):
-                return {}, f"Case à cocher invalide : {field.label}"
+                return {}, f"Case à cocher invalide : {field.label}"
             if field.required and raw != "oui":
-                return {}, f"Case à cocher obligatoire : {field.label}"
+                return {}, f"Case à cocher obligatoire : {field.label}"
         if field.kind == "mention" and " ".join(raw.split()) != " ".join(
             (field.expected or "").split()
         ):
-            return {}, f"Recopiez exactement la mention : {field.expected}"
+            return {}, f"Recopiez exactement la mention : {field.expected}"
         result[field.id] = raw
     return result, None
 

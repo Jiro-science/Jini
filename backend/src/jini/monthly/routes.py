@@ -142,7 +142,7 @@ def monthly_report(
     if chosen > closing.month_start(today):
         raise HTTPException(
             status_code=422,
-            detail={"code": "month_in_future", "message": "Mois à venir : pas de rapport."},
+            detail={"code": "month_in_future", "message": "Mois à venir : pas de rapport."},
         )
     permissions = effective_permissions(
         roles_of(db, session.user_id, instant), session.amr, session.passkey_count

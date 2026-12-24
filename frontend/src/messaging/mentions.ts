@@ -56,5 +56,5 @@ export function summary(
   if (message.deleted) return 'Message supprimé'
   const text = excerptOf(message.body ?? '', nameOf)
   const shown = text || (message.card ? 'Élément de Jini' : 'Fichier')
-  return message.title ? `${message.title} : ${shown}` : shown
+  return message.title ? `${message.title} : ${shown}` : shown
 }

@@ -267,14 +267,14 @@ def value_lines(db: Session, state: "State", only_unplaced: bool = False) -> lis
         if not group:
             continue
         who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
-        lines.append(f"{who} :")
+        lines.append(f"{who} :")
         for field in group:
             shown = values.get(field.id, "")
             if field.kind == "checkbox":
                 shown = "coché" if shown == "oui" else "non coché"
             if field.kind == "signature":
                 shown = "signature dessinée" if shown else ""
-            lines.append(f"  {field.label} : {shown}")
+            lines.append(f"  {field.label} : {shown}")
     return lines
 
 
@@ -297,14 +297,14 @@ def certificate_lines(db: Session, state: State, sealed_at: datetime) -> list[st
     lines = [
         "Certificat de preuve de signature électronique - Jini (TaxiPay)",
         "",
-        f"Document : {row.title}",
-        f"Empreinte SHA-256 du document signé : {row.document_sha256.hex()}",
-        f"Code de vérification : {row.verification_code}",
+        f"Document : {row.title}",
+        f"Empreinte SHA-256 du document signé : {row.document_sha256.hex()}",
+        f"Code de vérification : {row.verification_code}",
         f"Demande émise par {names.get(row.created_by, '')} "
         f"le {row.created_at:%d/%m/%Y à %H:%M} UTC",
-        f"Ordre de signature : {'chacun son tour' if row.sequential else 'en parallèle'}",
+        f"Ordre de signature : {'chacun son tour' if row.sequential else 'en parallèle'}",
         "",
-        "Signataires :",
+        "Signataires :",
     ]
     for signer in state.signers:
         event = next(
@@ -316,22 +316,22 @@ def certificate_lines(db: Session, state: State, sealed_at: datetime) -> list[st
         lines += [
             f"- {who}{' (externe)' if signer.email else ''}",
             f"  signé le {event.occurred_at:%d/%m/%Y à %H:%M:%S} UTC, "
-            f"identification : {METHODS.get(event.method or '', event.method or '')}",
-            f"  consentement (SHA-256 du texte exact) : {(event.consent_sha256 or b'').hex()}",
+            f"identification : {METHODS.get(event.method or '', event.method or '')}",
+            f"  consentement (SHA-256 du texte exact) : {(event.consent_sha256 or b'').hex()}",
         ]
     filled = value_lines(db, state)
     if filled:
-        lines += ["", "Informations saisies par les signataires :", *filled]
+        lines += ["", "Informations saisies par les signataires :", *filled]
     lines += [
         "",
-        "Texte du consentement accepté par chaque signataire :",
+        "Texte du consentement accepté par chaque signataire :",
         policy.consent(row.document_sha256.hex()),
         "",
         f"Scellé par Jini le {sealed_at:%d/%m/%Y à %H:%M:%S} UTC (signature PDF PAdES de",
-        "l'entreprise ; horodatage par une autorité tierce si configuré).",
+        "l'entreprise ; horodatage par une autorité tierce si configuré).",
         "Chaque étape est inscrite dans la chaîne d'audit de Jini et ancrée hors du serveur.",
         "",
-        "Limite : la valeur juridique de cette signature repose sur la traçabilité jusqu'à la",
+        "Limite : la valeur juridique de cette signature repose sur la traçabilité jusqu'à la",
         "personne (D8) et n'a pas encore été confirmée par un avocat (PROVISOIRE).",
     ]
     return lines
@@ -346,7 +346,7 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
         return False
     data = _store(request).get(original.storage_key)
     if hashlib.sha256(data).digest() != row.document_sha256:
-        logger.error("Document à sceller altéré dans le stockage : %s", row.id)
+        logger.error("Document à sceller altéré dans le stockage : %s", row.id)
         return False
     try:
         data = stamp(data, marks(db, state))
@@ -363,7 +363,7 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
         sealed_doc = seal(data, settings, f"Signé dans Jini, code {row.verification_code}")
         sealed_proof = seal(proof, settings, f"Certificat de preuve, code {row.verification_code}")
     except SealUnavailableError:
-        logger.error("Scellement impossible : certificat d'entreprise absent")
+        logger.error("Scellement impossible : certificat d'entreprise absent")
         return False
     except Exception:
         logger.exception("Scellement échoué, à reprendre")

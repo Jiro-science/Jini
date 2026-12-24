@@ -17,7 +17,7 @@ function message(error: unknown): string {
     if (error.code === 'person_invalid') return 'Vérifiez votre prénom, votre nom et votre adresse.'
     if (error.code === 'signup_link_invalid' || error.status === 404)
       return 'Ce lien est expiré, déjà utilisé ou inconnu. Demandez-en un nouveau.'
-    if (error.status === 429) return 'Trop de tentatives : patientez quelques minutes.'
+    if (error.status === 429) return 'Trop de tentatives : patientez quelques minutes.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }

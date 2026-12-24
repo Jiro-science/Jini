@@ -44,7 +44,7 @@ def read_passkey_count(request: Request, subject: str) -> int | None:
         accounts = registry(request)
         return None if accounts is None else accounts.passkey_count(subject)
     except (ZitadelConfigError, httpx.HTTPError, OSError) as exc:
-        logger.warning("Passkeys non relevées : %s", type(exc).__name__)
+        logger.warning("Passkeys non relevées : %s", type(exc).__name__)
         return None
 
 
@@ -57,7 +57,7 @@ def setup_url(request: Request, subject: str) -> str | None:
             return None
         login_name = accounts.login_name(subject)
     except (ZitadelConfigError, httpx.HTTPError, OSError) as exc:
-        logger.warning("Lien d'ajout de passkey indisponible : %s", type(exc).__name__)
+        logger.warning("Lien d'ajout de passkey indisponible : %s", type(exc).__name__)
         return None
     settings: Settings = request.app.state.settings
     query = urlencode({"loginName": login_name})

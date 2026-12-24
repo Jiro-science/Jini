@@ -351,4 +351,4 @@ def settle_all(engine: Engine, at: datetime) -> None:
                 with Session(engine) as db, db.begin():
                     settle(db, identifier, at)
             except Exception:
-                logger.exception("Propriétaire non désigné : %s", identifier)
+                logger.exception("Propriétaire non désigné : %s", identifier)

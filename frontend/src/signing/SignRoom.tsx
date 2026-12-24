@@ -266,7 +266,7 @@ function ValueForm({
     >
       <h2>{field.label}</h2>
       <label>
-        {field.kind === 'mention' ? `Recopiez : « ${field.expected} »` : field.label}
+        {field.kind === 'mention' ? `Recopiez : « ${field.expected} »` : field.label}
         <input
           {...inputFor(field.kind)}
           value={value}

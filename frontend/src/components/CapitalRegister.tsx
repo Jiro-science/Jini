@@ -116,7 +116,7 @@ export function Movements({
       <Filters
         search={search}
         onSearch={(value) => (setSearch(value), setShown(PAGE))}
-        placeholder="Chercher : personne, type"
+        placeholder="Chercher : personne, type"
         choices={counted(view.movements, 'Tous', kinds)}
         value={chosen?.key ?? 'all'}
         onChoose={(key) => (setOnly(key), setShown(PAGE))}
@@ -325,7 +325,7 @@ export function Reports({
             [
               'Traité par',
               open.to_decision_register
-                ? 'Personne ne peut le traiter : à porter au registre des décisions.'
+                ? 'Personne ne peut le traiter : à porter au registre des décisions.'
                 : open.handler,
             ],
           ]}

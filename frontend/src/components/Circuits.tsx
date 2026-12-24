@@ -16,7 +16,7 @@ type StepDraft = { pools: string[]; count: number; above_threshold: boolean }
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'circuit_invalid')
-      return 'Circuit impossible : chaque étape a au moins un rôle, de 1 à 3 personnes.'
+      return 'Circuit impossible : chaque étape a au moins un rôle, de 1 à 3 personnes.'
     if (error.status === 403) return 'Seul le Président change un circuit (connexion récente).'
     if (error.status === 422) return 'Indiquez un pourquoi.'
   }
@@ -25,7 +25,7 @@ function message(error: unknown): string {
 
 function describe(step: StepDraft): string {
   const who = step.pools.map((p) => CIRCUIT_LABELS[p] ?? p).join(', sinon ')
-  const many = step.count > 1 ? `${step.count} personnes : ` : ''
+  const many = step.count > 1 ? `${step.count} personnes : ` : ''
   return `${many}${who}${step.above_threshold ? ' (au-dessus du seuil)' : ''}`
 }
 
@@ -162,7 +162,7 @@ function Circuit({
                 <legend>Étape {index + 1}</legend>
                 <p>
                   <small>
-                    Rôles, dans l'ordre de recours (le premier qui a quelqu'un valide) :
+                    Rôles, dans l'ordre de recours (le premier qui a quelqu'un valide) :
                   </small>
                 </p>
                 {circuit.pools.map((pool) => (

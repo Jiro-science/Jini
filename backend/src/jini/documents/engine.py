@@ -103,7 +103,7 @@ def _check_tree(tree: nodes.Template, names: list[str]) -> bool:
     def name_of(node: nodes.Node) -> None:
         if not isinstance(node, nodes.Name) or not NAME.match(node.name):
             raise TemplateRefusedError(
-                "Un champ s'écrit {{ nom_du_champ }} : minuscules, chiffres et « _ » seulement."
+                "Un champ s'écrit {{ nom_du_champ }} : minuscules, chiffres et « _ » seulement."
             )
         if node.name not in names:
             names.append(node.name)
@@ -173,11 +173,11 @@ def read_fields(data: bytes) -> tuple[list[Field], bool]:
     except TemplateRefusedError:
         raise
     except TemplateSyntaxError as exc:
-        raise TemplateRefusedError("Un champ est mal fermé : {{ nom_du_champ }}.") from exc
+        raise TemplateRefusedError("Un champ est mal fermé : {{ nom_du_champ }}.") from exc
     except Exception as exc:
         raise TemplateRefusedError("Ce fichier Word ne se lit pas comme un modèle.") from exc
     if not names:
-        raise TemplateRefusedError("Aucun champ trouvé : écrivez par exemple {{ nom_employe }}.")
+        raise TemplateRefusedError("Aucun champ trouvé : écrivez par exemple {{ nom_employe }}.")
     if len(names) > MAX_FIELDS:
         raise TemplateRefusedError(f"{MAX_FIELDS} champs au plus.")
     return [describe(n) for n in names], looped

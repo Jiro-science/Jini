@@ -60,7 +60,7 @@ def test_a_topic_shows_its_title_wherever_it_is_named(
     page = _page(chat, team.finance, channel)
     shown = page["messages"][0]
     assert (shown["title"], shown["thread"]["people"]) == (TITLE, [chat.id(team.finance)])
-    assert page["messages"][1]["reply_to"]["excerpt"] == f"{TITLE} : Venez à 8 h"
+    assert page["messages"][1]["reply_to"]["excerpt"] == f"{TITLE} : Venez à 8 h"
     hits = chat.post(team.finance, "/search", {"query": "ouverture du depot"}).json()["hits"]
     assert [(h["message_id"], h["title"], h["excerpt"]) for h in hits] == [
         (topic["id"], TITLE, "Venez à 8 h")
@@ -77,10 +77,10 @@ def test_the_list_and_the_notification_start_with_the_title(
     previews: list[str] = []
     monkeypatch.setattr(push, "send_message", lambda *_, **kw: previews.append(kw["preview"]))
     topic = chat.say(team.employee, channel, "Venez à 8 h", title=TITLE)["id"]
-    assert chat.line(team.finance, channel)["last"]["excerpt"] == f"{TITLE} : Venez à 8 h"
+    assert chat.line(team.finance, channel)["last"]["excerpt"] == f"{TITLE} : Venez à 8 h"
     chat.say(team.finance, channel, "Je viens", thread_id=topic)
     chat.say(team.finance, channel, "Sans titre")
-    assert previews == [f"{TITLE} : Venez à 8 h", f"{TITLE} : Je viens", "Sans titre"]
+    assert previews == [f"{TITLE} : Venez à 8 h", f"{TITLE} : Je viens", "Sans titre"]
 
 
 def test_a_title_belongs_to_a_first_message_of_a_channel(

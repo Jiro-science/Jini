@@ -75,7 +75,7 @@ function refusal(error: unknown): string {
     if (error.code === 'conversion_failed')
       return 'Ce document ne se convertit pas en PDF. Enregistrez-le en PDF, puis renvoyez-le.'
     if (error.status === 415 || error.status === 413)
-      return 'Fichier refusé : PDF, Word, Excel, JPG ou PNG, sans macro, 20 Mo au plus.'
+      return 'Fichier refusé : PDF, Word, Excel, JPG ou PNG, sans macro, 20 Mo au plus.'
   }
   return "Le document n'est pas arrivé. Réessayez dans un instant."
 }

@@ -48,11 +48,11 @@ def check_chains(lines: list[str]) -> tuple[dict[str, dict[int, str]], list[str]
             continue
         expected_sequence = len(hashes.setdefault(chain, {})) + 1
         if sequence != expected_sequence:
-            problems.append(f"chaîne {chain} : n°{sequence} au lieu de n°{expected_sequence}")
+            problems.append(f"chaîne {chain} : n°{sequence} au lieu de n°{expected_sequence}")
         if fields.get("previous_hash") != previous.get(chain, GENESIS):
-            problems.append(f"chaîne {chain} : n°{sequence} non liée à l'entrée précédente")
+            problems.append(f"chaîne {chain} : n°{sequence} non liée à l'entrée précédente")
         if hashlib.sha256(canonical(fields)).hexdigest() != digest:
-            problems.append(f"chaîne {chain} : n°{sequence} modifiée (empreinte recalculée)")
+            problems.append(f"chaîne {chain} : n°{sequence} modifiée (empreinte recalculée)")
         hashes[chain][sequence] = digest
         previous[chain] = digest
     return hashes, problems
@@ -80,9 +80,9 @@ def compare(
             continue
         found = hashes.get(chain, {}).get(sequence)
         if found is None:
-            problems.append(f"{origin} : chaîne {chain}, entrée ancrée n°{sequence} absente")
+            problems.append(f"{origin} : chaîne {chain}, entrée ancrée n°{sequence} absente")
         elif found != digest:
-            problems.append(f"{origin} : chaîne {chain}, n°{sequence} différente de l'ancrage")
+            problems.append(f"{origin} : chaîne {chain}, n°{sequence} différente de l'ancrage")
     return problems
 
 
@@ -97,13 +97,13 @@ def main(argv: list[str] | None = None) -> int:
     anchors = read_anchors(args.anchor, args.anchors_dir)
     problems += compare(hashes, anchors)
     for chain, entries in sorted(hashes.items()):
-        print(f"Chaîne {chain} : {len(entries)} entrée(s) recalculée(s)")
-    print(f"Ancrages comparés : {len(anchors)}")
+        print(f"Chaîne {chain} : {len(entries)} entrée(s) recalculée(s)")
+    print(f"Ancrages comparés : {len(anchors)}")
     if not anchors:
-        problems.append("aucun ancrage fourni : une réécriture complète resterait invisible")
+        problems.append("aucun ancrage fourni : une réécriture complète resterait invisible")
     for problem in problems:
-        print(f"ÉCART : {problem}")
-    print("RÉSULTAT : intègre" if not problems else "RÉSULTAT : ÉCART DÉTECTÉ")
+        print(f"ÉCART : {problem}")
+    print("RÉSULTAT : intègre" if not problems else "RÉSULTAT : ÉCART DÉTECTÉ")
     return 1 if problems else 0
 
 

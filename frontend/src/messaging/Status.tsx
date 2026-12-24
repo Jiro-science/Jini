@@ -123,7 +123,7 @@ export default function StatusDialog({
           </p>
         )}
         <FormFoot
-          outcome={status ? `Actuel : ${status.text}, ${formatUntil(status.until)}.` : undefined}
+          outcome={status ? `Actuel : ${status.text}, ${formatUntil(status.until)}.` : undefined}
           submit="Afficher"
           testId="status-save"
         >

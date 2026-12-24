@@ -1166,7 +1166,7 @@ export default function Thread({
           )}
           {step === 'delete' && (
             <div className="form">
-              <h2>Supprimer ce message ?</h2>
+              <h2>Supprimer ce message ?</h2>
               <p>
                 Il disparaît tout de suite pour tout le monde. Son contenu est effacé pour de bon
                 après 30 jours.
@@ -1232,7 +1232,7 @@ export default function Thread({
                     setNotice(
                       handled
                         ? 'Message signalé. La personne qui le traite est prévenue.'
-                        : "Signalement enregistré, mais personne ne peut le traiter pour l'instant : le Président et les fondateurs sont concernés ou absents.",
+                        : "Signalement enregistré, mais personne ne peut le traiter pour l'instant : le Président et les fondateurs sont concernés ou absents.",
                     )
                   })
                   setActing(null)
@@ -1266,7 +1266,7 @@ export default function Thread({
           onChoose={async (at) => {
             await remindMessage(reminding.id, at)
             setReminding(null)
-            setNotice(`Rappel prévu : ${formatDate(at.toISOString())}. Il est dans « À venir ».`)
+            setNotice(`Rappel prévu : ${formatDate(at.toISOString())}. Il est dans « À venir ».`)
           }}
         />
       )}

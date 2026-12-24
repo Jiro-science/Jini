@@ -244,7 +244,7 @@ def reset_factors(
         # L'ancien mot de passe ne sert plus (audit E3) : seul le lien du mail en donne un.
         accounts.lock_password(person_user.idp_subject)
     except (ZitadelConfigError, httpx.HTTPError, OSError) as exc:
-        logger.warning("Déblocage non fait dans Zitadel : %s", type(exc).__name__)
+        logger.warning("Déblocage non fait dans Zitadel : %s", type(exc).__name__)
         # Les sessions de Jini restent fermées, même si Zitadel a échoué.
         db.commit()
         raise _refused(502, "accounts_unavailable", "Déblocage impossible.") from exc
@@ -259,7 +259,7 @@ def reset_factors(
             )
             recovery_sent = True
         except (ZitadelConfigError, MailSendError, ValueError, httpx.HTTPError) as exc:
-            logger.warning("Mail de récupération non envoyé : %s", type(exc).__name__)
+            logger.warning("Mail de récupération non envoyé : %s", type(exc).__name__)
     reset = FactorReset(person_id=person.id, reason=body.reason, opened_by=me.id, opened_at=at)
     db.add(reset)
     db.flush()

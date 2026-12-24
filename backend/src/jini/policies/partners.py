@@ -66,7 +66,7 @@ def may_create(
         return block("La direction crée les fiches des partenaires")
     if not may_see(referent, Partner(referent=None, departments=departments)):
         return block(
-            "Le référent doit pouvoir voir la fiche : direction ou membre d'un pôle concerné"
+            "Le référent doit pouvoir voir la fiche : direction ou membre d'un pôle concerné"
         )
     return allow()
 
@@ -75,7 +75,7 @@ def may_move(member: Member, partner: Partner, status: str) -> PolicyDecision:
     if not may_see(member, partner):
         return block("Partenaire introuvable")
     if member.id != partner.referent:
-        return block("Seul le référent change le statut ; les autres commentent")
+        return block("Seul le référent change le statut ; les autres commentent")
     if status == "signed":
         return block("Un partenariat est signé par la signature électronique, pas à la main")
     if status not in MOVES.get(partner.status, frozenset()):

@@ -92,7 +92,7 @@ class ZitadelConfigError(RuntimeError):
     la réponse, qui peut contenir un identifiant ou une adresse mail (journaux, sécurité n°11)."""
 
     def __init__(self, request: str, status: int, identifier: str) -> None:
-        super().__init__(f"{request} : {status} ({identifier})")
+        super().__init__(f"{request} : {status} ({identifier})")
         self.identifier = identifier
 
 
@@ -300,7 +300,7 @@ def main() -> int:
         configure_application(zitadel, app_settings, project)
         configure_service_account(zitadel, app_settings)
     except (ZitadelConfigError, httpx.HTTPError) as exc:
-        logger.error("Configuration de Zitadel impossible : %s", exc)
+        logger.error("Configuration de Zitadel impossible : %s", exc)
         return 1
     finally:
         zitadel.close()

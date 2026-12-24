@@ -52,9 +52,9 @@ def _row(
         (_row(), None),
         (_row("E-9"), "inconnue"),
         (_row(net=421), "net ne correspond pas"),
-        (_row(ded=None), "manque : retenues"),
+        (_row(ded=None), "manque : retenues"),
         (_row(gross=-500, ded=-920), "négatif"),
-        (_row(net=None, unreadable=("net",)), "illisible : net"),
+        (_row(net=None, unreadable=("net",)), "illisible : net"),
     ],
 )
 def test_one_row(row: Row, problem: str | None) -> None:

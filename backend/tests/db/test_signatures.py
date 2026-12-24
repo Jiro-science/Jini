@@ -105,7 +105,7 @@ def test_internal_then_external_signature_end_to_end(
     # L'externe : code par mail, un mauvais essai compte, le bon signe.
     mails.sent.clear()
     assert public.post(f"/api/sign/{token}/code").status_code == 200
-    code = re.search(r"code pour signer un document dans Jini : ([0-9]{6})", mails.sent[0].text)
+    code = re.search(r"code pour signer un document dans Jini : ([0-9]{6})", mails.sent[0].text)
     assert code is not None
     wrong = "000000" if code.group(1) != "000000" else "111111"
     bad = public.post(

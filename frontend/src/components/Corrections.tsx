@@ -12,7 +12,7 @@ const STATUS: Record<Item['status'], string> = {
   proposed: 'Attend le Président',
   approved: 'Validée',
   rejected: 'Refusée',
-  blocked: 'Bloquée : personne ne peut la valider, une alerte a été envoyée',
+  blocked: 'Bloquée : personne ne peut la valider, une alerte a été envoyée',
 }
 
 const signed = (value: string) => `${Number(value) > 0 ? '+' : ''}${formatXaf(value)}`
@@ -33,7 +33,7 @@ export function CorrectionHistory({ expense: e }: { expense: ExpenseItem }) {
             <small>
               {c.by}, le {formatDay(c.at.slice(0, 10))}
             </small>
-            {c.rejection_reason && <small>Refusée car : {c.rejection_reason}</small>}
+            {c.rejection_reason && <small>Refusée car : {c.rejection_reason}</small>}
           </li>
         ))}
       </ul>
@@ -63,7 +63,7 @@ export function CorrectionActions({ expense: e, run }: { expense: ExpenseItem; r
     return (
       <>
         <p>
-          Montant corrigé :{' '}
+          Montant corrigé :{' '}
           <strong>{formatXaf(Number(e.amount_xaf) + Number(waiting.difference_xaf))}</strong> au
           lieu de {formatXaf(e.amount_xaf)}.
         </p>

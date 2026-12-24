@@ -10,7 +10,7 @@ export const RULE_LABELS: Record<RuleKind, string> = {
 export function ruleLabel(rule: NonNullable<Team['rule']>): string {
   if (rule.kind !== 'departments') return RULE_LABELS[rule.kind]
   const names = rule.departments.map((d) => d.name).join(', ')
-  return `${rule.departments.length > 1 ? 'Pôles' : 'Pôle'} : ${names}`
+  return `${rule.departments.length > 1 ? 'Pôles' : 'Pôle'} : ${names}`
 }
 
 /** Les personnes que la règle place déjà : inutile de les ajouter à la main. */

@@ -128,7 +128,7 @@ def commit_import(
     created = blocked = 0
     for row in ordered:
         if row.problems:
-            raise _refused(422, "import_line_problem", f"Ligne {row.line} : {row.problems[0]}")
+            raise _refused(422, "import_line_problem", f"Ligne {row.line} : {row.problems[0]}")
         values = dict(row.values)
         if values["type"] == "capital_payment":
             candidates = subscriptions.get(values["shareholder_id"], [])
@@ -136,7 +136,7 @@ def commit_import(
                 raise _refused(
                     422,
                     "import_line_problem",
-                    f"Ligne {row.line} : libération sans souscription unique à rattacher",
+                    f"Ligne {row.line} : libération sans souscription unique à rattacher",
                 )
             values["subscription_id"] = str(candidates[0])
         try:
@@ -145,7 +145,7 @@ def commit_import(
             )
         except ValidationError as exc:
             raise _refused(
-                422, "import_line_problem", f"Ligne {row.line} : valeur refusée"
+                422, "import_line_problem", f"Ligne {row.line} : valeur refusée"
             ) from exc
         movement, is_blocked = create_movement(
             request, db, session, movement_in, check_holdings=False

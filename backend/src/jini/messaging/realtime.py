@@ -154,7 +154,7 @@ class Hub:
                         for notification in connection.notifies(timeout=1.0):
                             self._deliver_safely(notification.payload)
             except psycopg.Error as exc:
-                logger.warning("Écoute de la messagerie interrompue : %s", type(exc).__name__)
+                logger.warning("Écoute de la messagerie interrompue : %s", type(exc).__name__)
                 self._stop.wait(2)
 
     def _deliver_safely(self, payload: str) -> None:
@@ -162,7 +162,7 @@ class Hub:
             self.deliver(payload)
         except Exception as exc:
             # Un événement illisible n'arrête pas l'écoute ; son contenu n'est pas journalisé.
-            logger.error("Événement de messagerie non remis : %s", type(exc).__name__)
+            logger.error("Événement de messagerie non remis : %s", type(exc).__name__)
 
     def stop(self) -> None:
         self._stop.set()

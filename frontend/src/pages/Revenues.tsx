@@ -47,15 +47,15 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'revenue_in_future') return 'Une recette ne porte pas sur un mois futur.'
     if (error.code === 'amount_invalid')
-      return 'Montant positif ; une correction peut être négative.'
+      return 'Montant positif ; une correction peut être négative.'
     if (error.code === 'revenue_category_fixed')
       return 'Une correction garde la catégorie d’origine.'
-    if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
+    if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
     if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
-    if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
+    if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
     if (error.status === 403) return 'Seule la finance saisit les recettes.'
     if (error.status === 422)
-      return 'Vérifiez les champs : un montant, un mois ou un texte est refusé.'
+      return 'Vérifiez les champs : un montant, un mois ou un texte est refusé.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -260,7 +260,7 @@ function Ready({
             <li key={r.id} data-testid="revenue">
               <div className="record">
                 <span className="record-main">
-                  <strong>{r.corrects_id ? `Correction : ${r.description}` : r.description}</strong>
+                  <strong>{r.corrects_id ? `Correction : ${r.description}` : r.description}</strong>
                   <span>{CATEGORY[r.category]}</span>
                 </span>
                 <span className="record-date">{month(r.period)}</span>
@@ -362,7 +362,7 @@ function RecordForm({
       )}
       {corrected ? (
         <p className="hint" data-testid="revenue-category-kept">
-          Catégorie : <strong>{CATEGORY[corrected.category]}</strong>, comme la recette corrigée.
+          Catégorie : <strong>{CATEGORY[corrected.category]}</strong>, comme la recette corrigée.
           Pour en changer, corrigez-la jusqu'à zéro, puis saisissez une nouvelle recette.
         </p>
       ) : (
@@ -380,7 +380,7 @@ function RecordForm({
           required
           minLength={3}
           maxLength={500}
-          placeholder="Ex. : commissions sur les courses"
+          placeholder="Ex. : commissions sur les courses"
           value={form.description}
           onChange={(e) => set('description')(e.target.value)}
           name="description"

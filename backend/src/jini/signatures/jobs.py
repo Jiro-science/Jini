@@ -100,5 +100,5 @@ def follow_up(
                 if service.finalize(_context(settings, sender), db, state, at):
                     done += 1
                 else:
-                    logger.error("Scellement toujours impossible : %s", row.id)
+                    logger.error("Scellement toujours impossible : %s", row.id)
     return done

@@ -145,7 +145,7 @@ function OneReport({ report }: { report: MonthlyReport }) {
           <h2>{`${formatMonth(month)}, jour par jour`}</h2>
           <p className="discreet">
             Le total cumulé des recettes et des dépenses depuis le 1er {monthName(month)}. Une
-            recette se saisit pour le mois entier : elle compte dès le 1er.
+            recette se saisit pour le mois entier : elle compte dès le 1er.
           </p>
           <DayLine
             month={month}

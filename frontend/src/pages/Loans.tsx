@@ -41,10 +41,10 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'repayment_refused') return 'Remboursement supérieur au capital restant dû.'
     if (error.code === 'repayment_date_refused')
-      return 'Date impossible : ni avant le prêt, ni dans le futur.'
+      return 'Date impossible : ni avant le prêt, ni dans le futur.'
     if (error.code === 'loan_in_future') return 'Un prêt ne peut pas être daté du futur.'
     if (error.status === 403) return 'Seule la finance enregistre les prêts.'
-    if (error.status === 422) return 'Vérifiez les champs : prêteur, montant ou pourquoi.'
+    if (error.status === 422) return 'Vérifiez les champs : prêteur, montant ou pourquoi.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -341,7 +341,7 @@ function Interest({
         {loan.interest_due_xaf !== null && (
           <>
             {' '}
-            · courus non versés (indicatif) :{' '}
+            · courus non versés (indicatif) :{' '}
             <strong data-testid="loan-interest-due">{xaf(loan.interest_due_xaf)}</strong>
           </>
         )}
@@ -349,7 +349,7 @@ function Interest({
       {pending && (
         <div className="notice attente" data-testid="loan-interest-pending">
           <p>
-            Proposé : {INTEREST_LABELS[pending.method]} ({INTEREST_LABELS[pending.day_count]}) ·{' '}
+            Proposé : {INTEREST_LABELS[pending.method]} ({INTEREST_LABELS[pending.day_count]}) ·{' '}
             {pending.rationale} · attend le Président.
           </p>
           {loan.can_review && !refusing && (
@@ -537,7 +537,7 @@ function LoanForm({
         onChange={set('granted_on')}
       />
       <Why
-        placeholder="Ex. : financer deux véhicules"
+        placeholder="Ex. : financer deux véhicules"
         value={form.rationale}
         onChange={set('rationale')}
       />

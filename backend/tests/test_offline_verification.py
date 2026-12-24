@@ -40,8 +40,8 @@ def test_intact_export() -> None:
 @pytest.mark.parametrize(
     ("lines", "expected"),
     [
-        (_tamper(_export(3), 1, action="y"), "chaîne audit : n°2 modifiée (empreinte recalculée)"),
-        (_export(3)[:1] + _export(3)[2:], "chaîne audit : n°3 au lieu de n°2"),
+        (_tamper(_export(3), 1, action="y"), "chaîne audit : n°2 modifiée (empreinte recalculée)"),
+        (_export(3)[:1] + _export(3)[2:], "chaîne audit : n°3 au lieu de n°2"),
         (_tamper(_export(2), 1, previous_hash="00" * 32), "n°2 non liée à l'entrée précédente"),
         (["pas du json"], "ligne 1 illisible"),
     ],
@@ -59,7 +59,7 @@ def test_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     head = json.loads(lines[-1])["hash"]
 
     assert main([str(export), "--anchor", f"audit:2:{head}"]) == 0
-    assert "RÉSULTAT : intègre" in capsys.readouterr().out
+    assert "RÉSULTAT : intègre" in capsys.readouterr().out
     # Sans ancrage : une réécriture complète resterait invisible, donc pas « intègre ».
     assert main([str(export)]) == 1
     assert main([str(export), "--anchor", f"audit:2:{'ab' * 32}"]) == 1

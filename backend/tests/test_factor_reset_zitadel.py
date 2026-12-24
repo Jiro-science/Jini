@@ -118,7 +118,7 @@ def test_recovery_mail_links_to_the_password_page() -> None:
         FactorRecovery(IdentityUserId("399738481653317636"), RecoveryCode("K7Q2ZP")),
     )
     message = sender.sent[0]
-    assert message.subject == "Jini : vos moyens de connexion ont été réinitialisés"
+    assert message.subject == "Jini : vos moyens de connexion ont été réinitialisés"
     link = "https://auth.example.com/ui/v2/login/password/set?userId=399738481653317636&code=K7Q2ZP"
     assert link in message.text
     assert "passkey" in message.text and "prévenez aussitôt le Président" in message.text
