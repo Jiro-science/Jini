@@ -99,13 +99,14 @@ def _has_nul(value: object) -> bool:
 async def refuse_nul(request: Request) -> None:
     """422 pour un caractère nul, où qu'il soit : PostgreSQL ne sait pas l'enregistrer.
 
-    Posée sur toute l'application : aucun champ n'a à y penser."""
+    Posée sur toute l'application : aucun champ n'a à y penser. Seul le corps des appels de la
+    messagerie passe : elle retire elle-même les caractères cachés d'un texte collé."""
     addressed = [*request.path_params.items(), *request.query_params.multi_items()]
     found = [("query", name) for name, value in addressed if _has_nul(value)]
     # Recherche rapide d'abord : presque aucun corps ne contient cette séquence.
-    if request.headers.get("content-type", "").startswith("application/json") and b"\\u0000" in (
-        body := await request.body()
-    ):
+    json_body = request.headers.get("content-type", "").startswith("application/json")
+    cleaned_later = request.url.path.startswith("/api/messaging/")
+    if json_body and not cleaned_later and b"\\u0000" in (body := await request.body()):
         try:
             content = json.loads(body)
         except ValueError:

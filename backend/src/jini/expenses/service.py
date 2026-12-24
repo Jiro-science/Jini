@@ -2,7 +2,7 @@
 
 import uuid
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -24,7 +24,7 @@ from jini.expenses.models import (
     ExpenseReminder,
 )
 from jini.identity.models import FunctionAssignment, User
-from jini.identity.permissions import roles_of
+from jini.identity.permissions import roles_of_many
 from jini.identity.roles import Function
 from jini.mail import MailSender, NotificationTitle
 from jini.policies import expense_corrections as correction_policy
@@ -59,33 +59,55 @@ def departments_of(db: Session, user_id: uuid.UUID, at: datetime) -> frozenset[u
     )
 
 
-def heads_of(db: Session, department_id: uuid.UUID, at: datetime) -> frozenset[uuid.UUID]:
-    """Responsables actifs du pôle (initialisation non confirmée exclue par roles_of)."""
-    candidates = db.scalars(
-        select(FunctionAssignment.user_id)
+def heads_by_department(
+    db: Session, department_ids: Collection[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, frozenset[uuid.UUID]]:
+    """Responsables actifs de chaque pôle (initialisation non confirmée exclue par les rôles)."""
+    candidates = db.execute(
+        select(FunctionAssignment.department_id, FunctionAssignment.user_id)
         .join(User, User.id == FunctionAssignment.user_id)
         .where(
             FunctionAssignment.function == Function.DEPARTMENT_HEAD,
-            FunctionAssignment.department_id == department_id,
+            FunctionAssignment.department_id.in_(department_ids),
             User.status == "active",
             *_active(at),
         )
     ).all()
-    return frozenset(
-        u for u in set(candidates) if Function.DEPARTMENT_HEAD in roles_of(db, u, at).functions
-    )
+    roles = roles_of_many(db, {uid for _, uid in candidates}, at) if candidates else {}
+    heads: dict[uuid.UUID, set[uuid.UUID]] = {d: set() for d in department_ids}
+    for department, uid in candidates:
+        if department is not None and Function.DEPARTMENT_HEAD in roles[uid].functions:
+            heads[department].add(uid)
+    return {d: frozenset(found) for d, found in heads.items()}
+
+
+def heads_of(db: Session, department_id: uuid.UUID, at: datetime) -> frozenset[uuid.UUID]:
+    return heads_by_department(db, [department_id], at)[department_id]
+
+
+def circuits_for(
+    db: Session, department_ids: Iterable[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, policy.Circuit]:
+    """Le circuit de chaque pôle, en un nombre fixe de requêtes."""
+    wanted = set(department_ids)
+    if not wanted:
+        return {}
+    role_holders, rules = holders(db, at), rules_for(db, "expense")
+    return {
+        department: policy.Circuit(
+            department_heads=heads,
+            finance=role_holders.finance,
+            presidents=role_holders.presidents,
+            general_managers=role_holders.general_managers,
+            founders=role_holders.founders,
+            rules=rules,
+        )
+        for department, heads in heads_by_department(db, wanted, at).items()
+    }
 
 
 def circuit_for(db: Session, department_id: uuid.UUID, at: datetime) -> policy.Circuit:
-    role_holders = holders(db, at)
-    return policy.Circuit(
-        department_heads=heads_of(db, department_id, at),
-        finance=role_holders.finance,
-        presidents=role_holders.presidents,
-        general_managers=role_holders.general_managers,
-        founders=role_holders.founders,
-        rules=rules_for(db, "expense"),
-    )
+    return circuits_for(db, [department_id], at)[department_id]
 
 
 def events_of(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[ExpenseEvent]]:

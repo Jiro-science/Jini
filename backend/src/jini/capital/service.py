@@ -18,7 +18,7 @@ from jini.audit.journal import Category, Context, record_event
 from jini.capital.models import CapitalMovement, CapitalMovementEvent, Shareholder
 from jini.circuits.service import rules_for
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
-from jini.identity.permissions import roles_of
+from jini.identity.permissions import roles_of_many
 from jini.identity.roles import Capacity, Function
 from jini.integrity.anchoring import request_anchor
 from jini.mail import MailSender
@@ -58,8 +58,7 @@ def holders(db: Session, at: datetime) -> Holders:
         db.scalars(select(User.id).where(User.id.in_(candidates), User.status == "active"))
     )
     presidents, finance, founders, managers = set(), set(), set(), set()
-    for user_id in active:
-        roles = roles_of(db, user_id, at)
+    for user_id, roles in roles_of_many(db, active, at).items():
         if Function.PRESIDENT in roles.functions:
             presidents.add(user_id)
         if Function.FINANCE in roles.functions:
