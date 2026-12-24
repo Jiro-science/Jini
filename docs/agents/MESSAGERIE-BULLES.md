@@ -12,7 +12,7 @@ Le porteur est absent. **Tout faire en autonomie, sans attendre de réponse**, s
 - **Ne pas poser de question en cours de route.** Pour tout point ambigu, prendre le choix le plus prudent et le plus proche des maquettes, l'écrire dans la PR (section « Choix pris sans le porteur ») et dans #83, puis continuer.
 - **Une ou deux PR au maximum** :
   - **PR 1, messagerie** : points 7, 1, 2, 3, 4 et 5, téléphone et ordinateur (point 11) (bug du menu, bulles, canaux simples, bandeaux, barre d'écriture, trombone). Elle reprend aussi ce document et les maquettes (branche `docs/maquettes-messagerie`, sans PR à part).
-  - **PR 2, formulaires et fluidité** : points 6, 8 et 9, téléphone et ordinateur (point 11). Si tout tient dans une seule PR sans la rendre ingérable, une seule PR.
+  - **PR 2, formulaires et fluidité** : points 6, 8, 9 et 12, téléphone et ordinateur (point 11). Si tout tient dans une seule PR sans la rendre ingérable, une seule PR.
 - Chaque PR en brouillon, tout vérifié en local avant de la marquer prête, **fusionnée par toi** quand « Passage complet » est vert, avec les captures (clair, sombre, ordinateur, téléphone) dans la description pour que le porteur les regarde à son retour. Chaque étape notée dans #83.
 - **Ne pas relancer la CI sans raison** : grouper les commits, pousser peu souvent.
 - **Garde-fous qui priment sur tout** : `CLAUDE.md` (sécurité, rien ne s'efface, permissions, tests). Si un point de ce document entre en conflit avec `CLAUDE.md` ou la SPEC sur une règle métier, appliquer la règle existante, ne pas implémenter ce point, et le noter pour le porteur. Ne rien faire d'irréversible (pas de migration destructive, rien sur la démo Render au-delà du déploiement habituel de la branche de démo, aucune suppression de données).
@@ -153,6 +153,23 @@ Tout ce qui précède vaut **aussi à l'ordinateur**, pas seulement au télépho
 - **Quand passer d'un affichage à l'autre** : utiliser la même détection que le reste de Jini (`components/usePhone.ts`), pas une détection à part.
 - **Largeurs à vérifier** : 1440 px, 1280 px et 1024 px, en plus du téléphone, en clair et en sombre ; captures dans la PR.
 - **Tests navigateur** : le projet `ordinateur` couvre les mêmes parcours que `telephone` pour la messagerie (bulles, citation, bandeau, menu du trombone à cinq choix, sans « Appareil photo »).
+
+## 12. Même façon de joindre un fichier partout
+
+Le cadre « Joindre » de Nouvelle dépense (point 6 au téléphone, point 11 à l'ordinateur) devient **le modèle unique** pour tous les endroits de Jini où l'on joint un fichier. Le faire **dans le composant commun** (`components/FileDrop.tsx`, et `components/PhotoForm.tsx` pour les photos), pas écran par écran.
+
+- **Téléphone** : trois boutons centrés dans le cadre, Appareil photo, Photos, Document, avec seulement ceux qui ont un sens pour cet écran (par exemple : une photo de profil n'a pas « Document » ; un modèle `.docx` ou un classeur `.xlsx` n'a que « Document »). Le composant reçoit la liste des types acceptés et en déduit les boutons à montrer.
+- **Ordinateur** : un seul bouton « Choisir un fichier » et le glisser-déposer.
+- **Une fois joint** : aperçu (miniature ou icône), nom, taille, coche, « Remplacer » et « Retirer ». Pour un envoi de plusieurs fichiers, une ligne par fichier.
+- **Toutes les vérifications actuelles restent** (liste blanche propre à chaque écran, type réel, taille, nom régénéré). Le composant ne fait que l'affichage ; chaque écran garde son `accept` et le serveur garde ses contrôles.
+
+Écrans concernés, à vérifier un par un (téléphone et ordinateur, clair et sombre) : `pages/Expenses.tsx` et `components/Receipts.tsx` (justificatifs), `pages/Revenues.tsx`, `pages/Assets.tsx`, `pages/Capital.tsx`, `pages/Vault.tsx`, `pages/Files.tsx`, `pages/Payroll.tsx` (fiches et classeur), `pages/Templates.tsx` (modèles `.docx`), `signing/SendRoom.tsx` (document à signer), `pages/Account.tsx` et `components/PhotoForm.tsx` (photo de profil), `messaging/NewConversation.tsx` et `messaging/TeamSettings.tsx` (logo d'équipe). La messagerie (`messaging/Composer.tsx`) suit le trombone des points 5 et 11.
+
+**Même règle pour le clavier partout** (point 6) : aucun formulaire de Jini n'ouvre le clavier tout seul au téléphone, et le champ actif comme le bouton principal restent visibles au-dessus du clavier. À vérifier sur tous les formulaires qui s'ouvrent dans une fenêtre (`components/Dialog.tsx`).
+
+**Tests** : tests du composant (boutons selon les types acceptés, téléphone et ordinateur) et un test navigateur par famille d'écran (justificatif, document du coffre-fort, photo de profil, document à signer).
+
+Ce point va dans la **PR 2**.
 
 ## 10. Ordre et rapport final
 
