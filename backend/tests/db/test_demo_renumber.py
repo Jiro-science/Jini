@@ -7,7 +7,7 @@ from sqlalchemy import Engine, text
 
 from jini.demo.renumber import renumber
 
-HEAD = "0058"
+HEAD = "0059"
 VERSION = text("SELECT version_num FROM jini.alembic_version")
 
 
