@@ -11,8 +11,8 @@ Le porteur est absent. **Tout faire en autonomie, sans attendre de réponse**, s
 
 - **Ne pas poser de question en cours de route.** Pour tout point ambigu, prendre le choix le plus prudent et le plus proche des maquettes, l'écrire dans la PR (section « Choix pris sans le porteur ») et dans #83, puis continuer.
 - **Une ou deux PR au maximum** :
-  - **PR 1, messagerie** : points 7, 1, 2, 3, 4 et 5 (bug du menu, bulles, canaux simples, bandeaux, barre d'écriture, trombone). Elle reprend aussi ce document et les maquettes (branche `docs/maquettes-messagerie`, sans PR à part).
-  - **PR 2, formulaires et fluidité** : points 6, 8 et 9. Si tout tient dans une seule PR sans la rendre ingérable, une seule PR.
+  - **PR 1, messagerie** : points 7, 1, 2, 3, 4 et 5, téléphone et ordinateur (point 11) (bug du menu, bulles, canaux simples, bandeaux, barre d'écriture, trombone). Elle reprend aussi ce document et les maquettes (branche `docs/maquettes-messagerie`, sans PR à part).
+  - **PR 2, formulaires et fluidité** : points 6, 8 et 9, téléphone et ordinateur (point 11). Si tout tient dans une seule PR sans la rendre ingérable, une seule PR.
 - Chaque PR en brouillon, tout vérifié en local avant de la marquer prête, **fusionnée par toi** quand « Passage complet » est vert, avec les captures (clair, sombre, ordinateur, téléphone) dans la description pour que le porteur les regarde à son retour. Chaque étape notée dans #83.
 - **Ne pas relancer la CI sans raison** : grouper les commits, pousser peu souvent.
 - **Garde-fous qui priment sur tout** : `CLAUDE.md` (sécurité, rien ne s'efface, permissions, tests). Si un point de ce document entre en conflit avec `CLAUDE.md` ou la SPEC sur une règle métier, appliquer la règle existante, ne pas implémenter ce point, et le noter pour le porteur. Ne rien faire d'irréversible (pas de migration destructive, rien sur la démo Render au-delà du déploiement habituel de la branche de démo, aucune suppression de données).
@@ -139,6 +139,19 @@ S'applique aux conversations à deux, aux groupes **et aux canaux**.
 
 - Il **reste en bas** des formulaires, comme validé.
 - Il n'est **jamais caché par le clavier** (voir point 6).
+
+## 11. Ordinateur : adapter aussi
+
+Tout ce qui précède vaut **aussi à l'ordinateur**, pas seulement au téléphone. Sur grand écran :
+
+- **Bulles** (points 1 et 2) : mêmes règles, dans le panneau de la conversation (la liste des conversations reste à gauche, comme aujourd'hui). Largeur d'une bulle : 65 % du panneau au plus, et 640 px au plus, pour que les lignes restent lisibles. Le menu d'un message s'ouvre au survol avec le bouton « … » et au clic droit ; réactions rapides au survol, comme aujourd'hui.
+- **Bandeaux** (point 3) : même ligne en haut de la conversation, sous les onglets ; dans le panneau à côté et la fenêtre à part aussi.
+- **Barre d'écriture** (point 4) : même bulle et même bouton rond, mais la ligne « Mise en forme », « Mention », priorité **reste visible** dès que le champ est actif (il y a la place). Raccourcis clavier existants gardés (Entrée selon les préférences, Ctrl+B, Ctrl+I…, sauf Maj + Échap, toujours exclu). Glisser-déposer un fichier dans la conversation l'ajoute en pièce jointe.
+- **Trombone** (point 5) : à l'ordinateur, un **petit menu qui s'ouvre au-dessus du trombone** (style `components/Popover.tsx`), pas un panneau qui monte du bas. **Pas de choix « Appareil photo »** à l'ordinateur (la caméra ne s'ouvre pas depuis un navigateur d'ordinateur avec `capture`) : cinq choix, Photos, Document, Depuis Jini, Sondage, Bandeau. L'icône appareil photo de la barre est aussi masquée à l'ordinateur.
+- **Nouvelle dépense** (point 6) : la fenêtre reste centrée ; dans « Joindre le justificatif », deux boutons (Photos, Document) **et** le glisser-déposer existant (« ou dépose le fichier ici »). Même aperçu une fois joint, avec Remplacer et Retirer.
+- **Fluidité** (point 8) : vaut pour toutes les pages, à l'ordinateur comme au téléphone.
+- **Largeurs à vérifier** : 1440 px, 1280 px et 1024 px, en plus du téléphone, en clair et en sombre ; captures dans la PR.
+- **Tests navigateur** : le projet `ordinateur` couvre les mêmes parcours que `telephone` pour la messagerie (bulles, citation, bandeau, menu du trombone sans « Appareil photo »).
 
 ## 10. Ordre et rapport final
 
