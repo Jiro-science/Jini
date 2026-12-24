@@ -7,6 +7,7 @@ import { Light } from '../components/PageHeader'
 import Activity from '../messaging/Activity'
 import {
   fetchOverview,
+  knownOverview,
   fetchPresence,
   markAllRead,
   type Contact,
@@ -41,6 +42,7 @@ import { TeamChannels, TeamGrid } from '../messaging/Teams'
 import TeamSettings from '../messaging/TeamSettings'
 import Thread from '../messaging/Thread'
 import { useTyping } from '../messaging/typing'
+import Waiting from '../components/Waiting'
 
 // Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
 // l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur ; dans
@@ -64,7 +66,7 @@ export default function Messaging({
   /** Ferme le panneau. */
   onClose?: () => void
 }) {
-  const [overview, setOverview] = useState<Overview | null>(null)
+  const [overview, setOverview] = useState<Overview | null>(() => knownOverview() ?? null)
   const [problem, setProblem] = useState<'signed-out' | 'error' | null>(null)
   const [chosen, setChosen] = useState(() => currentPlace(display).conversation)
   const [target, setTarget] = useState(() => currentPlace(display).message)
@@ -213,7 +215,7 @@ export default function Messaging({
             La messagerie ne répond pas. Réessayez dans un instant.
           </p>
         ) : (
-          <p role="status">Chargement…</p>
+          <Waiting />
         )}
       </main>
     )

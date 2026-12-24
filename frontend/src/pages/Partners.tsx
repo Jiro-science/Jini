@@ -20,6 +20,8 @@ import { RecordRow, RecordSheet } from '../components/Records'
 import { formatDay } from '../format'
 import { PARTNER_LABELS } from '../labels'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Partenaires (SPEC §6.I) : la direction crée les fiches ; le référent fait avancer le statut,
 // avec un pourquoi ; les autres suivent et commentent. « Signé » vient de la signature : depuis
@@ -71,14 +73,15 @@ export default function Partners() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchPartners(controller.signal)
-      .then((list) => setState({ type: 'ready', list }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchPartners(controller.signal),
+      (list) => setState({ type: 'ready', list }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -126,7 +129,7 @@ export default function Partners() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les partenaires ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

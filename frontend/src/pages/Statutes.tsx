@@ -30,6 +30,8 @@ import { formatDay } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet, Row } from '../components/Records'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Paramètres statutaires (SPEC §7.1, circuit 5.5) : Jini applique les mécanismes, la société
 // en définit les valeurs. Une valeur se propose avec la décision qui l'a adoptée (finance),
@@ -60,14 +62,15 @@ export default function Statutes() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchStatutes(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchStatutes(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -90,7 +93,7 @@ export default function Statutes() {
         help={<Help section="statuts" />}
         lead="Les règles adoptées dans vos statuts, votre pacte et vos décisions."
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && (
         <p role="alert">Les paramètres statutaires ne vous sont pas ouverts.</p>

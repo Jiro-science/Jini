@@ -25,6 +25,8 @@ import { formatMonth, formatOriginal, formatXaf, isoToday, monthAfter } from '..
 import { matches } from '../matches'
 import PageHeader from '../components/PageHeader'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Recettes (SPEC §6.C) : chaque mois, la finance saisit le chiffre d'affaires, les levées et le
 // reste. Rien ne s'efface : une erreur se corrige par une écriture liée qui dit pourquoi.
@@ -74,20 +76,20 @@ export default function Revenues() {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([fetchRevenues(controller.signal), fetchAccount(controller.signal)])
-      .then(([view, account]) =>
+    show(
+      () => Promise.all([fetchRevenues(controller.signal), fetchAccount(controller.signal)]),
+      ([view, account]) =>
         setState({
           type: 'ready',
           view,
           canRecord: account.permissions.includes('revenues.record'),
         }),
-      )
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -125,7 +127,7 @@ export default function Revenues() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les recettes ne vous sont pas ouvertes.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -388,6 +390,7 @@ function RecordForm({
       </label>
       <FileDrop
         label="Joindre le justificatif"
+        files={file ? [file] : []}
         onFiles={(files) => setFile(files[0] ?? null)}
         testId="revenue-file"
       />

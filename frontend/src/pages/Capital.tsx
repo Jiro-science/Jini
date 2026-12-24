@@ -39,6 +39,8 @@ import FileDrop from '../components/FileDrop'
 import { amountOf, formatDay, formatXaf, groupDigits, isoToday, sharesTotal } from '../format'
 import { MOVEMENT_TYPES } from '../labels'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -142,11 +144,9 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
   useEffect(() => {
     if (!version) return
     const controller = new AbortController()
-    fetchContributions(controller.signal)
-      .then(setStages)
-      .catch(() => {
-        if (!controller.signal.aborted) setStages(null)
-      })
+    show(() => fetchContributions(controller.signal), setStages).catch(() => {
+      if (!controller.signal.aborted) setStages(null)
+    })
     return () => controller.abort()
   }, [version])
 
@@ -196,7 +196,7 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
     return (
       <main className="page">
         <PageHeader title="Capital" help={<Help section="capital" />} />
-        {state.type === 'loading' && <p role="status">Chargement…</p>}
+        {state.type === 'loading' && <Waiting />}
         {state.type === 'signed-out' && <SignedOut />}
         {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}
         {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -354,16 +354,15 @@ function ProposeForm({
   }))
 
   useEffect(() => {
-    fetchCapitalPeople()
-      .then(setPeople)
-      .catch(() => setPeople([]))
+    show(() => fetchCapitalPeople(), setPeople).catch(() => setPeople([]))
     // Apport en nature : la décision qui constate l'accord sur la valeur (§6.B).
     fetchDecisions()
       .then((all) => setDecisions(all.filter((d) => d.effective)))
       .catch(() => setDecisions([]))
-    fetchPrograms()
-      .then((view) => setRounds(view.rounds))
-      .catch(() => setRounds([]))
+    show(
+      () => fetchPrograms(),
+      (view) => setRounds(view.rounds),
+    ).catch(() => setRounds([]))
   }, [])
 
   const shareholders = people.filter((p) => p.shareholder_id)
@@ -605,6 +604,8 @@ function ProposeForm({
       )}
       <FileDrop
         label="Joindre l'avis de virement ou le reçu"
+        files={files}
+        multiple
         onFiles={setFiles}
         testId="movement-files"
       />
@@ -686,7 +687,6 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
         label="Choisir le classeur"
         hint="Excel (.xlsx)"
         accept=".xlsx"
-        icon="files"
         onFiles={([file]) => void choose(file)}
         testId="import-input"
       />
@@ -758,9 +758,7 @@ function ShareholderForm({
   const [kind, setKind] = useState('external_shareholder')
 
   useEffect(() => {
-    fetchCapitalPeople()
-      .then(setPeople)
-      .catch(() => setPeople([]))
+    show(() => fetchCapitalPeople(), setPeople).catch(() => setPeople([]))
   }, [])
 
   function submit(event: FormEvent<HTMLFormElement>) {

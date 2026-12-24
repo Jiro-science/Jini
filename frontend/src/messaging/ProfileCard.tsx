@@ -7,6 +7,7 @@ import { fetchCard, openDirect, type Contact, type Overview, type PersonCard } f
 import { failureOf } from './failure'
 import { fullName, statusOf } from './names'
 import { Face } from './people'
+import Waiting from '../components/Waiting'
 
 /** Carte de profil : rien de plus que l'annuaire, et ce que nous avons en commun ici. */
 export default function ProfileCard({
@@ -62,7 +63,7 @@ export default function ProfileCard({
           </div>
         </header>
         {statusOf(person) && <p className="person-card-status">{statusOf(person)}</p>}
-        {card === null && <p role="status">Chargement…</p>}
+        {card === null && <Waiting />}
         {card === 'failed' && <p>Cette personne n'utilise plus la messagerie.</p>}
         {known && (
           <dl>

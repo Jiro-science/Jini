@@ -48,6 +48,8 @@ import {
 } from '../format'
 import { monthsOf, type Amount } from '../months'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
 // pré-remplis, photo du justificatif prise directement sur le téléphone. Valider ou refuser
@@ -86,18 +88,20 @@ export default function Expenses() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchExpenses(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403)
-          // Associé extérieur : totaux et grosses dépenses seulement (RG-17).
-          fetchExpenseSummary(controller.signal)
-            .then((summary) => setState({ type: 'summary', summary }))
-            .catch(() => setState({ type: 'forbidden' }))
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchExpenses(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403)
+        // Associé extérieur : totaux et grosses dépenses seulement (RG-17).
+        show(
+          () => fetchExpenseSummary(controller.signal),
+          (summary) => setState({ type: 'summary', summary }),
+        ).catch(() => setState({ type: 'forbidden' }))
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -116,7 +120,7 @@ export default function Expenses() {
   return (
     <main className="page">
       {state.type !== 'ready' && <PageHeader title="Dépenses" help={<Help section="depenses" />} />}
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les dépenses ne vous sont pas ouvertes.</p>}
       {state.type === 'summary' && <Summary summary={state.summary} />}
@@ -538,7 +542,13 @@ function SubmitForm({
                   currency={form.currency}
                   onCurrency={set('currency')}
                 />
-                <FileDrop onFiles={setFiles} testId="expense-files" />
+                <FileDrop
+                  files={files}
+                  multiple
+                  joined="Il sera lu par la finance."
+                  onFiles={setFiles}
+                  testId="expense-files"
+                />
               </>
             ),
           },

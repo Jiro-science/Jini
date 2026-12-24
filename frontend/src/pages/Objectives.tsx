@@ -22,6 +22,8 @@ import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { idInAddress } from '../messaging/share'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Objectifs (SPEC §6.G) : statut et priorité affichés, pôles concernés, déclinaisons et
 // avancement, confidentialité, historique de chaque modification. L'objectif global est vu de
@@ -81,12 +83,13 @@ export default function Objectives() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchObjectives(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchObjectives(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -124,7 +127,7 @@ export default function Objectives() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

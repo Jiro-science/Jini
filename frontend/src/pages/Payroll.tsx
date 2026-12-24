@@ -31,6 +31,8 @@ import { MonthPicker } from '../components/Period'
 import { formatDay, formatMonth, formatXaf, isoToday, monthAfter } from '../format'
 import { COMPANY_START } from '../months'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Paie (SPEC §6.J, RG-25 à RG-28, ADR-0048) : Jini prépare le mois, le comptable calcule, chacun
 // reçoit sa fiche. Aucun calcul de cotisation ni d'impôt ici. Rien ne s'efface : un élément
@@ -92,14 +94,15 @@ export default function Payroll() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchPayroll(period, controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchPayroll(period, controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [period])
 
@@ -177,7 +180,7 @@ export default function Payroll() {
           />
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">La paie ne vous est pas ouverte.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -213,7 +216,6 @@ export default function Payroll() {
               label="Envoyer le fichier complété"
               hint="Excel (.xlsx)"
               accept=".xlsx"
-              icon="files"
               busy={busy}
               onFiles={(files) => void receive(files)}
               testId="payroll-file"
@@ -222,8 +224,8 @@ export default function Payroll() {
               label="Déposer les fiches du mois"
               hint="Plusieurs PDF d'un coup : Jini propose à qui va chaque fiche"
               accept=".pdf"
-              icon="files"
               busy={busy}
+              multiple
               onFiles={(files) => void receivePayslips(files)}
               testId="payroll-batch-files"
             />
@@ -682,7 +684,7 @@ function DepositForm({
         label="Choisir la fiche de paie"
         hint="Un PDF"
         accept=".pdf"
-        icon="files"
+        files={file ? [file] : []}
         onFiles={(files) => setFile(files[0] ?? null)}
         testId="payroll-pdf"
       />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { uploadFile } from '../api'
 import Dialog from '../components/Dialog'
+import FileDrop from '../components/FileDrop'
 import SearchBox from '../components/SearchBox'
 import { square } from '../components/square'
 import { matches } from '../search'
@@ -129,37 +130,30 @@ export default function TeamSettings({
               <h3>Logo et nom</h3>
               <div className="logo-choice">
                 <TeamLogo team={team} />
-                <div className="actions">
-                  <label className="button secondary photo-pick">
-                    {team.logo ? "Changer l'image" : 'Choisir une image'}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        event.target.value = ''
-                        if (!file) return
-                        void run(async () => {
-                          const image = await square(file, 1 / 2).catch(() => null)
-                          if (image) await setTeamLogo(team.id, (await uploadFile(image)).id)
-                        })
-                      }}
-                      data-testid="team-logo-file"
-                    />
-                  </label>
-                  {team.logo && (
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => void run(() => setTeamLogo(team.id, null))}
-                      data-testid="team-logo-remove"
-                    >
-                      Retirer
-                    </button>
-                  )}
-                </div>
+                <FileDrop
+                  label={team.logo ? "Changer l'image" : 'Choisir une image'}
+                  hint="PNG ou JPG. Sans image, l'initiale reste."
+                  accept="image/jpeg,image/png"
+                  onFiles={([file]) => {
+                    if (!file) return
+                    void run(async () => {
+                      const image = await square(file, 1 / 2).catch(() => null)
+                      if (image) await setTeamLogo(team.id, (await uploadFile(image)).id)
+                    })
+                  }}
+                  testId="team-logo-file"
+                />
               </div>
-              <p className="discreet">PNG ou JPG. Sans image, l'initiale reste.</p>
+              {team.logo && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => void run(() => setTeamLogo(team.id, null))}
+                  data-testid="team-logo-remove"
+                >
+                  Retirer l'image
+                </button>
+              )}
               {!team.logo && (
                 <ColorChoice
                   color={team.color}

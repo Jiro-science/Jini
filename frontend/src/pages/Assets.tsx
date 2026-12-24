@@ -30,6 +30,8 @@ import { COMPANY_START } from '../months'
 import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Patrimoine (SPEC §6.E) : fiches des biens, état, attributaire, origine. Qui enregistre et gère
 // est un réglage du Président. Un achat crée sa dépense (RG-14) : le bien est « en attente »
@@ -62,12 +64,13 @@ export default function Assets() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchAssets(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchAssets(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -105,7 +108,7 @@ export default function Assets() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
@@ -336,6 +339,8 @@ function DeclareForm({
       )}
       <FileDrop
         label="Joindre la facture ou une photo"
+        files={files}
+        multiple
         onFiles={(chosen) => {
           setFiles(chosen)
           setRefused(false)

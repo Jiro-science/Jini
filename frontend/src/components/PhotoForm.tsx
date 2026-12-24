@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from 'react'
 
 import { setPhoto, uploadFile } from '../api'
+import FileDrop from './FileDrop'
 import Icon from './Icon'
 import { square } from './square'
+
+const ACCEPT = 'image/jpeg,image/png'
 
 /** Sa photo dans l'organigramme : facultative, remplacée ou retirée quand on veut. */
 export default function PhotoForm({
@@ -28,21 +31,13 @@ export default function PhotoForm({
     }
   }
 
-  const input = (testId: string) => (
-    <input
-      type="file"
-      accept="image/jpeg,image/png"
-      data-testid={testId}
-      onChange={(event) => {
-        const file = event.target.files?.[0]
-        if (file)
-          void act(
-            async () => setPhoto((await uploadFile(await square(file))).id),
-            'Votre photo est en place.',
-          )
-      }}
-    />
-  )
+  function choose(file: File | undefined) {
+    if (!file) return
+    void act(
+      async () => setPhoto((await uploadFile(await square(file))).id),
+      'Votre photo est en place.',
+    )
+  }
   const label = present ? 'Changer la photo' : 'Ajouter une photo'
   return (
     <>
@@ -52,25 +47,31 @@ export default function PhotoForm({
           <Icon name="camera" />
         </span>
         <span className="sr-only">{label}</span>
-        {input('photo-avatar')}
+        <input
+          type="file"
+          accept={ACCEPT}
+          data-testid="photo-avatar"
+          onChange={(event) => choose(event.target.files?.[0])}
+        />
       </label>
       <div className="photo-form" data-testid="photo-form">
-        <div className="actions">
-          <label className="button secondary photo-pick">
-            {label}
-            {input('photo-file')}
-          </label>
-          {present && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="photo-remove"
-              onClick={() => void act(() => setPhoto(null), 'Votre photo est retirée.')}
-            >
-              Retirer
-            </button>
-          )}
-        </div>
+        <FileDrop
+          label={label}
+          hint="JPG ou PNG, recadrée au carré"
+          accept={ACCEPT}
+          onFiles={([file]) => choose(file)}
+          testId="photo-file"
+        />
+        {present && (
+          <button
+            type="button"
+            className="link-button"
+            data-testid="photo-remove"
+            onClick={() => void act(() => setPhoto(null), 'Votre photo est retirée.')}
+          >
+            Retirer la photo
+          </button>
+        )}
         {message && (
           <p role="status" data-testid="photo-message">
             {message}

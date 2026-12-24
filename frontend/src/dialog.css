@@ -189,30 +189,30 @@ main:has(dialog:modal [role='alert']) > [role='alert'] {
   margin: 0 auto 1.5rem;
 }
 
-/* Dépôt d'un fichier et justificatifs. */
-.file-drop,
-.form label.file-drop {
+/* Joindre un fichier (FileDrop) et justificatifs. */
+.file-drop {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.95rem 1.1rem;
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
   border: 1.5px dashed var(--bord-action);
-  border-radius: 0.7rem;
-  background: var(--surface-douce);
-  cursor: pointer;
+  border-radius: 1rem;
+  transition:
+    border-color var(--vite),
+    background var(--vite);
 }
 
-.file-drop:hover,
-.file-drop:focus-within {
-  border-color: var(--primaire);
+.file-drop[data-joined] {
+  border: 1px solid var(--bord-doux);
+}
+
+.file-drop[data-over] {
+  border: 1.5px dashed var(--primaire);
   background: var(--primaire-doux);
 }
 
-.file-drop .icon {
-  width: 1.7rem;
-  height: 1.7rem;
-  color: var(--primaire);
+.file-drop > p {
+  margin: 0;
 }
 
 .file-drop strong,
@@ -228,13 +228,110 @@ main:has(dialog:modal [role='alert']) > [role='alert'] {
   font-weight: 600;
 }
 
-.file-drop input {
+.file-drop small {
+  color: var(--discret);
+}
+
+.file-ways {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.6rem;
+}
+
+/* Centrés, même quand un libellé passe sur deux lignes. */
+.file-ways button:not(.button, .nav-link) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.9rem 0.3rem;
+  border-color: transparent;
+  border-radius: 0.8rem;
+  background: var(--surface-douce);
+  color: var(--texte);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.file-ways .subject {
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+.file-choose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.9rem;
+  align-items: center;
+  color: var(--discret);
+}
+
+.file-choose .button.secondary {
+  margin: 0;
+}
+
+.file-drop ul {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-drop li {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr) auto;
+  gap: 0.35rem 0.9rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--bord-doux);
+  border-radius: 0.9rem;
+}
+
+.file-drop li > :is(canvas, .subject) {
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 0.6rem;
+  object-fit: cover;
+}
+
+.file-drop li > .icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--primaire);
+}
+
+.file-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 1.4rem;
+}
+
+.file-drop .link-button:not(.button, .nav-link) {
+  justify-self: start;
+  min-height: 2rem;
+  margin: 0;
+}
+
+.file-actions .link-button:last-child:not(.button, .nav-link) {
+  color: var(--discret);
+}
+
+/* Sous le cadre, pour que le navigateur y accroche son message. */
+.file-drop .file-missing {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
   opacity: 0;
-  cursor: pointer;
 }
 
 .receipts {
@@ -377,6 +474,40 @@ main:has(dialog:modal [role='alert']) > [role='alert'] {
 
   .dialog.panel {
     width: 100vw;
+  }
+
+  /* Clavier ouvert : la fenêtre occupe ce qui reste au-dessus. */
+  .dialog[data-keyboard] {
+    top: var(--visible-top);
+    bottom: auto;
+    height: var(--visible-height);
+    max-height: var(--visible-height);
+    margin: 0;
+    border-radius: 0;
+    clip-path: none;
+  }
+
+  /* Le bouton touche le clavier, même sous un formulaire court. */
+  .dialog[data-keyboard] > .form {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
+  .dialog[data-keyboard] > .form > .stepped {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .dialog[data-keyboard] .form-foot {
+    margin-top: auto;
+    margin-bottom: -1.25rem;
+    padding-bottom: 0.8rem;
+  }
+
+  .dialog[data-keyboard] .form-foot > p {
+    display: none;
   }
 
   .dialog .form {

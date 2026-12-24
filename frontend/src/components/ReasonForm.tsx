@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { FormFoot } from './Fields'
+import { focusField } from './usePhone'
 
 /** « Pourquoi » obligatoire avant un geste qui compte (refuser, annuler). */
 export default function ReasonForm({
@@ -21,7 +22,7 @@ export default function ReasonForm({
   const [reason, setReason] = useState('')
   const field = useRef<HTMLInputElement>(null)
   // Le bouton cliqué vient de disparaître : on écrit tout de suite, sans chercher le champ.
-  useEffect(() => field.current?.focus(), [])
+  useEffect(() => focusField(field.current), [])
   return (
     <form
       className="form"

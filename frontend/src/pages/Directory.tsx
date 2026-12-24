@@ -18,6 +18,8 @@ import { functionLabel as label } from '../labels'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 type State =
   | { type: 'loading' }
@@ -34,23 +36,19 @@ export default function Directory() {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      fetchDirectory(controller.signal),
-      fetchDepartments(controller.signal),
-      fetchAccount(controller.signal).catch(() => null),
-    ])
-      .then(([people, departments, account]) =>
-        setState({
-          type: 'ready',
-          people,
-          departments,
-          may: account?.permissions ?? [],
-        }),
-      )
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () =>
+        Promise.all([
+          fetchDirectory(controller.signal),
+          fetchDepartments(controller.signal),
+          fetchAccount(controller.signal).catch(() => null),
+        ]),
+      ([people, departments, account]) =>
+        setState({ type: 'ready', people, departments, may: account?.permissions ?? [] }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -89,7 +87,7 @@ export default function Directory() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && (
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>

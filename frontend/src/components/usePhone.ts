@@ -13,3 +13,8 @@ export function usePhone(): boolean {
     () => window.matchMedia(PHONE).matches,
   )
 }
+
+/** Mettre le curseur dans un champ, sauf au téléphone : le clavier ne s'ouvre jamais tout seul. */
+export function focusField(field: HTMLElement | null | undefined): void {
+  if (!window.matchMedia(PHONE).matches) field?.focus({ preventScroll: true })
+}

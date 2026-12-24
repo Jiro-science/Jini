@@ -1,6 +1,7 @@
 import { ApiError, fetchCsrfToken, isObject, NotSignedInError } from '../api'
 import { call } from '../busy'
 import { thenRecount } from './unread'
+import { keep, memoryAge, peek } from '../memory'
 
 // Appels de la messagerie (SPEC §6.L). Une relecture déclenchée par la page elle-même porte
 // `X-Jini-Passive` : elle ne prolonge pas la session.
@@ -309,8 +310,14 @@ function send<T = unknown>(path: string, body: unknown = {}, passive = false): P
 type Ref = { id: string }
 const earlier = (before?: number) => (before === undefined ? '' : `?before=${before}`)
 
-export const fetchOverview = (passive = false, signal?: AbortSignal) =>
-  get<Overview>('', passive, signal)
+export async function fetchOverview(passive = false, signal?: AbortSignal): Promise<Overview> {
+  const asked = memoryAge()
+  const found = await get<Overview>('', passive, signal)
+  keep(BASE, found, asked)
+  return found
+}
+/** La liste déjà lue, à montrer pendant sa relecture. */
+export const knownOverview = () => peek(BASE) as Overview | undefined
 export const fetchUnread = () => get<{ conversations: number }>('/unread', true)
 export const fetchPresence = () => get<{ online: string[] }>('/presence', true)
 export const fetchDetail = (id: string, passive = false) =>

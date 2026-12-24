@@ -96,6 +96,7 @@ export default function SendRoom({
 }) {
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [file, setFile] = useState<{ id: string; data: ArrayBuffer } | null>(null)
+  const [picked, setPicked] = useState<File | null>(null)
   const [pages, setPages] = useState(1)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string | null>(null)
@@ -130,9 +131,11 @@ export default function SendRoom({
   }, [ready])
 
   async function load([picked]: File[]) {
+    setPicked(picked ?? null)
+    setFile(null)
+    setRefused(null)
     if (!picked) return
     setBusy(true)
-    setRefused(null)
     try {
       const stored = await uploadFile(picked)
       const ready = stored.kind === 'pdf' ? stored : await prepareForSignature(stored.id)
@@ -144,6 +147,7 @@ export default function SendRoom({
       setTitle((old) => old || picked.name.replace(/\.[^.]+$/, '').slice(0, 160))
       setSpots([])
     } catch (error) {
+      setPicked(null)
       setRefused(refusal(error))
     } finally {
       setBusy(false)
@@ -283,6 +287,7 @@ export default function SendRoom({
             hint="PDF, Word, Excel ou photo, 20 Mo au plus"
             accept={FORMATS}
             busy={busy}
+            files={picked ? [picked] : []}
             onFiles={(files) => void load(files)}
             testId="signature-file"
           />
