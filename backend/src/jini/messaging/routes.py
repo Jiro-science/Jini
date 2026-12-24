@@ -89,6 +89,7 @@ from jini.messaging.models import (
     SavedMessage,
     Team,
 )
+from jini.messaging.realtime import ALIVE
 from jini.messaging.reports import concerned, handles, waiting_reports
 from jini.organisation.models import Department, PersonProfile
 from jini.organisation.photos import current_photos
@@ -1859,7 +1860,8 @@ async def stream(request: Request, session: Reader) -> EventStreamResponse:
                     if not await run_in_threadpool(_still_allowed, request, session.id):
                         return
                     checked = time.monotonic()
-                yield ": en vie\n\n" if event is None else f"data: {event}\n\n"
+                # Un vrai événement, pas un commentaire : la page sait ainsi que le direct vit.
+                yield f"data: {ALIVE if event is None else event}\n\n"
         finally:
             center.close(opened)
 

@@ -38,7 +38,7 @@ import DetailsPanel from './DetailsPanel'
 import Files from './Files'
 import { Budget, DepartmentVault, ToValidate } from './Tabs'
 import When from './When'
-import { useLive } from './live'
+import { useLive, useReread } from './live'
 import MessageItem from './MessageItem'
 import Replies from './Replies'
 import { statusOf } from './names'
@@ -409,28 +409,31 @@ export default function Thread({
     )
   }
 
+  const keepUp = useReread(catchUp)
+  const keepDetail = useReread(() => fetchDetail(line.id, true).then(setDetail))
+
   useLive(true, (event) => {
     if (event.kind === 'resync') {
-      catchUp().catch(() => undefined)
-      void loadDetail(true)
+      keepUp()
+      keepDetail()
       return
     }
     if (event.conversation !== line.id) return
     if (event.kind === 'message' && event.thread) {
       // Une réponse : son message la montre, avec le nouveau compte.
       refreshShown(event.thread)
-      catchUp().catch(() => undefined)
-      void loadDetail(true)
+      keepUp()
+      keepDetail()
     } else if (event.kind === 'message') {
-      catchUp().catch(() => undefined)
+      keepUp()
     } else if (event.kind === 'changed' && event.message) {
       refreshShown(event.message)
       // Une réponse supprimée change aussi le compte de son message.
       const post = postOf(event.message)
       if (post) refreshShown(post)
       refreshNotices(event.message).catch(() => undefined)
-      void loadDetail(true)
-    } else if (event.kind === 'read' || event.kind === 'conversation') void loadDetail(true)
+      keepDetail()
+    } else if (event.kind === 'read' || event.kind === 'conversation') keepDetail()
   })
 
   async function page(where: 'before' | 'after') {
@@ -500,7 +503,7 @@ export default function Thread({
       if (post) {
         replace(sent)
         await reread(post)
-        catchUp().catch(() => undefined)
+        keepUp()
         onChanged()
         return
       }

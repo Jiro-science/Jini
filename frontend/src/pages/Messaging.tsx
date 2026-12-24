@@ -18,7 +18,7 @@ import { currentPlace, openInMain, savePlace, type Display } from '../messaging/
 import DisplayTools from '../messaging/DisplayTools'
 import Former from '../messaging/Former'
 import Later from '../messaging/Later'
-import { useLive } from '../messaging/live'
+import { useLive, useReread } from '../messaging/live'
 import Menu, { type MenuEntry } from '../messaging/Menu'
 import NewConversation from '../messaging/NewConversation'
 import { FORMER, fullName } from '../messaging/names'
@@ -79,7 +79,7 @@ export default function Messaging({
   const { density, folded } = usePreferences()
   const timer = useRef<number | undefined>(undefined)
 
-  const load = useCallback((passive: boolean) => {
+  const read = useCallback((passive: boolean) => {
     const mark = preferencesMark()
     return fetchOverview(passive).then(
       (found) => {
@@ -87,14 +87,20 @@ export default function Messaging({
         setOverview(found)
         setProblem(null)
       },
-      (error: unknown) => setProblem(error instanceof NotSignedInError ? 'signed-out' : 'error'),
+      (error: unknown) => {
+        setProblem(error instanceof NotSignedInError ? 'signed-out' : 'error')
+        throw error
+      },
     )
   }, [])
+  const load = useCallback((passive: boolean) => read(passive).catch(() => undefined), [read])
+  // Une relecture ratée recommence toute seule : la liste ne reste pas figée.
+  const keepUp = useReread(() => read(true))
   const refresh = useCallback(() => {
     // Plusieurs nouveautés d'un coup : une seule relecture.
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void load(true), 500)
-  }, [load])
+    timer.current = window.setTimeout(keepUp, 500)
+  }, [keepUp])
   const loadPresence = useCallback(() => {
     fetchPresence()
       .then(({ online: ids }) => setOnline(new Set(ids)))
@@ -102,7 +108,7 @@ export default function Messaging({
   }, [])
 
   useEffect(() => {
-    void load(false)
+    read(false).catch(refresh)
     loadPresence()
     const move = () => {
       setTarget(null)
@@ -123,7 +129,7 @@ export default function Messaging({
       window.removeEventListener('hashchange', move)
       navigator.serviceWorker?.removeEventListener('message', opened)
     }
-  }, [load, loadPresence, display])
+  }, [read, refresh, loadPresence, display])
 
   useLive(overview !== null, (event) => {
     if (event.kind === 'presence') loadPresence()
