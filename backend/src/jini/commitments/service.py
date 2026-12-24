@@ -80,7 +80,7 @@ class State:
         if self.status is policy.CommitmentStatus.STOPPED:
             return None
         done = {o.due_on for o in self.occurrences}
-        horizon = today.replace(year=today.year + 2)
+        horizon = policy.add_months(today, 24)
         for due in policy.occurrences(c.first_due_on, policy.Periodicity(c.periodicity), horizon):
             if due >= today and due not in done:
                 return due
