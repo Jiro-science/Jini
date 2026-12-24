@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 import Icon from './Icon'
+import { followKeyboard } from './keyboard'
+import { focusField } from './usePhone'
 
 /**
  * Fenêtre (« window ») pour saisir, ou volet (« panel ») pour lire une fiche. Sur téléphone, la
@@ -26,7 +28,7 @@ export default function Dialog({
     if (!dialog) return
     if (!dialog.open) dialog.showModal()
     // Le curseur attend dans le champ principal, pas sur la croix.
-    dialog.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true })
+    focusField(dialog.querySelector<HTMLElement>('[data-first]'))
     // Une erreur s'affiche en haut : dans un long formulaire, on ne la verrait pas.
     const watch = new MutationObserver((changes) => {
       const added = changes.flatMap((change) => [...change.addedNodes])
@@ -34,7 +36,11 @@ export default function Dialog({
       if (alert) (alert as Element).scrollIntoView({ block: 'center' })
     })
     watch.observe(dialog, { childList: true, subtree: true })
-    return () => watch.disconnect()
+    const unfollow = followKeyboard(dialog)
+    return () => {
+      watch.disconnect()
+      unfollow()
+    }
   }, [])
   return (
     <dialog

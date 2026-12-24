@@ -256,6 +256,44 @@ a:hover {
 }
 
 /* Les droits arrivent : la place du menu est montrée, au lieu d'un vide. */
+.waiting {
+  display: grid;
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.waiting span {
+  height: 3.6rem;
+  border-radius: 0.7rem;
+  background: var(--ligne);
+  opacity: 0.55;
+}
+
+.waiting span:last-child {
+  width: 60%;
+}
+
+.waiting .waiting-title {
+  width: min(16rem, 60%);
+  height: 2rem;
+}
+
+#contenu:focus {
+  outline: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waiting span {
+    animation: waiting 1.4s ease-in-out infinite alternate;
+  }
+
+  @keyframes waiting {
+    to {
+      opacity: 0.25;
+    }
+  }
+}
+
 .nav-wait span {
   display: block;
   width: 70%;

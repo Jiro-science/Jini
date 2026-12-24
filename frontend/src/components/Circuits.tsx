@@ -5,6 +5,7 @@ import { CIRCUIT_LABELS } from '../labels'
 import Dialog from './Dialog'
 import { Choice, FormFoot, Why } from './Fields'
 import { Row } from './Records'
+import { show } from '../memory'
 
 // Circuits de validation réglables (porteur, 18/11/2026) : pour chaque étape, qui valide (rôles
 // par ordre de recours) et combien de personnes. Par défaut, les circuits de la SPEC ; seul le
@@ -35,9 +36,7 @@ export default function Circuits({ canManage }: { canManage: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchCircuits(controller.signal)
-      .then(setList)
-      .catch(() => undefined)
+    show(() => fetchCircuits(controller.signal), setList).catch(() => undefined)
     return () => controller.abort()
   }, [])
 

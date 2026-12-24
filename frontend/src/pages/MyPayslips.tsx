@@ -6,6 +6,8 @@ import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
 import { formatDay, formatMonth } from '../format'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Mes fiches de paie (SPEC §6.J, RG-25) : les siennes seulement. Un clic ouvre le PDF par un
 // lien à usage unique ; une fiche rectifiée reste visible à côté de la bonne.
@@ -22,12 +24,13 @@ export default function MyPayslips() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchMyPayslips(controller.signal)
-      .then((payslips) => setState({ type: 'ready', payslips }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchMyPayslips(controller.signal),
+      (payslips) => setState({ type: 'ready', payslips }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -57,7 +60,7 @@ export default function MyPayslips() {
         help={<Help section="fiches-de-paie" />}
         lead="Seuls vous, le Président et la finance peuvent les ouvrir."
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failed && (

@@ -9,6 +9,7 @@ import Avatar from './Avatar'
 import Icon, { Subject, type IconName } from './Icon'
 import Popover from './Popover'
 import SearchBox from './SearchBox'
+import { go } from '../navigation'
 
 /**
  * Cadre commun des pages : à gauche (en haut sur téléphone), la marque et les rubriques permises
@@ -69,7 +70,7 @@ export default function Shell({
           counts={{ '/expenses': expenseCount, '/messagerie': unreadCount }}
         />
       )}
-      <div id="contenu" className="shell-content">
+      <div id="contenu" className="shell-content" tabIndex={-1}>
         {account && <TopBar path={path} account={account} taskCount={taskCount} />}
         {children}
       </div>
@@ -225,6 +226,11 @@ function Sidebar({
   // Sans choix de la personne, la rubrique de la page en cours est ouverte.
   const [chosenGroup, setChosenGroup] = useState<string | null>()
   const openGroup = chosenGroup === undefined ? current?.group : chosenGroup
+  const [seen, setSeen] = useState(path)
+  if (seen !== path) {
+    setSeen(path)
+    setChosenGroup(undefined)
+  }
   const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
@@ -246,7 +252,14 @@ function Sidebar({
   )
 
   return (
-    <header className="sidebar" data-open={menuOpen}>
+    <header
+      className="sidebar"
+      data-open={menuOpen}
+      onClick={(event) => {
+        // Au téléphone, le menu se referme sur la page choisie.
+        if ((event.target as Element).closest('a')) setMenuOpen(false)
+      }}
+    >
       <Brand />
       <nav id="navigation" aria-label="Navigation">
         {account && (
@@ -254,7 +267,7 @@ function Sidebar({
             label="Chercher une page"
             value={query}
             onChange={setQuery}
-            onSubmit={() => found[0] && window.location.assign(found[0].href)}
+            onSubmit={() => found[0] && go(found[0].href)}
             testId="menu-search"
           />
         )}

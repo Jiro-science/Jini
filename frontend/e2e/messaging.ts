@@ -66,6 +66,7 @@ export const message = (id: string, seq: number, body: string, more: object = {}
 })
 
 export const ACCOUNT = {
+  user_id: ME,
   given_name: 'Awa',
   connected_at: '2026-12-18T08:00:00Z',
   session_expires_at: '2099-01-01T00:00:00Z',

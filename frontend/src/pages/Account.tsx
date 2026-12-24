@@ -15,6 +15,8 @@ import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { capacityLabel, functionLabel } from '../labels'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 
@@ -34,12 +36,13 @@ export default function Account() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchAccount(controller.signal)
-      .then((account) => setState({ type: 'signed-in', account }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchAccount(controller.signal),
+      (account) => setState({ type: 'signed-in', account }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -56,7 +59,7 @@ export default function Account() {
   return (
     <main className="page">
       <PageHeader title="Mon compte" help={<Help section="compte" />} />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && (
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>

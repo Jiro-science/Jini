@@ -16,6 +16,8 @@ import { formatDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Programmes d'investissement et levées (SPEC §6.B) : ce que finance l'argent levé, découpé en
 // phases ; chaque levée fixe son prix par une décision effective (prix « tous », et prix
@@ -51,14 +53,15 @@ export default function Programs() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchPrograms(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchPrograms(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -108,7 +111,7 @@ export default function Programs() {
           </div>
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

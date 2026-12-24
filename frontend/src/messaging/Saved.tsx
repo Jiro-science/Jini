@@ -4,6 +4,7 @@ import Dialog from '../components/Dialog'
 import { fetchSaved, saveMessage, type Hit } from './api'
 import { formatWhen } from './dates'
 import { withoutMarks } from './markup'
+import Waiting from '../components/Waiting'
 
 /** Messages gardés pour plus tard : pour soi seul. */
 export default function Saved({
@@ -46,7 +47,7 @@ export default function Saved({
               Ce n'est pas passé. Réessayez dans un instant.
             </p>
           )}
-          {!hits && !failure && <p role="status">Chargement…</p>}
+          {!hits && !failure && <Waiting />}
           {hits?.length === 0 && (
             <p>Rien pour l'instant. Les actions d'un message permettent de le garder ici.</p>
           )}

@@ -14,6 +14,8 @@ import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import { Row } from '../components/Records'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Messages affichés selon le code stable renvoyé par l'API.
 const ERRORS: Record<string, string> = {
@@ -51,12 +53,13 @@ export default function Departments({ canManage }: { canManage: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchDepartments(controller.signal)
-      .then((departments) => setState({ type: 'ready', departments }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchDepartments(controller.signal),
+      (departments) => setState({ type: 'ready', departments }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -92,7 +95,7 @@ export default function Departments({ canManage }: { canManage: boolean }) {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

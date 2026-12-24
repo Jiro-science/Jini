@@ -5,6 +5,8 @@ import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import SearchBox from '../components/SearchBox'
 import { matches } from '../search'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Mode d'emploi (SPEC §4.9) : écrit pour quelqu'un qui découvre Jini. Des questions rangées par
 // rubrique, une seule réponse ouverte à la fois. Le serveur n'envoie que ce qui correspond aux
@@ -26,12 +28,13 @@ export default function Guide() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchGuide(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchGuide(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     const follow = () => setOpen(anchor())
     window.addEventListener('hashchange', follow)
     return () => {
@@ -47,7 +50,7 @@ export default function Guide() {
   return (
     <main className="page guide">
       <PageHeader title="Mode d'emploi" lead="Que voulez-vous faire ?" />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && (
         <p>
           <a href="/sign-in">Connectez-vous</a> pour lire le guide.

@@ -1,50 +1,298 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 
 import { FILE_ACCEPT } from '../api'
 import Icon, { type IconName } from './Icon'
+import { usePhone } from './usePhone'
+
+type Way = 'camera' | 'photos' | 'document'
+
+const WAYS: Record<Way, { label: string; icon: IconName; hue: string }> = {
+  camera: { label: 'Appareil photo', icon: 'camera', hue: 'capital' },
+  photos: { label: 'Photos', icon: 'photo', hue: 'finances' },
+  document: { label: 'Document', icon: 'document', hue: 'signatures' },
+}
+
+const IMAGE = /^image\/|^\.(jpe?g|png|heic|heif)$/
+
+/** Les types acceptés, séparés en images et en documents : ils décident des boutons à montrer. */
+function split(accept: string) {
+  const types = accept.split(',').map((type) => type.trim())
+  const images = types.filter((type) => IMAGE.test(type))
+  // Sur un téléphone, les types seuls (« image/png ») ouvrent la galerie ; une extension, les
+  // fichiers.
+  const gallery = images.filter((type) => type.startsWith('image/'))
+  return {
+    images: (gallery.length > 0 ? gallery : images).join(','),
+    documents: types.filter((type) => !IMAGE.test(type)).join(','),
+  }
+}
 
 /**
- * Choisir une photo ou un fichier, sur ordinateur comme sur téléphone (où le système propose
- * l'appareil photo ou les fichiers). `onFiles` reçoit les fichiers choisis.
+ * Joindre un fichier, de la même façon partout dans Jini. Au téléphone : appareil photo, photos,
+ * document, selon ce que l'écran accepte. À l'ordinateur : un bouton, ou un fichier glissé dans le
+ * cadre. Le serveur garde ses propres contrôles (type réel, taille).
+ *
+ * `files` : ce qui est joint et partira avec le formulaire, montré avec « Remplacer » et
+ * « Retirer » ; `onFiles` reçoit alors la liste entière. Sans `files`, chaque choix part aussitôt.
  */
 export default function FileDrop({
   label = 'Joindre le justificatif',
   hint = 'Photo, PDF ou document, 20 Mo au plus',
+  joined,
   accept = FILE_ACCEPT,
-  icon = 'camera',
+  files,
+  multiple = false,
+  required = false,
   onFiles,
   busy = false,
   testId,
 }: {
   label?: string
   hint?: string
+  /** Phrase sous le titre une fois le fichier joint. */
+  joined?: string
   accept?: string
-  icon?: IconName
+  files?: File[]
+  multiple?: boolean
+  required?: boolean
   onFiles: (files: File[]) => void
   busy?: boolean
   testId: string
 }) {
-  const [names, setNames] = useState<string[]>([])
+  const phone = usePhone()
+  // « Remplacer », au téléphone : les mêmes boutons, pour ce fichier-là.
+  const [replacing, setReplacing] = useState<number | null>(null)
+  const [over, setOver] = useState(false)
+  const target = useRef<number | null>(null)
+  const any = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
+  const photos = useRef<HTMLInputElement>(null)
+  const documents = useRef<HTMLInputElement>(null)
+
+  const { images, documents: papers } = split(accept)
+  const ways: Way[] = [
+    ...(images ? (['camera', 'photos'] as const) : []),
+    ...(papers ? (['document'] as const) : []),
+  ]
+  const kept = files ?? []
+  const choosing = kept.length === 0 || (phone && replacing !== null)
+
+  function receive(chosen: File[]) {
+    const at = target.current
+    target.current = null
+    setReplacing(null)
+    if (chosen.length === 0 || busy) return
+    const added = multiple ? chosen : chosen.slice(0, 1)
+    if (!files) onFiles(added)
+    else if (at !== null) onFiles(kept.toSpliced(at, 1, ...added))
+    else onFiles(multiple ? [...kept, ...added] : added)
+  }
+
+  const pick = (input: typeof any) => input.current?.click()
+  function replace(at: number) {
+    target.current = at
+    if (phone) setReplacing(at)
+    else pick(any)
+  }
+
+  const input = (ref: typeof any, id: string, types: string, capture = false) => (
+    <input
+      ref={ref}
+      type="file"
+      hidden
+      multiple={multiple && !capture}
+      accept={types}
+      capture={capture ? 'environment' : undefined}
+      disabled={busy}
+      onChange={(event) => {
+        const chosen = [...(event.target.files ?? [])]
+        // Le même fichier, choisi de nouveau, doit compter.
+        event.target.value = ''
+        receive(chosen)
+      }}
+      data-testid={id}
+    />
+  )
+
+  const drag = {
+    onDragOver: (event: DragEvent) => {
+      if (!event.dataTransfer.types.includes('Files')) return
+      event.preventDefault()
+      setOver(true)
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false)
+    },
+    onDrop: (event: DragEvent) => {
+      event.preventDefault()
+      setOver(false)
+      receive([...event.dataTransfer.files])
+    },
+  }
+
   return (
-    <label className="file-drop">
-      <Icon name={icon} />
+    <div
+      className="file-drop"
+      role="group"
+      aria-label={label}
+      data-over={over || undefined}
+      data-joined={!choosing || undefined}
+      {...drag}
+    >
+      <p>
+        <strong>{busy ? 'Envoi en cours…' : choosing ? label : 'Fichier joint'}</strong>
+        <small>{choosing ? hint : joined}</small>
+      </p>
+      {choosing && phone && (
+        <div className="file-ways">
+          {ways.map((way) => (
+            <button
+              key={way}
+              type="button"
+              disabled={busy}
+              onClick={() => pick({ camera, photos, document: documents }[way])}
+              data-testid={`${testId}-${way}-button`}
+            >
+              <span className={`subject round hue-${WAYS[way].hue}`}>
+                <Icon name={WAYS[way].icon} />
+              </span>
+              {WAYS[way].label}
+            </button>
+          ))}
+        </div>
+      )}
+      {choosing && phone && replacing !== null && (
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            target.current = null
+            setReplacing(null)
+          }}
+        >
+          Garder ce fichier
+        </button>
+      )}
+      {choosing && !phone && (
+        <div className="file-choose">
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => pick(any)}
+            data-testid={`${testId}-button`}
+          >
+            Choisir un fichier
+          </button>
+          <span>ou déposez le fichier ici</span>
+        </div>
+      )}
+      {!choosing && (
+        <ul>
+          {kept.map((file, at) => (
+            <Joined
+              key={`${file.name} ${file.size} ${file.lastModified}`}
+              file={file}
+              onReplace={() => replace(at)}
+              onRemove={() => onFiles(kept.toSpliced(at, 1))}
+            />
+          ))}
+        </ul>
+      )}
+      {!choosing && multiple && (
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => replace(kept.length)}
+          data-testid={`${testId}-more`}
+        >
+          Ajouter un autre fichier
+        </button>
+      )}
+      {input(any, testId, accept)}
+      {input(camera, `${testId}-camera`, images, true)}
+      {input(photos, `${testId}-photos`, images)}
+      {input(documents, `${testId}-document`, papers)}
+      {required && <Missing empty={kept.length === 0} />}
+    </div>
+  )
+}
+
+/** Fichier obligatoire : le navigateur le dit au moment d'envoyer, comme pour un champ vide. */
+function Missing({ empty }: { empty: boolean }) {
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => field.current?.setCustomValidity(empty ? 'Choisissez un fichier.' : ''), [empty])
+  return (
+    <input
+      ref={field}
+      className="file-missing"
+      type="text"
+      inputMode="none"
+      tabIndex={-1}
+      aria-hidden
+    />
+  )
+}
+
+const KINDS: [RegExp, string][] = [
+  [/\.(jpe?g|png|heic|heif)$/i, 'photo'],
+  [/\.pdf$/i, 'PDF'],
+  [/\.docx$/i, 'Word'],
+  [/\.xlsx$/i, 'Excel'],
+]
+
+function weight(bytes: number): string {
+  const megabytes = bytes / 1_000_000
+  if (megabytes < 0.1) return `${Math.max(1, Math.round(bytes / 1000))} Ko`
+  return `${megabytes.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
+}
+
+function Joined({
+  file,
+  onReplace,
+  onRemove,
+}: {
+  file: File
+  onReplace: () => void
+  onRemove: () => void
+}) {
+  const picture = useRef<HTMLImageElement>(null)
+  // Une photo que le navigateur ne sait pas lire (HEIC) garde l'icône.
+  const [readable, setReadable] = useState(file.type.startsWith('image/'))
+  useEffect(() => {
+    if (!picture.current) return
+    const url = URL.createObjectURL(file)
+    picture.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  const kind = KINDS.find(([names]) => names.test(file.name))?.[1]
+  return (
+    <li data-testid="file-joined">
+      {readable ? (
+        <img ref={picture} alt="" onError={() => setReadable(false)} />
+      ) : (
+        <span className="subject round hue-signatures">
+          <Icon name="document" />
+        </span>
+      )}
       <span>
-        <strong>{busy ? 'Envoi en cours…' : label}</strong>
-        <small>{names.length > 0 ? names.join(', ') : hint}</small>
+        <strong>{file.name}</strong>
+        <small>{[weight(file.size), kind].filter(Boolean).join(' · ')}</small>
       </span>
-      <input
-        type="file"
-        multiple
-        accept={accept}
-        disabled={busy}
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? [])
-          if (files.length === 0) return
-          setNames(files.map((file) => file.name))
-          onFiles(files)
-        }}
-        data-testid={testId}
-      />
-    </label>
+      <Icon name="check" />
+      <span className="file-actions">
+        <button
+          type="button"
+          className="link-button"
+          onClick={onReplace}
+          data-testid="file-replace"
+        >
+          Remplacer
+        </button>
+        <button type="button" className="link-button" onClick={onRemove} data-testid="file-remove">
+          Retirer
+        </button>
+      </span>
+    </li>
   )
 }

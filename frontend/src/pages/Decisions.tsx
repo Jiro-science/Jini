@@ -40,6 +40,8 @@ import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; label: string }
 
@@ -174,7 +176,7 @@ export default function Decisions() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les décisions ne vous sont pas ouvertes.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -351,9 +353,7 @@ function RecordForm({
   })
   useEffect(() => {
     const controller = new AbortController()
-    fetchRightOptions(controller.signal)
-      .then(setOptions)
-      .catch(() => undefined)
+    show(() => fetchRightOptions(controller.signal), setOptions).catch(() => undefined)
     return () => controller.abort()
   }, [])
   const change = (index: number, patch: Partial<Appointment>) =>

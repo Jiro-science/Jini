@@ -16,6 +16,7 @@ import {
 import Dialog from '../components/Dialog'
 import DocumentReady from '../components/DocumentReady'
 import { DateField, FormFoot } from '../components/Fields'
+import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
@@ -23,6 +24,8 @@ import ReasonForm from '../components/ReasonForm'
 import { RecordRow } from '../components/Records'
 import { formatXaf } from '../format'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Modèles de documents (SPEC §6.H, ADR-0048) : un modèle est un fichier Word avec des champs.
 // Jini en fait un formulaire, le remplit et rend un PDF, à faire signer ou à ranger. Tant que le
@@ -62,14 +65,15 @@ export default function Templates() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchTemplates(controller.signal)
-      .then((list) => setState({ type: 'ready', list }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchTemplates(controller.signal),
+      (list) => setState({ type: 'ready', list }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -108,7 +112,7 @@ export default function Templates() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les modèles ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -293,13 +297,13 @@ function VersionForm({
   name?: string
   onSubmit: (file: File, name: string, why: string) => Promise<boolean>
 }) {
+  const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const file = data.get('file')
-    if (!(file instanceof File) || file.size === 0) return
+    if (!file) return
     setBusy(true)
     await onSubmit(file, String(data.get('name')), String(data.get('why')))
     setBusy(false)
@@ -320,11 +324,15 @@ function VersionForm({
           data-first
         />
       </label>
-      <label>
-        Fichier Word (.docx)
-        <input type="file" name="file" accept=".docx" required data-testid="template-file" />
-        <small>Les champs à remplir s'écrivent {'{{ nom_du_champ }}'}.</small>
-      </label>
+      <FileDrop
+        label="Fichier Word (.docx)"
+        hint="Les champs à remplir s'écrivent {{ nom_du_champ }}."
+        accept=".docx"
+        required
+        files={file ? [file] : []}
+        onFiles={([chosen]) => setFile(chosen ?? null)}
+        testId="template-file"
+      />
       <label>
         Pourquoi
         <input name="why" required minLength={3} maxLength={500} />

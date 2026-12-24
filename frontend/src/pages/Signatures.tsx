@@ -15,13 +15,15 @@ import Icon from '../components/Icon'
 import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { formatDay } from '../format'
-import { takeReadyDocument } from '../readyDocument'
+import { useReadyDocument } from '../readyDocument'
 import SendRoom from '../signing/SendRoom'
 import SignRoom from '../signing/SignRoom'
 import Help from '../components/Help'
 import { SIGNATURE_LABELS } from '../labels'
 import PageHeader from '../components/PageHeader'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Signature électronique (SPEC §6.H) : à signer, envoyées, et l'envoi d'un PDF à signer.
 // Signer exige une connexion récente (passkey) et le consentement au texte exact ; chaque étape
@@ -71,7 +73,7 @@ export default function Signatures() {
   const [failure, setFailure] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [signing, setSigning] = useState(false)
-  const [ready] = useState(takeReadyDocument)
+  const ready = useReadyDocument()
   // Partenariat à signer (§6.I) : la fiche passe à « signé » à la fin du scellement.
   const [partner] = useState(() => new URLSearchParams(window.location.search).get('partenaire'))
   const [sending, setSending] = useState(ready !== null || partner !== null)
@@ -86,15 +88,17 @@ export default function Signatures() {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      fetchSignatures(controller.signal),
-      fetchDirectory(controller.signal).catch(() => []),
-    ])
-      .then(([list, people]) => setState({ type: 'ready', list, people }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () =>
+        Promise.all([
+          fetchSignatures(controller.signal),
+          fetchDirectory(controller.signal).catch(() => []),
+        ]),
+      ([list, people]) => setState({ type: 'ready', list, people }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -149,7 +153,7 @@ export default function Signatures() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

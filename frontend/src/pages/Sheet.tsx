@@ -8,6 +8,8 @@ import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Fiche par associé (SPEC §6.B, D41) : capital souscrit, libéré, reste à libérer avec
 // échéance, part actuelle, mouvements, programmes financés et prêts. Sa propre fiche par
@@ -33,15 +35,16 @@ export default function Sheet() {
   useEffect(() => {
     const controller = new AbortController()
     const id = new URLSearchParams(window.location.search).get('id')
-    fetchSheet(id, controller.signal)
-      .then((sheet) => setState({ type: 'ready', sheet }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 404) setState({ type: 'missing' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchSheet(id, controller.signal),
+      (sheet) => setState({ type: 'ready', sheet }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 404) setState({ type: 'missing' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -63,7 +66,7 @@ export default function Sheet() {
           </a>
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'missing' && (
         <p data-testid="sheet-missing">

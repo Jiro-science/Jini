@@ -227,6 +227,8 @@ GUIDE: tuple[Section, ...] = (
                 "dans « Mon compte »."
             ),
             "Un reçu qui manque vous est rappelé.",
+            "Le reçu joint n'est pas le bon ? « Remplacer » ou « Retirer », avant d'envoyer.",
+            "Sur ordinateur, vous pouvez aussi déposer le fichier dans le cadre.",
             "Une erreur ? Tant que la dépense n'est pas validée, ouvrez-la, puis « Annuler ma "
             "dépense » en disant pourquoi. Elle reste visible, marquée « Annulée ».",
         ),

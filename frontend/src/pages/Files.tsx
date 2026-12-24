@@ -13,6 +13,8 @@ import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Mes justificatifs (#21, SPEC §4.7) : téléverser depuis l'ordinateur ou le téléphone (photo),
 // voir ses fichiers, les ouvrir par un lien temporaire à usage unique. Le serveur vérifie le type
@@ -59,12 +61,13 @@ export default function Files() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchMyFiles(controller.signal)
-      .then((files) => setState({ type: 'ready', files }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchMyFiles(controller.signal),
+      (files) => setState({ type: 'ready', files }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -105,7 +108,7 @@ export default function Files() {
         help={<Help section="justificatifs" />}
         lead="Les reçus et documents que vous avez joints dans Jini. Vous seul voyez cette liste."
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {state.type === 'ready' && (
@@ -114,6 +117,7 @@ export default function Files() {
             label="Ajouter un fichier"
             hint="Photo, PDF, Word ou Excel, 20 Mo au plus"
             busy={busy}
+            multiple
             onFiles={(files) => void upload(files)}
             testId="file-input"
           />

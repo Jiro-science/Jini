@@ -16,6 +16,8 @@ import PageHeader from '../components/PageHeader'
 import { Variation } from '../components/Totals'
 import { formatDay, formatXaf, latestFirst } from '../format'
 import TodoList from './Todo'
+import { show } from '../memory'
+import { go } from '../navigation'
 
 // Accueil (SPEC §4.8) : d'abord ce qui attend la personne, puis un tableau de bord court, limité
 // à ce que ses droits ouvrent. Hors session, une simple porte d'entrée.
@@ -154,9 +156,7 @@ function useReport(allowed: boolean, today: Date): MonthlyReport | null {
     if (!allowed) return
     const controller = new AbortController()
     const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`
-    fetchMonthlyReport(month, controller.signal)
-      .then(setReport)
-      .catch(() => undefined)
+    show(() => fetchMonthlyReport(month, controller.signal), setReport).catch(() => undefined)
     return () => controller.abort()
   }, [allowed, today])
   return report
@@ -167,9 +167,10 @@ function useExpenses(allowed: boolean): ExpenseItem[] | null {
   useEffect(() => {
     if (!allowed) return
     const controller = new AbortController()
-    fetchExpenses(controller.signal)
-      .then((view) => setExpenses(view.expenses))
-      .catch(() => undefined)
+    show(
+      () => fetchExpenses(controller.signal),
+      (view) => setExpenses(view.expenses),
+    ).catch(() => undefined)
     return () => controller.abort()
   }, [allowed])
   return expenses
@@ -238,7 +239,7 @@ function Figures({
           icon="clock"
           tone="attente"
           label="Dépenses à valider"
-          onOpen={() => window.location.assign('/expenses#decide')}
+          onOpen={() => go('/expenses#decide')}
           value={String(toDecide.length)}
           note={total(toDecide)}
         />
@@ -251,7 +252,7 @@ function Figures({
           value={String(late.length)}
           note={total(late)}
           testId="home-late"
-          onOpen={() => window.location.assign('/expenses#late')}
+          onOpen={() => go('/expenses#late')}
         />
       )}
     </div>

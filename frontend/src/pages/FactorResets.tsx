@@ -13,6 +13,8 @@ import NewItem from '../components/NewItem'
 import PageHeader from '../components/PageHeader'
 import { formatDay } from '../format'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Débloquer une personne qui a perdu toutes ses passkeys (ADR-0052, porteur 22/12/2026) : le
 // Président ou un fondateur vérifie son identité en face à face ou en visio, puis la débloque en
@@ -45,12 +47,13 @@ export default function FactorResets() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchFactorResets(controller.signal)
-      .then((list) => setState({ type: 'ready', list }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(unavailable(error))
-      })
+    show(
+      () => fetchFactorResets(controller.signal),
+      (list) => setState({ type: 'ready', list }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(unavailable(error))
+    })
     return () => controller.abort()
   }, [])
 
@@ -81,7 +84,7 @@ export default function FactorResets() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Cette page ne vous est pas ouverte.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

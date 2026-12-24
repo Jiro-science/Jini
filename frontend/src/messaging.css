@@ -988,8 +988,9 @@ label.check > span > small {
   font-size: 1.7rem;
 }
 
-.logo-choice .actions {
-  margin: 0;
+.logo-choice .file-drop {
+  flex: 1;
+  min-width: 0;
 }
 
 .participants li {
@@ -2396,46 +2397,10 @@ a.message-card:hover {
   min-width: 0;
 }
 
-.form .logo-pick:not(.check, .file-drop) {
-  position: relative;
-  display: block;
+.team-name > .team-logo {
   flex: none;
   width: 3.4rem;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.logo-pick .team-logo {
-  width: 3.4rem;
   height: 3.4rem;
-}
-
-.logo-pick:focus-within .team-logo {
-  outline: 2px solid var(--primaire);
-  outline-offset: 2px;
-}
-
-.logo-camera {
-  position: absolute;
-  right: -0.4rem;
-  bottom: -0.4rem;
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 1px solid var(--ligne);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--discret);
-}
-
-.logo-camera .icon {
-  width: 0.9rem;
-  height: 0.9rem;
 }
 
 /* Le bleu nuit reste visible en mode sombre. */

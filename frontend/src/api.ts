@@ -3,6 +3,8 @@
 // modifiantes dans l'en-tête X-CSRF-Token.
 
 import { call } from './busy'
+import { forget, keep, memoryAge, recalled } from './memory'
+import { leaveAccount } from './session'
 
 export type Account = {
   // Prénom de la personne connectée ; null sans fiche d'annuaire.
@@ -40,10 +42,7 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 export async function fetchAccount(signal?: AbortSignal): Promise<Account> {
-  const response = await call('/api/me', { signal, credentials: 'same-origin' })
-  if (response.status === 401) throw new NotSignedInError()
-  if (!response.ok) throw new Error('Réponse inattendue')
-  return asAccount(await response.json())
+  return asAccount(await getJson('/api/me', signal))
 }
 
 /** Relève à nouveau ses passkeys dans Zitadel, après en avoir ajouté une (ADR-0023). */
@@ -111,6 +110,7 @@ export async function signOut(): Promise<string> {
     headers: { 'X-CSRF-Token': await fetchCsrfToken() },
   })
   if (!response.ok) throw new Error('Déconnexion impossible')
+  leaveAccount()
   const body: unknown = await response.json()
   if (!isObject(body) || typeof body.logout_url !== 'string') {
     throw new Error('Réponse inattendue')
@@ -153,10 +153,18 @@ export function unavailable(error: unknown): { type: 'signed-out' | 'forbidden' 
 }
 
 async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
+  const known = recalled(path)
+  if (known) return known.body
+  const asked = memoryAge()
   const response = await call(path, { signal, credentials: 'same-origin' })
-  if (response.status === 401) throw new NotSignedInError()
+  if (response.status === 401) {
+    forget()
+    throw new NotSignedInError()
+  }
   if (!response.ok) throw new ApiError(response.status, null)
-  return response.json()
+  const body: unknown = await response.json()
+  keep(path, body, asked)
+  return body
 }
 
 /** Émis après chaque action enregistrée par le serveur : les compteurs se relisent. */
@@ -202,6 +210,8 @@ async function sendOnce(
     body: JSON.stringify(body),
   })
   if (!response.ok) throw await refusal(response)
+  // Avant la relecture qui suit : aucune page ne remontre un chiffre d'avant.
+  forget()
   const payload: unknown = await response.json().catch(() => null)
   window.dispatchEvent(new Event(CHANGE_EVENT))
   return payload

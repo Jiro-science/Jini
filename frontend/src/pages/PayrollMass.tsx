@@ -7,6 +7,8 @@ import { MonthPicker } from '../components/Period'
 import { formatMonth, formatXaf, isoToday, monthAfter } from '../format'
 import { COMPANY_START } from '../months'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Masse salariale (porteur, 22/12/2026) : la direction, la finance et les fondateurs. Le total
 // et chaque pôle, même d'une personne ; jamais de nom ni de poste. « Autres pôles » : les
@@ -25,14 +27,15 @@ export default function PayrollMassPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchPayrollMass(period, controller.signal)
-      .then((mass) => setState({ type: 'ready', mass }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchPayrollMass(period, controller.signal),
+      (mass) => setState({ type: 'ready', mass }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [period])
 
@@ -53,7 +56,7 @@ export default function PayrollMassPage() {
           />
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && (
         <p role="alert">La masse salariale ne vous est pas ouverte.</p>

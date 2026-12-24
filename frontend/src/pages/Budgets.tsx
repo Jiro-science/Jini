@@ -24,6 +24,8 @@ import { Facts } from '../components/Totals'
 import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
 import { daysIn } from '../months'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Budgets mensuels par pôle (SPEC §6.C) : budget et dépenses approuvées, d'un mois ou de tous,
 // avec une alerte à 80 % puis au dépassement. La finance et le Président fixent les budgets ; un
@@ -112,10 +114,11 @@ export default function Budgets() {
       else setState({ type: 'error' })
     }
     if (month)
-      fetchBudgets(`${month}-01`, controller.signal)
-        .then((view) => setState({ type: 'ready', view }))
-        .catch(refused)
-    else fetchBudgetHistory(controller.signal).then(setPast).catch(refused)
+      show(
+        () => fetchBudgets(`${month}-01`, controller.signal),
+        (view) => setState({ type: 'ready', view }),
+      ).catch(refused)
+    else show(() => fetchBudgetHistory(controller.signal), setPast).catch(refused)
     return () => controller.abort()
   }, [month, version])
 
@@ -156,7 +159,7 @@ export default function Budgets() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les budgets ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
@@ -210,9 +213,9 @@ function Consumption({
 }) {
   const [chosen, setChosen] = useState('all')
   const [every, setEvery] = useState(false)
-  if (!month && !past) return <p role="status">Chargement…</p>
+  if (!month && !past) return <Waiting />
   // Le mois demandé arrive : les chiffres du précédent ne portent pas son nom.
-  if (month && !view.month.startsWith(month)) return <p role="status">Chargement…</p>
+  if (month && !view.month.startsWith(month)) return <Waiting />
   const rows = ranked(
     month
       ? view.lines.map((l) => ({
