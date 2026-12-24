@@ -10,12 +10,14 @@ from http.cookies import SimpleCookie
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
 from joserfc import jwt
 from sqlalchemy import Engine, text
 
 from jini.audit.verify import verify_chain
+from jini.identity.oidc import OidcProvider
 
 from .fake_oidc_provider import CLIENT_ID, ISSUER, FakeOidcProvider, other_key
 from .login_support import (
@@ -221,6 +223,31 @@ def test_error_returned_by_zitadel(client: TestClient) -> None:
     response = client.get("/api/auth/callback", params={"error": "access_denied", "state": state})
 
     assert response.headers["location"] == "/sign-in?error=1"
+
+
+def test_an_unreachable_zitadel_never_shows_an_error_page_nor_keeps_a_session(
+    application: Any, client: TestClient, idp: FakeOidcProvider, create_user: Callable[..., str]
+) -> None:
+    """Essais du 24/12/2026 : Jini redémarre pendant que Zitadel est en panne."""
+
+    def down(_request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("injoignable")
+
+    token = _signed_in(client, idp, create_user())
+    old_cookie = client.cookies.get(COOKIE_SESSION)
+    settings = application.state.settings
+    application.state.oidc_provider = OidcProvider(settings, httpx.MockTransport(down))
+
+    refused = client.get("/api/auth/login")
+    assert refused.status_code == 302
+    assert refused.headers["location"] == "/sign-in?error=1"
+
+    # La déconnexion ferme la session de Jini quand même.
+    left = client.post("/api/auth/logout", headers={"X-CSRF-Token": token})
+    assert left.status_code == 200
+    assert left.json()["logout_url"] == f"{APP_URL}/"
+    client.cookies.set(COOKIE_SESSION, old_cookie or "")
+    assert client.get("/api/me").status_code == 401
 
 
 TAMPERINGS: dict[str, dict[str, Any]] = {

@@ -17,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg.errors import UniqueViolation
 from sqlalchemy.exc import IntegrityError
+from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from jini.capital.amounts import AmountTooSmallError
@@ -57,6 +58,10 @@ class RequestHandling:
 
         try:
             await self.app(scope, receive, send_tracked)
+        except ClientDisconnect:
+            # La personne a perdu le réseau ou fermé la page : personne à qui répondre, et rien
+            # d'anormal côté serveur (499, convention de nginx).
+            status = 499
         except Exception:
             logger.exception("Erreur inattendue", extra={"request_id": identifier})
             if response_started:
