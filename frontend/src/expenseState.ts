@@ -55,7 +55,7 @@ export function expenseFailure(error: unknown): string {
     if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
     if (error.code === 'category_exists') return 'Cette catégorie existe déjà.'
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.code === 'expense_paid_on_future')
       return 'La date de paiement ne peut pas être dans le futur.'
     if (error.code === 'expense_cancelled_refused')

@@ -34,7 +34,7 @@ import Waiting from '../components/Waiting'
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Valider un modèle est une action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.code?.startsWith('template_') && error.reason) return error.reason
     if (error.code === 'conversion_unavailable' || error.code === 'conversion_failed')
       return 'La mise en PDF ne répond pas. Réessayez dans un instant.'

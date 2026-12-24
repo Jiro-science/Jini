@@ -70,7 +70,14 @@ def test_the_tech_admin_gets_no_business_permission(
     client, csrf = team.as_(admin)
     # Ses propres conversations ne sont pas un accès métier ; test_messaging.py vérifie qu'il ne lit
     # celles de personne d'autre.
-    own = {Permission.EMPLOYEES_REGISTER, Permission.MESSAGING_USE}
+    own = {
+        Permission.EMPLOYEES_REGISTER,
+        Permission.MESSAGING_USE,
+        # ADR-0062 ; test_tech_admin.py vérifie leurs limites.
+        Permission.ACCOUNTS_SUPPORT,
+        Permission.TEAMS_ADMINISTER,
+        Permission.SETTINGS_TECHNICAL,
+    }
     allowed = {str(p) for p in BASE_PERMISSIONS | own}
     escalations = [
         (method, path, status)

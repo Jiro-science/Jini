@@ -138,7 +138,7 @@ def test_confirmation_needs_csrf_and_recent_authentication(
     csrf = _login(client, idp, clock, seeded.sub(0))
     assert _confirm(client, {}, seeded.outcome.run_id).status_code == 403
 
-    clock.advance(minutes=10)
+    clock.advance(minutes=16)
     response = _confirm(client, csrf, seeded.outcome.run_id)
     assert response.status_code == 403 and _code(response) == "reauthentication_required"
 

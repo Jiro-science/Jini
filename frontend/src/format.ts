@@ -70,6 +70,11 @@ export function monthName(period: string): string {
   return formatMonth(period).replace(/ \d+$/, '').toLowerCase()
 }
 
+/** « d'Arnaud », « d'avril », « de Rachelle » : l'élision devant une voyelle ou un h de prénom. */
+export function of(name: string): string {
+  return /^[aeiouh]/i.test(name.normalize('NFD')) ? `d'${name}` : `de ${name}`
+}
+
 /** De la plus récente à la plus ancienne, à la date de la dépense. */
 export function latestFirst<T extends { spent_on: string }>(rows: T[]): T[] {
   return rows.toSorted((a, b) => b.spent_on.localeCompare(a.spent_on))

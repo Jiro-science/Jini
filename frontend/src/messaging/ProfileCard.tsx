@@ -8,6 +8,7 @@ import { failureOf } from './failure'
 import { fullName, statusOf } from './names'
 import { Face } from './people'
 import Waiting from '../components/Waiting'
+import { of } from '../format'
 
 /** Carte de profil : rien de plus que l'annuaire, et ce que nous avons en commun ici. */
 export default function ProfileCard({
@@ -51,7 +52,7 @@ export default function ProfileCard({
   ]
 
   return (
-    <Dialog label={`Fiche de ${fullName(person)}`} onClose={onClose} testId="person-card">
+    <Dialog label={`Fiche ${of(fullName(person))}`} onClose={onClose} testId="person-card">
       <div className="form person-card">
         <header>
           <Face person={person} online={online} />

@@ -16,7 +16,7 @@ l'ID token gardés dans la session :
 - un rôle sensible qui n'a pas encore deux passkeys enregistrées (D19, ADR-0023), ou dont le
   nombre est inconnu, ne garde aussi que les permissions de base : 403 `second_passkey_required` ;
 - une action sensible (`requires(..., recent_auth=True)`) exige une authentification avec second
-  facteur (`mfa` dans `amr`) datant de moins de 5 minutes (`auth_time`) : 403
+  facteur (`mfa` dans `amr`) datant de moins de 15 minutes (`auth_time`) : 403
   `reauthentication_required` sinon.
 """
 
@@ -151,6 +151,22 @@ class Permission(StrEnum):
     # qui elle écrit et ce qu'elle lit. Pas une permission de base : un rôle sensible sans
     # passkey n'ouvre pas ses conversations.
     MESSAGING_USE = "messaging.use"
+    # Administrateur technique (ADR-0062) : aider les comptes, tenir les équipes communes manuelles
+    # sans les lire, et les deux réglages techniques. Jamais accordés à un autre rôle.
+    ACCOUNTS_SUPPORT = "accounts.support"
+    TEAMS_ADMINISTER = "messaging.teams_administer"
+    SETTINGS_TECHNICAL = "settings.technical"
+
+
+# Droits propres à l'administrateur technique, hors du réglage des droits par rôle.
+TECHNICAL_PERMISSIONS: frozenset[Permission] = frozenset(
+    {
+        Permission.EMPLOYEES_REGISTER,
+        Permission.ACCOUNTS_SUPPORT,
+        Permission.TEAMS_ADMINISTER,
+        Permission.SETTINGS_TECHNICAL,
+    }
+)
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -302,8 +318,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.COMMITMENTS_LIST,
         }
     ),
-    # Aucun accès métier (SPEC §3.2) : inscrire les employés, et ses propres conversations.
-    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER, Permission.MESSAGING_USE}),
+    # Aucun accès métier (SPEC §3.2) : ce qui est technique, et ses propres conversations.
+    Function.TECH_ADMIN: TECHNICAL_PERMISSIONS | {Permission.MESSAGING_USE},
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
     Capacity.FOUNDER: frozenset(
         {
@@ -440,6 +456,10 @@ def permissions_for(roles: Roles) -> frozenset[Permission]:
 def _sensitive(roles: Roles) -> bool:
     held: set[Function | Capacity] = {*roles.functions, *roles.capacities}
     return bool(held & SENSITIVE_ROLES)
+
+
+def holds_sensitive_role(db: Session, user_id: uuid.UUID, at: datetime) -> bool:
+    return _sensitive(roles_of(db, user_id, at))
 
 
 # Comptes de test en local seulement (`Settings.passkeys_waived`), fixé au démarrage de l'API.

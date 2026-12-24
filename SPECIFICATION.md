@@ -99,7 +99,7 @@ Une personne cumule des **qualités** (liées au capital) et des **fonctions** (
 | **Finance** | Dépenses, recettes, relevés, budgets, postes et rémunérations, fiches contrat et fiches de paie, registre du capital et justificatifs, RIB des employés (D47) | Proposer et valider les mouvements de capital (D21, D22) ; inscrire les décisions du registre, confirmées ensuite par le Président (ADR-0017) ; valider des dépenses en recours (D23) ; payer, marquer payé, importer le relevé, rapprocher, saisir les recettes ; préparer la paie ; traiter les signalements sur les dépenses (D39) ; proposer les corrections après clôture (D32) |
 | **Responsable de pôle** | Dépenses et budget **de son pôle**, objectifs visibles | Valider ou refuser (avec motif) les dépenses de son pôle, sauf les siennes |
 | **Employé** | **Ses propres** dépenses, ses fiches de paie, objectifs visibles selon confidentialité, ses documents et actions | Saisir ses dépenses et notes de frais, signer, réaliser ses actions assignées, signaler une anomalie sur ce qu'il voit |
-| **Administrateur technique** | Comptes, rôles, paramètres techniques | Inscrire des employés à la demande du Président ; aucun rôle dans les pouvoirs et qualités (ADR-0017) ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
+| **Administrateur technique** | État technique des comptes (dernière connexion, passkeys, invitation en attente), nom et membres des équipes communes manuelles, deux réglages techniques (taille des fichiers, durée d'un lien d'inscription) | Inscrire un employé sans pouvoir, changer le pôle d'un employé qu'il a inscrit, renvoyer une invitation jamais utilisée ; créer, renommer, fermer les équipes communes manuelles, tenir leurs membres et propriétaires **sans lire leurs messages ni s'y ajouter** ; changer ses deux réglages ; Président et fondateurs prévenus (ADR-0062) ; aucun rôle dans les pouvoirs et qualités (ADR-0017) ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
 
 ### 3.3 Salaires [VALIDÉ]
 - **Jamais nominatifs** dans les vues partagées.
@@ -114,7 +114,7 @@ Jini **ne gère pas le recrutement** : le Président (plus tard la fonction RH) 
 | **Initialisation** (une seule fois) | Commande à usage unique, à partir d'un fichier relu par le Président et au moins un fondateur : premiers comptes, qualités et fonctions (dont la fonction finance, D30) | Entièrement tracée et ancrée, puis désactivée définitivement (D34) ; les droits restent **en attente** jusqu'à la confirmation, dans Jini, du Président et d'un fondateur (deux personnes différentes) ; une contestation motivée la bloque et permet une nouvelle initialisation (ADR-0022) |
 | **Fondateur ou associé connu** | Listé dans le fichier d'initialisation ; invitation par mail ; la personne active elle-même son compte (**une passkey**, d'autres au choix, mot de passe facultatif) | D52, ADR-0024, ADR-0050 |
 | **Fondateur ou associé non listé** | S'inscrit via un **lien d'inscription à durée limitée** partagé par le Président ; le compte n'a **aucun droit** et reste en attente ; rattaché ensuite à sa ligne d'actionnaire, la qualité découle d'une décision du registre (§5.4) | D52 ; inscriptions en double ou inconnues signalées et rejetées avec motif |
-| **Employé sans pouvoir** | Inscrit par l'administrateur technique à la demande du Président (ou de la fonction RH) ; invitation par mail ; rattachement à un pôle | Tracé ; pas de double validation ni de délai d'opposition |
+| **Employé sans pouvoir** | Inscrit directement par l'administrateur technique, Président et fondateurs prévenus (ADR-0062) ; invitation par mail ; rattachement à un pôle | Tracé ; pas de double validation ni de délai d'opposition |
 | **Pouvoir ou qualité** | Découle d'une décision votée hors de Jini, inscrite au registre (§5.4) | Inscrite par le Président (effet immédiat) ou par la finance (confirmée par le Président) ; trace chaînée, ancrage |
 
 Pas d'inscription libre en dehors du lien à durée limitée. La désactivation d'un compte se fait dans Zitadel **et** dans l'application.
@@ -262,7 +262,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 
 | Opération | Inscription | Confirmation | Délai d'opposition | Ancrage |
 |---|---|---|---|---|
-| Inscription d'un employé sans pouvoir | Administrateur technique (à la demande du Président ou de la fonction RH) | — | — | — |
+| Inscription d'un employé sans pouvoir | Administrateur technique (Président et fondateurs prévenus, ADR-0062) | — | — | — |
 | **Nomination ou fin de la présidence** (`president`) | Un **fondateur**, y compris pour lui-même, avec le procès-verbal | Un **autre fondateur** | Non | Immédiat |
 | Décision qui nomme ou met fin à une autre fonction (`finance`, `department_head`, `general_manager`) ou qui attribue une qualité (fondateur, associé, dont le rattachement d'un compte inscrit par lien), inscrite par le **Président** | `president`, avec le procès-verbal | Aucune : **effet immédiat** | Non | Immédiat |
 | La même décision, inscrite par la **finance** | `finance`, avec le procès-verbal | `president` | Non | Immédiat |
@@ -552,6 +552,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 
 **Confidentialité**
 - Une conversation privée ou de groupe n'est lisible que de ses participants, ni du Président ni de l'administrateur technique (RG-39).
+- L'administrateur technique tient les équipes communes **manuelles** (nom, membres, propriétaires, fermeture) sans en être membre, sans voir ni canal ni message, et ne s'y ajoute jamais lui-même ; les propriétaires sont prévenus de chaque ajout. Ni équipe automatique, ni équipe de pôle, ni « Toute l'entreprise » (ADR-0062).
 - Texte **chiffré dans la base**, clé hors de la base et au coffre de secours. Limite assumée : cela ne protège pas d'une personne qui contrôle le serveur en marche.
 - **Signaler un message** : ce message et les quelques messages autour sont transmis au Président, ou à un fondateur si le Président est concerné ; signalement et lecture audités (RG-41). Les textes remplacés par une correction dans les 30 jours d'avant le signalement sont transmis avec ces messages.
 - **Groupe quitté** : pendant 30 jours, la personne relit les seuls messages du temps où elle y était et peut les signaler ; rien d'après son départ, aucune écriture.
@@ -626,8 +627,8 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Nouveau délai d'opposition après une levée (§5.2) | **3 jours**, 1 jour au moins ; fondateurs notifiés de tout changement (porteur, 24/12/2026, ADR-0057, ADR-0058) |
 | Délai de clôture | Fin du mois M+1 |
 | Taille maximale des fichiers | **20 Mo** (porteur, 15 novembre 2026) |
-| Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
-| Fin de session après inactivité | 30 minutes (validé le 9 novembre 2026) |
+| Durée de validité de la ré-authentification | 15 minutes (porteur, 24/12/2026, ADR-0062) |
+| Fin de session après inactivité | 2 heures pour un rôle sensible (fondateur, Président, finance, administrateur technique), 8 heures pour les autres ; prévenu 2 minutes avant (porteur, 24/12/2026, ADR-0062) |
 | Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |
 | Conservation des messages (§6.L) | Sans limite par défaut ; durée réglable plus tard (porteur, 22/12/2026, ADR-0053) |
 | Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
@@ -719,6 +720,8 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-53 | Le délai d'opposition après une levée ne descend jamais sous 1 jour. Chaque changement est notifié aux fondateurs, avec le pourquoi à lire dans Jini. | ADR-0057, ADR-0058, porteur (24/12/2026) |
 | RG-54 | Des actions déjà comprises dans une cession en cours ne peuvent pas être cédées une seconde fois. | ADR-0058, porteur (24/12/2026) |
 | RG-55 | Un bandeau est publié dans un canal par ses propriétaires, dans un groupe par tout membre, jamais dans une conversation à deux. Un seul à la fois ; le remplacer ou le retirer ne supprime rien. | ADR-0060, porteur (24/12/2026) |
+| RG-56 | Une dépense se valide ou se refuse depuis « À faire pour moi » ; les autres familles s'ouvrent d'abord. | ADR-0062, porteur (24/12/2026) |
+| RG-57 | Plusieurs dépenses se valident d'un seul geste, seulement sous le seuil de double validation ; chacune passe par sa règle et garde sa propre trace ; un refus n'arrête pas les autres. | ADR-0062, porteur (24/12/2026) |
 
 ---
 

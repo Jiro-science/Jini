@@ -11,6 +11,7 @@ from jini.policies.expenses import (
     ExpenseStatus,
     first_validators,
     may_decide,
+    may_decide_together,
     may_withdraw,
     payment_status,
     second_validators,
@@ -69,6 +70,26 @@ def test_second_validators(expense: Expense, circuit: Circuit, expected: set[uui
 )
 def test_status(expense: Expense, threshold: Decimal | None, expected: ExpenseStatus) -> None:
     assert status(expense, FULL, threshold) is expected
+
+
+@pytest.mark.parametrize(
+    ("actor", "expense", "threshold", "allowed"),
+    [
+        (HEAD, Expense(EMP, SMALL), T, True),
+        (HEAD, Expense(EMP, T), T, True),  # au seuil : une seule validation
+        (HEAD, Expense(EMP, BIG), T, False),  # au-dessus : une par une
+        (PRES, Expense(EMP, BIG, (HEAD,)), T, False),
+        (HEAD, Expense(EMP, SMALL), None, False),  # seuil non fixé
+        (HEAD, Expense(HEAD, SMALL), T, False),  # jamais la sienne
+        (PRES, Expense(EMP, SMALL), T, False),
+        (HEAD, Expense(EMP, SMALL, (HEAD,)), T, False),
+    ],
+)
+def test_validating_several_at_once(
+    actor: uuid.UUID, expense: Expense, threshold: Decimal | None, allowed: bool
+) -> None:
+    """ADR-0062."""
+    assert may_decide_together(actor, expense, FULL, threshold).allowed is allowed
 
 
 def test_blocked_when_nobody_is_eligible() -> None:

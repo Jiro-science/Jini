@@ -182,7 +182,7 @@ def test_role_without_permission_stays_forbidden_with_passkey(
     assert _code(response) is None
 
 
-# --- Ré-authentification récente avec second facteur (SPEC §7.2 : 5 minutes) ---
+# --- Ré-authentification récente avec second facteur (SPEC §7.2 : 15 minutes) ---
 
 
 @pytest.fixture
@@ -199,8 +199,8 @@ def president(
 
 @pytest.mark.parametrize(
     ("minutes_later", "granted"),
-    [(0, True), (4.9, True), (5.1, False), (20, False)],
-    ids=["tout-de-suite", "avant-5-minutes", "apres-5-minutes", "bien-apres"],
+    [(0, True), (14.9, True), (15.1, False), (30, False)],
+    ids=["tout-de-suite", "avant-15-minutes", "apres-15-minutes", "bien-apres"],
 )
 def test_sensitive_action_requires_recent_authentication(
     guarded_client: TestClient,
@@ -264,7 +264,7 @@ def test_reauthentication_opens_sensitive_action_again(
         president,
         claims={"amr": PASSKEY, "auth_time": int(clock.now.timestamp())},
     )
-    clock.advance(minutes=10)
+    clock.advance(minutes=16)
     assert guarded_client.get("/api/test/sensitive").status_code == 403
 
     _signed_in(

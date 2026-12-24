@@ -14,7 +14,7 @@ const OPERATOR = { airtel: 'Airtel Money', moov: 'Moov Money' } as const
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.status === 422)
       return 'Vérifiez : RIB de 23 caractères, ou numéro +241 suivi de 8 ou 9 chiffres.'
   }

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 
+import Accounts from '../components/Accounts'
 import Avatar from '../components/Avatar'
 import DepartureForm from '../components/DepartureForm'
 import FilteredList from '../components/FilteredList'
+import KeptTeams from '../components/KeptTeams'
 import NewItem from '../components/NewItem'
 import { EmployeeForm, SignupLinkForm } from '../components/PeopleForms'
 import OrgChart from '../components/OrgChart'
@@ -23,7 +25,13 @@ import Waiting from '../components/Waiting'
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; people: Person[]; departments: Department[]; may: readonly string[] }
+  | {
+      type: 'ready'
+      people: Person[]
+      departments: Department[]
+      may: readonly string[]
+      me: string
+    }
   | { type: 'signed-out' }
   | { type: 'error' }
 
@@ -44,7 +52,13 @@ export default function Directory() {
           fetchAccount(controller.signal).catch(() => null),
         ]),
       ([people, departments, account]) =>
-        setState({ type: 'ready', people, departments, may: account?.permissions ?? [] }),
+        setState({
+          type: 'ready',
+          people,
+          departments,
+          may: account?.permissions ?? [],
+          me: account?.user_id ?? '',
+        }),
     ).catch((error: unknown) => {
       if (controller.signal.aborted) return
       setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
@@ -93,6 +107,10 @@ export default function Directory() {
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>
       )}
       {state.type === 'ready' && <Content people={state.people} departments={state.departments} />}
+      {state.type === 'ready' && state.may.includes('accounts.support') && <Accounts />}
+      {state.type === 'ready' && state.may.includes('messaging.teams_administer') && (
+        <KeptTeams me={state.me} />
+      )}
     </main>
   )
 }

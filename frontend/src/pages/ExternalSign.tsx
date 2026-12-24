@@ -9,6 +9,7 @@ import {
 import Gate from '../components/Gate'
 import { SIGNATURE_LABELS } from '../labels'
 import SignRoom from '../signing/SignRoom'
+import { of } from '../format'
 
 // Signataire externe (SPEC §6.H), sans compte : son lien personnel ouvre cette page. Il lit le
 // document, reçoit un code à usage unique par mail, consent au texte exact, puis signe ou refuse
@@ -114,7 +115,7 @@ export default function ExternalSign({ token }: { token: string }) {
       {view && (
         <section className="gate-body" data-testid="external-request">
           <p>
-            Demande de {view.sender}, adressée à {view.signer}.{' '}
+            Demande {of(view.sender)}, adressée à {view.signer}.{' '}
             <span className="pill">{SIGNATURE_LABELS[view.my_status] ?? view.my_status}</span>
           </p>
           {view.message && <p>{view.message}</p>}

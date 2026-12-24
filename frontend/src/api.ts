@@ -3,6 +3,7 @@
 // modifiantes dans l'en-tête X-CSRF-Token.
 
 import { call } from './busy'
+import { confirmIdentity } from './identity'
 import { forget, keep, memoryAge, recalled } from './memory'
 import { leaveAccount } from './session'
 
@@ -99,6 +100,32 @@ export async function fetchCsrfToken(): Promise<string> {
   return body.csrf_token
 }
 
+const PASSIVE = { 'X-Jini-Passive': '1' }
+
+/** Quand la session se fermera, sans la prolonger (`awake` : la personne est là, elle repart pour la
+ * durée entière). Null : elle est fermée. */
+export async function sessionEnd(
+  awake = false,
+): Promise<{ closesAt: number; expiresAt: number } | null> {
+  const response = await call('/api/auth/session', {
+    credentials: 'same-origin',
+    headers: awake ? {} : PASSIVE,
+  })
+  if (response.status === 401) return null
+  const body: unknown = await response.json()
+  if (!isObject(body) || typeof body.closes_at !== 'string' || typeof body.expires_at !== 'string')
+    throw new Error('Réponse inattendue')
+  return { closesAt: Date.parse(body.closes_at), expiresAt: Date.parse(body.expires_at) }
+}
+
+/** Qui est connecté en ce moment, et depuis quand, sans prolonger la session. */
+export async function whoIsHere(): Promise<{ user: string; since: string } | null> {
+  const response = await call('/api/me', { credentials: 'same-origin', headers: PASSIVE })
+  if (!response.ok) return null
+  const account = asAccount(await response.json())
+  return { user: account.user_id, since: account.connected_at }
+}
+
 /** Ferme la session Jini, puis renvoie l'adresse de déconnexion de Zitadel. */
 export async function signOut(): Promise<string> {
   // Plus de notification sur un appareil dont on se déconnecte ; un échec n'empêche pas de partir.
@@ -170,9 +197,19 @@ async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
 /** Émis après chaque action enregistrée par le serveur : les compteurs se relisent. */
 export const CHANGE_EVENT = 'jini:change'
 
-/** Émis quand une action sensible demande une connexion récente : `Reconnect` propose de se
- * reconnecter. */
-export const REAUTHENTICATION_EVENT = 'jini:reauthentication'
+/** Envoie ; si le serveur veut d'abord savoir que c'est bien la personne, le lui demande puis renvoie
+ * la même chose, une seule fois. Refusée avant tout traitement, la première n'a rien enregistré. */
+async function sensitive(send: () => Promise<Response>): Promise<Response> {
+  const response = await send()
+  if (response.status !== 403) return response
+  const payload: unknown = await response
+    .clone()
+    .json()
+    .catch(() => null)
+  const detail = isObject(payload) ? payload.detail : null
+  if (!isObject(detail) || detail.code !== 'reauthentication_required') return response
+  return (await confirmIdentity()) ? send() : response
+}
 
 /** L'erreur à lever pour une réponse refusée, avec le code et la phrase du serveur. */
 async function refusal(response: Response): Promise<Error> {
@@ -181,7 +218,6 @@ async function refusal(response: Response): Promise<Error> {
   const detail = isObject(payload) ? payload.detail : null
   const code = isObject(detail) && typeof detail.code === 'string' ? detail.code : null
   const reason = isObject(detail) && typeof detail.message === 'string' ? detail.message : null
-  if (code === 'reauthentication_required') window.dispatchEvent(new Event(REAUTHENTICATION_EVENT))
   return new ApiError(response.status, code, reason)
 }
 
@@ -198,17 +234,23 @@ function sendJson(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown)
   return request
 }
 
+/** Un envoi en JSON, avec le jeton de la session du moment. */
+const post = (path: string, body: unknown, method = 'POST') =>
+  sensitive(async () =>
+    call(path, {
+      method,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
+      body: JSON.stringify(body),
+    }),
+  )
+
 async function sendOnce(
   method: 'POST' | 'PATCH' | 'PUT',
   path: string,
   body: unknown,
 ): Promise<unknown> {
-  const response = await call(path, {
-    method,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
-    body: JSON.stringify(body),
-  })
+  const response = await post(path, body, method)
   if (!response.ok) throw await refusal(response)
   // Avant la relecture qui suit : aucune page ne remontre un chiffre d'avant.
   forget()
@@ -756,6 +798,14 @@ export type TodoTask = {
   path: string
   resource_id: string | null
   due_at: string | null
+  /** Dépense à valider : de quoi décider sans ouvrir la fiche. */
+  expense?: {
+    description: string
+    author: string
+    department: string
+    amount_xaf: string
+    files: number
+  } | null
 }
 export type Todo = { tasks: TodoTask[]; dashboard: { my_shares: number; total_shares: number } }
 
@@ -839,6 +889,8 @@ export type ExpenseItem = {
   files: number
   rejection_reason: string | null
   can_decide: boolean
+  /** Validable avec d'autres, d'un seul geste : sous le seuil de double validation. */
+  can_group?: boolean
   payment_status: 'to_pay' | 'overdue' | 'paid' | 'cancelled' | 'blocked' | null
   paid_on: string | null
   cancel_reason: string | null
@@ -884,6 +936,12 @@ export async function submitExpense(expense: Record<string, unknown>): Promise<v
 export async function decideExpense(id: string, action: 'approve' | 'reject', reason?: string) {
   const body = reason === undefined ? {} : { reason }
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/${action}`, body)
+}
+
+export type Selection = { approved: string[]; refused: { id: string; reason: string }[] }
+
+export async function approveExpenses(ids: string[]): Promise<Selection> {
+  return (await sendJson('POST', '/api/expenses/approvals', { expense_ids: ids })) as Selection
 }
 
 export async function payExpense(id: string, paidOn: string, reference?: string): Promise<void> {
@@ -1409,12 +1467,7 @@ export async function actOnDividend(
 
 /** Télécharge le classeur chiffré ; le mot de passe n'est envoyé qu'une fois, jamais gardé. */
 export async function exportRegister(password: string): Promise<Blob> {
-  const response = await call('/api/capital/export', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
-    body: JSON.stringify({ password }),
-  })
+  const response = await post('/api/capital/export', { password })
   if (!response.ok) throw await refusal(response)
   return response.blob()
 }
@@ -1452,14 +1505,21 @@ export type SettingsView = {
   }[]
 }
 
-export async function fetchSettings(signal?: AbortSignal): Promise<SettingsView> {
-  const body = await getJson('/api/settings', signal)
+/** `technical` : ceux de l'administrateur technique (ADR-0062). */
+export async function fetchSettings(
+  signal?: AbortSignal,
+  technical = false,
+): Promise<SettingsView> {
+  const body = await getJson(technical ? '/api/settings/technical' : '/api/settings', signal)
   if (!isObject(body) || !Array.isArray(body.settings)) throw new Error('Réponse inattendue')
   return body as unknown as SettingsView
 }
 
-export async function changeSetting(body: Record<string, unknown>): Promise<void> {
-  await sendJson('POST', '/api/settings', body)
+export async function changeSetting(
+  body: Record<string, unknown>,
+  technical = false,
+): Promise<void> {
+  await sendJson('POST', technical ? '/api/settings/technical' : '/api/settings', body)
 }
 
 // --- Intérêts des prêts (méthode paramétrable) ---
@@ -2212,12 +2272,7 @@ export async function previewPayroll(period: string, fileId: string): Promise<Pa
 }
 
 export async function exportPayroll(period: string): Promise<Blob> {
-  const response = await call('/api/payroll/export', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await fetchCsrfToken() },
-    body: JSON.stringify({ period }),
-  })
+  const response = await post('/api/payroll/export', { period })
   if (!response.ok) throw await refusal(response)
   return response.blob()
 }
@@ -2270,6 +2325,61 @@ export async function registerEmployee(
   body: Record<string, unknown>,
 ): Promise<{ invited: boolean }> {
   return (await sendJson('POST', '/api/people/employees', body)) as { invited: boolean }
+}
+
+// --- Administrateur technique (ADR-0062) ---
+
+export type TechnicalAccount = {
+  user_id: string
+  name: string
+  status: string
+  last_login_at: string | null
+  passkey_count: number | null
+  invitation_pending: boolean
+  /** Pôle d'un employé sans pouvoir, le seul qu'il puisse déplacer. */
+  movable_from: string | null
+}
+export type AccountsView = {
+  accounts: TechnicalAccount[]
+  departments: { id: string; name: string }[]
+}
+export type KeptTeam = {
+  id: string
+  name: string
+  closed: boolean
+  members: { id: string; owner: boolean }[]
+}
+export type KeptTeams = { teams: KeptTeam[]; people: { id: string; name: string }[] }
+
+export async function fetchAccounts(signal?: AbortSignal): Promise<AccountsView> {
+  return (await getJson('/api/people/accounts', signal)) as AccountsView
+}
+
+export async function resendInvitation(userId: string): Promise<void> {
+  await sendJson('POST', `/api/people/${encodeURIComponent(userId)}/invitation`, {})
+}
+
+export async function moveEmployee(userId: string, department: string): Promise<void> {
+  const path = `/api/people/${encodeURIComponent(userId)}/department`
+  await sendJson('POST', path, { department_id: department })
+}
+
+const KEPT_TEAMS = '/api/messaging/administration/teams'
+
+export async function fetchKeptTeams(signal?: AbortSignal): Promise<KeptTeams> {
+  return (await getJson(KEPT_TEAMS, signal)) as KeptTeams
+}
+
+export async function openKeptTeam(name: string, owner: string): Promise<void> {
+  await sendJson('POST', KEPT_TEAMS, { name, owner_id: owner })
+}
+
+export async function changeKeptTeam(
+  team: string,
+  what: 'name' | 'closed' | 'members' | 'members/remove' | 'owners',
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `${KEPT_TEAMS}/${encodeURIComponent(team)}/${what}`, body)
 }
 
 // Page publique : ni cookie, ni jeton de session.

@@ -14,6 +14,7 @@ import {
   type ExpenseSummary,
   type ExpenseView,
 } from '../api'
+import ExpenseSelection from '../components/ExpenseSelection'
 import ExpenseStatus from '../components/ExpenseStatus'
 import ExpenseSheet from '../components/ExpenseSheet'
 import FileDrop from '../components/FileDrop'
@@ -45,6 +46,7 @@ import {
   isoToday,
   latestFirst,
   monthName,
+  of,
 } from '../format'
 import { monthsOf, type Amount } from '../months'
 import SignedOut from '../components/SignedOut'
@@ -141,6 +143,7 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
   const [shown, setShown] = useState(PAGE_SIZE)
   const [filter, setFilter] = useState<Filter>(fromAddress)
   const [month, setMonth] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
   const waiting = view.expenses.filter(needsMe)
   // Sans tri : ce qui attend la personne à part, puis l'historique. Avec : une seule liste.
   const past = latestFirst(
@@ -198,7 +201,14 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
       {filter === 'all' && waiting.length > 0 && (
         <section className="panel">
           <h2>À traiter</h2>
-          <ExpenseRows expenses={waiting} onOpen={setOpenId} testId="expenses-waiting" waiting />
+          <ExpenseSelection expenses={waiting} picked={picked} onPick={setPicked} run={run} />
+          <ExpenseRows
+            expenses={waiting}
+            onOpen={setOpenId}
+            testId="expenses-waiting"
+            waiting
+            pick={{ picked, onPick: setPicked }}
+          />
         </section>
       )}
       {view.expenses.length > 0 && (
@@ -224,7 +234,7 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
           <div className="section-head">
             <h2>
               {filter === 'all' ? 'Historique' : FILTERS[filter].label}
-              {month ? ` de ${formatMonth(month).toLowerCase()}` : ', tous les mois'}
+              {month ? ` ${of(formatMonth(month).toLowerCase())}` : ', tous les mois'}
             </h2>
             {past.length > SHORT_LIST && (
               <input
@@ -241,7 +251,15 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
             )}
           </div>
           {found.length === 0 && <p>Aucune dépense ne correspond à « {search} ».</p>}
-          <ExpenseRows expenses={found.slice(0, shown)} onOpen={setOpenId} testId="expenses" />
+          {filter === 'decide' && (
+            <ExpenseSelection expenses={found} picked={picked} onPick={setPicked} run={run} />
+          )}
+          <ExpenseRows
+            expenses={found.slice(0, shown)}
+            onOpen={setOpenId}
+            testId="expenses"
+            pick={filter === 'decide' ? { picked, onPick: setPicked } : undefined}
+          />
           {found.length > shown && (
             <button
               type="button"
@@ -398,17 +416,43 @@ function ExpenseRows({
   onOpen,
   testId,
   waiting = false,
+  pick,
 }: {
   expenses: ExpenseItem[]
   onOpen: (id: string) => void
   testId: string
   /** « À traiter » : dit le geste attendu, pas seulement l'état. */
   waiting?: boolean
+  /** Cocher pour valider ensemble. */
+  pick?: { picked: string[]; onPick: (ids: string[]) => void }
 }) {
+  const several = pick && expenses.filter((e) => e.can_group).length > 1
   return (
     <ul className="records" data-testid={testId}>
       {expenses.map((e) => (
-        <li key={e.id} data-testid="expense" data-status={e.status}>
+        <li
+          key={e.id}
+          className={several ? 'pickable' : undefined}
+          data-testid="expense"
+          data-status={e.status}
+        >
+          {several && (
+            <label className="pick" hidden={!e.can_group}>
+              <input
+                type="checkbox"
+                aria-label={`Choisir ${e.description}`}
+                checked={pick.picked.includes(e.id)}
+                onChange={() =>
+                  pick.onPick(
+                    pick.picked.includes(e.id)
+                      ? pick.picked.filter((id) => id !== e.id)
+                      : [...pick.picked, e.id],
+                  )
+                }
+                data-testid="expense-pick"
+              />
+            </label>
+          )}
           <button type="button" className="record" onClick={() => onOpen(e.id)}>
             <span className="record-main">
               <strong>{e.description}</strong>
@@ -707,7 +751,7 @@ function Trend({ rows, month }: { rows: Amount[]; month: string | null }) {
         <p className="discreet">Passez sur la courbe pour voir les dépenses de chaque jour.</p>
         <DayLine
           month={month}
-          label={`Dépenses approuvées de ${monthName(month)}, jour par jour`}
+          label={`Dépenses approuvées ${of(monthName(month))}, jour par jour`}
           series={[
             {
               label: 'Dépenses',

@@ -390,9 +390,9 @@ def test_sensitive_payroll_actions_need_a_recent_authentication(
     team: Team, migrator_engine: Engine
 ) -> None:
     """Audit F7 : contrat, classeur complet et import des fiches demandent une authentification
-    de moins de 5 minutes."""
+    de moins de 15 minutes."""
     client, csrf = team.as_(team.finance)
-    team.clock.advance(minutes=6)
+    team.clock.advance(minutes=16)
     body = {
         "user_id": team.user_id(migrator_engine, team.employee),
         "job_title": "Poste fictif",

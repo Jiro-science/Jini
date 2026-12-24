@@ -48,6 +48,11 @@ services:
       JINI_OIDC_ISSUER: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}
       # Appels de connexion par minute et par adresse, deux par connexion (ADR-0059).
       JINI_LOGIN_CALLS_PER_MINUTE: ${JINI_LOGIN_CALLS_PER_MINUTE:-60}
+      # Durées de session (ADR-0062).
+      JINI_SESSION_IDLE_MINUTES: ${JINI_SESSION_IDLE_MINUTES:-480}
+      JINI_SESSION_SENSITIVE_IDLE_MINUTES: ${JINI_SESSION_SENSITIVE_IDLE_MINUTES:-120}
+      JINI_REAUTHENTICATION_MINUTES: ${JINI_REAUTHENTICATION_MINUTES:-15}
+      JINI_SESSION_MAX_HOURS: ${JINI_SESSION_MAX_HOURS:-12}
       # Fichiers et justificatifs (#21) : bucket privé, RustFS en local (mêmes identifiants que
       # le stockage local), R2 et identifiants propres sur un serveur.
       JINI_FILES_S3_ENDPOINT: ${JINI_FILES_S3_ENDPOINT:-http://storage:9000}
@@ -288,6 +293,7 @@ services:
       JINI_ENVIRONMENT: ${JINI_ENVIRONMENT:-local}
       JINI_DB_APP_PASSWORD: ${JINI_DB_APP_PASSWORD:?Définir JINI_DB_APP_PASSWORD dans .env}
       JINI_DB_PURGE_PASSWORD: ${JINI_DB_PURGE_PASSWORD:?Définir JINI_DB_PURGE_PASSWORD dans .env}
+      JINI_SESSION_IDLE_MINUTES: ${JINI_SESSION_IDLE_MINUTES:-480}
       # Ancrage hors du serveur (ADR-0025) : mails aux fondateurs par Mailpit en local.
       JINI_SMTP_HOST: ${JINI_SMTP_HOST:-mailpit}
       JINI_SMTP_PORT: ${JINI_SMTP_PORT:-1025}

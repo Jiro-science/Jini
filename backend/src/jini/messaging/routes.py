@@ -14,7 +14,7 @@ import time
 import unicodedata
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -35,7 +35,7 @@ from jini.http.rate_limit import RateLimit
 from jini.identity.models import User, UserSession
 from jini.identity.permissions import Permission, effective_permissions, roles_of
 from jini.identity.roles import Function
-from jini.identity.sessions import CurrentSession, now
+from jini.identity.sessions import CurrentSession, closes_at, now
 from jini.messaging import (
     activity,
     cards,
@@ -1792,7 +1792,7 @@ def _still_allowed(request: Request, session_id: uuid.UUID) -> bool:
         row = db.get(UserSession, session_id)
         if row is None or row.ended_at is not None or at >= row.expires_at:
             return False
-        if at - row.last_seen_at > timedelta(minutes=settings.session_idle_minutes):
+        if at > closes_at(db, row, at, settings, exact=False):
             return False
         user = db.get(User, row.user_id)
         if user is None or user.status != "active":

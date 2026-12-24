@@ -22,7 +22,7 @@ const PART = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.code === 'transfer_needs_decision')
       return "Les statuts exigent une décision d'agrément : choisissez-la."
     if (error.code?.startsWith('movement_') && error.reason) return error.reason

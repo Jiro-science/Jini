@@ -10,7 +10,7 @@ import { Choice, FormFoot, Optional } from './Fields'
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.code === 'person_exists') return 'Cette adresse a déjà un compte dans Jini.'
     if (error.code === 'person_invalid') return 'Prénom, nom ou adresse invalide.'
     if (error.code === 'accounts_unavailable') return 'Les comptes ne répondent pas. Réessayez.'
@@ -160,7 +160,10 @@ export function EmployeeForm({
         </select>
       </label>
       {failure && <p role="alert">{failure}</p>}
-      <FormFoot outcome="Son invitation partira par mail." submit="Inscrire et inviter" />
+      <FormFoot
+        outcome="Son invitation partira par mail ; le Président et les fondateurs seront prévenus."
+        submit="Inscrire et inviter"
+      />
     </form>
   )
 }

@@ -152,6 +152,16 @@ def may_decide(
     return allow(waiting)
 
 
+def may_decide_together(
+    actor: uuid.UUID, expense: Expense, circuit: Circuit, threshold: Decimal | None
+) -> PolicyDecision:
+    """Valider avec d'autres, d'un seul geste (ADR-0062) : la même règle, et jamais une dépense
+    qui demande une seconde validation : celle-là se lit une par une."""
+    if needs_second(expense, threshold):
+        return block("Au-dessus du seuil de double validation : à valider seule")
+    return may_decide(actor, expense, circuit, threshold)
+
+
 def may_withdraw(
     actor: uuid.UUID, expense: Expense, circuit: Circuit, threshold: Decimal | None
 ) -> PolicyDecision:

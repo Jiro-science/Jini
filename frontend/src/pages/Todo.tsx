@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import DecideExpense from '../components/DecideExpense'
 import Icon, { type IconName } from '../components/Icon'
 import { formatDay } from '../format'
 import type { Todo as TodoData, TodoTask } from '../api'
@@ -134,6 +135,9 @@ const DATE = new Intl.DateTimeFormat('fr-FR', {
 })
 // Échéances fixées au jour : l'heure n'apprendrait rien.
 const BY_DAY = new Set(['capital_payment', 'signature', 'vault_reading'])
+const AT_ONCE = 4
+
+type Decided = { task: TodoTask; outcome: string; at: number }
 const SOON_MS = 3 * 24 * 3600 * 1000
 
 type TaskGroup = { kind: string; path: string; count: number; due_at: string | null }
@@ -156,44 +160,64 @@ function groupTasks(tasks: TodoTask[]): TaskGroup[] {
 
 export default function TodoList({ todo }: { todo: TodoData }) {
   const [now] = useState(() => Date.now())
-  if (todo.tasks.length === 0)
+  const [decided, setDecided] = useState<Decided[]>([])
+  if (todo.tasks.length === 0 && decided.length === 0)
     return (
       <p className="subtitle" data-testid="todo-empty">
         Les validations, échéances et justificatifs à fournir apparaîtront ici.
       </p>
     )
+  // Les premières dépenses se décident ici ; au-delà, leur liste permet d'en valider plusieurs.
+  const direct = todo.tasks
+    .filter((t) => t.expense && !decided.some((d) => d.task.resource_id === t.resource_id))
+    .slice(0, AT_ONCE - decided.length)
+  // Une dépense décidée garde sa ligne : sinon la suivante prendrait sa place sous le doigt, et un
+  // second toucher la validerait sans l'avoir lue.
+  const lines: { task: TodoTask; outcome?: string }[] = direct.map((task) => ({ task }))
+  for (const d of decided.toSorted((one, two) => one.at - two.at)) lines.splice(d.at, 0, d)
+  const known = new Set(lines.map((line) => line.task.resource_id))
   return (
     <ul className="rows tasks" aria-label="À faire pour moi" data-testid="todo">
-      {groupTasks(todo.tasks).map((group) => {
-        const label = LABELS[group.kind]
-        const soon = group.due_at && new Date(group.due_at).getTime() - now < SOON_MS
-        return (
-          <li
-            key={`${group.kind}-${group.path}`}
-            data-testid="todo-task"
-            data-kind={group.kind}
-            data-count={group.count}
-          >
-            <a href={group.path}>
-              <span className={`tile ${label?.tone ?? 'info'}`}>
-                <Icon name={label?.icon ?? 'check'} />
-              </span>
-              <span className="row-title">
-                {!label ? group.kind : group.count === 1 ? label.one : label.many(group.count)}
-              </span>
-              {group.due_at && (
-                <span className={soon ? 'due soon' : 'due'}>
-                  avant le{' '}
-                  {BY_DAY.has(group.kind)
-                    ? formatDay(group.due_at)
-                    : DATE.format(new Date(group.due_at))}
+      {lines.map(({ task, outcome }, at) => (
+        <DecideExpense
+          key={task.resource_id}
+          task={task}
+          outcome={outcome}
+          onDecided={(result) => setDecided((all) => [...all, { task, outcome: result, at }])}
+        />
+      ))}
+      {groupTasks(todo.tasks.filter((t) => !known.has(t.resource_id) || !t.expense)).map(
+        (group) => {
+          const label = LABELS[group.kind]
+          const soon = group.due_at && new Date(group.due_at).getTime() - now < SOON_MS
+          return (
+            <li
+              key={`${group.kind}-${group.path}`}
+              data-testid="todo-task"
+              data-kind={group.kind}
+              data-count={group.count}
+            >
+              <a href={group.kind === 'expense_validate' ? `${group.path}#decide` : group.path}>
+                <span className={`tile ${label?.tone ?? 'info'}`}>
+                  <Icon name={label?.icon ?? 'check'} />
                 </span>
-              )}
-              <span className="row-action">{label?.action ?? 'Ouvrir'}</span>
-            </a>
-          </li>
-        )
-      })}
+                <span className="row-title">
+                  {!label ? group.kind : group.count === 1 ? label.one : label.many(group.count)}
+                </span>
+                {group.due_at && (
+                  <span className={soon ? 'due soon' : 'due'}>
+                    avant le{' '}
+                    {BY_DAY.has(group.kind)
+                      ? formatDay(group.due_at)
+                      : DATE.format(new Date(group.due_at))}
+                  </span>
+                )}
+                <span className="row-action">{label?.action ?? 'Ouvrir'}</span>
+              </a>
+            </li>
+          )
+        },
+      )}
     </ul>
   )
 }

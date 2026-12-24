@@ -218,25 +218,44 @@ def create_team(request: Request, data: TeamIn, session: Writer, db: DB) -> Conv
     rule, departments = _rule(db, data.rule)
     if rule is not None:
         check(policy.may_set_rule(me, rule, departments))
+    row, team_id = open_team(request, db, me, at, data, owner=me.id, rule=(rule, departments))
+    if rule is not None:
+        _audit_rule(request, db, team_id, at, me.id, rule, departments)
+        ownership.follow_rule(db, team_id, at)
+    service.announce(db, "conversation", row, by=me.id)
+    return ConversationRef(id=row)
+
+
+def open_team(
+    request: Request,
+    db: DB,
+    me: policy.Person,
+    at: datetime,
+    data: TeamIn,
+    *,
+    owner: uuid.UUID,
+    rule: tuple[str | None, list[uuid.UUID]] = (None, []),
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """L'équipe, ses membres et son canal « Général ». Renvoie le canal, puis l'équipe."""
     _room(db, me, at, Team, policy.TEAMS_CREATED)
     team = Team(
         kind="shared",
         name=data.name,
         color=data.color,
-        rule=rule,
-        rule_departments=departments,
+        rule=rule[0],
+        rule_departments=rule[1],
         created_by=me.id,
         created_at=at,
     )
     db.add(team)
     db.flush()
-    others = set(data.people) - {me.id}
+    others = set(data.people) - {owner}
     for person in service.people(db, others, at).values():
         check(policy.may_join_team(person))
-    for uid in [me.id, *sorted(others)]:
+    for uid in [owner, *sorted(others)]:
         db.add(
             TeamMember(
-                team_id=team.id, user_id=uid, added_by=me.id, added_at=at, owner=uid == me.id
+                team_id=team.id, user_id=uid, added_by=me.id, added_at=at, owner=uid == owner
             )
         )
     row = Conversation(
@@ -250,11 +269,7 @@ def create_team(request: Request, data: TeamIn, session: Writer, db: DB) -> Conv
     db.add(row)
     db.flush()
     ownership.audit(db, "message_team.created", team.id, at, by=me.id, context=_context(request))
-    if rule is not None:
-        _audit_rule(request, db, team.id, at, me.id, rule, departments)
-        ownership.follow_rule(db, team.id, at)
-    service.announce(db, "conversation", row.id, by=me.id)
-    return ConversationRef(id=row.id)
+    return row.id, team.id
 
 
 @router.post("/teams/{team_id}/settings", response_model=Done)
@@ -263,6 +278,12 @@ def change_team(
 ) -> Done:
     me = service.person(db, session.user_id, now(request))
     _managed(db, me, team_id)
+    return set_team(request, db, me, team_id, data)
+
+
+def set_team(
+    request: Request, db: DB, me: policy.Person, team_id: uuid.UUID, data: TeamSettingsIn
+) -> Done:
     row = db.get_one(Team, team_id)
     for field, value in data.model_dump(exclude_none=True).items():
         setattr(row, field, value)
@@ -313,8 +334,19 @@ def close_team(
 ) -> Done:
     """Fermer ou rouvrir : lecture seule, rien n'est effacé."""
     me = service.person(db, session.user_id, now(request))
-    team = _managed(db, me, team_id)
-    if team.closed == data.closed:
+    return shut_team(request, db, me, _managed(db, me, team_id), team_id, closed=data.closed)
+
+
+def shut_team(
+    request: Request,
+    db: DB,
+    me: policy.Person,
+    team: policy.Team,
+    team_id: uuid.UUID,
+    *,
+    closed: bool,
+) -> Done:
+    if team.closed == closed:
         return Done()
     # Un message en cours d'envoi part avant la fermeture, ou pas du tout.
     for conversation_id in db.scalars(
@@ -323,9 +355,9 @@ def close_team(
         service.hold(db, conversation_id, alone=True)
     at = now(request)
     row = db.get_one(Team, team_id)
-    row.closed_at, row.closed_by = (at, me.id) if data.closed else (None, None)
+    row.closed_at, row.closed_by = (at, me.id) if closed else (None, None)
     db.flush()
-    action = "message_team.closed" if data.closed else "message_team.reopened"
+    action = "message_team.closed" if closed else "message_team.reopened"
     ownership.audit(db, action, team_id, at, by=me.id, context=_context(request))
     ownership.announce_team(db, team_id, me.id)
     return Done()
@@ -370,7 +402,19 @@ def add_member(
     request: Request, team_id: uuid.UUID, data: PersonIn, session: Writer, db: DB
 ) -> Done:
     me = service.person(db, session.user_id, now(request))
-    team = _managed(db, me, team_id)
+    enter(request, db, me, _managed(db, me, team_id), team_id, data)
+    return Done()
+
+
+def enter(
+    request: Request,
+    db: DB,
+    me: policy.Person,
+    team: policy.Team,
+    team_id: uuid.UUID,
+    data: PersonIn,
+) -> bool:
+    """Ajoute un membre ; faux s'il y était déjà."""
     if team.closed:
         raise refused(409, "team_closed", "Rouvrez d'abord l'équipe.")
     at = now(request)
@@ -393,7 +437,7 @@ def add_member(
             user_id=data.person_id,
         )
         ownership.announce_team(db, team_id, me.id)
-    return Done()
+    return added is not None
 
 
 @router.post("/teams/{team_id}/members/remove", response_model=Done)
@@ -405,6 +449,17 @@ def remove_member(
     team = _team(db, me, team_id, alone=True)
     if team.kind != "shared" or data.person_id != me.id:
         check(policy.may_manage_team(me, team))
+    return leave(request, db, me, team, team_id, data)
+
+
+def leave(
+    request: Request,
+    db: DB,
+    me: policy.Person,
+    team: policy.Team,
+    team_id: uuid.UUID,
+    data: PersonIn,
+) -> Done:
     at = now(request)
     leaving = service.people(db, [data.person_id], at, acting=False)[data.person_id]
     check(policy.may_be_removed(leaving, team))
@@ -430,7 +485,17 @@ def change_owner(
     request: Request, team_id: uuid.UUID, data: OwnerIn, session: Writer, db: DB
 ) -> Done:
     me = service.person(db, session.user_id, now(request))
-    team = _managed(db, me, team_id)
+    return name_owner(request, db, me, _managed(db, me, team_id), team_id, data)
+
+
+def name_owner(
+    request: Request,
+    db: DB,
+    me: policy.Person,
+    team: policy.Team,
+    team_id: uuid.UUID,
+    data: OwnerIn,
+) -> Done:
     at = now(request)
     target = service.people(db, [data.person_id], at, acting=False)[data.person_id]
     if not policy.keeps_place(target, team):

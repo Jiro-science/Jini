@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react'
 
-import { fetchReceipts, receiptLink, type ReceiptModule, type StoredFile } from '../api'
-import Dialog from './Dialog'
+import { fetchReceipts, type ReceiptModule, type StoredFile } from '../api'
 import FileDrop from './FileDrop'
 import Icon from './Icon'
-
-// Formats que le navigateur sait afficher dans la page ; un PDF s'ouvre dans un onglet, le reste
-// se télécharge.
-const IMAGES = ['jpeg', 'jpg', 'png']
+import { useReceipt } from './useReceipt'
 
 /** Justificatifs d'une dépense ou d'un bien : les voir, les ouvrir, en ajouter. */
 export default function Receipts({
@@ -22,9 +18,8 @@ export default function Receipts({
   onAdd?: (files: File[]) => Promise<boolean>
 }) {
   const [files, setFiles] = useState<StoredFile[] | null>(null)
-  const [failed, setFailed] = useState(false)
+  const { open, failed, fail, viewer } = useReceipt(module, id)
   const [busy, setBusy] = useState(false)
-  const [shown, setShown] = useState<{ name: string; url: string } | null>(null)
 
   useEffect(() => {
     if (count === 0) return
@@ -32,22 +27,10 @@ export default function Receipts({
     fetchReceipts(module, id, controller.signal)
       .then(setFiles)
       .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
+        if (!controller.signal.aborted) fail()
       })
     return () => controller.abort()
-  }, [module, id, count])
-
-  async function open(file: StoredFile) {
-    setFailed(false)
-    try {
-      // Lien valable quelques secondes, servi une seule fois.
-      const url = await receiptLink(module, id, file.id)
-      if (IMAGES.includes(file.kind)) setShown({ name: file.name, url })
-      else window.open(url, '_blank', 'noopener')
-    } catch {
-      setFailed(true)
-    }
-  }
+  }, [module, id, count, fail])
 
   async function add(chosen: File[]) {
     if (!onAdd) return
@@ -87,12 +70,7 @@ export default function Receipts({
           testId="receipt-add"
         />
       )}
-      {shown && (
-        <Dialog label={shown.name} variant="viewer" onClose={() => setShown(null)}>
-          <h2>{shown.name}</h2>
-          <img src={shown.url} alt={shown.name} />
-        </Dialog>
-      )}
+      {viewer}
     </section>
   )
 }

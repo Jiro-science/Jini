@@ -55,9 +55,11 @@ class Settings(BaseSettings):
     zitadel_api_url: str = "http://zitadel:8080"
     zitadel_service_token_file: Path | None = None
 
-    # Sessions (réglages validés par le porteur le 9 novembre 2026) : inactivité, durée maximale
-    # depuis la connexion, conservation des sessions terminées avant leur purge.
-    session_idle_minutes: int = Field(default=30, ge=1)
+    # Sessions (porteur, 24/12/2026, ADR-0062) : fin après inactivité, plus courte pour un rôle
+    # sensible (la plus courte des deux s'applique alors) ; durée maximale depuis la connexion ;
+    # conservation des sessions terminées avant leur purge.
+    session_idle_minutes: int = Field(default=480, ge=1)
+    session_sensitive_idle_minutes: int = Field(default=120, ge=1)
     session_max_hours: int = Field(default=12, ge=1)
     # Appels de connexion par minute et par adresse, deux par connexion : 60 laisse entrer trente
     # personnes par minute dans un même bureau (porteur, 24/12/2026).
@@ -67,9 +69,8 @@ class Settings(BaseSettings):
     ip_retention_months: int = Field(default=12, ge=1)
     # Heure (UTC) du passage quotidien de la conservation par le worker (#49).
     retention_hour_utc: int = Field(default=2, ge=0, le=23)
-    # Validité de la ré-authentification des actions sensibles (SPEC §7.2, validée le
-    # 10 novembre 2026).
-    reauthentication_minutes: int = Field(default=5, ge=1)
+    # Validité de la ré-authentification des actions sensibles (SPEC §7.2, ADR-0062).
+    reauthentication_minutes: int = Field(default=15, ge=1)
 
     # Ancrage hors du serveur (ADR-0025) : bucket compatible S3 verrouillé, R2 en production
     # (juridiction UE, verrou posé chez Cloudflare), RustFS en local. Identifiants propres à ce

@@ -16,7 +16,7 @@ import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
 import { PeriodChoice } from '../components/Period'
 import { Facts } from '../components/Totals'
-import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
+import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName, of } from '../format'
 import SignedOut from '../components/SignedOut'
 import { show } from '../memory'
 import Waiting from '../components/Waiting'
@@ -152,7 +152,7 @@ function OneReport({ report }: { report: MonthlyReport }) {
           </p>
           <DayLine
             month={month}
-            label={`Recettes et dépenses cumulées de ${monthName(month)}`}
+            label={`Recettes et dépenses cumulées ${of(monthName(month))}`}
             cumulative
             series={[
               {

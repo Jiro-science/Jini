@@ -5,6 +5,11 @@
 - `POST /api/settings` : le Président change un réglage, avec un pourquoi ; action sensible
   (authentification récente), auditée et ancrée immédiatement. Effet immédiat, sans circuit
   (§5.5 : seuls les paramètres statutaires suivent le circuit).
+- `GET` et `POST /api/settings/technical` : la même chose pour l'administrateur technique, limitée
+  aux réglages `TECHNICAL` (ADR-0062) ; le Président et les fondateurs sont prévenus.
+
+Menace : l'administrateur technique lit ou change un réglage du métier. La liste est fermée, dans
+`policies.settings`, et l'historique qu'il voit s'y limite aussi.
 """
 
 import hashlib
@@ -28,7 +33,16 @@ from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import request_anchor
 from jini.mail import JiniPath, NotificationTitle
 from jini.organisation.models import PersonProfile
-from jini.policies.settings import CATALOG, SettingKind, consistent, normalize, typed
+from jini.people.signup_routes import overseers
+from jini.policies.settings import (
+    BY_KEY,
+    CATALOG,
+    TECHNICAL,
+    SettingKind,
+    consistent,
+    normalize,
+    typed,
+)
 
 router = APIRouter(tags=["settings"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -72,9 +86,27 @@ def settings_view(
     _session: Annotated[CurrentSession, requires(Permission.SETTINGS_READ)],
     db: DB,
 ) -> SettingsView:
+    return _view(request, db, frozenset(BY_KEY))
+
+
+@router.get("/settings/technical", response_model=SettingsView)
+def technical_view(
+    request: Request,
+    _session: Annotated[CurrentSession, requires(Permission.SETTINGS_TECHNICAL)],
+    db: DB,
+) -> SettingsView:
+    return _view(request, db, TECHNICAL)
+
+
+def _view(request: Request, db: Session, keys: frozenset[str]) -> SettingsView:
     config: Settings = request.app.state.settings
     saved = overrides(db)
-    rows = db.scalars(select(SettingChange).order_by(SettingChange.seq.desc()).limit(200)).all()
+    rows = db.scalars(
+        select(SettingChange)
+        .where(SettingChange.key.in_(keys))
+        .order_by(SettingChange.seq.desc())
+        .limit(200)
+    ).all()
     names = {
         uid: f"{given} {family}"
         for uid, given, family in db.execute(
@@ -94,6 +126,7 @@ def settings_view(
                 origin=_plain(getattr(config, s.key)),
             )
             for s in CATALOG
+            if s.key in keys
         ],
         history=[
             ChangeOut(
@@ -144,6 +177,38 @@ def change_setting(
         CurrentSession, requires(Permission.SETTINGS_MANAGE, csrf=True, recent_auth=True)
     ],
     db: DB,
+) -> SettingSaved:
+    return _change(request, body, session, db)
+
+
+@router.post("/settings/technical", response_model=SettingSaved)
+def change_technical(
+    request: Request,
+    body: SettingIn,
+    session: Annotated[
+        CurrentSession, requires(Permission.SETTINGS_TECHNICAL, csrf=True, recent_auth=True)
+    ],
+    db: DB,
+) -> SettingSaved:
+    if body.key not in TECHNICAL:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "setting_not_technical", "message": "Ce réglage est au Président."},
+        )
+    saved = _change(request, body, session, db)
+    db.commit()
+    notify(
+        db,
+        request.app.state.mail_sender,
+        overseers(db, now(request)),
+        NotificationTitle.TECHNICAL_SETTING_CHANGED,
+        path=JiniPath("/reglages"),
+    )
+    return saved
+
+
+def _change(
+    request: Request, body: SettingIn, session: CurrentSession, db: Session
 ) -> SettingSaved:
     value = normalize(body.key, body.value)
     if value is None:

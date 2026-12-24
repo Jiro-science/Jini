@@ -13,6 +13,7 @@ import FlowChart from '../components/FlowChart'
 import Gate from '../components/Gate'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
+import Waiting from '../components/Waiting'
 import { Variation } from '../components/Totals'
 import { formatDay, formatXaf, latestFirst } from '../format'
 import TodoList from './Todo'
@@ -58,13 +59,14 @@ export default function Home({
   todo,
 }: {
   account: Account | null | undefined
-  todo: Todo | null
+  todo: Todo | null | undefined
 }) {
   if (todo) return <Dashboard account={account} todo={todo} />
   if (account)
     return (
       <main className="page" data-testid="home">
         <h1>Accueil</h1>
+        {todo === undefined && <Waiting />}
         <ApiState />
       </main>
     )

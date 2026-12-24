@@ -51,7 +51,7 @@ const XAF = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.code === 'shareholder_exists') return 'Cette personne est déjà associée.'
     if (error.code === 'report_window_closed')
       return 'Délai de 30 jours écoulé : demandez une correction à la finance (circuit du capital).'

@@ -90,7 +90,7 @@ def test_expired_sessions_are_marked_ended(
     migrator_engine: Engine,
     create_session: Callable[..., uuid.UUID],
 ) -> None:
-    inactive = create_session(timedelta(hours=2), seen_ago=timedelta(minutes=45))
+    inactive = create_session(timedelta(hours=10), seen_ago=timedelta(hours=9))
     too_long = create_session(timedelta(hours=13), seen_ago=timedelta(minutes=5))
     active = create_session(timedelta(hours=1), seen_ago=timedelta(minutes=10))
 
@@ -99,7 +99,7 @@ def test_expired_sessions_are_marked_ended(
     # Terminée à l'instant où elle a réellement expiré, pas à l'instant de la tâche.
     assert _state(migrator_engine, inactive) == (
         "expired",
-        NOW - timedelta(minutes=45) + timedelta(minutes=30),
+        NOW - timedelta(hours=9) + timedelta(hours=8),
     )
     assert _state(migrator_engine, too_long) == (
         "expired",

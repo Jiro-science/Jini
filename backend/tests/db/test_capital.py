@@ -69,7 +69,7 @@ def test_validation_requires_recent_authentication(team: Team, app_engine: Engin
     associate = _register(team, app_engine, team.associate, "external_shareholder")
     movement = _propose(team, _subscription(associate)).json()["id"]
     team.as_(team.president)
-    team.clock.advance(minutes=6)
+    team.clock.advance(minutes=16)
     refused = _act(team, team.president, movement, "validate")
     assert refused.status_code == 403 and _code(refused) == "reauthentication_required"
 
