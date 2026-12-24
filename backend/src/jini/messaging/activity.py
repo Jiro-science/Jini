@@ -81,13 +81,16 @@ ORDER: tuple[Kind, ...] = ("mention", "reply", "everyone", "important", "pinned"
 
 
 def items(
-    db: Session, me: policy.Person, at: datetime
+    db: Session, me: policy.Person, at: datetime, readable: list[service.Seen] | None = None
 ) -> list[tuple[ActivityItem, Message | None]]:
-    """Le fil, sans les extraits. Tout part des conversations lisibles maintenant."""
+    """Le fil, sans les extraits. Tout part des conversations lisibles maintenant (`readable`, si
+    la page vient de les lire)."""
+    if readable is None:
+        readable = service.visible_conversations(db, me)
     since = at - policy.ACTIVITY_KEPT
     preference = db.get(MessagingPreference, me.id, populate_existing=True)
     read_at = preference.activity_read_at if preference else None
-    seen = {s.row.id: s for s in service.visible_conversations(db, me)}
+    seen = {s.row.id: s for s in readable}
     states = {
         s.conversation_id: s
         for s in db.scalars(select(ConversationState).where(ConversationState.user_id == me.id))
@@ -245,8 +248,10 @@ def _arrivals(
     return arrivals
 
 
-def count(db: Session, me: policy.Person, at: datetime) -> int:
-    return sum(1 for item, _ in items(db, me, at) if item.unread)
+def count(
+    db: Session, me: policy.Person, at: datetime, readable: list[service.Seen] | None = None
+) -> int:
+    return sum(1 for item, _ in items(db, me, at, readable) if item.unread)
 
 
 @router.get("/activity", response_model=ActivityOut)

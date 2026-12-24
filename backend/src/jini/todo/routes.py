@@ -18,7 +18,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from jini.bootstrap.status import review_pending_for
-from jini.capital.holdings import effective_shares
+from jini.capital.holdings import effective_shares, effective_shares_of
 from jini.capital.models import CapitalLineVerification, CapitalMovement
 from jini.capital.service import (
     as_policy,
@@ -41,7 +41,7 @@ from jini.expenses.models import (
     ExpensePayment,
 )
 from jini.expenses.service import as_policy as expense_as_policy
-from jini.expenses.service import circuit_for, corrections_of
+from jini.expenses.service import circuits_for, corrections_of
 from jini.expenses.service import events_of as expense_events_of
 from jini.expenses.service import threshold as expense_threshold
 from jini.identity.permissions import (
@@ -55,7 +55,6 @@ from jini.identity.permissions import (
 from jini.identity.sessions import CurrentSession, now
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, objection_until
 from jini.policies.expense_corrections import may_decide as may_decide_correction
-from jini.policies.expenses import Circuit as ExpenseCircuit
 from jini.policies.expenses import may_decide as may_decide_expense
 from jini.policies.expenses import may_settle as may_settle_expense
 from jini.policies.signatures import may_act as may_sign
@@ -272,22 +271,18 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
     rows = list(db.scalars(select(Expense).where(~rejected, approvals < 2)))
     events = expense_events_of(db, [row.id for row in rows])
     limit = expense_threshold(settings)
-    circuits: dict[uuid.UUID, ExpenseCircuit] = {}
+    settled = exists().where(ExpensePayment.expense_id == Expense.id)
+    to_pay = list(db.scalars(select(Expense).where(~rejected, approvals >= 1, ~settled)))
+    circuits = circuits_for(db, {r.department_id for r in [*rows, *to_pay]}, at)
     tasks = []
     for row in rows:
-        if row.department_id not in circuits:
-            circuits[row.department_id] = circuit_for(db, row.department_id, at)
         current = expense_as_policy(row, events[row.id])
         if may_decide_expense(me, current, circuits[row.department_id], limit).allowed:
             tasks.append(
                 Task(kind="expense_validate", path="/expenses", resource_id=row.id, due_at=None)
             )
-    settled = exists().where(ExpensePayment.expense_id == Expense.id)
-    to_pay = list(db.scalars(select(Expense).where(~rejected, approvals >= 1, ~settled)))
     events = expense_events_of(db, [row.id for row in to_pay])
     for row in to_pay:
-        if row.department_id not in circuits:
-            circuits[row.department_id] = circuit_for(db, row.department_id, at)
         current = expense_as_policy(row, events[row.id])
         if may_settle_expense(me, current, circuits[row.department_id], limit, None).allowed:
             tasks.append(
@@ -327,4 +322,5 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
 
 def _total_shares(db: Session) -> int:
     """Actions effectives de tous les associés (répartition, RG-06)."""
-    return sum(max(effective_shares(db, user_id), 0) for user_id in shareholder_users(db).values())
+    held = effective_shares_of(db, set(shareholder_users(db).values()))
+    return sum(max(shares, 0) for shares in held.values())

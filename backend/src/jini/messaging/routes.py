@@ -516,7 +516,7 @@ class DeviceOut(BaseModel):
 
 
 class DeviceRef(BaseModel):
-    endpoint: str = Field(max_length=1000)
+    endpoint: str = Field(max_length=1000, pattern=r"^[!-~]+$")
 
 
 # --- Aides ---
@@ -944,8 +944,8 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         conversations=lines,
         former=former.groups(db, me, at),
         reports_to_handle=len(waiting_reports(db, me.id, people.values())),
-        later=later.to_look_at(db, me),
-        activity=activity.count(db, me, at),
+        later=later.to_look_at(db, me, seen),
+        activity=activity.count(db, me, at, seen),
     )
 
 

@@ -220,9 +220,13 @@ def planned_by(db: Session, me: uuid.UUID) -> list[ScheduledMessage]:
     )
 
 
-def reminders_of(db: Session, me: policy.Person) -> list[tuple[Reminder, Message]]:
+def reminders_of(
+    db: Session, me: policy.Person, readable: list[service.Seen] | None = None
+) -> list[tuple[Reminder, Message]]:
     """Seulement les messages encore lisibles : les droits sont ceux d'aujourd'hui."""
-    hidden = {s.row.id: s.hidden_until for s in service.visible_conversations(db, me)}
+    if readable is None:
+        readable = service.visible_conversations(db, me)
+    hidden = {s.row.id: s.hidden_until for s in readable}
     return [
         (reminder, row)
         for reminder, row in db.execute(
@@ -240,9 +244,9 @@ def reminders_of(db: Session, me: policy.Person) -> list[tuple[Reminder, Message
     ]
 
 
-def to_look_at(db: Session, me: policy.Person) -> int:
+def to_look_at(db: Session, me: policy.Person, readable: list[service.Seen] | None = None) -> int:
     """Rappels arrivés et envois qui attendent une décision."""
-    return sum(r.state == "due" for r, _ in reminders_of(db, me)) + sum(
+    return sum(r.state == "due" for r, _ in reminders_of(db, me, readable)) + sum(
         p.state != "waiting" for p in planned_by(db, me.id)
     )
 

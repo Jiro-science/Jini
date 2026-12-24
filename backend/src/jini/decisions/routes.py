@@ -10,6 +10,7 @@ sont chaînés (« capital ») et ancrés immédiatement. Actions sensibles : au
 
 import logging
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -49,7 +50,7 @@ from jini.decisions.models import (
 from jini.dividends.service import CIRCUIT as DIVIDENDS
 from jini.files.models import StoredFile
 from jini.identity.models import CapacityAssignment, FunctionAssignment, RoleRightChange, User
-from jini.identity.permissions import Permission, requires, roles_of
+from jini.identity.permissions import Permission, requires, roles_of_many
 from jini.identity.roles import Capacity, Function
 from jini.identity.sessions import CurrentSession, now
 from jini.integrity.anchoring import founder_emails, request_anchor
@@ -207,9 +208,13 @@ def _confirmed(db: Session, decision_id: uuid.UUID) -> bool:
     )
 
 
-def _person(db: Session, user_id: uuid.UUID, at: datetime) -> decision_policy.Person:
-    roles = roles_of(db, user_id, at)
-    return decision_policy.Person(user_id, frozenset(roles.functions), frozenset(roles.capacities))
+def _people(
+    db: Session, ids: Collection[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, decision_policy.Person]:
+    return {
+        uid: decision_policy.Person(uid, frozenset(r.functions), frozenset(r.capacities))
+        for uid, r in roles_of_many(db, ids, at).items()
+    }
 
 
 def _organisation(
@@ -219,7 +224,7 @@ def _organisation(
     role_holders = holders(db, at)
     ids = set(role_holders.presidents | role_holders.finance | role_holders.founders)
     ids |= extra or set()
-    return decision_policy.Organisation(tuple(_person(db, i, at) for i in sorted(ids)))
+    return decision_policy.Organisation(tuple(_people(db, sorted(ids), at).values()))
 
 
 def _appointments(db: Session, decision_id: uuid.UUID) -> list[DecisionAppointment]:
@@ -580,7 +585,9 @@ def record_decision(
         if not valid.allowed:
             raise _refused(422, "decision_rights_invalid", valid.reason or "Droit refusé.")
     # ADR-0017, §5.4 : le Président ou la finance inscrivent ; la présidence, un fondateur.
-    allowed = decision_policy.may_record(_person(db, session.user_id, instant), record)
+    allowed = decision_policy.may_record(
+        _people(db, [session.user_id], instant)[session.user_id], record
+    )
     if not allowed.allowed:
         raise _refused(403, "decision_record_refused", allowed.reason or "Refusé.")
     for item in body.appointments:

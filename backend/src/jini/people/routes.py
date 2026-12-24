@@ -29,6 +29,7 @@ from jini.capital.models import Shareholder
 from jini.capital.service import CHAIN
 from jini.commitments.models import Commitment
 from jini.config import Settings
+from jini.db.locks import one_at_a_time
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.permissions import Permission, requires
@@ -283,6 +284,7 @@ def close_account(
     instant = now(request)
     if user_id == session.user_id:
         raise _refused(403, "departure_self", "Personne ne clôt son propre compte.")
+    one_at_a_time(db, "departure", user_id)
     checklist = _departure(db, user_id, instant)
     if not checklist.active:
         raise _refused(409, "already_closed", "Ce compte est déjà clos.")
