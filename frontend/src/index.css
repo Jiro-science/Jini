@@ -698,7 +698,13 @@ a:hover {
   color: var(--texte);
 }
 
-.bell:hover {
+button.bell:not(.button, .nav-link) {
+  padding: 0.5rem;
+  border: 0;
+  background: none;
+}
+
+button.bell:not(.button, .nav-link):hover {
   background: var(--surface-douce);
 }
 
@@ -1755,6 +1761,133 @@ button.key-figure:not(.button, .nav-link)[aria-pressed='true'] {
   color: var(--primaire-fonce);
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+/* Dépense à valider sur place (ADR-0062) : le résumé, puis les gestes dessous. */
+.decide {
+  padding-bottom: 0.8rem;
+}
+
+.decide > a {
+  padding-bottom: 0.35rem;
+}
+
+.decide .amount {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+}
+
+.decide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.decide-actions > :first-child:not(.button, .pill) {
+  margin-right: auto;
+}
+
+.settings-advanced {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--ligne);
+}
+
+.settings-advanced > summary {
+  width: auto;
+  padding: 0.35rem 0.6rem;
+}
+
+.settings-advanced > summary small {
+  display: block;
+  color: var(--discret);
+  font-weight: 400;
+}
+
+.selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0 0.75rem;
+}
+
+.pickable {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+}
+
+.pickable > .record {
+  grid-column: 2;
+}
+
+/* Toute la case se touche, pas seulement le carré. */
+.pick {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pick[hidden] {
+  display: none;
+}
+
+.selection-list,
+.member-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.selection-list {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.selection-list > li,
+.member-lines > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0 0.9rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--ligne);
+}
+
+.selection-list strong,
+.selection-list small {
+  grid-column: 1;
+}
+
+.selection-list .amount {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.member-lines small {
+  display: block;
+  color: var(--discret);
+}
+
+.form.inline-form,
+.dialog .form.inline-form {
+  display: flex;
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.inline-form > label {
+  flex: 1;
+  min-width: 0;
 }
 
 .tasks a:hover .row-action {

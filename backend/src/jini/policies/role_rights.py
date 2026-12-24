@@ -14,6 +14,7 @@ Garde-fous fixes (ne se règlent pas) :
 - les moyens de remboursement (RIB, mobile money) restent à la finance seule : « les infos
   personnelles doivent le rester » (porteur, 18/11/2026) ;
 - les salaires et fiches de paie restent au Président et à la finance (SPEC §3.3, RG-25) ;
+- les droits techniques nouveaux restent à l'administrateur technique (ADR-0062) ;
 - l'authentification forte (passkey des rôles sensibles) s'applique toujours, en plus.
 Interface pure ; tests/test_policies_role_rights.py en est la spécification (D24).
 """
@@ -21,7 +22,7 @@ Interface pure ; tests/test_policies_role_rights.py en est la spécification (D2
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from jini.identity.permissions import BASE_PERMISSIONS, Permission
+from jini.identity.permissions import BASE_PERMISSIONS, TECHNICAL_PERMISSIONS, Permission
 from jini.identity.roles import Capacity, Function
 from jini.policies.common import PolicyDecision, allow, block
 
@@ -61,7 +62,12 @@ PERSONAL_REFUSALS: dict[Permission, str] = {
         "La masse salariale reste à la direction, à la finance et aux fondateurs"
     ),
 }
-GRANTABLE: tuple[Permission, ...] = tuple(p for p in Permission if p not in BASE_PERMISSIONS)
+# Inscrire un employé reste accordable par décision, comme avant l'ADR-0062.
+GRANTABLE: tuple[Permission, ...] = tuple(
+    p
+    for p in Permission
+    if p not in BASE_PERMISSIONS | (TECHNICAL_PERMISSIONS - {Permission.EMPLOYEES_REGISTER})
+)
 
 
 @dataclass(frozen=True)

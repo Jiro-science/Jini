@@ -192,7 +192,7 @@ def test_rules_and_visibility(team: Team, app_engine: Engine) -> None:
 
 def test_recording_requires_recent_authentication(team: Team) -> None:
     team.as_(team.president)
-    team.clock.advance(minutes=6)
+    team.clock.advance(minutes=16)
     refused = _decide(team, team.president)
     assert refused.status_code == 403 and _code(refused) == "reauthentication_required"
 

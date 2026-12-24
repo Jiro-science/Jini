@@ -55,7 +55,7 @@ const LIFTED = "Un nouveau délai d'opposition s'ouvre ; les fondateurs sont pr
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.code === 'decision_in_future') return 'Une décision ne peut pas être datée du futur.'
     if (error.code === 'movement_not_suspended') return "Ce mouvement n'est pas suspendu."
     if (error.code === 'target_not_suspended') return "Cet élément n'est pas suspendu."

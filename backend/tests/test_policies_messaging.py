@@ -400,6 +400,26 @@ def test_who_owns_and_manages_a_team(
     assert policy.may_manage_team(person, team).allowed is manages
 
 
+@pytest.mark.parametrize(
+    ("person", "rule", "kind", "allowed"),
+    [
+        (ADMIN, None, "shared", True),
+        (ADMIN, "everyone", "shared", False),
+        (ADMIN, None, "department", False),
+        (ADMIN, None, "company", False),
+        (PRESIDENT, None, "shared", False),
+        (FOUNDER, None, "shared", False),
+        (EMPLOYEE, None, "shared", False),
+    ],
+)
+def test_who_administers_a_team(person: Person, rule: str | None, kind: str, allowed: bool) -> None:
+    """Membre ou non (ADR-0062) ; jamais pour s'y ajouter."""
+    team = Team(kind, rule=rule)
+    assert policy.may_administer_team(person, team).allowed is allowed
+    assert not policy.may_administer_member(person, person.id).allowed
+    assert policy.may_administer_member(person, uuid.uuid4()).allowed
+
+
 def test_the_last_owner_does_not_step_down() -> None:
     one, two = uuid.uuid4(), uuid.uuid4()
     assert not policy.may_step_down(one, frozenset({one})).allowed

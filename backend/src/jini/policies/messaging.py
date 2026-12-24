@@ -25,6 +25,7 @@ FOUNDER = "founder"
 SHAREHOLDER = "external_shareholder"
 PRESIDENT = "president"
 HEAD = "department_head"
+TECH_ADMIN = "tech_admin"
 
 # Contenu d'un message supprimé, et version remplacée par une correction : effacés après ce délai.
 ERASED_AFTER = timedelta(days=30)
@@ -336,6 +337,23 @@ def may_manage_team(person: Person, team: Team) -> PolicyDecision:
         return block("Jini gère cette équipe d'après les fonctions")
     if not owns_team(person, team):
         return block("Les propriétaires gèrent l'équipe")
+    return allow()
+
+
+def may_administer_team(person: Person, team: Team) -> PolicyDecision:
+    """L'administrateur technique tient les équipes communes manuelles, membre ou non, sans en lire
+    un message (ADR-0062). Une équipe automatique garde sa règle et sa direction (ADR-0056)."""
+    if TECH_ADMIN not in person.roles:
+        return block("L'administrateur technique tient les équipes")
+    if team.automatic:
+        return block("Jini ou la direction gère cette équipe")
+    return allow()
+
+
+def may_administer_member(person: Person, target: uuid.UUID) -> PolicyDecision:
+    """Sinon, il s'ouvrirait lui-même les conversations de l'équipe."""
+    if person.id == target:
+        return block("Un propriétaire de l'équipe doit vous ajouter")
     return allow()
 
 

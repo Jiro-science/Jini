@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
+import { formatMonth, formatXaf, isoToday, monthAfter, monthName, of } from '../format'
 import { monthsOf, totalOf, type Amount } from '../months'
 
 const PERCENT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
@@ -69,7 +69,7 @@ export function AllMonths({ rows, testId }: { rows: Amount[]; testId: string }) 
       testId={testId}
       facts={[
         {
-          label: months.length === 1 ? `Total de ${to}` : `Total, de ${from} à ${to}`,
+          label: months.length === 1 ? `Total ${of(to)}` : `Total, ${of(from)} à ${to}`,
           value: formatXaf(total),
           note: ongoing ? `${count}, ${monthName(last.month)} en cours` : count,
         },
@@ -118,7 +118,7 @@ export function OneMonth({
       testId={testId}
       facts={[
         {
-          label: `Total de ${monthName(month)}${ongoing ? ', en cours' : ''}`,
+          label: `Total ${of(monthName(month))}${ongoing ? ', en cours' : ''}`,
           value: formatXaf(totalOf(rows, month)),
         },
         {

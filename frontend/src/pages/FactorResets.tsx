@@ -25,7 +25,7 @@ const METHOD: Record<string, string> = { in_person: 'En face à face', video: 'E
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return "Rien n'a été enregistré : confirmez d'abord que c'est bien vous."
     if (error.code === 'accounts_unavailable')
       return 'Zitadel n’a pas tout débloqué. Rien n’est annoncé comme fait : réessayez.'
     if (error.status === 422) return 'Vérifiez les champs : la personne et ce qu’elle a perdu.'

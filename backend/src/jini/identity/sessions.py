@@ -2,8 +2,9 @@
 
 - Le cookie `__Host-jini_session` porte un jeton aléatoire ; la base ne garde que son empreinte
   SHA-256 (une fuite de la table ne donne aucune session utilisable).
-- Expiration après 30 minutes d'inactivité et 12 heures après la connexion (réglages) ; une
-  session expirée ou fermée est marquée « terminée » et ne rouvre jamais.
+- Expiration après une inactivité (2 heures pour un rôle sensible, 8 heures sinon) et 12 heures
+  après la connexion (réglages, ADR-0062) ; une session expirée ou fermée est marquée
+  « terminée » et ne rouvre jamais.
 - Toute requête modifiante d'une session exige l'en-tête X-CSRF-Token (jeton propre à la
   session), en plus du contrôle d'origine du socle HTTP.
 """
@@ -49,6 +50,32 @@ def hash_token(token: str) -> bytes:
 def now(request: Request) -> datetime:
     instant: datetime = request.app.state.clock()
     return instant
+
+
+def idle_limit(db: Session, user_id: uuid.UUID, at: datetime, settings: Settings) -> timedelta:
+    """Inactivité permise, relue à chaque fois : un rôle sensible reçu en cours de session
+    raccourcit celle-ci aussitôt."""
+    # Import tardif : les droits se fondent sur la session.
+    from jini.identity.permissions import holds_sensitive_role
+
+    minutes = settings.session_idle_minutes
+    if holds_sensitive_role(db, user_id, at):
+        minutes = min(minutes, settings.session_sensitive_idle_minutes)
+    return timedelta(minutes=minutes)
+
+
+def closes_at(
+    db: Session, session: UserSession, at: datetime, settings: Settings, *, exact: bool = True
+) -> datetime:
+    """Quand cette session se fermera si plus rien ne se passe. Sans `exact`, les rôles ne sont lus
+    que si la réponse en dépend : chaque demande passe par ici."""
+    shortest = timedelta(
+        minutes=min(settings.session_idle_minutes, settings.session_sensitive_idle_minutes)
+    )
+    if not exact and at - session.last_seen_at <= shortest:
+        return min(session.expires_at, session.last_seen_at + shortest)
+    limit = idle_limit(db, session.user_id, at, settings)
+    return min(session.expires_at, session.last_seen_at + limit)
 
 
 @dataclass(frozen=True)
@@ -170,10 +197,11 @@ def current_session(
     session, user = _open_row(db, token, lock=not reading)
     settings: Settings = request.app.state.settings
     instant = now(request)
-    idle = timedelta(minutes=settings.session_idle_minutes)
 
     def expired() -> bool:
-        return instant >= session.expires_at or instant - session.last_seen_at > idle
+        if instant >= session.expires_at:
+            return True
+        return instant > closes_at(db, session, instant, settings, exact=False)
 
     if reading and (expired() or user.status != "active"):
         # Fin de session : relue sous verrou, pour ne la clore et ne la noter qu'une fois.

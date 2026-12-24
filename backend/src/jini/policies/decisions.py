@@ -199,4 +199,16 @@ def may_confirm(
 def may_register_employee(author: Person) -> PolicyDecision:
     if Function.TECH_ADMIN in author.functions:
         return allow()
-    return block("seul l'administrateur technique inscrit un employé (à la demande du Président)")
+    return block("seul l'administrateur technique inscrit un employé")
+
+
+def may_move_employee(author: Person, person: Person, *, decided: bool) -> PolicyDecision:
+    """Rattacher à un autre pôle : un employé sans pouvoir ni qualité, jamais soi-même.
+    `decided` : rattachement venu d'une décision ou de l'initialisation, ou plusieurs pôles."""
+    if Function.TECH_ADMIN not in author.functions:
+        return block("Seul l'administrateur technique rattache un employé")
+    if author.id == person.id:
+        return block("Personne ne change son propre pôle")
+    if person.functions != {Function.EMPLOYEE} or person.capacities or decided:
+        return block("Le pôle de cette personne vient d'une décision du registre")
+    return allow()

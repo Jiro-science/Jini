@@ -76,6 +76,9 @@ class NotificationTitle(StrEnum):
     DECISION_BLOCKED = "Une décision est bloquée : personne ne peut la confirmer"
     # Audit F3 : un employé inscrit par l'administrateur technique.
     EMPLOYEE_REGISTERED = "Un employé a été inscrit dans Jini"
+    EMPLOYEE_MOVED = "L'administrateur technique a changé le pôle d'un employé"
+    TECHNICAL_SETTING_CHANGED = "L'administrateur technique a changé un réglage technique"
+    TEAM_ADMINISTERED = "L'administrateur technique a changé les membres de votre équipe"
     # Audit E4 : l'auteur se nomme lui-même, ou un rôle sensible change (porteur, 22/12/2026).
     DECISION_SENSITIVE = "Une décision du registre change un rôle sensible : à vérifier"
     # Coffre-fort (§6.F) : un document arrive à échéance, ou est échu.

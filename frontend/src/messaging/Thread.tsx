@@ -5,6 +5,7 @@ import { ApiError } from '../api'
 import Dialog from '../components/Dialog'
 import Icon, { type IconName } from '../components/Icon'
 import ReasonForm from '../components/ReasonForm'
+import Waiting from '../components/Waiting'
 import {
   closePoll,
   deleteMessage,
@@ -637,6 +638,11 @@ export default function Thread({
               if (area.scrollTop < 80 && more.older) void page('before')
             }}
           >
+            {!messages && !failure && (
+              <div className="thread-waiting">
+                <Waiting />
+              </div>
+            )}
             {messages?.length === 0 && (
               <p className="thread-empty">
                 {canWrite

@@ -21,7 +21,7 @@ import { MonthPicker, PeriodChoice } from '../components/Period'
 import { MoreButton } from '../components/ListTools'
 import { AllMonths, OneMonth } from '../components/Totals'
 import { counted } from '../filters'
-import { formatMonth, formatOriginal, formatXaf, isoToday, monthAfter } from '../format'
+import { formatMonth, formatOriginal, formatXaf, isoToday, monthAfter, of } from '../format'
 import { matches } from '../matches'
 import PageHeader from '../components/PageHeader'
 import SignedOut from '../components/SignedOut'
@@ -237,7 +237,7 @@ function Ready({
         )}
       </section>
       <section className="panel">
-        <h2>{period ? `Écritures de ${formatMonth(period).toLowerCase()}` : 'Écritures'}</h2>
+        <h2>{period ? `Écritures ${of(formatMonth(period).toLowerCase())}` : 'Écritures'}</h2>
         <Filters
           search={search}
           onSearch={(value) => (setSearch(value), setShown(PAGE))}
@@ -420,7 +420,7 @@ function RecordForm({
         outcome={
           corrected
             ? 'Comptée dans le mois de la recette corrigée ou, s’il est clos, dans le premier mois ouvert.'
-            : `Comptée dans les recettes de ${formatMonth(form.period).toLowerCase()}.`
+            : `Comptée dans les recettes ${of(formatMonth(form.period).toLowerCase())}.`
         }
         submit="Enregistrer la recette"
         busy={sending}

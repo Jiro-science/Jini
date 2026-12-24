@@ -12,9 +12,10 @@ Chaque validation et chaque refus sont inscrits dans la chaîne « validations �
 
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
@@ -59,6 +60,7 @@ from jini.mail import NotificationTitle
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import expense_corrections as correction_policy
 from jini.policies import expenses as policy
+from jini.policies.common import PolicyDecision
 
 router = APIRouter(tags=["expenses"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -168,6 +170,8 @@ class ExpenseOut(BaseModel):
     files: int
     rejection_reason: str | None
     can_decide: bool
+    # Validable avec d'autres, d'un seul geste (ADR-0062).
+    can_group: bool
     # Paiement (§6.C) : None tant que la dépense n'est pas approuvée.
     payment_status: str | None
     paid_on: date | None
@@ -288,6 +292,7 @@ def _out(
                 files=files.get(row.id, 0),
                 rejection_reason=rejection,
                 can_decide=policy.may_decide(viewer, current, circuit, limit).allowed,
+                can_group=policy.may_decide_together(viewer, current, circuit, limit).allowed,
                 payment_status=paying.value if paying else None,
                 paid_on=payment.paid_on if payment else None,
                 cancel_reason=payment.reason if payment else withdrawal,
@@ -375,39 +380,38 @@ def create_category(
 
 
 def _notify_expected(
-    request: Request, db: Session, row: Expense, at: datetime, limit: Decimal | None
-) -> str:
-    """Prévient les valideurs attendus, ou alerte en cas de blocage ; renvoie le statut."""
+    request: Request, db: Session, rows: list[Expense], at: datetime, limit: Decimal | None
+) -> None:
+    """Prévient les valideurs attendus, ou alerte en cas de blocage ; un seul mail par personne et
+    par sujet, même pour plusieurs dépenses validées ensemble."""
+    told: dict[NotificationTitle, set[uuid.UUID]] = {}
+    for row in rows:
+        title, people = _expected_notice(db, row, at, limit)
+        told.setdefault(title, set()).update(people)
+    for title, everyone in told.items():
+        if everyone:
+            notify(db, request.app.state.mail_sender, frozenset(everyone), title)
+
+
+def _expected_notice(
+    db: Session, row: Expense, at: datetime, limit: Decimal | None
+) -> tuple[NotificationTitle, frozenset[uuid.UUID]]:
     circuit = circuit_for(db, row.department_id, at)
     current = as_policy(row, events_of(db, [row.id])[row.id])
     state = policy.status(current, circuit, limit)
-    sender = request.app.state.mail_sender
+    overseers = circuit.presidents | circuit.finance
     if state is policy.ExpenseStatus.BLOCKED:
         logger.warning("Dépense bloquée : aucun valideur éligible")
-        notify(
-            db,
-            sender,
-            circuit.presidents | circuit.finance,
-            NotificationTitle.EXPENSE_BLOCKED,
-        )
-    elif state is policy.ExpenseStatus.APPROVED:
+        return NotificationTitle.EXPENSE_BLOCKED, overseers
+    if state is policy.ExpenseStatus.APPROVED:
         # Approuvée : la finance la paie, jamais l'auteur ; personne d'autre → alerte.
         payers = policy.payers(current, circuit)
         if payers:
-            notify(db, sender, payers, NotificationTitle.EXPENSE_TO_PAY)
-        else:
-            logger.warning("Paiement bloqué : aucun membre de la finance éligible")
-            notify(
-                db,
-                sender,
-                circuit.presidents | circuit.finance,
-                NotificationTitle.EXPENSE_PAYMENT_BLOCKED,
-            )
-    else:
-        waiting = policy.expected(current, circuit, limit)
-        if waiting:
-            notify(db, sender, waiting, NotificationTitle.EXPENSE_TO_VALIDATE)
-    return state.value
+            return NotificationTitle.EXPENSE_TO_PAY, payers
+        logger.warning("Paiement bloqué : aucun membre de la finance éligible")
+        return NotificationTitle.EXPENSE_PAYMENT_BLOCKED, overseers
+    waiting = policy.expected(current, circuit, limit) or frozenset()
+    return NotificationTitle.EXPENSE_TO_VALIDATE, waiting
 
 
 def create_expense(
@@ -472,7 +476,7 @@ def create_expense(
 def after_submit(request: Request, db: Session, row: Expense) -> Decimal | None:
     """Après la validation de la transaction : prévenir le valideur attendu."""
     limit = threshold(current_settings(request, db))
-    _notify_expected(request, db, row, now(request), limit)
+    _notify_expected(request, db, [row], now(request), limit)
     return limit
 
 
@@ -497,9 +501,27 @@ def _decide(
     kind: Literal["approved", "rejected", "cancelled"],
     reason: str | None,
 ) -> ExpenseOut:
-    """Une étape avant le paiement : le valideur attendu valide ou refuse, l'auteur annule."""
     instant = now(request)
     limit = threshold(current_settings(request, db))
+    rule = policy.may_withdraw if kind == "cancelled" else policy.may_decide
+    row = _step(request, db, session, expense_id, kind, reason, instant, limit, rule)
+    if kind == "approved":
+        _notify_expected(request, db, [row], instant, limit)
+    return _out(db, [row], session.user_id, instant, limit)[0]
+
+
+def _step(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    expense_id: uuid.UUID,
+    kind: Literal["approved", "rejected", "cancelled"],
+    reason: str | None,
+    instant: datetime,
+    limit: Decimal | None,
+    rule: Callable[..., PolicyDecision],
+) -> Expense:
+    """Une étape avant le paiement : le valideur attendu valide ou refuse, l'auteur annule."""
     # Verrou consultatif : deux décisions simultanées sur la même dépense se suivent (ajout seul).
     # Seul le valideur attendu agit (la règle du circuit décide) ; pour tout autre, la dépense
     # hors de son périmètre reste introuvable.
@@ -513,7 +535,6 @@ def _decide(
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     circuit = circuit_for(db, row.department_id, instant)
     current = as_policy(row, events_of(db, [row.id])[row.id])
-    rule = policy.may_withdraw if kind == "cancelled" else policy.may_decide
     decision = rule(session.user_id, current, circuit, limit)
     if not decision.allowed:
         scope = _visible(db, session, instant)
@@ -540,9 +561,7 @@ def _decide(
     )
     db.flush()
     db.commit()
-    if kind == "approved":
-        _notify_expected(request, db, row, instant, limit)
-    return _out(db, [row], session.user_id, instant, limit)[0]
+    return row
 
 
 class FilesIn(BaseModel):
@@ -651,6 +670,57 @@ def approve(
     db: DB,
 ) -> ExpenseOut:
     return _decide(request, db, session, expense_id, "approved", None)
+
+
+class SelectionIn(BaseModel):
+    expense_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+
+
+class RefusedOne(BaseModel):
+    id: uuid.UUID
+    reason: str
+
+
+class SelectionOut(BaseModel):
+    approved: list[uuid.UUID]
+    refused: list[RefusedOne]
+
+
+@router.post("/expenses/approvals", response_model=SelectionOut)
+def approve_selection(
+    request: Request,
+    body: SelectionIn,
+    session: Annotated[CurrentSession, requires(Permission.EXPENSES_VALIDATE, csrf=True)],
+    db: DB,
+) -> SelectionOut:
+    """Plusieurs dépenses d'un seul geste (ADR-0062) : chacune passe par sa règle et laisse sa
+    propre trace ; un refus n'arrête pas les autres."""
+    instant = now(request)
+    limit = threshold(current_settings(request, db))
+    approved: list[Expense] = []
+    refused = []
+    for expense_id in dict.fromkeys(body.expense_ids):
+        try:
+            approved.append(
+                _step(
+                    request,
+                    db,
+                    session,
+                    expense_id,
+                    "approved",
+                    None,
+                    instant,
+                    limit,
+                    policy.may_decide_together,
+                )
+            )
+        except HTTPException as exc:
+            # Rend le verrou de cette dépense ; les précédentes sont déjà enregistrées.
+            db.rollback()
+            detail: Any = exc.detail
+            refused.append(RefusedOne(id=expense_id, reason=detail["message"]))
+    _notify_expected(request, db, approved, instant, limit)
+    return SelectionOut(approved=[row.id for row in approved], refused=refused)
 
 
 @router.post("/expenses/{expense_id}/reject", response_model=ExpenseOut)

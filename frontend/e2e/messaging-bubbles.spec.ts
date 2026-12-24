@@ -477,3 +477,16 @@ test('the menu looks the same from the messaging as from the home page', async (
   expect(here).toEqual(home)
   expect(new Set(here.map((a) => a.textDecorationLine))).toEqual(new Set(['none']))
 })
+
+test('a slow conversation says that it is loading', async ({ page }) => {
+  await open(page)
+  await page.route(/\/conversations\/[^/]+\/messages/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500))
+    await route.fallback()
+  })
+  await page.reload()
+  const wait = page.getByTestId('thread').getByRole('status', { name: 'Chargement' })
+  await expect(wait).toBeVisible()
+  await expect(page.getByTestId('message').first()).toBeVisible()
+  await expect(wait).toHaveCount(0)
+})

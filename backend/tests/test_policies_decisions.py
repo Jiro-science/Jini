@@ -21,6 +21,7 @@ from jini.policies.decisions import (
     confirmation_required,
     eligible_confirmers,
     may_confirm,
+    may_move_employee,
     may_record,
     may_register_employee,
 )
@@ -340,8 +341,34 @@ def test_nobody_confirms_their_own_recording() -> None:
     ("author", "allowed"), [(ADMIN, True), (PRESIDENT, False), (FINANCE, False), (EMPLOYEE, False)]
 )
 def test_only_the_tech_admin_registers_an_employee(author: Person, allowed: bool) -> None:
-    """§5.4 : inscription d'un employé sans pouvoir, à la demande du Président ou de la RH."""
+    """§5.4 : inscription d'un employé sans pouvoir (ADR-0062)."""
     assert may_register_employee(author).allowed is allowed
+
+
+@pytest.mark.parametrize(
+    ("author", "person", "decided", "allowed"),
+    [
+        (ADMIN, EMPLOYEE, False, True),
+        # Rattaché par une décision, ou dans plusieurs pôles : le registre.
+        (ADMIN, EMPLOYEE, True, False),
+        (ADMIN, FINANCE, False, False),
+        (ADMIN, PRESIDENT, False, False),
+        (ADMIN, person(90, Function.EMPLOYEE, Function.HR), False, False),
+        (
+            ADMIN,
+            person(91, Function.EMPLOYEE, capacities=frozenset({Capacity.EXTERNAL_SHAREHOLDER})),
+            False,
+            False,
+        ),
+        (ADMIN, person(1, Function.EMPLOYEE), False, False),
+        (PRESIDENT, EMPLOYEE, False, False),
+        (EMPLOYEE, EMPLOYEE, False, False),
+    ],
+)
+def test_who_moves_an_employee(
+    author: Person, person: Person, decided: bool, allowed: bool
+) -> None:
+    assert may_move_employee(author, person, decided=decided).allowed is allowed
 
 
 @pytest.mark.parametrize(

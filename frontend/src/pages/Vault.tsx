@@ -606,11 +606,9 @@ function AddForm({
           </Optional>
         )}
       </div>
-      <Optional label="Ajouter une échéance" testId="vault-expires">
+      <Optional label="Plus d'options" testId="vault-more">
         <DateField label="Valable jusqu'au" name="expires_on" />
-      </Optional>
-      {view.documents.some((d) => d.category === category) && (
-        <Optional label="Remplacer un document" testId="vault-replaces">
+        {view.documents.some((d) => d.category === category) && (
           <label>
             Remplace
             <select name="replaces_id" defaultValue="">
@@ -624,9 +622,7 @@ function AddForm({
                 ))}
             </select>
           </label>
-        </Optional>
-      )}
-      <Optional label="Ajouter une note" testId="vault-note">
+        )}
         <label>
           Note
           <input name="note" maxLength={1000} />

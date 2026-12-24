@@ -115,7 +115,8 @@ def test_every_route_needs_a_session(client: TestClient, application: Any) -> No
     routes = [r for r in iter_api_routes(application) if r.path.startswith(BASE)]
     assert len(routes) > 25
     for route in routes:
-        assert route.permission == "messaging.use"
+        admin = "/administration/" in route.path
+        assert route.permission == ("messaging.teams_administer" if admin else "messaging.use")
         path = route.path
         while "{" in path:
             path = path[: path.index("{")] + str(uuid.uuid4()) + path[path.index("}") + 1 :]

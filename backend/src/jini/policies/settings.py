@@ -80,6 +80,9 @@ CATALOG: tuple[Setting, ...] = (
     Setting("vault_expiry_alert_days", SettingKind.DAYS, 1, 180),
 )
 BY_KEY = {setting.key: setting for setting in CATALOG}
+# Les seuls que l'administrateur technique change (ADR-0062) : aucun n'ouvre un droit ni ne touche
+# à l'argent. Tous les autres restent au Président.
+TECHNICAL: frozenset[str] = frozenset({"file_max_mb", "signup_link_days"})
 _INTEGER = re.compile(r"^\d{1,16}$")
 _EMAIL = re.compile(
     r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$"

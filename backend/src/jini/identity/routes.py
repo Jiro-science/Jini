@@ -46,6 +46,7 @@ from jini.identity.sessions import (
     COOKIE_SESSION,
     CurrentSession,
     audit_session,
+    closes_at,
     current_session,
     end_session,
     now,
@@ -240,14 +241,24 @@ def callback(
 class SessionState(BaseModel):
     csrf_token: str
     expires_at: datetime
+    # Fin si plus rien ne se passe : l'interface prévient deux minutes avant (ADR-0062).
+    closes_at: datetime
 
 
 @router.get("/auth/session", response_model=SessionState)
 def session_state(
+    request: Request,
     session: Annotated[CurrentSession, requires(Permission.OWN_SESSION_MANAGE)],
+    db: DB,
 ) -> SessionState:
-    """Jeton CSRF de la session, à joindre aux requêtes modifiantes (en-tête X-CSRF-Token)."""
-    return SessionState(csrf_token=session.csrf_token, expires_at=session.expires_at)
+    """Jeton CSRF de la session, à joindre aux requêtes modifiantes (en-tête X-CSRF-Token), et
+    l'heure où elle se fermera."""
+    row = db.get_one(UserSession, session.id)
+    return SessionState(
+        csrf_token=session.csrf_token,
+        expires_at=session.expires_at,
+        closes_at=closes_at(db, row, now(request), _app_settings(request)),
+    )
 
 
 class LogoutResponse(BaseModel):

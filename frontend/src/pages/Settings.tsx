@@ -46,20 +46,30 @@ function message(error: unknown): string {
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
 
-async function fetchView(
-  signal?: AbortSignal,
-): Promise<{ view: SettingsView; canManage: boolean; permissions: string[] }> {
-  const [view, account] = await Promise.all([
-    fetchSettings(signal),
-    fetchAccount(signal).catch(() => null),
-  ])
-  const permissions = account?.permissions ?? []
-  return { view, canManage: permissions.includes('settings.manage'), permissions }
+type Loaded = {
+  view: SettingsView
+  canManage: boolean
+  /** L'administrateur technique ne voit et ne change que les réglages techniques (ADR-0062). */
+  technical: boolean
+  permissions: string[]
+}
+
+async function fetchView(signal?: AbortSignal): Promise<Loaded> {
+  const permissions = (await fetchAccount(signal).catch(() => null))?.permissions ?? []
+  const technical =
+    permissions.includes('settings.technical') && !permissions.includes('settings.read')
+  const view = await fetchSettings(signal, technical)
+  return {
+    view,
+    technical,
+    canManage: technical || permissions.includes('settings.manage'),
+    permissions,
+  }
 }
 
 type State =
   | { type: 'loading' }
-  | { type: 'ready'; view: SettingsView; canManage: boolean; permissions: string[] }
+  | ({ type: 'ready' } & Loaded)
   | { type: 'signed-out' }
   | { type: 'forbidden' }
   | { type: 'error' }
@@ -93,7 +103,7 @@ export default function SettingsPage() {
   async function save(body: Record<string, unknown>): Promise<boolean> {
     setFailure(null)
     try {
-      await changeSetting(body)
+      await changeSetting(body, state.type === 'ready' && state.technical)
       setState({ type: 'ready', ...(await fetchView()) })
       return true
     } catch (error) {
@@ -103,6 +113,7 @@ export default function SettingsPage() {
   }
 
   const all = state.type === 'ready' ? grouped(state.view.settings) : []
+  const technical = state.type === 'ready' && state.technical
   // Sur ordinateur, la première catégorie est ouverte d'office.
   const shown = category || (all[0]?.id ?? 'validation')
   const groups = query.trim()
@@ -114,14 +125,18 @@ export default function SettingsPage() {
           ),
         }))
         .filter((group) => group.settings.length > 0)
-    : all.filter((group) => group.id === shown)
+    : all.filter((group) => technical || group.id === shown)
 
   return (
     <main className="page">
       <PageHeader
         title="Réglages"
-        help={<Help section="reglages" />}
-        lead="Les règles du quotidien de Jini, rangées par sujet."
+        help={<Help section={technical ? 'reglages-techniques' : 'reglages'} />}
+        lead={
+          technical
+            ? 'Les réglages techniques de Jini. Les autres sont au Président.'
+            : 'Les règles du quotidien de Jini, rangées par sujet.'
+        }
       />
       {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
@@ -129,8 +144,11 @@ export default function SettingsPage() {
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {state.type === 'ready' && (
         <>
-          <div className="settings" data-open={category !== '' || query.trim() !== ''}>
-            <aside>
+          <div
+            className={technical ? undefined : 'settings'}
+            data-open={category !== '' || query.trim() !== ''}
+          >
+            <aside hidden={technical}>
               <SearchBox
                 label="Chercher un réglage"
                 value={query}
@@ -145,7 +163,7 @@ export default function SettingsPage() {
               />
             </aside>
             <div>
-              <p className="settings-back">
+              <p className="settings-back" hidden={technical}>
                 <a href="#" data-testid="settings-back" onClick={() => setQuery('')}>
                   ← Toutes les catégories
                 </a>
@@ -177,6 +195,7 @@ export default function SettingsPage() {
               {groups.length > 0 && (
                 <p className="discreet">
                   Chaque changement est noté dans l'historique, avec qui l'a fait et quand.
+                  {technical && ' Le Président et les fondateurs sont prévenus.'}
                 </p>
               )}
               {query.trim() !== '' && groups.length === 0 && (
@@ -184,7 +203,7 @@ export default function SettingsPage() {
                   <p>Aucun réglage à ce nom.</p>
                 </section>
               )}
-              {query.trim() === '' && shown === 'validation' && (
+              {!technical && query.trim() === '' && shown === 'validation' && (
                 <Circuits canManage={state.canManage} />
               )}
               {query.trim() === '' && shown === 'historique' && <History view={state.view} />}
@@ -278,52 +297,47 @@ type Entry = {
   href?: string
   permission?: string
 }
-const FAMILIES: { title: string; entries: Entry[] }[] = [
-  { title: 'Argent', entries: [entry('depenses'), entry('finances')] },
-  { title: 'Documents et signature', entries: [entry('signature'), entry('documents')] },
+// Ce qui sert au quotidien d'abord ; le reste sous « Avancé », replié (ADR-0062).
+const DAILY: Entry[] = [
+  entry('depenses'),
+  entry('entreprise'),
+  entry('documents'),
   {
-    title: 'Organisation',
-    entries: [
-      entry('entreprise'),
-      {
-        id: 'departments',
-        title: 'Pôles',
-        icon: 'directory',
-        hue: 'var(--hue-directory)',
-        href: '/departments',
-        permission: 'departments.manage',
-      },
-      {
-        id: 'decisions',
-        title: 'Fonctions et droits',
-        icon: 'key',
-        hue: 'var(--hue-directory)',
-        href: '/decisions',
-        permission: 'decisions.read',
-      },
-      { id: 'validation', title: 'Qui valide quoi', icon: 'check', hue: 'var(--hue-expenses)' },
-    ],
+    id: 'departments',
+    title: 'Pôles',
+    icon: 'directory',
+    hue: 'var(--hue-directory)',
+    href: '/departments',
+    permission: 'departments.manage',
+  },
+]
+const ADVANCED: Entry[] = [
+  { id: 'validation', title: 'Qui valide quoi', icon: 'check', hue: 'var(--hue-expenses)' },
+  {
+    id: 'decisions',
+    title: 'Fonctions et droits',
+    icon: 'key',
+    hue: 'var(--hue-directory)',
+    href: '/decisions',
+    permission: 'decisions.read',
   },
   {
-    title: 'Règles et données',
-    entries: [
-      {
-        id: 'statutes',
-        title: 'Paramètres statutaires',
-        icon: 'shield',
-        hue: 'var(--hue-capital)',
-        href: '/statuts',
-        permission: 'capital.read',
-      },
-      entry('signalements'),
-      entry('autres'),
-      {
-        id: 'historique',
-        title: 'Historique des changements',
-        icon: 'clock',
-        hue: 'var(--hue-guide)',
-      },
-    ],
+    id: 'statutes',
+    title: 'Paramètres statutaires',
+    icon: 'shield',
+    hue: 'var(--hue-capital)',
+    href: '/statuts',
+    permission: 'capital.read',
+  },
+  entry('finances'),
+  entry('signature'),
+  entry('signalements'),
+  entry('autres'),
+  {
+    id: 'historique',
+    title: 'Historique des changements',
+    icon: 'clock',
+    hue: 'var(--hue-guide)',
   },
 ]
 
@@ -349,30 +363,43 @@ function Categories({
     if (e.id === 'historique') return view.history.length > 0
     return e.id === 'validation' || present.includes(e.id)
   }
+  const line = (e: Entry) => (
+    <a
+      key={e.id}
+      className="category"
+      href={e.href ?? `#${e.id}`}
+      aria-current={!e.href && e.id === current ? 'true' : undefined}
+      onClick={onChoose}
+    >
+      <span className="subject-tile" style={{ '--teinte': e.hue } as CSSProperties}>
+        <Icon name={e.icon} />
+      </span>
+      {e.title}
+      <Icon name={e.href ? 'outside' : 'chevron'} />
+    </a>
+  )
+  const inside = ADVANCED.some((e) => e.id === current)
   return (
     <nav aria-label="Catégories de réglages">
-      {FAMILIES.map((family) => ({ ...family, entries: family.entries.filter(visible) }))
-        .filter((family) => family.entries.length > 0)
-        .map((family) => (
-          <section key={family.title}>
-            <h2>{family.title}</h2>
-            {family.entries.map((e) => (
-              <a
-                key={e.id}
-                className="category"
-                href={e.href ?? `#${e.id}`}
-                aria-current={!e.href && e.id === current ? 'true' : undefined}
-                onClick={onChoose}
-              >
-                <span className="subject-tile" style={{ '--teinte': e.hue } as CSSProperties}>
-                  <Icon name={e.icon} />
-                </span>
-                {e.title}
-                <Icon name={e.href ? 'outside' : 'chevron'} />
-              </a>
-            ))}
-          </section>
-        ))}
+      <section>
+        <h2>Au quotidien</h2>
+        {DAILY.filter(visible).map(line)}
+      </section>
+      {/* Déjà dans une de ses catégories : ouvert, sinon l'endroit où l'on est resterait caché. */}
+      <details
+        key={String(inside)}
+        open={inside}
+        className="settings-advanced"
+        data-testid="settings-advanced"
+      >
+        <summary>
+          <strong>Avancé</strong>
+          <small>
+            Ce qui change rarement : circuits de validation, droits, délais, signature, données.
+          </small>
+        </summary>
+        {ADVANCED.filter(visible).map(line)}
+      </details>
     </nav>
   )
 }

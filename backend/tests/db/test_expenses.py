@@ -630,7 +630,7 @@ def test_only_a_paid_expense_is_corrected_with_a_recent_sign_in(office: Office) 
     expense = _paid(office, team.employee)
     correction = _correct(office, team.finance, expense, "30000").json()["corrections"][0]["id"]
     team.as_(team.president)
-    team.clock.advance(minutes=6)
+    team.clock.advance(minutes=16)
     late = office.act(team.president, expense, f"corrections/{correction}/approve")
     assert late.status_code == 403 and _code(late) == "reauthentication_required"
 
@@ -815,7 +815,7 @@ def test_mobile_money_is_normalized_and_checked(office: Office) -> None:
 def test_changing_the_payout_method_needs_a_recent_authentication(office: Office) -> None:
     team = office.team
     client, csrf = team.as_(team.employee)
-    team.clock.advance(minutes=6)
+    team.clock.advance(minutes=16)
     body = {"kind": "bank", "holder": "Eli Fictif", "rib": RIB}
     refused = client.post("/api/me/payout-method", json=body, headers=csrf)
     assert refused.status_code == 403 and _code(refused) == "reauthentication_required"
@@ -985,3 +985,52 @@ def test_a_validation_and_a_cancellation_do_not_both_pass(office: Office) -> Non
         return office.act(sub, expense, action, reason)
 
     assert sorted(r.status_code for r in together(one, times=2)) == [200, 403]
+
+
+def test_validating_several_expenses_leaves_one_event_each(
+    office: Office, app_engine: Engine
+) -> None:
+    """Une bonne, la sienne, une au-dessus du seuil, une hors de portée : seule la première passe,
+    les autres disent pourquoi (ADR-0062)."""
+    team = office.team
+    first, second = (office.submit(team.employee).json()["id"] for _ in range(2))
+    own = office.submit(office.head).json()["id"]
+    big = office.submit(team.employee, amount="2000000").json()["id"]
+    elsewhere = office.submit(office.other, office.tech).json()["id"]
+    unknown = str(uuid.uuid4())
+    client, csrf = team.as_(office.head)
+    listed = {e["id"]: e["can_group"] for e in client.get("/api/expenses").json()["expenses"]}
+    assert listed == {first: True, second: True, own: False, big: False}
+
+    asked = {"expense_ids": [first, own, big, elsewhere, unknown, second, first]}
+    done = client.post("/api/expenses/approvals", json=asked, headers=csrf)
+    assert done.status_code == 200, done.text
+    assert done.json()["approved"] == [first, second]
+    reasons = {r["id"]: r["reason"] for r in done.json()["refused"]}
+    assert set(reasons) == {own, big, elsewhere, unknown}
+    assert "seuil" in reasons[big]
+    # Hors de sa portée : la même réponse qu'une dépense qui n'existe pas.
+    assert reasons[elsewhere] == reasons[unknown]
+    with app_engine.connect() as c:
+        events = c.execute(
+            text(
+                "SELECT resource_id::text FROM jini.audit_events WHERE action = 'expense.approved' "
+                "AND resource_id::text = ANY(:ids)"
+            ),
+            {"ids": [first, second, own, big, elsewhere]},
+        ).scalars()
+        assert sorted(events) == sorted([first, second])
+    # Une seconde fois : plus rien à valider, rien en double.
+    again = client.post("/api/expenses/approvals", json=asked, headers=csrf).json()
+    assert again["approved"] == []
+
+
+def test_the_task_says_enough_to_decide(office: Office) -> None:
+    office.submit(office.team.employee)
+    client, _ = office.team.as_(office.head)
+    [task] = [t for t in client.get("/api/todo").json()["tasks"] if t["kind"] == "expense_validate"]
+    assert set(task["expense"]) == {"description", "author", "department", "amount_xaf", "files"}
+    assert (task["expense"]["department"], task["expense"]["files"]) == ("Ops", 0)
+    # L'auteur ne reçoit rien à décider.
+    own = office.team.as_(office.team.employee)[0].get("/api/todo").json()["tasks"]
+    assert all(t["expense"] is None for t in own)

@@ -8,6 +8,7 @@ import { formatDate } from './dates'
 import { failureOf } from './failure'
 import { excerptOf } from './mentions'
 import { MessageText } from './text'
+import { of } from '../format'
 
 const LENGTH = 280
 
@@ -51,7 +52,7 @@ export function BannerLine({
             </h2>
             <MessageText body={banner.body ?? ''} nameOf={nameOf} me={me} />
             <p className="discreet">
-              Bandeau de {nameOf(banner.author_id)}, {formatDate(banner.at)}
+              Bandeau {of(nameOf(banner.author_id))}, {formatDate(banner.at)}
             </p>
             <div className="actions">
               {onRemove && (

@@ -805,3 +805,15 @@
     animation: none;
   }
 }
+
+/* Rien pendant le premier tiers de seconde : une discussion rapide s'ouvre sans clignoter. */
+.thread-waiting {
+  max-width: 28rem;
+  animation: thread-waiting 0s 0.3s backwards;
+}
+
+@keyframes thread-waiting {
+  from {
+    visibility: hidden;
+  }
+}
