@@ -1274,7 +1274,8 @@ section > .table {
 }
 
 /* Un montant démesuré passe à la ligne au lieu d'élargir la page. */
-.record .amount {
+.record .amount,
+.rows .amount {
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
