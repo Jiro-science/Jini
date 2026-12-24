@@ -82,7 +82,7 @@ def test_monthly_report_scopes_and_status(team: Team, app_engine: Engine, settin
     movement = _propose(team, _subscription(associate)).json()["id"]
     assert _act(team, team.president, movement, "validate").status_code == 200
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     month = _month(closing.add_months(closing.month_start(TODAY), -2))
     founder = _get(team, team.founder, f"/api/monthly-report?month={month}")
     assert founder.status_code == 200, founder.text
@@ -190,7 +190,7 @@ def test_a_decision_lifts_a_suspended_statutory_value(
     )
     assert lift.status_code == 201, lift.text
     period = objection_period(settings.capital_objection_days)
-    circuit_effective(app_engine, STATUTES, team.clock.now + 2 * period, period)
+    circuit_effective(app_engine, STATUTES, team.clock.now + 2 * period.initial, period)
     values = {
         p["key"]: p["value"] for p in _get(team, team.founder, "/api/statutes").json()["parameters"]
     }
@@ -258,7 +258,7 @@ def test_transfers_are_free_unless_the_statutes_say_otherwise(
     subscription = _propose(team, _subscription(seller, 100, "1000000")).json()["id"]
     assert _act(team, team.president, subscription, "validate").status_code == 200
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     transfer = {
         "type": "share_transfer",
         "shareholder_id": buyer,
@@ -283,7 +283,7 @@ def test_transfers_are_free_unless_the_statutes_say_otherwise(
     assert (
         _post(team, team.president, f"/api/statutes/changes/{change}/validate").status_code == 200
     )
-    circuit_effective(app_engine, STATUTES, team.clock.now + period, period)
+    circuit_effective(app_engine, STATUTES, team.clock.now + period.initial, period)
     assert _code(_propose(team, transfer)) == "transfer_refused"
     approved = _propose(team, {**transfer, "approval_decision_id": adopted})
     assert approved.status_code == 201, approved.text

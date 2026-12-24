@@ -1,5 +1,7 @@
 """Registre des décisions minimal (#17, ADR-0017) et son effet sur le capital (§5.2)."""
 
+import uuid
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -8,6 +10,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
 
 from jini.capital.service import make_effective, objection_period
+from jini.mail import NotificationTitle
 
 from .capital_support import Team, _act, _code, _propose, _register, _subscription, _view
 
@@ -47,12 +50,54 @@ def test_routes_refuse_unauthenticated_access(client: TestClient) -> None:
 
 def test_president_lifts_a_suspension(team: Team, app_engine: Engine, settings: Any) -> None:
     movement = _suspended(team, app_engine)
+    period = objection_period(settings.capital_objection_days)
+    # Levée après la fin du délai initial : un nouveau délai s'ouvre, une opposition reste possible.
+    team.clock.now += period.initial + timedelta(days=1)
+    team.clients.clear()  # une semaine plus tard, les sessions sont fermées
     lifted = _decide(team, team.president, capital_movement_id=movement, capital_outcome="lift")
     assert lifted.status_code == 201 and lifted.json()["effective"] is True
     assert _status(team, movement) == "validated"
-    period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now, period)
+    assert _status(team, movement) == "validated"
+    client, _ = team.as_(team.founder)
+    [task] = [
+        t for t in client.get("/api/todo").json()["tasks"] if t["kind"] == "capital_oppose_possible"
+    ]
+    assert datetime.fromisoformat(task["due_at"]) == team.clock.now + period.after_lift
+    assert _act(team, team.founder, movement, "oppose", "").status_code == 422  # motif obligatoire
+    again = _act(team, team.founder, movement, "oppose", "Toujours contestable")
+    assert again.json()["status"] == "suspended"
+    team.clock.advance(minutes=1)
+    assert (
+        _decide(
+            team, team.president, capital_movement_id=movement, capital_outcome="lift"
+        ).status_code
+        == 201
+    )
+    make_effective(app_engine, team.clock.now + period.after_lift, period)
     assert _status(team, movement) == "effective"
+
+
+def test_founders_are_told_when_a_new_period_opens(
+    team: Team, app_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[tuple[set[uuid.UUID], NotificationTitle]] = []
+
+    def notify(_db: Any, _sender: Any, users: Any, title: NotificationTitle, **_: Any) -> int:
+        told.append((set(users), title))
+        return 0
+
+    monkeypatch.setattr("jini.decisions.routes.notify", notify)
+    movement = _suspended(team, app_engine)
+    # Inscrite par la finance : rien ne s'ouvre avant la confirmation du Président.
+    recorded = _decide(team, team.finance, capital_movement_id=movement, capital_outcome="lift")
+    assert NotificationTitle.CAPITAL_OBJECTION_OPEN not in [title for _, title in told]
+    client, csrf = team.as_(team.president)
+    path = f"/api/decisions/{recorded.json()['id']}/confirm"
+    assert client.post(path, headers=csrf).json()["effective"] is True
+    users, title = told[-1]
+    assert title is NotificationTitle.CAPITAL_OBJECTION_OPEN
+    assert team.user_id(app_engine, team.founder) in {str(u) for u in users}
 
 
 def test_finance_records_and_president_confirms_a_cancellation(
@@ -72,6 +117,20 @@ def test_finance_records_and_president_confirms_a_cancellation(
     assert _status(team, movement) == "cancelled"
     again = client.post(f"/api/decisions/{decision}/confirm", headers=csrf)
     assert again.status_code == 409
+
+
+def test_the_president_sets_the_period_after_a_lift(team: Team, app_engine: Engine) -> None:
+    client, csrf = team.as_(team.president)
+    path = "/api/settings"
+    change = {"key": "capital_lift_objection_days", "value": "5", "rationale": "Équipe en voyage"}
+    assert client.post(path, json={**change, "value": "0"}, headers=csrf).status_code == 422
+    assert client.post(path, json=change, headers=csrf).status_code == 200
+    movement = _suspended(team, app_engine)
+    team.clock.now += timedelta(days=10)
+    team.clients.clear()
+    _decide(team, team.president, capital_movement_id=movement, capital_outcome="lift")
+    [seen] = [m for m in _view(team, team.founder).json()["movements"] if m["id"] == movement]
+    assert datetime.fromisoformat(seen["objection_until"]) == team.clock.now + timedelta(days=5)
 
 
 def test_rules_and_visibility(team: Team, app_engine: Engine) -> None:

@@ -77,7 +77,7 @@ def test_the_deed_repeats_the_register(
     subscription = _propose(team, _subscription(seller, 100, "1000000")).json()["id"]
     assert _act(team, team.president, subscription, "validate").status_code == 200
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     movement = _propose(
         team,
         {

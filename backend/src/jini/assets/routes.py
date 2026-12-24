@@ -42,7 +42,7 @@ from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department, PersonProfile
 from jini.policies import assets as policy
 from jini.policies import expenses as expense_policy
-from jini.statutes.service import objection_days
+from jini.statutes.service import objection_terms
 
 router = APIRouter(tags=["assets"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -170,9 +170,7 @@ def _statuses(
             ).value
     movement_states: dict[uuid.UUID, str] = {}
     if movement_ids:
-        from jini.capital.service import objection_period
-
-        period = objection_period(objection_days(db, request.app.state.settings))
+        period = objection_terms(db, request.app.state.settings)
         events_m = movement_events(db, movement_ids)
         for movement in db.scalars(
             select(CapitalMovement).where(CapitalMovement.id.in_(movement_ids))

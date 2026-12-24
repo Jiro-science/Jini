@@ -1,7 +1,7 @@
 """Dividendes : situation du capital à la date de la décision et pré-remplissage (RG-09)."""
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -12,13 +12,13 @@ from jini.capital.models import CapitalMovement
 from jini.capital.service import current_status, positions
 from jini.capital.service import events_of as movement_events
 from jini.dividends.models import DividendDistribution, DividendEvent
-from jini.policies.capital import MovementStatus
+from jini.policies.capital import MovementStatus, ObjectionPeriod
 from jini.policies.dividends import Holding
 
 CIRCUIT = Circuit("dividend_distribution", DividendDistribution, DividendEvent, "distribution_id")
 
 
-def holdings_at(db: Session, day: date, at: datetime, period: timedelta) -> list[Holding]:
+def holdings_at(db: Session, day: date, at: datetime, period: ObjectionPeriod) -> list[Holding]:
     """Actions et capital libéré de chacun d'après les mouvements effectifs datés au plus tard
     du jour de la décision (la date du mouvement fait foi, pas celle de sa saisie)."""
     rows = list(db.scalars(select(CapitalMovement).where(CapitalMovement.occurred_on <= day)))
@@ -30,7 +30,7 @@ def holdings_at(db: Session, day: date, at: datetime, period: timedelta) -> list
     ]
 
 
-def subscribed_capital(db: Session, day: date, at: datetime, period: timedelta) -> Decimal:
+def subscribed_capital(db: Session, day: date, at: datetime, period: ObjectionPeriod) -> Decimal:
     """Pré-remplissage du capital social : souscriptions effectives à la date de la décision."""
     rows = list(
         db.scalars(
@@ -50,7 +50,7 @@ def subscribed_capital(db: Session, day: date, at: datetime, period: timedelta) 
     )
 
 
-def reserve_so_far(db: Session, at: datetime, period: timedelta) -> Decimal:
+def reserve_so_far(db: Session, at: datetime, period: ObjectionPeriod) -> Decimal:
     """Pré-remplissage : dotations des distributions effectives enregistrées dans Jini."""
     rows = db.scalars(select(DividendDistribution)).all()
     events = events_of(db, CIRCUIT, [r.id for r in rows])

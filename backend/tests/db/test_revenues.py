@@ -9,10 +9,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
+from jini.dates import local_day
+
 from .capital_support import Team, _code
 
 # Mois courant : toujours ouvert, quelle que soit la date du passage (clôture §4.5).
-MONTH = datetime.now(UTC).strftime("%Y-%m")
+MONTH = local_day(datetime.now(UTC)).strftime("%Y-%m")
 
 
 @pytest.fixture
@@ -102,6 +104,24 @@ def _correct(team: Team, original: str, amount: str, **extra: Any) -> Any:
         corrects_id=original,
         **extra,
     )
+
+
+def test_a_correction_keeps_the_category_of_the_original(clean_revenues: Team) -> None:
+    team = clean_revenues
+    original = _record(team, team.finance, amount="100000").json()["id"]
+    moved = _correct(team, original, "-20000", category="other")
+    assert moved.status_code == 422 and _code(moved) == "revenue_category_fixed"
+    first = _correct(team, original, "-20000")
+    assert first.status_code == 201
+    # Une correction de correction aussi : la catégorie est celle de la recette d'origine.
+    chained = _correct(team, first.json()["id"], "-1", category="funding_round")
+    assert chained.status_code == 422 and _code(chained) == "revenue_category_fixed"
+    # Changer de catégorie : corriger jusqu'à zéro, puis saisir une nouvelle recette.
+    assert _correct(team, original, "-80000").status_code == 201
+    assert _record(team, team.finance, amount="100000", category="other").status_code == 201
+    client, _ = team.as_(team.finance)
+    month = client.get("/api/revenues").json()["months"][0]
+    assert (month["sales_xaf"], month["other_xaf"]) == ("0", "100000")
 
 
 def test_corrections_never_go_below_zero(clean_revenues: Team) -> None:

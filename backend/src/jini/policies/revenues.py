@@ -1,13 +1,25 @@
-"""Correction d'une recette (SPEC §6.C, RG-03, RG-45).
+"""Correction d'une recette (SPEC §6.C, RG-03, RG-45, RG-48).
 
 Une recette et toutes ses corrections ne descendent jamais sous zéro ; une correction à la hausse
-reste permise. Interface pure ; tests/test_policies_revenues.py en est la spécification.
+reste permise. Une correction garde la catégorie d'origine : pour en changer, on corrige jusqu'à
+zéro, puis on saisit une nouvelle recette. Interface pure ;
+tests/test_policies_revenues.py en est la spécification.
 """
 
 from decimal import Decimal
 
 from jini.policies.amounts import xaf
 from jini.policies.common import PolicyDecision, allow, block
+
+
+def may_categorize(origin: str, chosen: str) -> PolicyDecision:
+    """`origin` : la catégorie de la recette d'origine, même pour une correction de correction."""
+    if chosen == origin:
+        return allow()
+    return block(
+        "Une correction garde la catégorie d'origine. Pour en changer, corrigez la recette "
+        "jusqu'à zéro, puis saisissez-la dans la bonne catégorie."
+    )
 
 
 def may_correct(remaining_xaf: Decimal, difference_xaf: Decimal) -> PolicyDecision:

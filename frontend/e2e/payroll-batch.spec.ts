@@ -164,3 +164,20 @@ test('without any contract the payroll mass says so', async ({ page }) => {
   await expect(page.getByTestId('mass-hidden')).toBeVisible()
   await expect(page.getByTestId('mass-total')).toHaveCount(0)
 })
+
+test('the payroll month goes from January 2025 to twelve months ahead', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2025-02-10T10:00:00'))
+  await signIn(page, ['payroll.mass_read'])
+  await page.route('**/api/payroll/mass?*', (route) =>
+    json(route, 200, { period: '2025-02', headcount: 0, total_xaf: null, groups: [] }),
+  )
+  await page.goto('/masse-salariale')
+  const previous = page.getByTestId('mass-month-previous')
+  await previous.click()
+  await expect(previous).toBeDisabled()
+  await page.getByTestId('mass-month-open').click()
+  await expect(page.getByLabel('Année précédente')).toBeDisabled()
+  await page.getByLabel('Année suivante').click()
+  await expect(page.getByTestId('mass-month-2026-02')).toBeEnabled()
+  await expect(page.getByTestId('mass-month-2026-03')).toBeDisabled()
+})

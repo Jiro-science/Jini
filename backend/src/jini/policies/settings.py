@@ -43,6 +43,8 @@ CATALOG: tuple[Setting, ...] = (
     Setting("commitment_lead_days", SettingKind.DAYS, 1, 90),
     Setting("report_reminder_days", SettingKind.DAYS, 1, 60),
     Setting("report_escalation_days", SettingKind.DAYS, 2, 90),
+    # Délai d'opposition rouvert par la levée d'une opposition (§5.2, ADR-0057).
+    Setting("capital_lift_objection_days", SettingKind.DAYS, 1, 60),
     Setting("capital_report_window_days", SettingKind.DAYS, 1, 365),
     Setting("file_max_mb", SettingKind.MEGABYTES, 1, 100),
     # Méthode d'intérêts d'un prêt : validation du Président exigée (porteur, 18/11/2026).

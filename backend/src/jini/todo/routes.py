@@ -25,7 +25,6 @@ from jini.capital.service import (
     current_status,
     events_of,
     holders,
-    objection_period,
     positions,
     shareholder_users,
 )
@@ -54,7 +53,7 @@ from jini.identity.permissions import (
     session_roles,
 )
 from jini.identity.sessions import CurrentSession, now
-from jini.policies.capital import MovementStatus, may_oppose, may_validate, validated_at
+from jini.policies.capital import MovementStatus, may_oppose, may_validate, objection_until
 from jini.policies.expense_corrections import may_decide as may_decide_correction
 from jini.policies.expenses import Circuit as ExpenseCircuit
 from jini.policies.expenses import may_decide as may_decide_expense
@@ -65,7 +64,7 @@ from jini.reports.models import Report
 from jini.reports.status import report_status
 from jini.signatures.models import SignatureRequest, SignatureSigner
 from jini.signatures.service import state_of as signature_state
-from jini.statutes.service import objection_days
+from jini.statutes.service import objection_terms
 from jini.vault.readings import due_at, pending_for
 
 router = APIRouter(tags=["todo"])
@@ -97,7 +96,7 @@ def todo(
     db: DB,
 ) -> TodoOut:
     instant = now(request)
-    period = objection_period(objection_days(db, request.app.state.settings))
+    period = objection_terms(db, request.app.state.settings)
     me = session.user_id
     tasks: list[Task] = []
     roles = roles_of(db, me, instant)
@@ -133,13 +132,12 @@ def todo(
                 )
             )
         if may_oppose(me, policy, role_holders, instant, period).allowed:
-            start = validated_at(policy)
             tasks.append(
                 Task(
                     kind="capital_oppose_possible",
                     path="/capital/registre",
                     resource_id=row.id,
-                    due_at=start + period if start else None,
+                    due_at=objection_until(policy, instant, period),
                 )
             )
         if status is MovementStatus.EFFECTIVE and me in policy.parties and row.id not in verified:

@@ -178,13 +178,18 @@ export const SETTING_GROUPS: {
   },
   {
     id: 'finances',
-    title: 'Engagements, prêts, clôture',
+    title: 'Finances et capital',
     parts: [
+      { title: 'Capital', keys: ['capital_lift_objection_days'] },
       { title: 'Engagements', keys: ['commitment_lead_days'] },
       { title: 'Prêts', keys: ['loan_interest_needs_president'] },
       { title: 'Clôture', keys: ['closing_lag_months'] },
     ],
     settings: {
+      capital_lift_objection_days: [
+        "Nouveau délai d'opposition",
+        "Quand une décision lève l'opposition d'un fondateur.",
+      ],
       commitment_lead_days: [
         "Dépense d'un engagement créée à l'avance",
         "Nombre de jours avant l'échéance.",

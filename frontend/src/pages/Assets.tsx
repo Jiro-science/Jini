@@ -26,6 +26,7 @@ import Help from '../components/Help'
 import NewItem from '../components/NewItem'
 import { Facts } from '../components/Totals'
 import { formatDay, formatXaf, isoToday } from '../format'
+import { COMPANY_START } from '../months'
 import PageHeader from '../components/PageHeader'
 import { RecordRow } from '../components/Records'
 import SignedOut from '../components/SignedOut'
@@ -372,6 +373,7 @@ function DeclareForm({
         label="Acquis le"
         name="acquired_on"
         required
+        min={COMPANY_START}
         max={today}
         value={form.acquired_on}
         onChange={set('acquired_on')}

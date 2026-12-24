@@ -10,7 +10,7 @@
 """
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -23,7 +23,7 @@ from jini.audit.journal import Context
 from jini.capital.circuit import act, as_policy, events_of, record, status_of
 from jini.capital.models import Shareholder
 from jini.capital.program_routes import decision_effective
-from jini.capital.service import holders, objection_period
+from jini.capital.service import holders
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.dividends.models import DividendDistribution, DividendLine
@@ -37,9 +37,16 @@ from jini.dividends.service import (
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
 from jini.policies import dividends as policy
-from jini.policies.capital import EventKind, MovementStatus, may_oppose, may_propose, may_validate
+from jini.policies.capital import (
+    EventKind,
+    MovementStatus,
+    ObjectionPeriod,
+    may_oppose,
+    may_propose,
+    may_validate,
+)
 from jini.statutes.routes import DecisionRef, effective_decisions
-from jini.statutes.service import dividend_statutes, objection_days
+from jini.statutes.service import dividend_statutes, objection_terms
 
 router = APIRouter(tags=["dividends"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -57,8 +64,8 @@ def _context(request: Request) -> Context:
     )
 
 
-def _period(request: Request, db: Session) -> timedelta:
-    return objection_period(objection_days(db, request.app.state.settings))
+def _period(request: Request, db: Session) -> ObjectionPeriod:
+    return objection_terms(db, request.app.state.settings)
 
 
 class LineOut(BaseModel):
@@ -214,7 +221,7 @@ class PreviewOut(BaseModel):
 
 
 def _compute(
-    db: Session, body: ProposalIn, at: datetime, period: timedelta
+    db: Session, body: ProposalIn, at: datetime, period: ObjectionPeriod
 ) -> tuple[PreviewOut, Decision, policy.Statutes, dict[uuid.UUID, int]]:
     decision = db.get(Decision, body.decision_id)
     if decision is None or not decision_effective(db, decision, at):

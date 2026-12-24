@@ -95,7 +95,7 @@ def test_each_sees_its_scope(
     # Un associé n'en est un qu'avec des actions effectives (RG-02).
     period = objection_period(settings.capital_objection_days)
     _act(team, team.president, _propose(team, _subscription(associate)).json()["id"], "validate")
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     own = {**THIRD, "lender_kind": "shareholder", "shareholder_id": associate, "lender_name": None}
     assert _post(team, team.finance, "/api/loans", own).status_code == 201
     assert _post(team, team.finance, "/api/loans", THIRD).status_code == 201

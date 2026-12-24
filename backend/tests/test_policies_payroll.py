@@ -12,6 +12,23 @@ from jini.payroll import workbook
 from jini.policies import payroll as policy
 from jini.policies.payroll import Row, check, under_contract
 
+
+@pytest.mark.parametrize(
+    ("month", "allowed"),
+    [
+        (date(2024, 12, 1), False),
+        (date(2025, 1, 1), True),  # création de TaxiPay
+        (date(2026, 12, 1), True),
+        (date(2027, 12, 1), True),  # douze mois d'avance
+        (date(2028, 1, 1), False),
+        (date(2099, 1, 1), False),
+    ],
+)
+def test_the_payroll_month_is_bounded(month: date, allowed: bool) -> None:
+    today, start = date(2026, 12, 24), date(2025, 1, 1)
+    assert policy.may_choose_month(month, today, start).allowed is allowed
+
+
 ANA, ELI = uuid.uuid4(), uuid.uuid4()
 PEOPLE = {"E-1": ANA, "E-2": ELI}
 

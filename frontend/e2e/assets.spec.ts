@@ -56,6 +56,8 @@ test('finance records a purchase and puts an asset out of service', async ({ pag
   await expect(page.getByTestId('asset-status')).toHaveText('En attente')
   await page.getByTestId('asset-new').click()
   const form = page.getByTestId('asset-declare')
+  // Pas de bien plus ancien que l'entreprise (ADR-0057).
+  await expect(form.locator('input[name=acquired_on]')).toHaveAttribute('min', '2025-01-01')
   await form.locator('input[name=name]').fill('Écran 27 pouces')
   await form.locator('input[name=category]').fill('Informatique')
   await form.locator('input[name=amount]').fill('150 000')

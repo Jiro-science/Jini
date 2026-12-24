@@ -30,7 +30,6 @@ from jini.capital.service import (
     as_policy,
     events_of,
     holders,
-    objection_period,
     record,
     shareholder_users,
 )
@@ -58,7 +57,7 @@ from jini.policies import decisions as decision_policy
 from jini.policies import role_rights
 from jini.policies.capital import EventKind, may_resolve
 from jini.statutes.service import CIRCUIT as STATUTES
-from jini.statutes.service import objection_days
+from jini.statutes.service import objection_terms
 
 logger = logging.getLogger("jini.decisions")
 router = APIRouter(tags=["decisions"])
@@ -350,7 +349,22 @@ def _out(
 
 
 def _apply(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
-    """La décision prend effet : levée ou annulation du mouvement suspendu, chaînée et ancrée."""
+    """La décision prend effet. Une opposition levée rouvre le délai : les fondateurs sont
+    prévenus de nouveau, une fois tout enregistré."""
+    _take_effect(request, db, row, actor)
+    effect = db.scalar(select(DecisionEffect).where(DecisionEffect.decision_id == row.id))
+    if row.capital_outcome == "lift" or (effect is not None and effect.outcome == "lift"):
+        db.commit()
+        notify(
+            db,
+            request.app.state.mail_sender,
+            holders(db, now(request)).founders,
+            NotificationTitle.CAPITAL_OBJECTION_OPEN,
+        )
+
+
+def _take_effect(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
+    """Levée ou annulation du mouvement suspendu, pouvoirs et droits : chaînés et ancrés."""
     instant = now(request)
     request_anchor(db, "decision.effective", instant)
     _apply_effect(request, db, row, actor)
@@ -361,7 +375,7 @@ def _apply(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> No
     movement = db.get(CapitalMovement, row.capital_movement_id)
     if movement is None:
         raise _refused(422, "movement_not_found", "Mouvement introuvable.")
-    period = objection_period(objection_days(db, request.app.state.settings))
+    period = objection_terms(db, request.app.state.settings)
     policy = as_policy(movement, shareholder_users(db), events_of(db, [movement.id])[movement.id])
     decision = may_resolve(policy, instant, period)
     if not decision.allowed:
@@ -476,7 +490,7 @@ def _apply_effect(request: Request, db: Session, row: Decision, actor: uuid.UUID
     circuit = CIRCUITS[effect.target_type]
     target = locked(db, circuit, effect.target_id)
     instant = now(request)
-    period = objection_period(objection_days(db, request.app.state.settings))
+    period = objection_terms(db, request.app.state.settings)
     events = circuit_events(db, circuit, [target.id])[target.id]
     decision = may_resolve(circuit_policy(target, events), instant, period)
     if not decision.allowed:
