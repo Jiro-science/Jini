@@ -185,3 +185,16 @@ test('on a small screen the menu shows the open page', async ({ page }) => {
   await page.goto('/patrimoine')
   await expect(page.locator('.nav-scroll [aria-current=page]')).toBeInViewport({ ratio: 1 })
 })
+
+test('a slow home page says that it is loading', async ({ page }) => {
+  await signIn(page, EMPLOYEE, 'Awa')
+  await page.route('**/api/todo', async (route) => {
+    await new Promise((done) => setTimeout(done, 1500))
+    await route.fallback()
+  })
+  await page.goto('/')
+  const wait = page.getByTestId('home').getByRole('status', { name: 'Chargement' })
+  await expect(wait).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bonjour, Awa')
+  await expect(wait).toHaveCount(0)
+})
