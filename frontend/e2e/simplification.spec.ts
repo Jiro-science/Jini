@@ -2,6 +2,7 @@
 // fiche, en valider plusieurs, réglages rares repliés, écrans de l'administrateur technique. Les
 // règles sont vérifiées par test_expenses.py, test_policies_expenses.py et test_tech_admin.py.
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { of } from '../src/format.ts'
 
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -387,4 +388,15 @@ test('the technical administrator helps accounts and keeps teams', async ({ page
       { path: '/api/people/a-1/department', body: { department_id: 'd-2' } },
       { path: '/api/messaging/administration/teams/t-1/members', body: { person_id: 'a-1' } },
     ])
+})
+
+test('« de » gives way before a vowel', () => {
+  expect(['Arnaud', 'Élodie', 'Hortense', 'avril', 'août 2026'].map(of)).toEqual([
+    "d'Arnaud",
+    "d'Élodie",
+    "d'Hortense",
+    "d'avril",
+    "d'août 2026",
+  ])
+  expect(['Rachelle', 'Yannick', 'mai'].map(of)).toEqual(['de Rachelle', 'de Yannick', 'de mai'])
 })

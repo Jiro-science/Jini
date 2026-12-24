@@ -9,7 +9,7 @@ import {
   type AccountsView,
   type TechnicalAccount,
 } from '../api'
-import { formatDay } from '../format'
+import { formatDay, of } from '../format'
 import { show } from '../memory'
 import { FormFoot } from './Fields'
 import FilteredList from './FilteredList'
@@ -194,7 +194,7 @@ function MoveForm({
     <form className="form" onSubmit={(event) => void submit(event)} data-testid="move-form">
       <h2>Changer de pôle</h2>
       <label>
-        Nouveau pôle de {account.name}
+        Nouveau pôle {of(account.name)}
         <select name="department" required defaultValue="">
           <option value="" disabled>
             Choisir…

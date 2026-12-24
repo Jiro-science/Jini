@@ -7,6 +7,7 @@ import Avatar from '../components/Avatar'
 import Icon from '../components/Icon'
 import { functionLabel } from '../labels'
 import { matches } from '../search'
+import { of } from '../format'
 
 export function Face({ person, online = false }: { person?: Contact; online?: boolean }) {
   return (
@@ -49,7 +50,7 @@ export function PersonName({ id, name }: { id: string; name: string }) {
     <button
       type="button"
       className="person-name"
-      title={`Voir la fiche de ${name}`}
+      title={`Voir la fiche ${of(name)}`}
       onClick={() => open(id)}
       data-testid="person-name"
     >

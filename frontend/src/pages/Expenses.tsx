@@ -46,6 +46,7 @@ import {
   isoToday,
   latestFirst,
   monthName,
+  of,
 } from '../format'
 import { monthsOf, type Amount } from '../months'
 import SignedOut from '../components/SignedOut'
@@ -233,7 +234,7 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
           <div className="section-head">
             <h2>
               {filter === 'all' ? 'Historique' : FILTERS[filter].label}
-              {month ? ` de ${formatMonth(month).toLowerCase()}` : ', tous les mois'}
+              {month ? ` ${of(formatMonth(month).toLowerCase())}` : ', tous les mois'}
             </h2>
             {past.length > SHORT_LIST && (
               <input
@@ -750,7 +751,7 @@ function Trend({ rows, month }: { rows: Amount[]; month: string | null }) {
         <p className="discreet">Passez sur la courbe pour voir les dépenses de chaque jour.</p>
         <DayLine
           month={month}
-          label={`Dépenses approuvées de ${monthName(month)}, jour par jour`}
+          label={`Dépenses approuvées ${of(monthName(month))}, jour par jour`}
           series={[
             {
               label: 'Dépenses',

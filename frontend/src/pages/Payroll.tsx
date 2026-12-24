@@ -28,7 +28,7 @@ import PageHeader from '../components/PageHeader'
 import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { MonthPicker } from '../components/Period'
-import { formatDay, formatMonth, formatXaf, isoToday, monthAfter } from '../format'
+import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, of } from '../format'
 import { COMPANY_START } from '../months'
 import SignedOut from '../components/SignedOut'
 import { show } from '../memory'
@@ -200,7 +200,7 @@ export default function Payroll() {
             <div>
               <h2>Fichier du comptable</h2>
               <p>
-                Donnez-lui le fichier de {formatMonth(period).toLowerCase()}, puis renvoyez-le ici
+                Donnez-lui le fichier {of(formatMonth(period).toLowerCase())}, puis renvoyez-le ici
                 une fois complété.
               </p>
             </div>
@@ -740,7 +740,7 @@ function ImportWindow({
       testId="payroll-preview"
     >
       <div className="import">
-        <h2>Paie de {formatMonth(period).toLowerCase()}</h2>
+        <h2>Paie {of(formatMonth(period).toLowerCase())}</h2>
         {failure && (
           <p role="alert" className="notice">
             {failure}
@@ -895,7 +895,7 @@ function BatchWindow({
   return (
     <Dialog label="Fiches du mois" variant="viewer" onClose={onClose} testId="payroll-batch">
       <form className="import" onSubmit={(e) => void send(e)}>
-        <h2>Fiches de {formatMonth(period).toLowerCase()}</h2>
+        <h2>Fiches {of(formatMonth(period).toLowerCase())}</h2>
         <p>Vérifiez à qui va chaque fiche. Rien ne part avant « Envoyer ».</p>
         {failure && (
           <p role="alert" className="notice">

@@ -11,6 +11,7 @@ import Icon, { Subject, type IconName } from './Icon'
 import Popover from './Popover'
 import SearchBox from './SearchBox'
 import { go } from '../navigation'
+import { of } from '../format'
 
 const TodoList = lazy(() => import('../pages/Todo'))
 
@@ -179,7 +180,7 @@ function Me({ path, account }: { path: string; account: Account }) {
 
   return (
     <Popover
-      label={name ? `Menu de ${name}` : 'Menu de mon compte'}
+      label={name ? `Menu ${of(name)}` : 'Menu de mon compte'}
       className="me nav-link"
       trigger={
         <>

@@ -21,7 +21,7 @@ import MonthLine from '../components/MonthLine'
 import PageHeader from '../components/PageHeader'
 import { MonthPicker, PeriodChoice } from '../components/Period'
 import { Facts } from '../components/Totals'
-import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
+import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName, of } from '../format'
 import { daysIn } from '../months'
 import SignedOut from '../components/SignedOut'
 import { show } from '../memory'
@@ -273,7 +273,7 @@ function Consumption({
             facts={[
               {
                 label: month
-                  ? `Budget${picked ? '' : ' total'} de ${monthName(month)}`
+                  ? `Budget${picked ? '' : ' total'} ${of(monthName(month))}`
                   : `Budget${picked ? '' : ' total'}, ${span}`,
                 value: formatXaf(budget),
                 note: picked

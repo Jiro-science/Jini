@@ -19,6 +19,7 @@ import { formatSize } from './size'
 import { MessageText } from './text'
 import { useTouch } from './touch'
 import Icon from '../components/Icon'
+import { of } from '../format'
 
 function Files({ files }: { files: Attachment[] }) {
   return (
@@ -241,7 +242,7 @@ export default function MessageItem({
           {message.edited && <span className="message-edited">modifié</span>}
           {banner ? (
             <span>
-              Bandeau de {name}, {time}
+              Bandeau {of(name)}, {time}
             </span>
           ) : (
             time
