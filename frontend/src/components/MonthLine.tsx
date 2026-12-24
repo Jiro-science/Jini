@@ -207,7 +207,7 @@ export default function MonthLine({
               height={HEIGHT}
               tabIndex={0}
               role="img"
-              aria-label={`${formatMonth(p.month)} : ${formatXaf(p.total)}`}
+              aria-label={`${formatMonth(p.month)} : ${formatXaf(p.total)}`}
               data-testid="month-point"
               onPointerEnter={() => setActive(i)}
               onPointerDown={() => setActive(i)}

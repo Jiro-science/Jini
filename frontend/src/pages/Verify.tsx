@@ -81,7 +81,7 @@ export default function Verify() {
           {result.signed_document_sha256 && (
             <details>
               <summary>Comparer avec votre fichier</summary>
-              <p>Votre fichier est le bon si son empreinte SHA-256 est exactement celle-ci :</p>
+              <p>Votre fichier est le bon si son empreinte SHA-256 est exactement celle-ci :</p>
               <code className="digest">{result.signed_document_sha256}</code>
             </details>
           )}

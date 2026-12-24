@@ -606,7 +606,7 @@ def record_decision(
             raise _refused(422, "department_required", "Un responsable a un pôle.")
     for participant in body.participants:
         if (participant.user_id is None) == (not (participant.name or "").strip()):
-            raise _refused(422, "participant_invalid", "Un participant : un compte ou un nom.")
+            raise _refused(422, "participant_invalid", "Un participant : un compte ou un nom.")
         if participant.user_id is not None and db.get(User, participant.user_id) is None:
             raise _refused(422, "participant_invalid", "Participant introuvable.")
     for link in body.links:

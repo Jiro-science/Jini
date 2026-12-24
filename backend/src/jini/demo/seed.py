@@ -189,13 +189,13 @@ class Api:
             time.sleep(int(response.headers.get("Retry-After", "60")))
             response = self.http.post(f"/api{path}", json=body)
         if response.status_code >= 400:
-            raise SeedError(f"POST {path} : {response.status_code} {response.text[:300]}")
+            raise SeedError(f"POST {path} : {response.status_code} {response.text[:300]}")
         return response.json()
 
     def get(self, path: str) -> Any:
         response = self.http.get(f"/api{path}")
         if response.status_code >= 400:
-            raise SeedError(f"GET {path} : {response.status_code}")
+            raise SeedError(f"GET {path} : {response.status_code}")
         return response.json()
 
     def pdf(self, name: str, lines: list[str]) -> str:
@@ -213,7 +213,7 @@ class Api:
             time.sleep(int(response.headers.get("Retry-After", "60")))
             response = send()
         if response.status_code >= 400:
-            raise SeedError(f"fichier {name} : {response.status_code} {response.text[:200]}")
+            raise SeedError(f"fichier {name} : {response.status_code} {response.text[:200]}")
         return str(response.json()["id"])
 
 
@@ -265,8 +265,8 @@ class Seeder:
         try:
             result = action()
         except (SeedError, httpx.HTTPError, KeyError) as exc:
-            self.failed.append(f"{label} : {exc}")
-            logger.warning("Étape « %s » non faite : %s", label, exc)
+            self.failed.append(f"{label} : {exc}")
+            logger.warning("Étape « %s » non faite : %s", label, exc)
             return None
         self.done.append(label)
         return result
@@ -304,9 +304,9 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 "name": "Lancement de TaxiPay",
                 "rationale": "De l'application aux premiers véhicules",
                 "phases": [
-                    {"name": "Phase 1 : création", "rationale": "Société, application, bureau"},
-                    {"name": "Phase 2 : Libreville", "rationale": "Équiper les premiers taxis"},
-                    {"name": "Phase 3 : véhicules", "rationale": "Agrandir la flotte"},
+                    {"name": "Phase 1 : création", "rationale": "Société, application, bureau"},
+                    {"name": "Phase 2 : Libreville", "rationale": "Équiper les premiers taxis"},
+                    {"name": "Phase 3 : véhicules", "rationale": "Agrandir la flotte"},
                 ],
             },
         )
@@ -321,11 +321,11 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 "/decisions",
                 {
                     "decided_on": day,
-                    "title": f"Prix de l'action, {phase['name'].split(' :')[0].lower()}",
+                    "title": f"Prix de l'action, {phase['name'].split(' :')[0].lower()}",
                     "summary": f"Prix de l'action fixé à {price:,} XAF".replace(",", " "),
                 },
             )
-            name = f"Levée {phase['name'].split(' :')[0].lower()}"
+            name = f"Levée {phase['name'].split(' :')[0].lower()}"
             rounds = finance.post(
                 "/capital/rounds",
                 {
@@ -374,7 +374,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             if validated:
                 president.post(f"/capital/movements/{created['id']}/validate")
 
-    s.step("Capital : associés, actions en vigueur et mouvements récents", capital)
+    s.step("Capital : associés, actions en vigueur et mouvements récents", capital)
 
     categories: dict[str, str] = {}
 
@@ -391,7 +391,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         ):
             categories[name] = finance.post("/expenses/categories", {"name": name})["id"]
 
-    s.step("Dépenses : catégories", expense_categories)
+    s.step("Dépenses : catégories", expense_categories)
 
     # Le passé d'abord : les dernières dépenses affichées sont alors les plus récentes.
     def assets() -> None:
@@ -454,7 +454,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             )
 
     if categories:
-        s.step("Patrimoine : véhicules et matériel", assets)
+        s.step("Patrimoine : véhicules et matériel", assets)
 
     def running_costs() -> None:
         lead, invoice = s.as_("fondatrice"), ""
@@ -493,7 +493,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                 )
 
     if categories:
-        s.step("Dépenses : exploitation des derniers mois", running_costs)
+        s.step("Dépenses : exploitation des derniers mois", running_costs)
 
     def expenses() -> None:
         employee, head = s.as_("salarie"), s.as_("chef-pole")
@@ -609,7 +609,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         )
 
     if categories:
-        s.step("Dépenses : notes de frais", expenses)
+        s.step("Dépenses : notes de frais", expenses)
 
     def budgets() -> None:
         for name, amount in (
@@ -781,7 +781,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
-    s.step("Signature : une charte à signer", signatures)
+    s.step("Signature : une charte à signer", signatures)
 
     def decisions() -> None:
         president.post(
@@ -816,7 +816,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
     def vault() -> None:
         file_id = finance.pdf(
             "statuts-exemple.pdf",
-            ["Statuts (exemple fictif)", "Société par actions simplifiée", "Siège : Libreville"],
+            ["Statuts (exemple fictif)", "Société par actions simplifiée", "Siège : Libreville"],
         )
         finance.post(
             "/vault",
@@ -855,7 +855,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
-    s.step("Coffre-fort : statuts et bail", vault)
+    s.step("Coffre-fort : statuts et bail", vault)
 
     def reading() -> None:
         """#169 : une procédure ouverte aux salariés, dont le Président demande la lecture."""
@@ -883,7 +883,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
-    s.step("Coffre-fort : lecture demandée", reading)
+    s.step("Coffre-fort : lecture demandée", reading)
 
     def partners() -> None:
         """§6.I : trois partenaires fictifs à des étapes différentes."""
@@ -976,7 +976,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
-    s.step("Signature : contrat à signer", signature)
+    s.step("Signature : contrat à signer", signature)
 
     def payroll() -> None:
         for username, job, department, salary, hired in (
@@ -1021,12 +1021,12 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
                     "period": month(1).strftime("%Y-%m"),
                     "file_id": finance.pdf(
                         f"fiche-{username}.pdf",
-                        ["Fiche de paie (exemple fictif)", f"Période : {month(1):%m/%Y}", username],
+                        ["Fiche de paie (exemple fictif)", f"Période : {month(1):%m/%Y}", username],
                     ),
                 },
             )
 
-    s.step("Paie : contrats, éléments du mois et fiches", payroll)
+    s.step("Paie : contrats, éléments du mois et fiches", payroll)
 
     def minutes() -> None:
         decision = next(
@@ -1036,7 +1036,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         )
         president.post("/templates/proces_verbal/from-register", {"source_id": decision["id"]})
 
-    s.step("Modèles : procès-verbal de l'assemblée", minutes)
+    s.step("Modèles : procès-verbal de l'assemblée", minutes)
 
     def messages() -> None:
         def say(who: str, conversation: str, body: str, **more: Any) -> str:
@@ -1053,7 +1053,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         news = say(
             "president",
             general,
-            "**Bonjour à tous.** La messagerie est ouverte : ici, les nouvelles de l'entreprise ; "
+            "**Bonjour à tous.** La messagerie est ouverte : ici, les nouvelles de l'entreprise ; "
             "les questions d'argent restent dans les pages Dépenses et Capital.",
         )
         president.post(f"/messaging/messages/{news}/pin", {"pinned": True})
@@ -1070,8 +1070,8 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         say(
             "chef-pole",
             operations,
-            "Planning de demain :\n- 6 h : contrôle des batteries\n- 7 h : sortie des taxis\n"
-            "- 18 h : recharge à Akanda",
+            "Planning de demain :\n- 6 h : contrôle des batteries\n- 7 h : sortie des taxis\n"
+            "- 18 h : recharge à Akanda",
         )
         say(
             "salarie",
@@ -1080,7 +1080,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         )
 
         direct = s.as_("salarie").post("/messaging/direct", {"person_id": _uid(s, "finance")})["id"]
-        asked = say("salarie", direct, "Bonjour, avez-vous reçu mon reçu de carburant ?")
+        asked = say("salarie", direct, "Bonjour, avez-vous reçu mon reçu de carburant ?")
         say("finance", direct, "Oui, il est validé. Paiement vendredi.", reply_to=asked)
 
         group = s.as_("commercial").post(
@@ -1098,7 +1098,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             f"/messaging/conversations/{direct}/extend",
             {"people": [_uid(s, "chef-pole")], "share_history": True},
         )["id"]
-        say("salarie", unnamed, "Je vous ajoute : le reçu concerne le véhicule du pôle.")
+        say("salarie", unnamed, "Je vous ajoute : le reçu concerne le véhicule du pôle.")
 
         # Étape B (#192) : une carte, un message important, un statut, un message gardé.
         expense = s.as_("salarie").get("/expenses")["expenses"][0]
@@ -1111,7 +1111,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         safety = say(
             "chef-pole",
             operations,
-            "Contrôle de sécurité vendredi à 8 h : tout le monde est attendu au dépôt.",
+            "Contrôle de sécurité vendredi à 8 h : tout le monde est attendu au dépôt.",
             priority="important",
         )
         s.as_("salarie").post(f"/messaging/messages/{safety}/save", {"saved": True})
@@ -1125,14 +1125,14 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
 
         # Étape C (#193) : un fil sous un message du canal, un sondage.
         for who, body in (
-            ("salarie", "Faut-il apporter les carnets d'entretien ?"),
+            ("salarie", "Faut-il apporter les carnets d'entretien ?"),
             ("chef-pole", "Oui, ceux des trois derniers mois."),
         ):
             say(who, operations, body, thread_id=safety)
         poll = s.as_("chef-pole").post(
             f"/messaging/conversations/{operations}/polls",
             {
-                "question": "Quel jour pour le repas d'équipe ?",
+                "question": "Quel jour pour le repas d'équipe ?",
                 "options": ["Jeudi midi", "Vendredi midi", "Vendredi soir"],
             },
         )
@@ -1167,7 +1167,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         )
         s.as_("chef-pole").post(f"{team}/members", {"person_id": _uid(s, "associe")})
         opening = say(
-            "chef-pole", launch, "@{team} Ouverture le 15 : 20 véhicules, dépôt d'Owendo."
+            "chef-pole", launch, "@{team} Ouverture le 15 : 20 véhicules, dépôt d'Owendo."
         )
         say("commercial", launch, "La radio confirme trois passages.", thread_id=opening)
         say("associe", launch, "Merci, je relaie autour de moi.", thread_id=opening)
@@ -1177,7 +1177,7 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         )["id"]
         say("chef-pole", hiring, "Deux entretiens de chauffeurs jeudi matin.")
 
-    s.step("Messagerie : canaux, conversation privée et groupe", messages)
+    s.step("Messagerie : canaux, conversation privée et groupe", messages)
 
 
 def receipt(api: Api, what: str, amount: int, day: str) -> str:
@@ -1418,7 +1418,7 @@ def seed(
         elif only_revenues:
             seeder.step("Recettes mensuelles", lambda: add_revenues(seeder, DEMO_REVENUES))
         else:
-            logger.info("Jeu de démonstration déjà présent : comptes vérifiés, rien d'autre")
+            logger.info("Jeu de démonstration déjà présent : comptes vérifiés, rien d'autre")
     finally:
         seeder.close()
         engine.dispose()
@@ -1438,7 +1438,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         subjects = {p.username: zitadel_user(zitadel, p, settings.demo_password) for p in PEOPLE}
     except ZitadelConfigError as exc:
-        logger.error("Comptes Zitadel impossibles : %s", exc)
+        logger.error("Comptes Zitadel impossibles : %s", exc)
         return 1
     finally:
         zitadel.close()
@@ -1448,10 +1448,10 @@ def main(argv: list[str] | None = None) -> int:
         settings.seed_api_url,
         only_revenues="--revenues" in (sys.argv[1:] if argv is None else argv),
     )
-    print("\nComptes de test (mot de passe : celui de JINI_DEMO_PASSWORD) :")
+    print("\nComptes de test (mot de passe : celui de JINI_DEMO_PASSWORD) :")
     for p in PEOPLE:
-        print(f"  {p.username:<12} {p.given_name} {p.family_name} : {p.role}")
-    print(f"\nÉtapes faites : {len(seeder.done)} ; non faites : {len(seeder.failed)}")
+        print(f"  {p.username:<12} {p.given_name} {p.family_name} : {p.role}")
+    print(f"\nÉtapes faites : {len(seeder.done)} ; non faites : {len(seeder.failed)}")
     for line in seeder.failed:
         print(f"  - {line}")
     return 1 if seeder.failed else 0

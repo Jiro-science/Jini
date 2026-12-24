@@ -142,7 +142,7 @@ def _create_account(
         subject = accounts.ensure_person(given, family, email)
         activated = accounts.is_activated(subject)
     except (ZitadelConfigError, httpx.HTTPError, OSError) as exc:
-        logger.warning("Compte non créé : %s", type(exc).__name__)
+        logger.warning("Compte non créé : %s", type(exc).__name__)
         raise _refused(502, "accounts_unavailable", "Création du compte impossible.") from exc
     if db.scalar(select(User.id).where(User.idp_subject == subject)) is not None:
         raise _refused(409, "person_exists", "Ce compte est déjà inscrit dans Jini.")
@@ -170,7 +170,7 @@ def _invite(request: Request, user: User, email: str) -> bool:
             (email,), AccountInvitation(IdentityUserId(user.idp_subject), code)
         )
     except (ZitadelConfigError, MailSendError, ValueError, httpx.HTTPError) as exc:
-        logger.warning("Invitation non envoyée : %s", type(exc).__name__)
+        logger.warning("Invitation non envoyée : %s", type(exc).__name__)
         return False
     return True
 

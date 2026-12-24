@@ -174,7 +174,7 @@ def record(
         period = closing.correction_month(original.period, local_day(instant), lag)
     elif closing.entry_month(period, local_day(instant), lag) is None:
         raise _refused(
-            422, "month_closed", "Ce mois est clôturé : seule une correction est possible."
+            422, "month_closed", "Ce mois est clôturé : seule une correction est possible."
         )
     if body.file_id is not None:
         owner = db.scalar(select(StoredFile.uploaded_by).where(StoredFile.id == body.file_id))

@@ -66,7 +66,7 @@ def check(rows: list[Row], people: dict[str, uuid.UUID]) -> list[Checked]:
     seen: set[uuid.UUID] = set()
     result = []
     for row in rows:
-        problems = [f"Montant illisible : {label}" for label in row.unreadable]
+        problems = [f"Montant illisible : {label}" for label in row.unreadable]
         user = people.get(row.reference)
         if user is None:
             problems.append("Personne inconnue ou sans contrat ce mois-ci")
@@ -77,7 +77,7 @@ def check(rows: list[Row], people: dict[str, uuid.UUID]) -> list[Checked]:
         amounts = {"brut": row.gross, "retenues": row.deductions, "net": row.net}
         missing = [label for label, value in amounts.items() if value is None]
         if missing and not row.unreadable:
-            problems.append(f"Il manque : {', '.join(missing)}")
+            problems.append(f"Il manque : {', '.join(missing)}")
         if any(v is not None and v < 0 for v in amounts.values()):
             problems.append("Un montant est négatif")
         if (

@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging()
     parser = argparse.ArgumentParser(prog="python -m jini.bootstrap")
     parser.add_argument("file", type=Path, help="fichier d'initialisation (TOML)")
-    parser.add_argument("--execute", action="store_true", help="exécuter (sinon : prévisualiser)")
+    parser.add_argument("--execute", action="store_true", help="exécuter (sinon : prévisualiser)")
     args = parser.parse_args(argv)
 
     try:
@@ -45,13 +45,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         plan = parse_plan(content, local_day(datetime.now(UTC)))
     except InvalidPlanError as exc:
-        _out(str(exc) + " :")
+        _out(str(exc) + " :")
         for error in exc.errors:
             _out(f"  - {error}")
         return 1
     _out(preview(plan))
     if not args.execute:
-        _out("\nPrévisualisation seulement : rien n'a été écrit. Relancez avec --execute.")
+        _out("\nPrévisualisation seulement : rien n'a été écrit. Relancez avec --execute.")
         return 0
 
     settings = Settings()
@@ -66,17 +66,17 @@ def main(argv: list[str] | None = None) -> int:
             clock=lambda: datetime.now(UTC),
         )
     except BootstrapRefusedError:
-        _out("\nRefusé : une initialisation en attente ou confirmée existe déjà (RG-35).")
+        _out("\nRefusé : une initialisation en attente ou confirmée existe déjà (RG-35).")
         return 1
     except ZitadelConfigError as exc:
-        _out(f"\nÉchec dans Zitadel, rien n'a été écrit dans Jini : {exc}")
+        _out(f"\nÉchec dans Zitadel, rien n'a été écrit dans Jini : {exc}")
         return 1
     finally:
         accounts.close()
         engine.dispose()
     _out(
-        f"\nInitialisation {outcome.run_id} exécutée : {outcome.accounts_created} compte(s) "
-        f"créé(s), {outcome.accounts_reused} réutilisé(s) ; {outcome.invitations_sent} "
+        f"\nInitialisation {outcome.run_id} exécutée : {outcome.accounts_created} compte(s) "
+        f"créé(s), {outcome.accounts_reused} réutilisé(s) ; {outcome.invitations_sent} "
         f"invitation(s) envoyée(s), {outcome.invitations_failed} en échec."
     )
     _out("Les droits restent en attente jusqu'à la confirmation du Président et d'un fondateur.")

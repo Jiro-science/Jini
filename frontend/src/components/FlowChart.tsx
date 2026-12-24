@@ -128,7 +128,7 @@ export default function FlowChart({
               height={HEIGHT}
               tabIndex={0}
               role="img"
-              aria-label={`${LONG.format(at(point.month))} : recettes ${formatXaf(point.revenues_xaf)}, dépenses ${formatXaf(point.expenses_xaf)}`}
+              aria-label={`${LONG.format(at(point.month))} : recettes ${formatXaf(point.revenues_xaf)}, dépenses ${formatXaf(point.expenses_xaf)}`}
               data-testid="flow-month"
               onPointerEnter={() => setActive(i)}
               onPointerDown={() => setActive(i)}

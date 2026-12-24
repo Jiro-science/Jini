@@ -99,7 +99,7 @@ def iter_api_routes(app: FastAPI) -> Iterator[DeclaredRoute]:
             elif getattr(route, "path", None) in documentation:
                 continue
             else:
-                raise RouteDeclarationError(f"Type de route non contrôlable : {route!r}")
+                raise RouteDeclarationError(f"Type de route non contrôlable : {route!r}")
 
     documentation = _documentation_paths(app)
     yield from walk(app.routes, "", ())
@@ -122,12 +122,12 @@ def check_routes(app: FastAPI) -> None:
     errors = []
     declared = list(iter_api_routes(app))
     if not declared:
-        raise RouteDeclarationError("Aucune route trouvée : le contrôle ne vérifierait rien")
+        raise RouteDeclarationError("Aucune route trouvée : le contrôle ne vérifierait rien")
     for item in declared:
         label = f"{','.join(sorted(item.methods))} {item.path}"
         if item.permission is None:
-            errors.append(f"{label} : permission absente ou multiple")
+            errors.append(f"{label} : permission absente ou multiple")
         if not _explicit_schema(item.route):
-            errors.append(f"{label} : schéma de réponse explicite absent")
+            errors.append(f"{label} : schéma de réponse explicite absent")
     if errors:
-        raise RouteDeclarationError("Routes refusées : " + " ; ".join(errors))
+        raise RouteDeclarationError("Routes refusées : " + " ; ".join(errors))

@@ -42,7 +42,7 @@ function message(error: unknown): string {
     if (error.code === 'decision_not_effective')
       return 'Choisissez une décision effective du registre.'
     if (error.status === 403) return 'Cette action ne vous revient pas (circuit de validation).'
-    if (error.status === 422) return 'Vérifiez les champs : valeur, décision et pourquoi.'
+    if (error.status === 422) return 'Vérifiez les champs : valeur, décision et pourquoi.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -341,7 +341,7 @@ function Parameter({
         <span className="record-main">
           <strong>{label}</strong>
           {parameter.value === null && parameter.suggestion && (
-            <span>Proposé au départ : {formatValue(parameter, parameter.suggestion)}</span>
+            <span>Proposé au départ : {formatValue(parameter, parameter.suggestion)}</span>
           )}
         </span>
         {parameter.value !== null ? (
@@ -381,7 +381,7 @@ function Parameter({
               </select>
             </label>
             <Why
-              placeholder="Ex. : article 32 des statuts"
+              placeholder="Ex. : article 32 des statuts"
               value={rationale}
               onChange={setRationale}
             />

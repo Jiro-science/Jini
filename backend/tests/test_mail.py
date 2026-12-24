@@ -169,7 +169,7 @@ def test_sender_refuses_anything_but_a_template() -> None:
 def test_notification_contains_only_title_and_link() -> None:
     message = _send(NotificationAction(NotificationTitle.TEST, JiniPath("/a-faire")))
 
-    assert message.subject == "Jini : Message d'essai de Jini"
+    assert message.subject == "Jini : Message d'essai de Jini"
     assert "https://app.example.com/a-faire" in message.text
     assert "aucune donnée" in message.text
 
@@ -180,7 +180,7 @@ def test_anchor_contains_chain_sequence_and_digest() -> None:
         IntegrityAnchor(ChainName.AUDIT, SequenceNumber(42), Digest(DIGEST), UtcTimestamp(instant))
     )
 
-    assert message.subject == "Jini : ancrage d'intégrité (journal d'audit, n° 42)"
+    assert message.subject == "Jini : ancrage d'intégrité (journal d'audit, n° 42)"
     assert DIGEST in message.text
     assert "2026-11-09T06:00:00Z" in message.text
 
@@ -205,7 +205,7 @@ def test_account_invitation_links_to_identity_provider_only() -> None:
     )
     message = sender.sent[0]
 
-    assert message.subject == "Jini : activez votre compte"
+    assert message.subject == "Jini : activez votre compte"
     assert (
         "https://auth.example.com/ui/v2/login/verify?userId=399738481653317636&code=B3CK0A&invite=true"
         in message.text

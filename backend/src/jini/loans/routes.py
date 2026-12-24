@@ -71,11 +71,11 @@ class LoanIn(BaseModel):
     def _lender(self) -> "LoanIn":
         if self.lender_kind == "shareholder":
             if self.shareholder_id is None or self.lender_name:
-                raise ValueError("prêt d'associé : l'associé seul")
+                raise ValueError("prêt d'associé : l'associé seul")
         else:
             name = " ".join((self.lender_name or "").split())
             if len(name) < 3 or self.shareholder_id is not None:
-                raise ValueError("prêt d'un tiers : son nom seul")
+                raise ValueError("prêt d'un tiers : son nom seul")
             self.lender_name = name
         if self.maturity_on and self.maturity_on < self.granted_on:
             raise ValueError("échéance avant la date du prêt")

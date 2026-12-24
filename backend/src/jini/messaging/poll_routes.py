@@ -95,7 +95,7 @@ def create_poll(
             )
         )
     db.flush()
-    deliver(request, db, seen, row, f"Sondage : {question}", background, at)
+    deliver(request, db, seen, row, f"Sondage : {question}", background, at)
     return messages_out(request, db, session, [row], seen.hidden_until)[0]
 
 

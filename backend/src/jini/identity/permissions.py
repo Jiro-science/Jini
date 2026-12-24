@@ -450,7 +450,7 @@ def waive_passkeys(settings: Settings) -> None:
     global _waived
     _waived = settings.passkeys_waived()
     if _waived:
-        logger.warning("Comptes de test ou de démonstration : passkey non exigée")
+        logger.warning("Comptes de test ou de démonstration : passkey non exigée")
 
 
 def passkey_missing(roles: Roles, amr: tuple[str, ...]) -> bool:
@@ -531,17 +531,17 @@ def requires(permission: Permission, *, csrf: bool = False, recent_auth: bool = 
         instant = now(request)
         roles = roles_of(db, session.user_id, instant)
         if permission not in BASE_PERMISSIONS and passkey_missing(roles, session.amr):
-            logger.warning("Accès refusé : rôle sensible connecté sans passkey")
+            logger.warning("Accès refusé : rôle sensible connecté sans passkey")
             raise _refused("passkey_required", "Connectez-vous avec votre passkey.")
         if permission not in BASE_PERMISSIONS and second_passkey_missing(
             roles, session.passkey_count
         ):
-            logger.warning("Accès refusé : rôle sensible avec moins de deux passkeys")
+            logger.warning("Accès refusé : rôle sensible avec moins de deux passkeys")
             raise _refused("second_passkey_required", "Enregistrez une seconde passkey.")
         if permission not in permissions_for(roles):
             raise HTTPException(status_code=403, detail=FORBIDDEN)
         if recent_auth and not recently_authenticated(session, instant, request.app.state.settings):
-            logger.info("Action sensible : ré-authentification demandée")
+            logger.info("Action sensible : ré-authentification demandée")
             raise _refused("reauthentication_required", "Confirmez votre identité pour continuer.")
         return session
 

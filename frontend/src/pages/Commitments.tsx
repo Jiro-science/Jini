@@ -72,7 +72,7 @@ function message(error: unknown): string {
     if (error.code === 'renewal_not_due') return 'Aucune question de renouvellement en cours.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
     if (error.status === 422)
-      return 'Vérifiez les champs : un montant, une date ou un pourquoi est refusé.'
+      return 'Vérifiez les champs : un montant, une date ou un pourquoi est refusé.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -119,7 +119,7 @@ export default function Commitments() {
       <PageHeader
         title="Engagements récurrents"
         help={<Help section="engagements" />}
-        lead="Ce qui revient : loyers, abonnements, contrats."
+        lead="Ce qui revient : loyers, abonnements, contrats."
         action={
           state.type === 'ready' &&
           state.view.can_manage && (
@@ -378,7 +378,7 @@ function Commitment({
       {c.can_answer && mode !== 'no' && (
         <div className="notice" data-testid="commitment-renewal">
           <p>
-            Toujours utile ?{' '}
+            Toujours utile ?{' '}
             {c.renewal_deadline && `Réponse attendue avant le ${formatDay(c.renewal_deadline)}.`}
           </p>
           <div className="actions">
@@ -408,14 +408,14 @@ function Commitment({
             {c.outdated_expenses.map((e) => (
               <li key={e.due_on}>
                 <strong>
-                  {formatDay(e.due_on)} : {formatXaf(e.amount_xaf)} au lieu de{' '}
+                  {formatDay(e.due_on)} : {formatXaf(e.amount_xaf)} au lieu de{' '}
                   {formatXaf(e.expected_xaf)}
                 </strong>
                 <small>
                   {e.correcting
                     ? 'Payée. La correction attend le Président.'
                     : e.paid
-                      ? 'Payée : « Corriger le montant » dans « Dépenses ».'
+                      ? 'Payée : « Corriger le montant » dans « Dépenses ».'
                       : 'À refuser ou à annuler dans « Dépenses », puis à saisir au bon montant.'}
                 </small>
               </li>
@@ -493,7 +493,7 @@ function CreateForm({
           required
           minLength={3}
           maxLength={120}
-          placeholder="Ex. : loyer du bureau d'Akanda"
+          placeholder="Ex. : loyer du bureau d'Akanda"
           value={form.name}
           onChange={(e) => set('name')(e.target.value)}
           name="name"
@@ -553,7 +553,7 @@ function CreateForm({
         </select>
       </label>
       <Why
-        placeholder="Ex. : bail signé pour trois ans"
+        placeholder="Ex. : bail signé pour trois ans"
         value={form.rationale}
         onChange={set('rationale')}
       />
@@ -566,7 +566,7 @@ function CreateForm({
           onChange={set('termination_deadline')}
         />
         <label>
-          Demander « Toujours utile ? », jours avant
+          Demander « Toujours utile ? », jours avant
           <input
             type="number"
             min={1}

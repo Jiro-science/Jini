@@ -169,7 +169,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "push_subscriptions": devices,
     }
     logger.info(
-        "Purge des données techniques : %d sessions, %d demandes de connexion, "
+        "Purge des données techniques : %d sessions, %d demandes de connexion, "
         "%d contextes d'audit, %d liens de fichiers",
         sessions,
         login_requests,

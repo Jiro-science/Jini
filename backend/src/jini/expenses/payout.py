@@ -53,7 +53,7 @@ def normalize_rib(value: str) -> str:
     """RIB de la zone CEMAC : 23 caractères (banque, guichet, compte, clé), sans espaces."""
     rib = _RIB_NOISE.sub("", value).upper()
     if not re.fullmatch(r"[A-Z0-9]{23}", rib):
-        raise ValueError("RIB attendu : 23 caractères (banque, guichet, compte, clé)")
+        raise ValueError("RIB attendu : 23 caractères (banque, guichet, compte, clé)")
     return rib
 
 
@@ -65,7 +65,7 @@ def normalize_phone(value: str) -> str:
     elif digits.startswith("00241"):
         digits = digits[5:]
     if not re.fullmatch(r"[0-9]{8,9}", digits):
-        raise ValueError("Numéro attendu : +241 suivi de 8 ou 9 chiffres")
+        raise ValueError("Numéro attendu : +241 suivi de 8 ou 9 chiffres")
     return f"+241{digits}"
 
 
@@ -88,11 +88,11 @@ class PayoutIn(BaseModel):
     def _complete(self) -> "PayoutIn":
         if self.kind == "bank":
             if not self.rib or self.operator or self.phone:
-                raise ValueError("Virement : le RIB seul")
+                raise ValueError("Virement : le RIB seul")
             self.rib = normalize_rib(self.rib)
         else:
             if not self.operator or not self.phone or self.rib:
-                raise ValueError("Mobile money : l'opérateur et le numéro")
+                raise ValueError("Mobile money : l'opérateur et le numéro")
             self.phone = normalize_phone(self.phone)
         return self
 

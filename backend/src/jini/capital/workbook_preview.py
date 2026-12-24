@@ -144,7 +144,7 @@ def _checks(kind: Kind, amounts: dict[str, Decimal | None]) -> list[str]:
             due, paid = amounts.get(f"{month} / ma"), amounts.get(f"{month} / ms")
             debt = amounts.get(f"{month} / dette")
             if _debt_mismatch(due, paid, debt):
-                found.append(f"{month} : dette différente de MA moins MS")
+                found.append(f"{month} : dette différente de MA moins MS")
     elif kind is Kind.INVESTMENT_PROMISES:
         phases = [a for c, a in amounts.items() if "phase" in c and a is not None]
         total = get("somme")

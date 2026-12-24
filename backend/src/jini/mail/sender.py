@@ -140,7 +140,7 @@ class LogSender:
     def send(self, recipients: tuple[str, ...], template: MailTemplate) -> None:
         _compose(self._settings, recipients, template)  # valide comme un vrai envoi
         logger.info(
-            "Mail %s non envoyé (aucun SMTP configuré) : %d destinataire(s)",
+            "Mail %s non envoyé (aucun SMTP configuré) : %d destinataire(s)",
             type(template).__name__,
             len(recipients),
         )
@@ -181,7 +181,7 @@ class SkipReservedDomains:
         kept = tuple(r for r in recipients if not is_reserved(r))
         if len(kept) < len(recipients):
             logger.info(
-                "Mail %s : %d destinataire(s) d'un domaine réservé ignoré(s)",
+                "Mail %s : %d destinataire(s) d'un domaine réservé ignoré(s)",
                 type(template).__name__,
                 len(recipients) - len(kept),
             )

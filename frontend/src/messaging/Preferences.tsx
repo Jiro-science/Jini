@@ -65,7 +65,7 @@ export default function Preferences({
           <h2 id="preferences-title" ref={title} tabIndex={-1}>
             Préférences de la messagerie
           </h2>
-          <p>Rien que pour vous, sur tous vos appareils ; les autres ne voient pas ces choix.</p>
+          <p>Rien que pour vous, sur tous vos appareils ; les autres ne voient pas ces choix.</p>
         </div>
         <button
           type="button"
@@ -230,7 +230,7 @@ export default function Preferences({
                 </p>
               )}
               <p className="discreet">
-                Téléphone perdu ou volé ? Coupez tout ici, puis prévenez le Président. La
+                Téléphone perdu ou volé ? Coupez tout ici, puis prévenez le Président. La
                 notification montre le nom de la personne et le début du message.
               </p>
             </>

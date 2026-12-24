@@ -264,7 +264,7 @@ export default function Talks({
                           <span className="conversation-main">
                             <strong>{line && titleOf(line)}</strong>
                             <span>
-                              {nameOf(hit.author_id)} : {hit.title && <b>{hit.title} : </b>}
+                              {nameOf(hit.author_id)} : {hit.title && <b>{hit.title} : </b>}
                               {withoutMarks(hit.excerpt)}
                             </span>
                           </span>
@@ -376,10 +376,10 @@ function Entry({
   const author =
     last &&
     (last.author_id === me
-      ? 'Vous : '
+      ? 'Vous : '
       : line.kind === 'direct'
         ? ''
-        : `${nameOf(last.author_id)} : `)
+        : `${nameOf(last.author_id)} : `)
   return (
     <button
       type="button"

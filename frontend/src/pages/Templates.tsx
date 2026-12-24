@@ -31,7 +31,7 @@ import SignedOut from '../components/SignedOut'
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Valider un modèle est une action sensible : reconnectez-vous, puis recommencez.'
+      return 'Valider un modèle est une action sensible : reconnectez-vous, puis recommencez.'
     if (error.code?.startsWith('template_') && error.reason) return error.reason
     if (error.code === 'conversion_unavailable' || error.code === 'conversion_failed')
       return 'La mise en PDF ne répond pas. Réessayez dans un instant.'
@@ -211,7 +211,7 @@ function TemplateWindow({
           />
         ) : item.source ? (
           <p>
-            Cet acte se remplit tout seul depuis le registre : ouvrez{' '}
+            Cet acte se remplit tout seul depuis le registre : ouvrez{' '}
             {item.source === 'decision' ? (
               <>
                 une décision dans <a href="/decisions">Décisions</a>
@@ -247,7 +247,7 @@ function TemplateWindow({
           <div className="template-foot">
             {item.status === 'provisional' && (
               <p>
-                Modèle provisoire : le PDF porte la mention « PROVISOIRE, à valider » jusqu'à la
+                Modèle provisoire : le PDF porte la mention « PROVISOIRE, à valider » jusqu'à la
                 validation du Président.
               </p>
             )}
@@ -316,7 +316,7 @@ function VersionForm({
           minLength={2}
           maxLength={80}
           defaultValue={name}
-          placeholder="Ex. : Contrat de travail"
+          placeholder="Ex. : Contrat de travail"
           data-first
         />
       </label>

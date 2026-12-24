@@ -13,9 +13,9 @@ const OPERATOR = { airtel: 'Airtel Money', moov: 'Moov Money' } as const
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.status === 422)
-      return 'Vérifiez : RIB de 23 caractères, ou numéro +241 suivi de 8 ou 9 chiffres.'
+      return 'Vérifiez : RIB de 23 caractères, ou numéro +241 suivi de 8 ou 9 chiffres.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -65,7 +65,7 @@ export default function PayoutMethod() {
         </p>
       ) : (
         <p data-testid="payout-none">
-          Vous avancez parfois des frais ? Dites-nous où vous rembourser.
+          Vous avancez parfois des frais ? Dites-nous où vous rembourser.
         </p>
       )}
       <p className="discreet">

@@ -25,7 +25,7 @@ function about(team: Team, channels: number, people: ReadonlyMap<string, Contact
   const owners = team.owners.flatMap((id) => people.get(id)?.given_name ?? [])
   return [
     owners.length > 0 &&
-      `${owners.length > 1 ? 'Propriétaires' : 'Propriétaire'} : ${owners.join(', ')}`,
+      `${owners.length > 1 ? 'Propriétaires' : 'Propriétaire'} : ${owners.join(', ')}`,
     members,
   ]
     .filter(Boolean)
@@ -208,7 +208,7 @@ export function TeamChannels({
         </button>
       </header>
       <div className="conversations-list">
-        {team.closed && <p className="discreet">Équipe fermée : elle se lit seulement.</p>}
+        {team.closed && <p className="discreet">Équipe fermée : elle se lit seulement.</p>}
         <h2>Canaux</h2>
         <ul>{channels.filter((c) => !c.hidden).map(row)}</ul>
         {hidden.length > 0 && (

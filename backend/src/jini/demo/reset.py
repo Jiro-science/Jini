@@ -89,7 +89,7 @@ def mark(settings: ResetSettings) -> None:
                 resource_id=None,
                 occurred_at=datetime.now(UTC),
                 after={"token_sha256": token_digest(settings.demo_reset)},
-                rationale="Démo Render : base remise à zéro à la demande du porteur (ADR-0051)",
+                rationale="Démo Render : base remise à zéro à la demande du porteur (ADR-0051)",
             )
     finally:
         engine.dispose()
@@ -100,14 +100,14 @@ def main(argv: list[str]) -> int:
     settings = ResetSettings()
     if argv[:1] == ["mark"]:
         mark(settings)
-        logger.info("Démo : remise à zéro tracée")
+        logger.info("Démo : remise à zéro tracée")
         return 0
     reason = refusal(settings)
     if reason is not None:
-        logger.info("Démo : pas de remise à zéro (%s)", reason)
+        logger.info("Démo : pas de remise à zéro (%s)", reason)
         return 1
     if already_done(settings):
-        logger.info("Démo : remise à zéro déjà faite pour ce jeton")
+        logger.info("Démo : remise à zéro déjà faite pour ce jeton")
         return 1
     if argv[:1] == ["empty"]:
         engine = create_engine(settings.migrator_database_url(), hide_parameters=True)
@@ -116,9 +116,9 @@ def main(argv: list[str]) -> int:
                 empty(connection)
         finally:
             engine.dispose()
-        logger.warning("Démo : tables vidées")
+        logger.warning("Démo : tables vidées")
         return 0
-    logger.warning("Démo : remise à zéro de la base")
+    logger.warning("Démo : remise à zéro de la base")
     return 0
 
 

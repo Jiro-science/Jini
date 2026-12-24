@@ -134,7 +134,7 @@ def test_person_without_any_role_is_refused() -> None:
     )
     with pytest.raises(InvalidPlanError) as refused:
         parse_plan(content.encode(), TODAY)
-    assert refused.value.errors == ["personne n°5 : au moins une fonction ou une qualité"]
+    assert refused.value.errors == ["personne n°5 : au moins une fonction ou une qualité"]
 
 
 def test_errors_never_contain_names_or_addresses() -> None:

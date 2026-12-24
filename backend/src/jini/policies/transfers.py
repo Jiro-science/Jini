@@ -35,11 +35,11 @@ class Transfer:
 
 def decision_needed(rules: Rules, transfer: Transfer) -> str | None:
     if rules.inalienability_end is not None and transfer.on < rules.inalienability_end:
-        return "Cession pendant l'inaliénabilité : lier la décision d'accord"
+        return "Cession pendant l'inaliénabilité : lier la décision d'accord"
     if rules.between == "approval":
-        return "Les statuts soumettent la cession à agrément : lier la décision"
+        return "Les statuts soumettent la cession à agrément : lier la décision"
     if not transfer.buyer_is_shareholder and rules.third_party_majority is not None:
-        return "Cession à un tiers : lier la décision d'agrément"
+        return "Cession à un tiers : lier la décision d'agrément"
     return None
 
 

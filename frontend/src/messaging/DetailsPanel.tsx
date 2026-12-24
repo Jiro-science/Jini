@@ -220,7 +220,7 @@ export default function DetailsPanel({
                       data-testid={detail.owners.includes(id) ? 'owner-remove' : 'owner-add'}
                     >
                       {detail.owners.includes(id) ? 'Redevient membre' : 'Nommer propriétaire'}
-                      <span className="sr-only"> : {nameOf(id)}</span>
+                      <span className="sr-only"> : {nameOf(id)}</span>
                     </button>
                   )}
                   {canChange && id !== overview.me && (

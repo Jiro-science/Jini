@@ -140,7 +140,7 @@ export default function Composer({
         const sent = await uploadAttachment(file)
         setFiles((before) => [...before, sent])
       } catch (error) {
-        setFailure(`${file.name} : ${uploadFailure(error)}`)
+        setFailure(`${file.name} : ${uploadFailure(error)}`)
       } finally {
         setUploading((n) => n - 1)
       }
@@ -280,7 +280,7 @@ export default function Composer({
         )}
         {planned && !text && (
           <p className="composer-planned" role="status" data-testid="planned">
-            Message prévu : {planned}. Il est dans « À venir ».
+            Message prévu : {planned}. Il est dans « À venir ».
           </p>
         )}
         {(replyTo ?? editing) && (
@@ -400,7 +400,7 @@ export default function Composer({
         />
         {extra > 0 && (
           <p className="composer-failure" role="status">
-            Message trop long : {extra} {extra > 1 ? 'caractères' : 'caractère'} de trop.
+            Message trop long : {extra} {extra > 1 ? 'caractères' : 'caractère'} de trop.
           </p>
         )}
         <div className="composer-tools">
@@ -482,7 +482,7 @@ export default function Composer({
                 <Icon name="plus" />
               </Menu>
               <Menu
-                label={`Priorité du message : ${PRIORITIES[priority].label}`}
+                label={`Priorité du message : ${PRIORITIES[priority].label}`}
                 title="Priorité du message"
                 className={`priority-button ${priority}`}
                 entries={(Object.keys(PRIORITIES) as Priority[]).map((key) => ({

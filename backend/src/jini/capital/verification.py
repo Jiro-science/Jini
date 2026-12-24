@@ -263,7 +263,7 @@ def report(
 
 def _notify(request: Request, db: Session, handler: uuid.UUID | None) -> None:
     if handler is None:
-        logger.warning("Signalement sans fondateur éligible : à porter au registre des décisions")
+        logger.warning("Signalement sans fondateur éligible : à porter au registre des décisions")
         return
     email = db.scalar(select(PersonProfile.email).where(PersonProfile.user_id == handler))
     if not email:

@@ -26,7 +26,7 @@ def main() -> None:
     configure_logging()
     settings = get_settings()
     if settings.environment == "production" or "demo" not in settings.db_name.lower():
-        logger.info("Tâches de la démo non lancées : ce n'est pas une base de démonstration")
+        logger.info("Tâches de la démo non lancées : ce n'est pas une base de démonstration")
         return
     engine = create_engine(
         settings.app_database_url(), pool_pre_ping=True, pool_size=1, hide_parameters=True

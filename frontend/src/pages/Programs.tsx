@@ -29,10 +29,10 @@ function xaf(value: string): string {
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'decision_not_effective')
-      return 'La décision doit être effective : inscrite ou confirmée par le Président.'
+      return 'La décision doit être effective : inscrite ou confirmée par le Président.'
     if (error.code === 'phase_not_found') return 'Cette phase n’appartient pas au programme.'
     if (error.status === 403) return 'Seuls la finance et le Président créent programmes et levées.'
-    if (error.status === 422) return 'Vérifiez les champs : un nom, un prix ou un pourquoi manque.'
+    if (error.status === 422) return 'Vérifiez les champs : un nom, un prix ou un pourquoi manque.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
 }
@@ -246,14 +246,14 @@ function ProgramForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
           name="program_name"
-          placeholder="Ex. : Ouverture de Port-Gentil"
+          placeholder="Ex. : Ouverture de Port-Gentil"
           data-first
         />
       </label>
       <Why name="program_rationale" value={rationale} onChange={setRationale} />
       <Optional label="Découper en phases" testId="program-phases">
         <label>
-          Phases, une par ligne (« Phase 1 : pourquoi »)
+          Phases, une par ligne (« Phase 1 : pourquoi »)
           <textarea
             rows={3}
             value={phases}
@@ -337,7 +337,7 @@ function RoundForm({
           value={form.name}
           onChange={(e) => set('name')(e.target.value)}
           name="round_name"
-          placeholder="Ex. : Levée de 2027"
+          placeholder="Ex. : Levée de 2027"
         />
       </label>
       <label>

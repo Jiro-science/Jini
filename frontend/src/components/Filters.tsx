@@ -139,7 +139,7 @@ export function SortLink<K extends string>({
       className="sort-link"
       trigger={
         <>
-          <span className="sr-only">Trier : </span>
+          <span className="sr-only">Trier : </span>
           {sorts.find((s) => s.key === value)?.label} <Icon name="chevron" />
         </>
       }

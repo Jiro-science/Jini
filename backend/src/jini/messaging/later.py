@@ -58,12 +58,12 @@ def run(
         try:
             _send(engine, settings, box, identifier, at, transport)
         except Exception:
-            logger.exception("Envoi prévu en échec : %s", identifier)
+            logger.exception("Envoi prévu en échec : %s", identifier)
     for user_id, message_id in reminders:
         try:
             _remind(engine, settings, box, user_id, message_id, at, transport)
         except Exception:
-            logger.exception("Rappel en échec : %s", message_id)
+            logger.exception("Rappel en échec : %s", message_id)
 
 
 def _send(
@@ -191,7 +191,7 @@ def _remind(
         reminder.state = "due"
         known = names(db)
         text = push.plain(body_of(box, row) or "", known) or "Fichier ou élément de Jini"
-        preview = f"{known.get(row.author_id, FORMER)} : {text}"
+        preview = f"{known.get(row.author_id, FORMER)} : {text}"
         opens = f"{row.conversation_id}:{row.thread_id}" if row.thread_id else row.conversation_id
         service.announce_person(db, user_id)
     push.send_personal(

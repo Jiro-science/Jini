@@ -48,7 +48,7 @@ FIXTURE_SET = "render-demo-accounts"
 FIXTURE_VERSION = "1"
 # Domaine réservé (RFC 2606) : aucun mail de la démo n'arrive chez une vraie personne.
 EMAIL_DOMAIN = "demo.example.com"
-RATIONALE = "Démo Render : comptes de démonstration fictifs (ADR-0050)"
+RATIONALE = "Démo Render : comptes de démonstration fictifs (ADR-0050)"
 STARTED_AT = datetime(2025, 1, 6, tzinfo=UTC)
 MIN_PASSWORD = 12
 
@@ -270,7 +270,7 @@ def _full_data(settings: DemoSettings, subjects: dict[str, str]) -> None:
     """Jeu complet du local, par l'API qui vient de démarrer (ADR-0051). Une seule fois : le
     jeu local ne recommence pas quand ses pôles existent déjà."""
     if not _wait_for_api(settings.demo_api_url):
-        logger.error("Jeu de démonstration non fait : l'API ne répond pas")
+        logger.error("Jeu de démonstration non fait : l'API ne répond pas")
         return
     seeder = seed.seed(subjects, settings, settings.demo_api_url, domain=EMAIL_DOMAIN)
     if seeder.done:
@@ -290,7 +290,7 @@ def _full_data(settings: DemoSettings, subjects: dict[str, str]) -> None:
                 )
         finally:
             engine.dispose()
-    logger.info("demo.data : %d étapes faites, %d non faites", len(seeder.done), len(seeder.failed))
+    logger.info("demo.data : %d étapes faites, %d non faites", len(seeder.done), len(seeder.failed))
 
 
 def main() -> int:
@@ -299,17 +299,17 @@ def main() -> int:
     try:
         check(settings)
     except DemoRefusedError as exc:
-        logger.info("Comptes de démonstration non importés : %s", exc)
+        logger.info("Comptes de démonstration non importés : %s", exc)
         return 0 if not settings.demo_accounts else 1
     try:
         identities = DemoIdentities(settings)
     except DemoRefusedError as exc:
-        logger.error("Comptes de démonstration non importés : %s", exc)
+        logger.error("Comptes de démonstration non importés : %s", exc)
         return 1
     try:
         subjects = {p.username: identities.ensure(p, settings.demo_password) for p in PEOPLE}
     except ZitadelConfigError as exc:
-        logger.error("Comptes Zitadel de démonstration impossibles : %s", exc)
+        logger.error("Comptes Zitadel de démonstration impossibles : %s", exc)
         return 1
     finally:
         identities.close()
@@ -322,7 +322,7 @@ def main() -> int:
     finally:
         engine.dispose()
     logger.info(
-        "demo.accounts : %d créés, %d déjà présents, %d rôles attribués",
+        "demo.accounts : %d créés, %d déjà présents, %d rôles attribués",
         outcome.accounts_created,
         outcome.accounts_reused,
         outcome.assignments_created,

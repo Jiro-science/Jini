@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
             for username in USERNAMES
         ]
     except ZitadelConfigError as exc:
-        logger.error("Compte de démonstration impossible : %s", exc)
+        logger.error("Compte de démonstration impossible : %s", exc)
         return 1
     finally:
         zitadel.close()
@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
                     ),
                     {"sub": subs[0]},
                 )
-                logger.info("Compte « demo » : qualité de fondateur (passkey exigée)")
+                logger.info("Compte « demo » : qualité de fondateur (passkey exigée)")
     finally:
         engine.dispose()
     logger.info("Comptes de démonstration prêts")

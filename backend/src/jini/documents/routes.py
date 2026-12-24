@@ -304,7 +304,7 @@ def validate(
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('jini.templates', 0))"))
     data, version = content(request, db, code)
     if (version.version if version else 0) != body.version:
-        raise _refused(409, "template_changed", "Une autre version est arrivée : relisez-la.")
+        raise _refused(409, "template_changed", "Une autre version est arrivée : relisez-la.")
     if version is not None and version.status == "validated":
         raise _refused(409, "template_already_validated", "Cette version est déjà validée.")
     file_id = version.file_id if version else _keep(request, db, code, data, session.user_id, at)
@@ -389,7 +389,7 @@ def create_document(
         raise _refused(422, "template_values", "Un champ n'appartient pas à ce modèle.")
     empty = next((f for f in fields if not body.values.get(f.name, "").strip()), None)
     if empty is not None:
-        raise _refused(422, "template_values", f"À remplir : {empty.label}.")
+        raise _refused(422, "template_values", f"À remplir : {empty.label}.")
     if any(len(v) > engine.MAX_VALUE for v in body.values.values()):
         raise _refused(422, "template_values", f"{engine.MAX_VALUE} caractères au plus par champ.")
     return _produce(request, db, session.user_id, code, body.title.strip(), body.values, at)

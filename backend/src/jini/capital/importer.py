@@ -111,13 +111,13 @@ def parse(
         missing = [f for f in ("shareholder", "type", "occurred_on", "amount") if f not in columns]
         if missing:
             labels = {f: HEADERS[f][0] for f in missing}
-            return [], [f"Colonnes introuvables : {', '.join(labels.values())}"]
+            return [], [f"Colonnes introuvables : {', '.join(labels.values())}"]
         result: list[ImportRow] = []
         for number, raw in enumerate(rows, start=2):
             if all(cell in (None, "") for cell in raw):
                 continue
             if len(result) >= MAX_ROWS:
-                return result, [f"Plus de {MAX_ROWS} lignes : fichier tronqué"]
+                return result, [f"Plus de {MAX_ROWS} lignes : fichier tronqué"]
             result.append(_row(number, raw, columns, shareholders, today))
         return result, []
     finally:

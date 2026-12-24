@@ -62,7 +62,7 @@ def check(engine: Engine, store: AnchorStore) -> CheckReport:
                     )
                 )
                 if current is None or current.hex() != item["hash"]:
-                    report.problems.append(f"chaîne {chain} : n°{sequence} différente de l'ancrage")
+                    report.problems.append(f"chaîne {chain} : n°{sequence} différente de l'ancrage")
     return report
 
 

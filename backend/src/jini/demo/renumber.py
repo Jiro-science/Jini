@@ -53,7 +53,7 @@ def main() -> None:
     try:
         with engine.begin() as connection:
             if renumber(connection):
-                logger.info("Démo : base renotée avant les migrations de main")
+                logger.info("Démo : base renotée avant les migrations de main")
     finally:
         engine.dispose()
 

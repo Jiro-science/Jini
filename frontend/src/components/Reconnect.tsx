@@ -31,7 +31,7 @@ export default function Reconnect() {
         <p>
           {installed
             ? "Reconnectez-vous, puis refaites l'action."
-            : "Reconnectez-vous dans l'onglet qui s'ouvre, puis revenez ici et recommencez : votre saisie est gardée."}
+            : "Reconnectez-vous dans l'onglet qui s'ouvre, puis revenez ici et recommencez : votre saisie est gardée."}
         </p>
         <a
           className="button"

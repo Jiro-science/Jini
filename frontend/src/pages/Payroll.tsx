@@ -53,11 +53,11 @@ const CONTRACT: Record<string, string> = {
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
-      return 'Action sensible : reconnectez-vous, puis recommencez.'
+      return 'Action sensible : reconnectez-vous, puis recommencez.'
     if (error.code === 'conversion_unavailable' || error.code === 'conversion_failed')
-      return 'La mise en PDF ne répond pas. Aucune fiche n’a été créée ; réessayez.'
+      return 'La mise en PDF ne répond pas. Aucune fiche n’a été créée ; réessayez.'
     if (error.status === 415 || error.status === 413)
-      return 'Fichier refusé : un Excel (.xlsx) ou un PDF, 20 Mo au plus.'
+      return 'Fichier refusé : un Excel (.xlsx) ou un PDF, 20 Mo au plus.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
     if (error.code === 'period_out_of_range')
       return 'La paie va de janvier 2025 à douze mois d’avance.'
@@ -220,7 +220,7 @@ export default function Payroll() {
             />
             <FileDrop
               label="Déposer les fiches du mois"
-              hint="Plusieurs PDF d'un coup : Jini propose à qui va chaque fiche"
+              hint="Plusieurs PDF d'un coup : Jini propose à qui va chaque fiche"
               accept=".pdf"
               icon="files"
               busy={busy}
@@ -474,7 +474,7 @@ function Employee({
                     type="button"
                     className="link"
                     onClick={() => setCancelling(item.id)}
-                    aria-label={`Annuler : ${KIND[item.kind][0]}`}
+                    aria-label={`Annuler : ${KIND[item.kind][0]}`}
                   >
                     Annuler
                   </button>
@@ -571,7 +571,7 @@ function ContractForm({
           required
           minLength={2}
           maxLength={120}
-          placeholder="Ex. : coordinateur des chauffeurs"
+          placeholder="Ex. : coordinateur des chauffeurs"
           defaultValue={c?.job_title}
         />
       </label>
@@ -757,7 +757,7 @@ function ImportWindow({
         )}
         {preview.absent.length > 0 && (
           <p className="notice info">
-            Absent du fichier : {preview.absent.join(', ')}. Aucune fiche ne sera créée pour{' '}
+            Absent du fichier : {preview.absent.join(', ')}. Aucune fiche ne sera créée pour{' '}
             {preview.absent.length > 1 ? 'ces personnes' : 'cette personne'}.
           </p>
         )}
@@ -870,7 +870,7 @@ function BatchWindow({
     try {
       const stored: StoredFile[] = []
       for (const [i, line] of lines.entries()) {
-        setProgress(`Envoi des fichiers : ${i + 1} sur ${lines.length}…`)
+        setProgress(`Envoi des fichiers : ${i + 1} sur ${lines.length}…`)
         stored.push(await uploadPatiently(line.file))
       }
       setProgress('Dépôt des fiches…')
@@ -916,7 +916,7 @@ function BatchWindow({
                   aria-invalid={!line.userId || twice.has(line.userId)}
                   data-testid="payroll-batch-person"
                 >
-                  <option value="">À qui va cette fiche ?</option>
+                  <option value="">À qui va cette fiche ?</option>
                   {view.employees.map((e) => (
                     <option key={e.user_id} value={e.user_id}>
                       {e.name}

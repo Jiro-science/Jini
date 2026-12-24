@@ -90,8 +90,8 @@ const LABELS: Record<
     tone: 'attente',
   },
   commitment_renewal: {
-    one: 'Un engagement arrive à renouvellement : toujours utile ?',
-    many: (n) => `${n} engagements arrivent à renouvellement : toujours utiles ?`,
+    one: 'Un engagement arrive à renouvellement : toujours utile ?',
+    many: (n) => `${n} engagements arrivent à renouvellement : toujours utiles ?`,
     action: 'Répondre',
     icon: 'clock',
     tone: 'info',

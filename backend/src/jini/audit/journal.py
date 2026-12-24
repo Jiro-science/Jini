@@ -58,13 +58,13 @@ def _safe_value(key: str, value: Any) -> Any:
         return str(value)
     if isinstance(value, datetime):
         if value.tzinfo is None:
-            raise ValueError(f"Audit : date sans fuseau pour « {key} »")
+            raise ValueError(f"Audit : date sans fuseau pour « {key} »")
         return value.astimezone(UTC).isoformat(timespec="microseconds")
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, str) and _CODE.fullmatch(value):
         return value
-    raise ValueError(f"Audit : valeur refusée pour « {key} » (identifiant ou code seulement)")
+    raise ValueError(f"Audit : valeur refusée pour « {key} » (identifiant ou code seulement)")
 
 
 def _safe_state(state: Mapping[str, Any] | None) -> dict[str, Any] | None:
@@ -73,7 +73,7 @@ def _safe_state(state: Mapping[str, Any] | None) -> dict[str, Any] | None:
     safe = {}
     for key, value in state.items():
         if not isinstance(key, str) or not _KEY.fullmatch(key):
-            raise ValueError("Audit : clé refusée (snake_case seulement)")
+            raise ValueError("Audit : clé refusée (snake_case seulement)")
         safe[key] = _safe_value(key, value)
     return safe
 
@@ -113,14 +113,14 @@ def record_event(
 ) -> AuditEvent:
     """Ajoute une entrée à la chaîne, dans la transaction de l'appelant."""
     if not _CHAIN.fullmatch(chain):
-        raise ValueError("Audit : nom de chaîne refusé")
+        raise ValueError("Audit : nom de chaîne refusé")
     for name, code in (("action", action), ("resource_type", resource_type)):
         if not _CODE.fullmatch(code):
-            raise ValueError(f"Audit : {name} doit être un code (minuscules, sans espace)")
+            raise ValueError(f"Audit : {name} doit être un code (minuscules, sans espace)")
     if rationale is not None and len(rationale) > MAX_RATIONALE:
-        raise ValueError("Audit : pourquoi trop long")
+        raise ValueError("Audit : pourquoi trop long")
     if occurred_at.tzinfo is None:
-        raise ValueError("Audit : date sans fuseau")
+        raise ValueError("Audit : date sans fuseau")
     safe_before, safe_after = _safe_state(before), _safe_state(after)
 
     # Un seul écrivain à la fois par chaîne, jusqu'à la fin de la transaction.

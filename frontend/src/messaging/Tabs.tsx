@@ -70,7 +70,7 @@ export function Budget({ department }: { department: string }) {
         </>
       ) : (
         <p>
-          Aucun budget fixé pour ce mois. Dépensé : <strong>{formatXaf(String(spent))}</strong>
+          Aucun budget fixé pour ce mois. Dépensé : <strong>{formatXaf(String(spent))}</strong>
         </p>
       )}
       <a href="/budgets">Voir les budgets</a>

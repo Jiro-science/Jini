@@ -168,7 +168,7 @@ export default function DayLine({
               height={HEIGHT}
               tabIndex={0}
               role="img"
-              aria-label={`${formatDay(dayOf(i))} : ${lines.map((l) => `${l.label} ${formatXaf(l.values[i] ?? 0)}`).join(', ')}`}
+              aria-label={`${formatDay(dayOf(i))} : ${lines.map((l) => `${l.label} ${formatXaf(l.values[i] ?? 0)}`).join(', ')}`}
               data-testid={`${testId}-day`}
               onPointerEnter={() => setActive(i)}
               onPointerDown={() => setActive(i)}
