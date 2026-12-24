@@ -133,7 +133,7 @@ const DATE = new Intl.DateTimeFormat('fr-FR', {
   minute: '2-digit',
 })
 // Échéances fixées au jour : l'heure n'apprendrait rien.
-const BY_DAY = new Set(['capital_payment', 'signature'])
+const BY_DAY = new Set(['capital_payment', 'signature', 'vault_reading'])
 const SOON_MS = 3 * 24 * 3600 * 1000
 
 type TaskGroup = { kind: string; path: string; count: number; due_at: string | null }
