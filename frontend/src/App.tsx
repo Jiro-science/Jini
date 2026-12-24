@@ -108,7 +108,7 @@ export default function App() {
           </Suspense>
         )
       }
-      todo={todo}
+      todo={todo ?? null}
       expenseCount={todo?.tasks.filter((t) => t.kind.startsWith('expense_')).length ?? 0}
       unreadCount={unreadCount}
     >
@@ -138,9 +138,13 @@ const SIGNUP_PATH = /^\/inscription\/([A-Za-z0-9_-]{20,64})$/
 
 // Les droits (menu) et les tâches (accueil, compteur du menu) de la personne connectée. Les
 // tâches sont relues après chaque action enregistrée, pour que le compteur reste juste.
-function useSession(turn: number): { account: AccountData | null | undefined; todo: Todo | null } {
+function useSession(turn: number): {
+  account: AccountData | null | undefined
+  todo: Todo | null | undefined
+} {
   const [account, setAccount] = useState<AccountData | null>()
-  const [todo, setTodo] = useState<Todo | null>(null)
+  // `undefined` : pas encore lue ; `null` : ne répond pas.
+  const [todo, setTodo] = useState<Todo | null>()
 
   // Relu à chaque page : un droit donné ou retiré, une session finie se voient tout de suite.
   useEffect(() => {
@@ -148,7 +152,9 @@ function useSession(turn: number): { account: AccountData | null | undefined; to
     const loadTodo = () => {
       fetchTodo(controller.signal)
         .then(setTodo)
-        .catch(() => undefined)
+        .catch(() => {
+          if (!controller.signal.aborted) setTodo((known) => known ?? null)
+        })
     }
     fetchAccount(controller.signal)
       .then((found) => {
@@ -207,7 +213,7 @@ function Page({
 }: {
   path: string
   account: AccountData | null | undefined
-  todo: Todo | null
+  todo: Todo | null | undefined
 }) {
   const external = EXTERNAL_PATH.exec(path)
   if (external?.[1]) return <ExternalSign token={external[1]} />
