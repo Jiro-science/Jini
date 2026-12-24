@@ -28,7 +28,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
@@ -156,7 +156,7 @@ class RequestIn(EntryModel):
     message: str | None = Field(default=None, max_length=2000)
     file_id: uuid.UUID
     sequential: bool = True
-    expires_at: datetime
+    expires_at: AwareDatetime
     signers: list[SignerIn] = Field(min_length=1, max_length=20)
     sender_fields: list[SenderFieldIn] = Field(default_factory=list, max_length=policy.MAX_FIELDS)
     # Partenariat à signer (§6.I) : la fiche passe à « signé » à la fin du scellement.

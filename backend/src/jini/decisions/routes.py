@@ -10,6 +10,7 @@ sont chaînés (« capital ») et ancrés immédiatement. Actions sensibles : au
 
 import logging
 import uuid
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
@@ -34,6 +35,7 @@ from jini.capital.service import (
     shareholder_users,
 )
 from jini.dates import EntryDate, local_day
+from jini.db.locks import one_at_a_time
 from jini.db.session import db_session
 from jini.decisions.models import (
     Decision,
@@ -234,16 +236,6 @@ def _rights(db: Session, decision_id: uuid.UUID) -> list[DecisionRoleRight]:
     )
 
 
-def _participants(db: Session, decision_id: uuid.UUID) -> list[str]:
-    rows = list(
-        db.scalars(
-            select(DecisionParticipant).where(DecisionParticipant.decision_id == decision_id)
-        )
-    )
-    names = _names(db, {r.user_id for r in rows if r.user_id})
-    return [names.get(r.user_id, "") if r.user_id else (r.name or "") for r in rows]
-
-
 def _link_label(db: Session, target_type: str, target_id: uuid.UUID) -> str | None:
     """Intitulé de l'élément lié, ou None s'il n'existe pas."""
     from jini.assets.models import Asset
@@ -260,14 +252,6 @@ def _link_label(db: Session, target_type: str, target_id: uuid.UUID) -> str | No
     model, attribute = models[target_type]
     row = db.get(model, target_id)
     return str(getattr(row, attribute)) if row is not None else None
-
-
-def _links(db: Session, decision_id: uuid.UUID) -> list[LinkOut]:
-    result = []
-    for link in db.scalars(select(DecisionLink).where(DecisionLink.decision_id == decision_id)):
-        label = _link_label(db, link.target_type, link.target_id) or ""
-        result.append(LinkOut(target_type=link.target_type, target_id=link.target_id, label=label))
-    return result
 
 
 def _record_of(
@@ -298,54 +282,101 @@ def _names(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     }
 
 
-def _out(
-    db: Session, row: Decision, viewer: uuid.UUID, presidents: frozenset[uuid.UUID]
-) -> DecisionOut:
-    name = db.execute(
-        select(PersonProfile.given_name, PersonProfile.family_name).where(
-            PersonProfile.user_id == row.recorded_by
-        )
-    ).first()
-    appointed = _appointments(db, row.id)
-    planned = _rights(db, row.id)
-    record = _record_of(appointed, bool(planned))
+@dataclass
+class _Parts:
+    """Tout ce qui complète une décision, lu en une fois pour la page entière."""
+
+    appointments: list[DecisionAppointment] = field(default_factory=list)
+    rights: list[DecisionRoleRight] = field(default_factory=list)
+    participants: list[DecisionParticipant] = field(default_factory=list)
+    links: list[DecisionLink] = field(default_factory=list)
+    effect: DecisionEffect | None = None
+    confirmed: bool = False
+
+
+def _parts(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, _Parts]:
+    parts = {i: _Parts() for i in ids}
+    for a in db.scalars(
+        select(DecisionAppointment).where(DecisionAppointment.decision_id.in_(ids))
+    ):
+        parts[a.decision_id].appointments.append(a)
+    for r in db.scalars(select(DecisionRoleRight).where(DecisionRoleRight.decision_id.in_(ids))):
+        parts[r.decision_id].rights.append(r)
+    for p in db.scalars(
+        select(DecisionParticipant).where(DecisionParticipant.decision_id.in_(ids))
+    ):
+        parts[p.decision_id].participants.append(p)
+    for k in db.scalars(select(DecisionLink).where(DecisionLink.decision_id.in_(ids))):
+        parts[k.decision_id].links.append(k)
+    for e in db.scalars(select(DecisionEffect).where(DecisionEffect.decision_id.in_(ids))):
+        parts[e.decision_id].effect = e
+    for c in db.scalars(
+        select(DecisionConfirmation.decision_id).where(DecisionConfirmation.decision_id.in_(ids))
+    ):
+        parts[c].confirmed = True
+    return parts
+
+
+def _outs(db: Session, rows: list[Decision], viewer: uuid.UUID) -> list[DecisionOut]:
+    parts_of = _parts(db, [r.id for r in rows])
     organisation = _organisation(db, datetime.now(UTC), {viewer})
-    confirmed = _confirmed(db, row.id)
-    effective = confirmed or not decision_policy.confirmation_required(
-        organisation, row.recorded_by, record
-    )
-    names = _names(db, {a.person_id for a in appointed})
-    effect = db.scalar(select(DecisionEffect).where(DecisionEffect.decision_id == row.id))
-    return DecisionOut(
-        target_type=effect.target_type if effect else None,
-        target_outcome=effect.outcome if effect else None,
-        id=row.id,
-        decided_on=row.decided_on,
-        title=row.title,
-        summary=row.summary,
-        file_id=row.file_id,
-        capital_movement_id=row.capital_movement_id,
-        capital_outcome=row.capital_outcome,
-        recorded_by=f"{name[0]} {name[1]}" if name else "",
-        recorded_at=row.recorded_at,
-        effective=effective,
-        can_confirm=not effective
-        and decision_policy.may_confirm(organisation, row.recorded_by, record, viewer).allowed,
-        appointments=[
-            AppointmentOut(
-                kind=a.kind,
-                person=names.get(a.person_id, ""),
-                function=a.function,
-                capacity=a.capacity,
-            )
-            for a in appointed
-        ],
-        rights=[RightOut(role=r.role, permission=r.permission, granted=r.granted) for r in planned],
-        form=row.form,
-        grounds=row.grounds,
-        participants=_participants(db, row.id),
-        links=_links(db, row.id),
-    )
+    people = {r.recorded_by for r in rows}
+    for parts in parts_of.values():
+        people |= {a.person_id for a in parts.appointments}
+        people |= {p.user_id for p in parts.participants if p.user_id}
+    names = _names(db, people)
+
+    def out(row: Decision) -> DecisionOut:
+        parts = parts_of[row.id]
+        appointed, planned = parts.appointments, parts.rights
+        record = _record_of(appointed, bool(planned))
+        effective = parts.confirmed or not decision_policy.confirmation_required(
+            organisation, row.recorded_by, record
+        )
+        return DecisionOut(
+            target_type=parts.effect.target_type if parts.effect else None,
+            target_outcome=parts.effect.outcome if parts.effect else None,
+            id=row.id,
+            decided_on=row.decided_on,
+            title=row.title,
+            summary=row.summary,
+            file_id=row.file_id,
+            capital_movement_id=row.capital_movement_id,
+            capital_outcome=row.capital_outcome,
+            recorded_by=names.get(row.recorded_by, ""),
+            recorded_at=row.recorded_at,
+            effective=effective,
+            can_confirm=not effective
+            and decision_policy.may_confirm(organisation, row.recorded_by, record, viewer).allowed,
+            appointments=[
+                AppointmentOut(
+                    kind=a.kind,
+                    person=names.get(a.person_id, ""),
+                    function=a.function,
+                    capacity=a.capacity,
+                )
+                for a in appointed
+            ],
+            rights=[
+                RightOut(role=r.role, permission=r.permission, granted=r.granted) for r in planned
+            ],
+            form=row.form,
+            grounds=row.grounds,
+            participants=[
+                names.get(r.user_id, "") if r.user_id else (r.name or "")
+                for r in parts.participants
+            ],
+            links=[
+                LinkOut(
+                    target_type=k.target_type,
+                    target_id=k.target_id,
+                    label=_link_label(db, k.target_type, k.target_id) or "",
+                )
+                for k in parts.links
+            ],
+        )
+
+    return [out(row) for row in rows]
 
 
 def _apply(request: Request, db: Session, row: Decision, actor: uuid.UUID) -> None:
@@ -513,12 +544,11 @@ def decisions(
     session: Annotated[CurrentSession, requires(Permission.DECISIONS_READ)],
     db: DB,
 ) -> DecisionList:
-    presidents = holders(db, now(request)).presidents
-    rows = db.scalars(select(Decision).order_by(Decision.decided_on.desc()).limit(500))
+    rows = list(db.scalars(select(Decision).order_by(Decision.decided_on.desc()).limit(500)))
     from jini.policies import role_rights
 
     return DecisionList(
-        decisions=[_out(db, r, session.user_id, presidents) for r in rows],
+        decisions=_outs(db, rows, session.user_id),
         right_roles=list(role_rights.ROLES),
         right_permissions=[p.value for p in role_rights.GRANTABLE],
     )
@@ -534,7 +564,6 @@ def record_decision(
     db: DB,
 ) -> DecisionOut:
     instant = now(request)
-    role_holders = holders(db, instant)
     record = decision_policy.DecisionRecord(
         tuple(
             decision_policy.Effect(
@@ -685,7 +714,7 @@ def record_decision(
             _alert_blocked(request, db, instant)
     if decision_policy.alerts_founders(session.user_id, record):
         _alert_founders(request, db, instant, NotificationTitle.DECISION_SENSITIVE)
-    return _out(db, row, session.user_id, role_holders.presidents)
+    return _outs(db, [row], session.user_id)[0]
 
 
 def _alert_blocked(request: Request, db: Session, at: datetime) -> None:
@@ -715,11 +744,11 @@ def confirm(
     ],
     db: DB,
 ) -> DecisionOut:
+    one_at_a_time(db, "decision", decision_id)
     row = db.get(Decision, decision_id)
     if row is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     instant = now(request)
-    presidents = holders(db, instant).presidents
     record = _record_of(_appointments(db, row.id), bool(_rights(db, row.id)))
     organisation = _organisation(db, instant, {session.user_id, row.recorded_by})
     if _confirmed(db, row.id) or not decision_policy.confirmation_required(
@@ -749,4 +778,4 @@ def confirm(
         chain=CHAIN,
     )
     _apply(request, db, row, session.user_id)
-    return _out(db, row, session.user_id, presidents)
+    return _outs(db, [row], session.user_id)[0]

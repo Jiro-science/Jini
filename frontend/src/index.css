@@ -1269,6 +1269,13 @@ section > .table {
   font-variant-numeric: tabular-nums;
 }
 
+/* Un montant démesuré passe à la ligne au lieu d'élargir la page. */
+.record .amount {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .amount small {
   display: block;
   font-weight: 400;
@@ -1502,7 +1509,7 @@ button.key-figure:not(.button, .nav-link)[aria-pressed='true'] {
   font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.35;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   word-spacing: 0.08em;
 }
 

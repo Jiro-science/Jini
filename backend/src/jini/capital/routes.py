@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.amounts import Currency, to_xaf
-from jini.capital.holdings import effective_shares
+from jini.capital.holdings import effective_shares, shares_being_sold
 from jini.capital.in_kind_models import InKindValuation, TransferApproval
 from jini.capital.models import (
     CapitalLineVerification,
@@ -49,6 +49,7 @@ from jini.capital.service import (
     shareholder_users,
 )
 from jini.dates import EntryDate, local_day
+from jini.db.locks import one_at_a_time
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.files.models import StoredFile
@@ -465,6 +466,12 @@ class MovementIn(BaseModel):
     def _rationale(cls, value: str) -> str:
         return _reason(value)
 
+    @field_validator("file_ids")
+    @classmethod
+    def _files(cls, value: list[uuid.UUID]) -> list[uuid.UUID]:
+        """Une même pièce choisie deux fois n'est jointe qu'une fois."""
+        return list(dict.fromkeys(value))
+
     @model_validator(mode="after")
     def _shape(self) -> "MovementIn":
         """Mêmes règles que les contraintes de la base, avec un message clair."""
@@ -524,7 +531,17 @@ def create_movement(
     # Une cession ne porte que sur des actions effectives du cédant (pas de ligne négative).
     # L'import de l'historique en est dispensé : ses souscriptions ne sont pas encore effectives.
     if check_holdings and body.type == "share_transfer" and body.from_shareholder_id is not None:
+        # Deux cessions proposées au même instant se suivent.
+        one_at_a_time(db, "capital_seller", body.from_shareholder_id)
         held = effective_shares(db, users[body.from_shareholder_id])
+        pending = shares_being_sold(db, body.from_shareholder_id)
+        if held >= body.shares > held - pending:
+            raise _refused(
+                422,
+                "shares_already_being_sold",
+                f"Une cession en cours porte déjà sur {pending} actions du cédant : "
+                f"il en reste {max(held - pending, 0)} à céder.",
+            )
         if body.shares > held:
             raise _refused(
                 422, "insufficient_shares", "Le cédant ne détient pas assez d'actions effectives."

@@ -2,6 +2,7 @@
 effet après le délai, répartition, refus et opposition motivés, chaîne « capital », ajout seul.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -230,6 +231,20 @@ def test_transfer_cannot_exceed_the_sellers_effective_shares(
     period = objection_period(settings.capital_objection_days)
     make_effective(app_engine, team.clock.now + period.initial, period)
     assert _propose(team, transfer).status_code == 201
+    # Cent actions détenues, dix déjà promises : les cessions en cours comptent (24/12/2026).
+    # Sans cela, deux cessions valables séparément laissaient le cédant en négatif.
+    price = {"unit_price": None, "amount_original": "1000000"}
+    again = _propose(team, {**transfer, **price, "shares": 100})
+    assert again.status_code == 422 and _code(again) == "shares_already_being_sold"
+    last = {**transfer, **price, "shares": 90}
+    with ThreadPoolExecutor(4) as pool:
+        sent = list(pool.map(lambda _: _propose(team, last), range(4)))
+    assert sorted(r.status_code for r in sent) == [201, 422, 422, 422]
+    # Refusée, une cession libère les actions.
+    won = next(r.json()["id"] for r in sent if r.status_code == 201)
+    refused = _act(team, team.president, won, "reject", "Prix à revoir")
+    assert refused.status_code == 200, refused.text
+    assert _propose(team, last).status_code == 201
 
 
 def test_a_future_date_and_a_wrong_amount_are_refused(team: Team, app_engine: Engine) -> None:
