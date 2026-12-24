@@ -15,7 +15,7 @@ from jini.dates import local_day
 from jini.expenses.models import Expense
 from jini.expenses.service import (
     as_policy,
-    circuit_for,
+    circuits_for,
     corrected,
     corrections_of,
     events_of,
@@ -80,11 +80,9 @@ def approved_between(
     events = events_of(db, [r.id for r in rows])
     corrections = corrections_of(db, [r.id for r in rows])
     limit = threshold(settings)
-    circuits: dict[uuid.UUID, expense_policy.Circuit] = {}
+    circuits = circuits_for(db, {r.department_id for r in rows}, at)
     found = []
     for row in rows:
-        if row.department_id not in circuits:
-            circuits[row.department_id] = circuit_for(db, row.department_id, at)
         state = expense_policy.status(
             as_policy(row, events[row.id]), circuits[row.department_id], limit
         )
