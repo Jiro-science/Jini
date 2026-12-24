@@ -22,7 +22,7 @@ from jini.dates import local_day
 from jini.expenses.models import Expense, ExpenseCategory
 from jini.expenses.service import (
     as_policy,
-    circuit_for,
+    circuits_for,
     corrections_of,
     events_of,
     threshold,
@@ -66,10 +66,8 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
     limit = threshold(settings)
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
     departments = {d.id: d.name for d in db.scalars(select(Department))}
-    circuits: dict[uuid.UUID, expense_policy.Circuit] = {}
+    circuits = circuits_for(db, {r.department_id for r in rows}, at)
     for row in rows:
-        if row.department_id not in circuits:
-            circuits[row.department_id] = circuit_for(db, row.department_id, at)
         state = expense_policy.status(
             as_policy(row, events[row.id]), circuits[row.department_id], limit
         )
