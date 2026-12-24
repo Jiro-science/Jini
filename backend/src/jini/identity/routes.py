@@ -46,6 +46,7 @@ from jini.identity.sessions import (
     COOKIE_SESSION,
     CurrentSession,
     audit_session,
+    current_session,
     end_session,
     now,
     open_session,
@@ -64,30 +65,34 @@ LOGIN_REQUEST_LIFETIME = timedelta(minutes=10)
 # Après la connexion, on arrive sur l'accueil (porteur, 21/12/2026).
 HOME_PAGE = "/"
 FAILURE_PAGE = "/sign-in?error=1"
-# Routes de connexion : 20 passages par minute et par adresse suffisent largement à un humain.
-MAX_LOGINS, LOGIN_WINDOW_SECONDS = 20, 60
 
 
 # Relevé des passkeys et lien d'ajout : chaque appel interroge Zitadel.
 MAX_PASSKEY_CHECKS, PASSKEY_WINDOW_SECONDS = 10, 60
 
 
-async def _limit(request: Request, name: str, maximum: int, window: int) -> None:
+def _limiter(request: Request, name: str, maximum: int, window: int) -> RateLimit:
     """Limiteur propre à chaque application (ses compteurs ne sont pas partagés)."""
     state = request.app.state
     limit: RateLimit | None = getattr(state, name, None)
     if limit is None:
         limit = RateLimit(maximum, window)
         setattr(state, name, limit)
-    await limit(request)
+    return limit
 
 
 async def login_rate_limit(request: Request) -> None:
-    await _limit(request, "login_rate_limit", MAX_LOGINS, LOGIN_WINDOW_SECONDS)
+    """Par adresse, réglable. Les essais de mot de passe, eux, sont freinés par Zitadel."""
+    maximum = _app_settings(request).login_calls_per_minute
+    await _limiter(request, "login_rate_limit", maximum, 60)(request)
 
 
-async def passkey_rate_limit(request: Request) -> None:
-    await _limit(request, "passkey_rate_limit", MAX_PASSKEY_CHECKS, PASSKEY_WINDOW_SECONDS)
+async def passkey_rate_limit(
+    request: Request, session: Annotated[CurrentSession, Depends(current_session)]
+) -> None:
+    """Par personne : tout un bureau partage la même adresse."""
+    limit = _limiter(request, "passkey_rate_limit", MAX_PASSKEY_CHECKS, PASSKEY_WINDOW_SECONDS)
+    limit.hit(str(session.user_id))
 
 
 def _provider(request: Request) -> OidcProvider:

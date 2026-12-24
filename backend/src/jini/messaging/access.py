@@ -3,7 +3,7 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from jini.db.session import db_session, engine_for
 from jini.http.rate_limit import RateLimit
 from jini.identity.permissions import Permission, requires
-from jini.identity.sessions import CurrentSession
+from jini.identity.sessions import CurrentSession, current_session
 from jini.messaging import ownership, service
 from jini.messaging.cipher import Cipher, UnreadableContentError
 from jini.messaging.models import Message
@@ -29,6 +29,16 @@ FORMER = "Ancien compte"
 # Par personne, toute action annoncée aux autres : chacune leur fait relire la messagerie. Comptée
 # avant toute écriture, fichiers compris.
 act_limit = RateLimit(maximum=120, window_seconds=60)
+
+
+def per_person(limit: RateLimit) -> Any:
+    """Limite comptée par personne, une fois la session lue : tout un bureau partage la même
+    adresse, et une demande renvoyée parce que le serveur était chargé ne compte pas deux fois."""
+
+    async def count(session: Annotated[CurrentSession, Depends(current_session)]) -> None:
+        limit.hit(str(session.user_id))
+
+    return Depends(count)
 
 
 def refused(status: int, code: str, message: str) -> HTTPException:

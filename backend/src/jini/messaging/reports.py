@@ -16,7 +16,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import or_, select, true
 from sqlalchemy.orm import Session
@@ -27,7 +27,17 @@ from jini.http.rate_limit import RateLimit
 from jini.identity.sessions import now
 from jini.mail import JiniPath, NotificationTitle
 from jini.messaging import cards, polls, service
-from jini.messaging.access import DB, Reader, Writer, cipher, message, refused, reveal, reveal_title
+from jini.messaging.access import (
+    DB,
+    Reader,
+    Writer,
+    cipher,
+    message,
+    per_person,
+    refused,
+    reveal,
+    reveal_title,
+)
 from jini.messaging.models import (
     Attachment,
     Message,
@@ -164,7 +174,7 @@ def waiting_reports(
     "/messages/{message_id}/report",
     response_model=ReportSent,
     status_code=201,
-    dependencies=[Depends(report_limit)],
+    dependencies=[per_person(report_limit)],
 )
 def report_message(
     request: Request, message_id: uuid.UUID, data: ReasonIn, session: Writer, db: DB

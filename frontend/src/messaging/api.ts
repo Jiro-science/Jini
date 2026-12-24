@@ -1,4 +1,5 @@
 import { ApiError, fetchCsrfToken, isObject, NotSignedInError } from '../api'
+import { call } from '../busy'
 import { thenRecount } from './unread'
 
 // Appels de la messagerie (SPEC §6.L). Une relecture déclenchée par la page elle-même porte
@@ -301,7 +302,7 @@ async function answer(response: Response): Promise<unknown> {
 async function get<T>(path: string, passive = false, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = passive ? { 'X-Jini-Passive': '1' } : {}
   return (await answer(
-    await fetch(`${BASE}${path}`, { signal, credentials: 'same-origin', headers }),
+    await call(`${BASE}${path}`, { signal, credentials: 'same-origin', headers }),
   )) as T
 }
 
@@ -322,7 +323,7 @@ async function post<T>(
       csrf = null
       throw error
     }
-    const response = await fetch(`${BASE}${path}`, {
+    const response = await call(`${BASE}${path}`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { ...headers, 'X-CSRF-Token': token },

@@ -531,10 +531,14 @@ test('the longest amount never covers the choice of currency', async ({ page }) 
       animations: 'disabled',
       path: `${process.env.JINI_SCREENSHOTS}/long-amount-${test.info().project.name}.png`,
     })
-  const unit = await field.locator('label > span > span').first().boundingBox()
-  const choice = await field.getByRole('radiogroup').boundingBox()
-  if (!unit || !choice) throw new Error('champ introuvable')
-  expect(unit.x + unit.width <= choice.x || choice.y >= unit.y + unit.height).toBe(true)
+  // Les deux places au même instant : la fenêtre glisse encore en s'ouvrant.
+  const apart = await field.evaluate((box) => {
+    const unit = box.querySelector('label > span > span')?.getBoundingClientRect()
+    const choice = box.querySelector('[role=radiogroup]')?.getBoundingClientRect()
+    if (!unit || !choice) throw new Error('champ introuvable')
+    return unit.right <= choice.left || choice.top >= unit.bottom
+  })
+  expect(apart).toBe(true)
   // Tout le nombre se lit, sans défiler dans le champ.
   const hidden = await field
     .locator('input[name=amount]')

@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -27,6 +27,7 @@ from jini.messaging.access import (
     conversation,
     message,
     names,
+    per_person,
     refused,
     title_of,
     writable,
@@ -125,7 +126,7 @@ def _own(db: DB, me: uuid.UUID, identifier: uuid.UUID) -> ScheduledMessage:
     "/conversations/{conversation_id}/scheduled",
     response_model=ScheduledOut,
     status_code=201,
-    dependencies=[Depends(send_limit)],
+    dependencies=[per_person(send_limit)],
 )
 def schedule(
     request: Request, conversation_id: uuid.UUID, data: ScheduleIn, session: Writer, db: DB

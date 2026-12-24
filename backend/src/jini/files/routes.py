@@ -40,7 +40,7 @@ from jini.files.types import EXTENSIONS, MEDIA_TYPES, PREVIEWABLE, FileKind, det
 from jini.http.file_response import VerifiedFileResponse
 from jini.http.rate_limit import RateLimit
 from jini.identity.permissions import Permission, requires
-from jini.identity.sessions import CurrentSession, now
+from jini.identity.sessions import CurrentSession, current_session, now
 from jini.storage import StorageNotConfiguredError
 
 logger = logging.getLogger("jini.files")
@@ -67,13 +67,16 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
 
 
-async def upload_rate_limit(request: Request) -> None:
+async def upload_rate_limit(
+    request: Request, session: Annotated[CurrentSession, Depends(current_session)]
+) -> None:
+    """Par personne : tout un bureau partage la même adresse."""
     state = request.app.state
     limit: RateLimit | None = getattr(state, "upload_rate_limit", None)
     if limit is None:
         limit = RateLimit(MAX_UPLOADS, UPLOAD_WINDOW_SECONDS)
         state.upload_rate_limit = limit
-    await limit(request)
+    limit.hit(str(session.user_id))
 
 
 def _store(request: Request) -> FileStore:

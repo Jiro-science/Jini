@@ -54,7 +54,8 @@ GUIDE: tuple[Section, ...] = (
             "équipe.",
             "Ajoutez une personne pour lui écrire en privé, ou plusieurs pour créer un groupe.",
             "Écrivez votre message, puis « Envoyer ». Le trombone joint une photo ou un document.",
-            "Pour répondre, réagir, corriger ou supprimer, ouvrez les trois points du message.",
+            "Pour répondre, réagir, corriger ou supprimer, ouvrez les trois points du message. "
+            "Au téléphone, glissez un message vers la droite pour y répondre.",
             "Pour être prévenu sur votre téléphone : « … » en haut de la liste, « Préférences de "
             "la messagerie », puis « Me prévenir sur cet appareil ».",
         ),

@@ -46,6 +46,8 @@ services:
       JINI_SMTP_PASSWORD: ${JINI_SMTP_PASSWORD:-}
       # Connexion OIDC (ADR-0011) : identifiants du client écrits par zitadel-config.
       JINI_OIDC_ISSUER: ${JINI_OIDC_ISSUER:-http://auth.localhost:8080}
+      # Appels de connexion par minute et par adresse, deux par connexion (ADR-0059).
+      JINI_LOGIN_CALLS_PER_MINUTE: ${JINI_LOGIN_CALLS_PER_MINUTE:-60}
       # Fichiers et justificatifs (#21) : bucket privé, RustFS en local (mêmes identifiants que
       # le stockage local), R2 et identifiants propres sur un serveur.
       JINI_FILES_S3_ENDPOINT: ${JINI_FILES_S3_ENDPOINT:-http://storage:9000}
