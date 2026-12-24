@@ -2929,6 +2929,30 @@ a.message-card:hover {
   }
 }
 
+/* Panneau : le nom d'abord. Il ouvre déjà les détails, l'icône ferait double emploi. */
+.messaging[data-display='panel'] .thread-head {
+  gap: 0.25rem;
+}
+
+.messaging[data-display='panel'] .thread-details:not(.button, .nav-link) {
+  display: none;
+}
+
+.messaging[data-display='panel'] .thread-title strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.messaging-panel > .messaging {
+  container-type: inline-size;
+}
+
+@container (max-width: 24rem) {
+  .thread-head [data-testid='display-window']:not(.button, .nav-link) {
+    display: none;
+  }
+}
+
 /* Panneau : l'une puis l'autre, comme au téléphone, mais dans sa colonne. */
 .messaging[data-display='panel'] .thread {
   position: absolute;
@@ -3174,6 +3198,7 @@ a.message-card:hover {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 28%);
 }
 
+.messaging .color-choice .team-logo,
 .new-conversation .color-choice .team-logo {
   width: 1.9rem;
   height: 1.9rem;

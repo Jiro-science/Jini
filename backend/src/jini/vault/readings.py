@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, record_event
 from jini.audit.models import AuditEvent
 from jini.capital.notify import notify
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, requires
@@ -220,7 +220,7 @@ def request_reading(
     at = now(request)
     me = _viewer(db, session, at)
     row = _visible(db, document_id, me)
-    if not at.date() <= body.due_on <= at.date() + timedelta(days=MAX_DAYS):
+    if not local_day(at) <= body.due_on <= local_day(at) + timedelta(days=MAX_DAYS):
         raise _refused(
             422, "reading_due_invalid", f"Échéance entre aujourd'hui et {MAX_DAYS} jours."
         )
@@ -351,7 +351,7 @@ def pending_for(db: Session, me: uuid.UUID) -> list[tuple[uuid.UUID, uuid.UUID, 
 def follow_up_readings(engine: Engine, sender: MailSender, at: datetime) -> int:
     """Chaque jour : relance de la personne dans les derniers jours, puis avis au demandeur une
     fois l'échéance passée ; une seule fois chacun, jamais pour un document qu'elle ne voit plus."""
-    today, sent = at.date(), 0
+    today, sent = local_day(at), 0
     with Session(engine) as db, db.begin():
         done = {(n.request_id, n.user_id, n.kind) for n in db.scalars(select(VaultReadingNotice))}
         read = {(c.request_id, c.user_id) for c in db.scalars(select(VaultReadingConfirmation))}

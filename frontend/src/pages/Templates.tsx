@@ -22,6 +22,7 @@ import PageHeader from '../components/PageHeader'
 import ReasonForm from '../components/ReasonForm'
 import { RecordRow } from '../components/Records'
 import { formatXaf } from '../format'
+import SignedOut from '../components/SignedOut'
 
 // Modèles de documents (SPEC §6.H, ADR-0048) : un modèle est un fichier Word avec des champs.
 // Jini en fait un formulaire, le remplit et rend un PDF, à faire signer ou à ranger. Tant que le
@@ -108,7 +109,7 @@ export default function Templates() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les modèles ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {state.type === 'ready' && (

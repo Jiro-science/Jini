@@ -48,7 +48,7 @@ from jini.capital.service import (
     shareholder_ranks,
     shareholder_users,
 )
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.files.models import StoredFile
@@ -505,7 +505,7 @@ def create_movement(
     """Proposer un mouvement (circuit 5.2) : mêmes contrôles pour une saisie et un import.
     Renvoie le mouvement et s'il est bloqué (personne d'éligible pour valider)."""
     instant = now(request)
-    dated = may_date(body.occurred_on, instant.date())
+    dated = may_date(body.occurred_on, local_day(instant))
     if not dated.allowed:
         raise _refused(422, "movement_in_future", dated.reason or "Refusé.")
     users = shareholder_users(db)

@@ -1,4 +1,5 @@
 import { ApiError, fetchCsrfToken, isObject, NotSignedInError } from '../api'
+import { thenRecount } from './unread'
 
 // Appels de la messagerie (SPEC §6.L). Une relecture déclenchée par la page elle-même porte
 // `X-Jini-Passive` : elle ne prolonge pas la session.
@@ -130,6 +131,8 @@ export type Overview = {
   /** Règles et pôles que la personne peut choisir. */
   team_rules: RuleKind[]
   rule_departments: { id: string; name: string }[]
+  /** Personnes déjà placées par une règle, ou par un pôle (son identifiant). */
+  rule_covers: Record<string, string[]>
   read_receipts: boolean
   preferences: ReadingPreferences
   push_key: string | null
@@ -415,12 +418,12 @@ export const removeParticipant = (id: string, person: string) =>
 export const changeState = (
   id: string,
   state: { notify?: Notify; hidden?: boolean; pinned?: boolean; unread?: boolean },
-) => send(`/conversations/${id}/state`, state)
+) => thenRecount(send(`/conversations/${id}/state`, state))
 // Lu parce que la conversation est affichée : pas une action qui prolonge la session.
 /** Mes conversations et les fils que je suis. */
-export const markAllRead = () => send('/read')
+export const markAllRead = () => thenRecount(send('/read'))
 export const markRead = (id: string, seq: number, thread: string | null) =>
-  send(`/conversations/${id}/read`, { seq, thread_id: thread }, true)
+  thenRecount(send(`/conversations/${id}/read`, { seq, thread_id: thread }, true))
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
 export const sendMessage = (
   id: string,

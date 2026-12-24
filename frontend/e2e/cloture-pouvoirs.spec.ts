@@ -155,13 +155,15 @@ test('a decision gives a right to a role, pending a founder', async ({ page }) =
 
 test('the President lists what to reassign, then closes an account', async ({ page }) => {
   await base(page, ['directory.read', 'people.offboard'])
+  let closed = false
   await page.route('**/api/directory', (route) =>
     json(route, 200, {
-      people: [{ user_id: 'u-3', given_name: 'Sam', family_name: 'Fictif', functions: [] }],
+      people: closed
+        ? []
+        : [{ user_id: 'u-3', given_name: 'Sam', family_name: 'Fictif', functions: [] }],
     }),
   )
   await page.route('**/api/departments', (route) => json(route, 200, { departments: [] }))
-  let closed = false
   const calls: unknown[] = []
   await page.route('**/api/people/u-3/departure', (route) => {
     if (route.request().method() === 'POST') {
@@ -189,4 +191,6 @@ test('the President lists what to reassign, then closes an account', async ({ pa
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]).toEqual({ rationale: 'Fin de contrat' })
   await expect(page.getByTestId('departure-checklist')).toContainText('Compte clos')
+  // La page derrière suit, sans la recharger.
+  await expect(page.getByTestId('directory-person')).toHaveCount(0)
 })

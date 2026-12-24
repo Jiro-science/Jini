@@ -109,3 +109,11 @@ test('an unknown address says so', async ({ page }) => {
   await page.goto('/nulle-part')
   await expect(page.getByTestId('not-found')).toBeVisible()
 })
+
+test('a finished session always offers to sign in again', async ({ page }) => {
+  await page.route('**/api/**', (route) => json(route, 401, {}))
+  for (const path of ['/expenses', '/capital', '/directory', '/account']) {
+    await page.goto(path)
+    await expect(page.getByTestId('sign-in-link')).toHaveAttribute('href', '/api/auth/login')
+  }
+})

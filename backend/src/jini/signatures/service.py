@@ -12,7 +12,7 @@ import logging
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime
 
 from fastapi import Request
 from sqlalchemy import select
@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.notify import notify
 from jini.config import Settings
+from jini.dates import LIBREVILLE
 from jini.files.models import StoredFile
 from jini.files.routes import _store
 from jini.integrity.anchoring import request_anchor
@@ -174,10 +175,6 @@ def fields_of(db: Session, signer_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[
 
 def as_policy_fields(fields: list[SignatureField]) -> list[policy.Field]:
     return [policy.Field(f.id, f.label, f.kind, f.required, f.expected) for f in fields]
-
-
-# Heure de Libreville : UTC+1 toute l'année (pas d'heure d'été au Gabon).
-LIBREVILLE = timezone(timedelta(hours=1), "WAT")
 
 
 def today(at: datetime) -> str:

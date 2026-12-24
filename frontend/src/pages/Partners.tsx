@@ -19,6 +19,7 @@ import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { formatDay } from '../format'
 import { PARTNER_LABELS } from '../labels'
+import SignedOut from '../components/SignedOut'
 
 // Partenaires (SPEC §6.I) : la direction crée les fiches ; le référent fait avancer le statut,
 // avec un pourquoi ; les autres suivent et commentent. « Signé » vient de la signature : depuis
@@ -123,7 +124,7 @@ export default function Partners() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && !detail && (
         <p role="alert" className="notice" data-testid="partner-error">

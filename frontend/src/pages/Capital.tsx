@@ -38,6 +38,7 @@ import PageHeader from '../components/PageHeader'
 import FileDrop from '../components/FileDrop'
 import { amountOf, formatDay, formatXaf, groupDigits, isoToday, sharesTotal } from '../format'
 import { MOVEMENT_TYPES } from '../labels'
+import SignedOut from '../components/SignedOut'
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -196,7 +197,7 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
       <main className="page">
         <PageHeader title="Capital" help={<Help section="capital" />} />
         {state.type === 'loading' && <p role="status">Chargement…</p>}
-        {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+        {state.type === 'signed-out' && <SignedOut />}
         {state.type === 'forbidden' && <p role="alert">Le capital ne vous est pas ouvert.</p>}
         {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       </main>

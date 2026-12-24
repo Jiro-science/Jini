@@ -26,6 +26,7 @@ import Help from '../components/Help'
 import { formatDay, formatXaf } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 // Engagements récurrents (SPEC §6.D) : loyer, assurances, abonnements… Chaque échéance crée une
 // dépense à payer qui suit le circuit de validation. La finance et le Président les gèrent ; le
@@ -136,7 +137,7 @@ export default function Commitments() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les engagements ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

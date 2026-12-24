@@ -763,6 +763,7 @@ export default function Thread({
         <button
           type="button"
           className="thread-title"
+          title="Détails de la conversation"
           onClick={() => setPanel(true)}
           data-testid="thread-title"
         >
@@ -811,7 +812,7 @@ export default function Thread({
         )}
         <button
           type="button"
-          className="icon-button"
+          className="icon-button thread-details"
           aria-label="Détails de la conversation"
           onClick={() => setPanel(true)}
         >

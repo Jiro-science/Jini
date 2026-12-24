@@ -2,7 +2,7 @@
 est refusée), et un texte obligatoire ne se remplit pas avec des espaces."""
 
 import types
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Union, get_args, get_origin
 
 import pytest
@@ -10,7 +10,7 @@ from annotated_types import MinLen
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from jini.config import Settings
-from jini.dates import EntryDate
+from jini.dates import AcquiredDate, EntryDate, local_day
 from jini.http.route_check import iter_api_routes
 from jini.main import create_app
 
@@ -34,6 +34,19 @@ def _bodies() -> set[type[BaseModel]]:
         if isinstance(model, type) and issubclass(model, BaseModel):
             found.add(model)
     return found
+
+
+def test_the_day_is_the_one_of_libreville() -> None:
+    # Entre minuit et 1 h à Libreville, l'UTC est encore la veille : la date du jour est permise.
+    assert local_day(datetime(2026, 12, 31, 22, 59, tzinfo=UTC)) == date(2026, 12, 31)
+    assert local_day(datetime(2026, 12, 31, 23, 0, tzinfo=UTC)) == date(2027, 1, 1)
+
+
+def test_an_old_asset_keeps_its_real_date() -> None:
+    acquired: TypeAdapter[date] = TypeAdapter(AcquiredDate)
+    assert acquired.validate_python("1987-05-04") == date(1987, 5, 4)
+    with pytest.raises(ValidationError):
+        acquired.validate_python("0206-05-04")
 
 
 def test_every_entered_date_is_bounded() -> None:

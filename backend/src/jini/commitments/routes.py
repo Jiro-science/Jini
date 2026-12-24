@@ -24,7 +24,7 @@ from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.commitments.models import Commitment, CommitmentAmount, CommitmentEvent
 from jini.commitments.service import State, outdated_expenses, states
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.entries import EntryModel
 from jini.expenses.models import ExpenseCategory
@@ -215,7 +215,7 @@ def _out(
     names = _names(db)
     departments = {d.id: d.name for d in db.scalars(select(Department))}
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
-    today = at.date()
+    today = local_day(at)
     manages = Permission.COMMITMENTS_MANAGE in rights
     outdated = outdated_expenses(db, items) if manages else {}
     result = []
@@ -520,7 +520,7 @@ def answer_renewal(
         if Permission.COMMITMENTS_READ_ALL not in permissions:
             raise HTTPException(status_code=404, detail=NOT_FOUND)
         raise _refused(403, "renewal_referent_only", "Seul le référent répond.")
-    deadline = state.pending_deadline(instant.date())
+    deadline = state.pending_deadline(local_day(instant))
     if deadline is None:
         raise _refused(409, "renewal_not_due", "Aucune question de renouvellement en cours.")
     kind = "renewal_yes" if body.answer == "yes" else "renewal_no"

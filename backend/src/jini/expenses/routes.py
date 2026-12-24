@@ -26,7 +26,7 @@ from jini.capital.amounts import Currency, to_xaf
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.company_settings.service import current as current_settings
-from jini.dates import EntryDate
+from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.expenses.models import (
     Expense,
@@ -263,7 +263,7 @@ def _out(
         settled = payment.kind if payment else None
         linked = corrections[row.id]
         amount = corrected(row.amount_xaf, linked)
-        paying = policy.payment_status(current, circuit, limit, settled, row.due_on, at.date())
+        paying = policy.payment_status(current, circuit, limit, settled, row.due_on, local_day(at))
         result.append(
             ExpenseOut(
                 id=row.id,
@@ -417,7 +417,7 @@ def create_expense(
         raise _refused(403, "department_refused", "Vous ne saisissez que pour votre pôle.")
     if db.get(ExpenseCategory, body.category_id) is None:
         raise _refused(422, "category_not_found", "Catégorie introuvable.")
-    if body.spent_on > instant.date():
+    if body.spent_on > local_day(instant):
         raise _refused(422, "expense_in_future", "Une dépense ne peut pas être datée du futur.")
     if body.due_on is not None and body.due_on < body.spent_on:
         raise _refused(422, "expense_due_before", "L'échéance précède la date de la dépense.")
@@ -702,7 +702,7 @@ def _settle(
         raise _refused(
             403 if settled is None else 409, f"expense_{kind}_refused", decision.reason or "Refusé."
         )
-    if kind == "paid" and paid_on is not None and paid_on > instant.date():
+    if kind == "paid" and paid_on is not None and paid_on > local_day(instant):
         raise _refused(422, "expense_paid_on_future", "Date de paiement dans le futur.")
     # « Pas de paiement sans saisie » (SPEC lot 3, réglable) : un justificatif joint d'abord.
     if (

@@ -17,6 +17,7 @@ import PageHeader from '../components/PageHeader'
 import { PeriodChoice } from '../components/Period'
 import { Facts } from '../components/Totals'
 import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
+import SignedOut from '../components/SignedOut'
 
 // Rapport mensuel (SPEC §6.C, §4.5) : dépenses approuvées (mois de rattachement) et recettes, par
 // catégorie. Un seul mois : provisoire tant qu'il est ouvert, définitif après sa clôture. Tous les
@@ -89,7 +90,7 @@ export default function MonthlyReportPage() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Le rapport ne vous est pas ouvert.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {(state.type === 'month' || state.type === 'closed') && (

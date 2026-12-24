@@ -26,6 +26,7 @@ import { idInAddress } from '../messaging/share'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { takeReadyDocument, type ReadyDocument } from '../readyDocument'
+import SignedOut from '../components/SignedOut'
 
 // Coffre-fort documentaire (SPEC §6.F) : chaque document a son public (rôles, pôles,
 // personnes), pré-rempli selon la catégorie ; la finance et le Président ajoutent ; une nouvelle version remplace l'ancienne, qui reste
@@ -126,7 +127,7 @@ export default function Vault() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
         <p role="alert" className="notice" data-testid="vault-error">

@@ -23,6 +23,7 @@ import { MonthPicker, PeriodChoice } from '../components/Period'
 import { Facts } from '../components/Totals'
 import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
 import { daysIn } from '../months'
+import SignedOut from '../components/SignedOut'
 
 // Budgets mensuels par pôle (SPEC §6.C) : budget et dépenses approuvées, d'un mois ou de tous,
 // avec une alerte à 80 % puis au dépassement. La finance et le Président fixent les budgets ; un
@@ -156,7 +157,7 @@ export default function Budgets() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les budgets ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {view && (

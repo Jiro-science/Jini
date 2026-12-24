@@ -5,6 +5,7 @@ import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { MonthPicker } from '../components/Period'
 import { formatMonth, formatXaf, isoToday } from '../format'
+import SignedOut from '../components/SignedOut'
 
 // Masse salariale (porteur, 22/12/2026) : la direction, la finance et les fondateurs. Le total
 // et chaque pôle, même d'une personne ; jamais de nom ni de poste. « Autres pôles » : les
@@ -44,7 +45,7 @@ export default function PayrollMassPage() {
         action={<MonthPicker value={period} onChange={setPeriod} testId="mass-month" />}
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && (
         <p role="alert">La masse salariale ne vous est pas ouverte.</p>
       )}

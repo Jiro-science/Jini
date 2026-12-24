@@ -17,6 +17,7 @@ import {
 import { functionLabel as label } from '../labels'
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
+import SignedOut from '../components/SignedOut'
 
 type State =
   | { type: 'loading' }
@@ -53,6 +54,11 @@ export default function Directory() {
     return () => controller.abort()
   }, [])
 
+  async function refresh() {
+    const people = await fetchDirectory().catch(() => null)
+    if (people) setState((now) => (now.type === 'ready' ? { ...now, people } : now))
+  }
+
   return (
     <main className="page">
       <PageHeader
@@ -64,7 +70,7 @@ export default function Directory() {
             <div className="actions">
               {state.may.includes('people.offboard') && (
                 <NewItem label="Départ d'un collaborateur" testId="departure-new" secondary>
-                  {() => <DepartureForm people={state.people} />}
+                  {() => <DepartureForm people={state.people} onDone={() => void refresh()} />}
                 </NewItem>
               )}
               {state.may.includes('shareholders.register') && (
@@ -75,14 +81,7 @@ export default function Directory() {
               {state.may.includes('employees.register') && (
                 <NewItem label="Inscrire un employé" testId="employee-new">
                   {() => (
-                    <EmployeeForm
-                      departments={state.departments}
-                      onDone={() =>
-                        void fetchDirectory()
-                          .then((people) => setState({ ...state, people }))
-                          .catch(() => undefined)
-                      }
-                    />
+                    <EmployeeForm departments={state.departments} onDone={() => void refresh()} />
                   )}
                 </NewItem>
               )}
@@ -91,11 +90,7 @@ export default function Directory() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && (
-        <p data-testid="signed-out">
-          Vous n'êtes pas connecté. <a href="/api/auth/login">Se connecter</a>
-        </p>
-      )}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && (
         <p role="alert">Une erreur est survenue. Réessayez dans un instant.</p>
       )}

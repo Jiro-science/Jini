@@ -37,6 +37,10 @@
   max-height: calc(100dvh - 2rem);
   padding: 0;
   overflow: auto;
+  /* La barre de défilement suit les coins arrondis, sans rail opaque. */
+  scrollbar-color: var(--bord-action) transparent;
+  scrollbar-width: thin;
+  clip-path: inset(0 round 1.1rem);
   border: 0;
   border-radius: 1.1rem;
   background: var(--surface);
@@ -50,6 +54,11 @@ html:has(dialog:modal) {
   scrollbar-gutter: stable;
   /* La place de la barre de défilement prend la teinte du voile, sinon une bande claire reste. */
   background: var(--fond-voile);
+}
+
+/* Un message d'erreur écrit dans la fenêtre ne se répète pas sur la page derrière. */
+main:has(dialog:modal [role='alert']) > [role='alert'] {
+  display: none;
 }
 
 .dialog::backdrop {
@@ -89,6 +98,7 @@ html:has(dialog:modal) {
 }
 
 .dialog.panel {
+  clip-path: none;
   inset: 0 0 0 auto;
   width: min(32rem, 100vw);
   height: 100dvh;
@@ -362,6 +372,7 @@ html:has(dialog:modal) {
     max-height: 92dvh;
     margin: auto 0 0;
     border-radius: 1.1rem 1.1rem 0 0;
+    clip-path: inset(0 round 1.1rem 1.1rem 0 0);
   }
 
   .dialog.panel {

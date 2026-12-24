@@ -39,6 +39,7 @@ import Help from '../components/Help'
 import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
+import SignedOut from '../components/SignedOut'
 
 type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; label: string }
 
@@ -172,7 +173,7 @@ export default function Decisions() {
         }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
-      {state.type === 'signed-out' && <p data-testid="signed-out">Vous n'êtes pas connecté.</p>}
+      {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les décisions ne vous sont pas ouvertes.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (

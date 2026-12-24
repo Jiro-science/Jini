@@ -21,7 +21,7 @@ import { failureOf } from './failure'
 import { initials } from './names'
 import { PeopleField } from './people'
 import { creatable, type Mode, type Start } from './start'
-import { ruleReady } from './rule'
+import { coveredBy, ruleReady } from './rule'
 import { RuleField } from './TeamRule'
 
 const MODES: Record<Mode, { label: string; icon: IconName; title: string; help: string }> = {
@@ -72,12 +72,16 @@ export default function NewConversation({
   const group = mode === 'people' && chosen.length > 1
   const members = teams.find((t) => t.id === team)?.members ?? []
   const others = overview.people.filter((p) => p.id !== overview.me && p.member)
+  const covered = coveredBy(mode === 'team' ? rule : null, overview)
   const candidates = others.filter((p) =>
     mode === 'channel'
       ? members.includes(p.id)
-      : mode === 'team' ||
-        // À deux, seulement à qui l'on peut écrire ; un groupe réunit plus largement.
-        (chosen.length === 0 ? p.contact : overview.can_create_group || chosen.includes(p.id)),
+      : mode === 'team'
+        ? !covered.has(p.id)
+        : // À deux, seulement à qui l'on peut écrire ; un groupe réunit plus largement.
+          chosen.length === 0
+          ? p.contact
+          : overview.can_create_group || chosen.includes(p.id),
   )
   const only = chosen.length === 1 ? others.find((p) => p.id === chosen[0]) : undefined
   const blocked = mode === 'people' && only !== undefined && !only.contact
@@ -225,11 +229,19 @@ export default function NewConversation({
             </div>
             {!logo && <ColorChoice color={color} onChange={setColor} />}
             {overview.team_rules.length > 0 && (
-              <RuleField overview={overview} rule={rule} onChange={setRule} />
+              <RuleField
+                overview={overview}
+                rule={rule}
+                onChange={(next) => {
+                  const placed = coveredBy(next, overview)
+                  setRule(next)
+                  setChosen(chosen.filter((id) => !placed.has(id)))
+                }}
+              />
             )}
           </>
         )}
-        {(mode !== 'channel' || secret) && (
+        {(mode !== 'channel' || secret) && !(mode === 'team' && candidates.length === 0) && (
           <PeopleField
             key={`${mode}:${team}`}
             label={

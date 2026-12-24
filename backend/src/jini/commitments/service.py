@@ -24,6 +24,7 @@ from jini.commitments.models import (
     CommitmentOccurrence,
     CommitmentReminder,
 )
+from jini.dates import local_day
 from jini.expenses.models import Expense, ExpenseEvent, ExpensePayment
 from jini.expenses.service import (
     CHAIN,
@@ -184,7 +185,7 @@ def generate_expenses(
     """Worker : crée la dépense de chaque échéance dans les `lead_days` jours (circuit 5.3).
     Sans montant en vigueur à la date, rien n'est créé (jamais de montant deviné)."""
     created = 0
-    today = at.date()
+    today = local_day(at)
     limit = threshold(settings)
     with Session(engine) as db, db.begin():
         for state in states(db):
@@ -258,7 +259,7 @@ def ask_still_useful(engine: Engine, sender: MailSender, at: datetime) -> int:
     with Session(engine) as db, db.begin():
         reminded = {(r.commitment_id, r.deadline) for r in db.scalars(select(CommitmentReminder))}
         for state in states(db):
-            deadline = state.pending_deadline(at.date())
+            deadline = state.pending_deadline(local_day(at))
             c = state.commitment
             if deadline is None or (c.id, deadline) in reminded:
                 continue

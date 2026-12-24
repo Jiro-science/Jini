@@ -175,6 +175,11 @@
   gap: 0.5rem 1rem;
 }
 
+.field-row > label:has(> input) {
+  flex: 1 1 11.5rem;
+  align-self: stretch;
+}
+
 .field-row > span {
   font-size: 0.95rem;
   font-weight: 600;
@@ -350,6 +355,7 @@
   border: 0;
   background: none;
   color: var(--primaire);
+  text-align: left;
 }
 
 .form .add-link:hover {

@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.company_settings.service import current
+from jini.dates import local_day
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
@@ -100,7 +101,7 @@ def closed_report(
         roles_of(db, session.user_id, instant), session.amr, session.passkey_count
     )
     found = months(db, instant, settings, lag)
-    end = closing.first_open(instant.date(), lag)
+    end = closing.first_open(local_day(instant), lag)
     closed = {month: entry for month, entry in found.items() if month < end}
     series = []
     month = min(closed, default=end)
@@ -132,7 +133,7 @@ def monthly_report(
     instant = now(request)
     settings = current(request, db)
     lag = int(settings.closing_lag_months)
-    today = instant.date()
+    today = local_day(instant)
     if month is None:
         chosen = closing.add_months(closing.month_start(today), -1)
     else:
