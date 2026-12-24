@@ -270,6 +270,11 @@ test('rare settings are folded, and still found', async ({ page }) => {
   await expect(advanced.locator('a[href="/statuts"]')).toBeVisible()
   await signature.click()
   await expect(page.locator('[data-key=signature_max_days]')).toBeVisible()
+  // Un ancien lien vers un sujet disparu montre la liste et le premier sujet, jamais du vide.
+  await page.goto('/reglages#disparu')
+  await expect(page.locator('a[href="#depenses"]')).toBeVisible()
+  if (test.info().project.name === 'ordinateur')
+    await expect(page.locator('[data-key=expense_receipt_author_days]')).toBeVisible()
   // La recherche trouve aussi un réglage replié.
   await page.goto('/reglages')
   await page.getByTestId('settings-search').fill('durée maximale')
