@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 
 import { uploadFile } from '../api'
 import Dialog from '../components/Dialog'
+import FileDrop from '../components/FileDrop'
 import { Choice, FormFoot } from '../components/Fields'
 import Icon, { type IconName } from '../components/Icon'
 import { square } from '../components/square'
@@ -213,7 +214,9 @@ export default function NewConversation({
         {mode === 'team' && (
           <>
             <div className="team-name">
-              <LogoPick name={name} color={color} file={logo} onChange={setLogo} />
+              <span className="team-logo" data-color={color} aria-hidden>
+                {initials(name) || '?'}
+              </span>
               <label className="lead-field">
                 Nom de l'équipe
                 <input
@@ -227,6 +230,7 @@ export default function NewConversation({
                 />
               </label>
             </div>
+            <LogoPick file={logo} onChange={setLogo} />
             {!logo && <ColorChoice color={color} onChange={setColor} />}
             {overview.team_rules.length > 0 && (
               <RuleField
@@ -298,49 +302,23 @@ async function saveLogo(general: string, file: File) {
 }
 
 function LogoPick({
-  name,
-  color,
   file,
   onChange,
 }: {
-  name: string
-  color: TeamColor
   file: File | null
   onChange: (file: File | null) => void
 }) {
-  const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview])
   return (
-    <label className="logo-pick" title="Choisir une image">
-      {file && preview ? (
-        <img className="team-logo" src={preview} alt="" />
-      ) : (
-        <span className="team-logo" data-color={color} aria-hidden>
-          {initials(name) || '?'}
-        </span>
-      )}
-      <span className="logo-camera" aria-hidden>
-        <Icon name="camera" />
-      </span>
-      <input
-        type="file"
-        className="sr-only"
-        accept="image/jpeg,image/png"
-        aria-label="Image de l'équipe, facultative"
-        onChange={(event) => {
-          const picked = event.target.files?.[0]
-          event.target.value = ''
-          if (!picked) return
-          square(picked, 1 / 2).then(
-            (image) => {
-              setPreview(URL.createObjectURL(image))
-              onChange(image)
-            },
-            () => onChange(null),
-          )
-        }}
-        data-testid="new-team-logo"
-      />
-    </label>
+    <FileDrop
+      label="Image de l'équipe"
+      hint="Facultative. PNG ou JPG ; sans image, l'initiale."
+      accept="image/jpeg,image/png"
+      files={file ? [file] : []}
+      onFiles={([picked]) => {
+        if (picked) square(picked, 1 / 2).then(onChange, () => onChange(null))
+        else onChange(null)
+      }}
+      testId="new-team-logo"
+    />
   )
 }

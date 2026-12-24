@@ -9,6 +9,7 @@ import { VAULT_LABELS } from '../labels'
 import { matches } from '../search'
 import { sendMessage, type Message } from './api'
 import { failureOf } from './failure'
+import Waiting from '../components/Waiting'
 
 /**
  * « Depuis Jini » : un document du coffre-fort, parmi ceux que la personne voit déjà. Le message ne
@@ -65,7 +66,7 @@ export default function FromVault({
           onChange={setQuery}
           testId="vault-search"
         />
-        {!documents && !failure && <p role="status">Chargement…</p>}
+        {!documents && !failure && <Waiting />}
         {shown?.length === 0 && (
           <p>
             {documents?.length === 0

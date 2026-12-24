@@ -17,6 +17,7 @@ import { withoutMarks } from './markup'
 import { decodeMentions, encodeMentions } from './mentions'
 import { MessageText } from './text'
 import When from './When'
+import Waiting from '../components/Waiting'
 
 const STATE: Record<Scheduled['state'], string | null> = {
   waiting: null,
@@ -95,7 +96,7 @@ export default function Later({
               {failure}
             </p>
           )}
-          {!found && !failure && <p role="status">Chargement…</p>}
+          {!found && !failure && <Waiting />}
           {found && (
             <>
               <h3>Messages prévus</h3>

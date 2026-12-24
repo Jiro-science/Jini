@@ -21,6 +21,8 @@ import { formatDay, formatXaf, isoToday } from '../format'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Prêts à l'entreprise (SPEC §6.B) : par un associé (compte courant) ou un tiers. La finance
 // enregistre prêts et remboursements ; le capital restant dû se calcule à partir des
@@ -63,14 +65,15 @@ export default function Loans() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchLoans(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchLoans(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -106,7 +109,7 @@ export default function Loans() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les prêts ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

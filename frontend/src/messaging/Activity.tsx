@@ -7,6 +7,7 @@ import { failureOf } from './failure'
 import { withoutMarks } from './markup'
 import { Face } from './people'
 import { REACTIONS } from './reactions'
+import Waiting from '../components/Waiting'
 
 type Filter = 'all' | 'unread' | 'mentions' | 'replies' | 'reactions'
 const FILTERS: Record<Filter, string> = {
@@ -178,7 +179,7 @@ export default function Activity({
             {failure}
           </p>
         )}
-        {!items && !failure && <p role="status">Chargement…</p>}
+        {!items && !failure && <Waiting />}
         {items && lines.length === 0 && (
           <p className="discreet">
             {filter === 'all' ? 'Rien depuis 30 jours.' : 'Rien ici depuis 30 jours.'}

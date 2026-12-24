@@ -82,6 +82,7 @@ export default function Receipts({
           key={count}
           label={count > 0 ? 'Ajouter un autre justificatif' : 'Ajouter un justificatif'}
           busy={busy}
+          multiple
           onFiles={(chosen) => void add(chosen)}
           testId="receipt-add"
         />

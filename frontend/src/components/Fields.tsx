@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { equivalent, formatDay, groupDigits, isoToday, shiftDay } from '../format'
 import { matches } from '../matches'
 import Icon from './Icon'
+import { focusField } from './usePhone'
 
 // Standard des formulaires (docs/agents/FORMULAIRES.md) : le champ principal en grand, les choix
 // courts en pastilles ou en cartes, le facultatif derrière un « + », et en bas une phrase qui dit
@@ -315,7 +316,7 @@ export function Optional({
   const [asked, setAsked] = useState(false)
   // Le bouton disparaît : le curseur passe au champ qui vient de s'ouvrir.
   useEffect(() => {
-    if (asked) box.current?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+    if (asked) focusField(box.current?.querySelector<HTMLElement>('input, select, textarea'))
   }, [asked])
   if (open)
     return (

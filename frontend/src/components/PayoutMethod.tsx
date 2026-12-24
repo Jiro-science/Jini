@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import { Choice, FormFoot } from './Fields'
 import { ApiError, fetchOwnPayout, recordOwnPayout, type OwnPayout } from '../api'
+import { show } from '../memory'
 
 // Moyen de remboursement des notes de frais (ADR-0034) : saisi par l'employé lui-même, par
 // virement (RIB) ou mobile money (Airtel Money, Moov Money). L'employé n'en revoit que la fin ;
@@ -32,9 +33,7 @@ export default function PayoutMethod() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchOwnPayout(controller.signal)
-      .then(setCurrent)
-      .catch(() => setCurrent(null))
+    show(() => fetchOwnPayout(controller.signal), setCurrent).catch(() => setCurrent(null))
     return () => controller.abort()
   }, [])
 

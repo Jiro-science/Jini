@@ -7,6 +7,7 @@ import { attachmentUrl, fetchFiles, type SentFile } from './api'
 import { formatWhen } from './dates'
 import { failureOf } from './failure'
 import { formatSize } from './size'
+import Waiting from '../components/Waiting'
 
 type Type = 'all' | 'pdf' | 'image' | 'docx' | 'xlsx'
 const TYPES: Record<Type, string> = {
@@ -97,7 +98,7 @@ export default function Files({
           {failure}
         </p>
       )}
-      {!files && !failure && <p role="status">Chargement…</p>}
+      {!files && !failure && <Waiting />}
       {shown?.length === 0 && (
         <p>{files?.length === 0 ? "Aucun fichier pour l'instant." : 'Aucun fichier trouvé.'}</p>
       )}

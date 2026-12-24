@@ -25,8 +25,10 @@ import { formatDay } from '../format'
 import { idInAddress } from '../messaging/share'
 import PageHeader from '../components/PageHeader'
 import { RecordRow, RecordSheet } from '../components/Records'
-import { takeReadyDocument, type ReadyDocument } from '../readyDocument'
+import { useReadyDocument, type ReadyDocument } from '../readyDocument'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Coffre-fort documentaire (SPEC §6.F) : chaque document a son public (rôles, pôles,
 // personnes), pré-rempli selon la catégorie ; la finance et le Président ajoutent ; une nouvelle version remplace l'ancienne, qui reste
@@ -60,19 +62,20 @@ type State =
   | { type: 'error' }
 
 export default function Vault() {
-  const [ready] = useState(takeReadyDocument)
+  const ready = useReadyDocument()
   const [openId, setOpenId] = useState(idInAddress)
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchVault(controller.signal)
-      .then((view) => setState({ type: 'ready', view }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
-      })
+    show(
+      () => fetchVault(controller.signal),
+      (view) => setState({ type: 'ready', view }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -126,7 +129,7 @@ export default function Vault() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && (
@@ -360,9 +363,7 @@ function AskReading({
         className="button secondary"
         data-testid="vault-ask"
         onClick={() => {
-          fetchVaultReaders(doc.id)
-            .then(setPeople)
-            .catch(() => setPeople([]))
+          show(() => fetchVaultReaders(doc.id), setPeople).catch(() => setPeople([]))
         }}
       >
         Demander une lecture
@@ -517,6 +518,8 @@ function AddForm({
       {!ready && (
         <FileDrop
           label="Choisir le document"
+          required
+          files={file ? [file] : []}
           onFiles={(files) => setFile(files[0] ?? null)}
           testId="vault-file"
         />
@@ -633,7 +636,6 @@ function AddForm({
         outcome="Chaque ouverture du document est notée dans le journal."
         submit="Ajouter le document"
         busy={busy}
-        disabled={!ready && !file}
         testId="vault-add-submit"
       />
     </form>

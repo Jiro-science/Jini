@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 
 import {
   CHANGE_EVENT,
   fetchAccount,
   fetchTodo,
+  NotSignedInError,
   type Account as AccountData,
   type Todo,
 } from './api'
@@ -14,60 +15,84 @@ import { onRecount } from './messaging/unread'
 import { claimDevice } from './messaging/device'
 import { FULL_PATH, usePanel, WINDOW_PATH } from './messaging/display'
 import { useLive, useReread } from './messaging/live'
-import Panel from './messaging/Panel'
-
-import Account from './pages/Account'
-import Assets from './pages/Assets'
-import BootstrapReview from './pages/BootstrapReview'
-import Budgets from './pages/Budgets'
-import Capital from './pages/Capital'
-import Commitments from './pages/Commitments'
-import Decisions from './pages/Decisions'
-import Departments from './pages/Departments'
-import Dividends from './pages/Dividends'
-import Directory from './pages/Directory'
-import Expenses from './pages/Expenses'
-import Files from './pages/Files'
-import Home from './pages/Home'
-import Guide from './pages/Guide'
-import Loans from './pages/Loans'
-import Messaging from './pages/Messaging'
-import MonthlyReportPage from './pages/MonthlyReport'
-import PayrollMassPage from './pages/PayrollMass'
-import Objectives from './pages/Objectives'
-import MyPayslips from './pages/MyPayslips'
-import Payroll from './pages/Payroll'
-import Programs from './pages/Programs'
-import Revenues from './pages/Revenues'
-import SettingsPage from './pages/Settings'
-import Sheet from './pages/Sheet'
-import SignIn from './pages/SignIn'
-import Signup from './pages/Signup'
-import NotFound from './pages/NotFound'
+import { useAddress } from './navigation'
+import Waiting from './components/Waiting'
+import { enterAccount } from './session'
 import Reconnect from './components/Reconnect'
-import Statutes from './pages/Statutes'
-import Templates from './pages/Templates'
-import Vault from './pages/Vault'
-import FactorResets from './pages/FactorResets'
-import Partners from './pages/Partners'
-import Signatures from './pages/Signatures'
-import ExternalSign from './pages/ExternalSign'
-import Verify from './pages/Verify'
+
+// Chaque page arrive à part ; celles du menu se préparent dès que la première est affichée.
+const pending: (() => Promise<unknown>)[] = []
+function page<P>(load: () => Promise<{ default: ComponentType<P> }>) {
+  pending.push(load)
+  return lazy(load)
+}
+const Panel = page(() => import('./messaging/Panel'))
+const Account = page(() => import('./pages/Account'))
+const Assets = page(() => import('./pages/Assets'))
+const BootstrapReview = page(() => import('./pages/BootstrapReview'))
+const Budgets = page(() => import('./pages/Budgets'))
+const Capital = page(() => import('./pages/Capital'))
+const Commitments = page(() => import('./pages/Commitments'))
+const Decisions = page(() => import('./pages/Decisions'))
+const Departments = page(() => import('./pages/Departments'))
+const Dividends = page(() => import('./pages/Dividends'))
+const Directory = page(() => import('./pages/Directory'))
+const Expenses = page(() => import('./pages/Expenses'))
+const Files = page(() => import('./pages/Files'))
+const Home = page(() => import('./pages/Home'))
+const Guide = page(() => import('./pages/Guide'))
+const Loans = page(() => import('./pages/Loans'))
+const Messaging = page(() => import('./pages/Messaging'))
+const MonthlyReportPage = page(() => import('./pages/MonthlyReport'))
+const PayrollMassPage = page(() => import('./pages/PayrollMass'))
+const Objectives = page(() => import('./pages/Objectives'))
+const MyPayslips = page(() => import('./pages/MyPayslips'))
+const Payroll = page(() => import('./pages/Payroll'))
+const Programs = page(() => import('./pages/Programs'))
+const Revenues = page(() => import('./pages/Revenues'))
+const SettingsPage = page(() => import('./pages/Settings'))
+const Sheet = page(() => import('./pages/Sheet'))
+const SignIn = page(() => import('./pages/SignIn'))
+const Signup = page(() => import('./pages/Signup'))
+const NotFound = page(() => import('./pages/NotFound'))
+const Statutes = page(() => import('./pages/Statutes'))
+const Templates = page(() => import('./pages/Templates'))
+const Vault = page(() => import('./pages/Vault'))
+const FactorResets = page(() => import('./pages/FactorResets'))
+const Partners = page(() => import('./pages/Partners'))
+const Signatures = page(() => import('./pages/Signatures'))
+const ExternalSign = page(() => import('./pages/ExternalSign'))
+const Verify = page(() => import('./pages/Verify'))
+
+// Une page absente du serveur : Jini a été mis à jour, on repart de la nouvelle version.
+window.addEventListener('vite:preloadError', () => window.location.reload())
+
+function prepare() {
+  const next = pending.shift()
+  if (next) void next().then(prepare, () => undefined)
+}
 
 // Aiguillage minimal sur le chemin (sans dépendance) : Caddy renvoie l'application pour toute
 // route inconnue, la page est choisie ici.
 export default function App() {
-  const path = window.location.pathname
-  const { account, todo } = useSession()
+  const { path, search, turn } = useAddress()
+  const { account, todo } = useSession(turn)
   const unreadCount = useUnread(account)
   const panel = usePanel(path)
   if (path === '/sign-in' || EXTERNAL_PATH.test(path) || SIGNUP_PATH.test(path))
     return (
       <Shell path={path} account={null} taskCount={0} expenseCount={0} unreadCount={0}>
-        <Page path={path} account={null} todo={null} />
+        <Suspense fallback={<Pending />}>
+          <Page path={path} account={null} todo={null} />
+        </Suspense>
       </Shell>
     )
-  if (path === WINDOW_PATH) return <Messaging account={account} display="window" />
+  if (path === WINDOW_PATH)
+    return (
+      <Suspense fallback={<Pending />}>
+        <Messaging account={account} display="window" />
+      </Suspense>
+    )
   return (
     <Shell
       path={path}
@@ -77,7 +102,9 @@ export default function App() {
       aside={
         panel.shown &&
         account?.permissions.includes('messaging.use') && (
-          <Panel key={panel.turn} account={account} onClose={panel.close} />
+          <Suspense fallback={null}>
+            <Panel key={panel.turn} account={account} onClose={panel.close} />
+          </Suspense>
         )
       }
       taskCount={todo?.tasks.length ?? 0}
@@ -86,8 +113,18 @@ export default function App() {
     >
       <Welcome />
       <Reconnect />
-      <Page path={path} account={account} todo={todo} />
+      <Suspense fallback={<Pending />}>
+        <Page key={`${path}${search} ${turn}`} path={path} account={account} todo={todo} />
+      </Suspense>
     </Shell>
+  )
+}
+
+function Pending() {
+  return (
+    <main className="page">
+      <Waiting title />
+    </main>
   )
 }
 
@@ -99,10 +136,11 @@ const SIGNUP_PATH = /^\/inscription\/([A-Za-z0-9_-]{20,64})$/
 
 // Les droits (menu) et les tâches (accueil, compteur du menu) de la personne connectée. Les
 // tâches sont relues après chaque action enregistrée, pour que le compteur reste juste.
-function useSession(): { account: AccountData | null | undefined; todo: Todo | null } {
+function useSession(turn: number): { account: AccountData | null | undefined; todo: Todo | null } {
   const [account, setAccount] = useState<AccountData | null>()
   const [todo, setTodo] = useState<Todo | null>(null)
 
+  // Relu à chaque page : un droit donné ou retiré, une session finie se voient tout de suite.
   useEffect(() => {
     const controller = new AbortController()
     const loadTodo = () => {
@@ -111,9 +149,14 @@ function useSession(): { account: AccountData | null | undefined; todo: Todo | n
         .catch(() => undefined)
     }
     fetchAccount(controller.signal)
-      .then(setAccount)
-      .catch(() => {
-        if (!controller.signal.aborted) setAccount(null)
+      .then((found) => {
+        enterAccount(found.user_id)
+        setAccount(found)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        // Coupure de réseau : ce qui est affiché reste, la page dira ce qui ne répond pas.
+        setAccount((known) => (error instanceof NotSignedInError ? null : (known ?? null)))
       })
     loadTodo()
     window.addEventListener(CHANGE_EVENT, loadTodo)
@@ -121,6 +164,12 @@ function useSession(): { account: AccountData | null | undefined; todo: Todo | n
       controller.abort()
       window.removeEventListener(CHANGE_EVENT, loadTodo)
     }
+  }, [turn])
+
+  useEffect(() => {
+    // Après la première page, sans la ralentir.
+    const wait = window.setTimeout(prepare, 1500)
+    return () => window.clearTimeout(wait)
   }, [])
 
   return { account, todo }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { go } from '../navigation'
 
 // Trois façons d'afficher la messagerie (ADR-0054) : plein écran, panneau à côté d'une page de
 // Jini, fenêtre à part. Le choix est une préférence de cet appareil. Entre fenêtres, seulement
@@ -112,11 +113,11 @@ export function switchTo(from: Display, to: Display): string | null {
   if (to === 'window' && !openApart(conversation))
     return 'Votre navigateur a bloqué la fenêtre. Autorisez les fenêtres de Jini, puis réessayez.'
   keep('localStorage', DISPLAY, to)
-  if (to === 'full') window.location.assign(address(FULL_PATH, conversation))
+  if (to === 'full') go(address(FULL_PATH, conversation))
   else if (to === 'panel') {
     openPanel(conversation)
-    if (from === 'full') window.location.assign(backPage())
-  } else if (from === 'full') window.location.assign(backPage())
+    if (from === 'full') go(backPage())
+  } else if (from === 'full') go(backPage())
   return null
 }
 
@@ -137,7 +138,7 @@ export function returnToJini() {
   } catch {
     // Ouverte par une page qui n'est pas Jini, ou partie ailleurs.
   }
-  window.location.assign(address(FULL_PATH, conversation))
+  go(address(FULL_PATH, conversation))
 }
 
 /** Depuis la fenêtre à part, une carte s'ouvre dans la page principale, rouverte au besoin. */
@@ -152,6 +153,12 @@ export function usePanel(path: string) {
   // Change quand la conversation vient d'ailleurs : le panneau la relit.
   const [turn, setTurn] = useState(0)
   const elsewhere = path !== FULL_PATH && path !== WINDOW_PATH
+  // Fermé ou ouvert depuis la page d'avant (« Panneau », choisi en plein écran).
+  const [seen, setSeen] = useState(path)
+  if (seen !== path) {
+    setSeen(path)
+    setOpen(read('sessionStorage', OPEN) === '1')
+  }
 
   useEffect(() => {
     const query = window.matchMedia(WIDE)
@@ -159,7 +166,7 @@ export function usePanel(path: string) {
     const returned = () => {
       if (!elsewhere) return
       if (!query.matches) {
-        window.location.assign(address(FULL_PATH, currentPlace('panel').conversation))
+        go(address(FULL_PATH, currentPlace('panel').conversation))
         return
       }
       setOpen(true)

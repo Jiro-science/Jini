@@ -26,6 +26,8 @@ import SearchBox from '../components/SearchBox'
 import { matches } from '../search'
 import PageHeader from '../components/PageHeader'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Réglages courants (SPEC §7.2, RG-18) : ce qui n'est pas encore décidé reste réglable. Le
 // Président change une valeur avec un pourquoi ; chaque changement est audité et ancré, et
@@ -71,14 +73,15 @@ export default function SettingsPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchView(controller.signal)
-      .then((ready) => setState({ type: 'ready', ...ready }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchView(controller.signal),
+      (ready) => setState({ type: 'ready', ...ready }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -120,7 +123,7 @@ export default function SettingsPage() {
         help={<Help section="reglages" />}
         lead="Les règles du quotidien de Jini, rangées par sujet."
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Les réglages ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

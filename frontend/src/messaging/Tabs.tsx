@@ -15,6 +15,7 @@ import { expenseFailure, expenseState } from '../expenseState'
 import { formatDay, formatMonth, formatXaf } from '../format'
 import { VAULT_LABELS } from '../labels'
 import { cardPath } from './share'
+import Skeleton from '../components/Waiting'
 
 // Onglets de Jini dans le canal d'un pôle (RG-40). Chaque onglet relit la route de son module, avec
 // les droits de la personne : rien ne passe par la messagerie.
@@ -36,7 +37,7 @@ function useLoaded<T>(read: (signal?: AbortSignal) => Promise<T>) {
 }
 
 function Waiting({ state }: { state: { type: string } }) {
-  if (state.type === 'loading') return <p role="status">Chargement…</p>
+  if (state.type === 'loading') return <Skeleton />
   return <p role="alert">Cet onglet ne répond pas. Réessayez dans un instant.</p>
 }
 

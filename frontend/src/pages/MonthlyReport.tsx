@@ -18,6 +18,8 @@ import { PeriodChoice } from '../components/Period'
 import { Facts } from '../components/Totals'
 import { formatDay, formatMonth, formatXaf, isoToday, monthAfter, monthName } from '../format'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Rapport mensuel (SPEC §6.C, §4.5) : dépenses approuvées (mois de rattachement) et recettes, par
 // catégorie. Un seul mois : provisoire tant qu'il est ouvert, définitif après sa clôture. Tous les
@@ -49,10 +51,11 @@ export default function MonthlyReportPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const found: Promise<State> = month
-      ? fetchMonthlyReport(month, controller.signal).then((report) => ({ type: 'month', report }))
-      : fetchClosedReport(controller.signal).then((report) => ({ type: 'closed', report }))
-    found.then(setState).catch((error: unknown) => {
+    const load = (): Promise<State> =>
+      month
+        ? fetchMonthlyReport(month, controller.signal).then((report) => ({ type: 'month', report }))
+        : fetchClosedReport(controller.signal).then((report) => ({ type: 'closed', report }))
+    show(load, setState).catch((error: unknown) => {
       if (controller.signal.aborted) return
       if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
       else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
@@ -89,7 +92,7 @@ export default function MonthlyReportPage() {
           )
         }
       />
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'forbidden' && <p role="alert">Le rapport ne vous est pas ouvert.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}

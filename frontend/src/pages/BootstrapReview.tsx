@@ -11,6 +11,8 @@ import {
 } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
 import SignedOut from '../components/SignedOut'
+import { show } from '../memory'
+import Waiting from '../components/Waiting'
 
 // Confirmation de l'initialisation (#16, ADR-0022). Le Président et les fondateurs du fichier
 // vérifient que ce qui a été créé correspond au fichier qu'ils ont relu, puis confirment ou
@@ -56,15 +58,16 @@ export default function BootstrapReview() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchBootstrapReview(controller.signal)
-      .then((review) => setState({ type: 'ready', review }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
-        else if (error instanceof ApiError && error.status === 404) setState({ type: 'none' })
-        else if (failureOf(error) === 'passkey') setState({ type: 'passkey' })
-        else setState({ type: 'error' })
-      })
+    show(
+      () => fetchBootstrapReview(controller.signal),
+      (review) => setState({ type: 'ready', review }),
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+      else if (error instanceof ApiError && error.status === 404) setState({ type: 'none' })
+      else if (failureOf(error) === 'passkey') setState({ type: 'passkey' })
+      else setState({ type: 'error' })
+    })
     return () => controller.abort()
   }, [])
 
@@ -84,7 +87,7 @@ export default function BootstrapReview() {
   return (
     <main className="page">
       <h1>Initialisation de Jini</h1>
-      {state.type === 'loading' && <p role="status">Chargement…</p>}
+      {state.type === 'loading' && <Waiting />}
       {state.type === 'signed-out' && <SignedOut />}
       {state.type === 'none' && (
         <p data-testid="bootstrap-none">Aucune initialisation à examiner.</p>
