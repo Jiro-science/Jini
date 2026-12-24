@@ -3,6 +3,8 @@
 Décisions du porteur, 24 décembre 2026. Quatre maquettes, à reproduire fidèlement, dans [`docs/agents/maquettes-messagerie/`](maquettes-messagerie/) :
 `messagerie.png`, `barre.png`, `depense.png`, `corrections.png`.
 
+Elles **remplacent**, pour ce qu'elles montrent, les anciennes maquettes du même dossier : la zone d'écriture (`20` à `24`), les réponses rangées et les sujets avec titre des canaux (`04`, `06`, `25`). Les autres anciennes maquettes restent valables.
+
 ## Mode de travail : autonomie complète
 
 Le porteur est absent. **Tout faire en autonomie, sans attendre de réponse**, sous le mandat en cours (ADR-0005, REPRISE §1) :
