@@ -12,11 +12,22 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+from jini.policies.common import PolicyDecision, allow, block
+
 CONTRACT_TYPES = ("permanent", "fixed_term", "internship", "other")
 ITEM_KINDS = ("bonus", "overtime", "absence", "leave", "advance")
 # Unité de saisie de chaque élément : XAF, heures ou jours.
 UNITS = {"bonus": "xaf", "advance": "xaf", "overtime": "hours", "absence": "days", "leave": "days"}
 MAX_LINES = 30
+
+
+def may_choose_month(month: date, today: date, start: date) -> PolicyDecision:
+    """De la création de l'entreprise à douze mois d'avance (ADR-0057)."""
+    if month < start.replace(day=1):
+        return block("La paie commence en janvier 2025, à la création de TaxiPay.")
+    if month > date(today.year + 1, today.month, 1):
+        return block("Douze mois d'avance au plus.")
+    return allow()
 
 
 @dataclass(frozen=True)

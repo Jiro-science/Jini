@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from jini.capital.models import CapitalMovement, Shareholder
 from jini.capital.program_models import FundingRound, InvestmentProgram
-from jini.capital.service import current_status, events_of, objection_period, positions
+from jini.capital.service import current_status, events_of, positions
 from jini.db.session import db_session
 from jini.identity.permissions import Permission, effective_permissions, requires, roles_of
 from jini.identity.sessions import CurrentSession, now
@@ -27,7 +27,7 @@ from jini.loans.models import CompanyLoan, LoanRepayment
 from jini.organisation.models import PersonProfile
 from jini.policies import loans as loan_policy
 from jini.policies.capital import MovementStatus
-from jini.statutes.service import objection_days
+from jini.statutes.service import objection_terms
 
 router = APIRouter(tags=["capital"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -97,7 +97,7 @@ def sheet(
     shareholder_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> Sheet:
     instant = now(request)
-    period = objection_period(objection_days(db, request.app.state.settings))
+    period = objection_terms(db, request.app.state.settings)
     everything = Permission.CAPITAL_READ in effective_permissions(
         roles_of(db, session.user_id, instant), session.amr, session.passkey_count
     )

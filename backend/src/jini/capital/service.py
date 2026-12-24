@@ -28,6 +28,7 @@ from jini.policies.capital import (
     Movement,
     MovementEvent,
     MovementStatus,
+    ObjectionPeriod,
     becomes_effective,
     status,
 )
@@ -35,8 +36,8 @@ from jini.policies.capital import (
 CHAIN = "capital"
 
 
-def objection_period(days: int) -> timedelta:
-    return timedelta(days=days)
+def objection_period(days: int, after_lift_days: int = 3) -> ObjectionPeriod:
+    return ObjectionPeriod(timedelta(days=days), timedelta(days=after_lift_days))
 
 
 def holders(db: Session, at: datetime) -> Holders:
@@ -190,7 +191,7 @@ def positions(
     return result
 
 
-def make_effective(engine: Engine, at: datetime, period: timedelta) -> int:
+def make_effective(engine: Engine, at: datetime, period: ObjectionPeriod) -> int:
     """Worker : mouvements validés dont le délai d'opposition est écoulé sans suspension."""
     done = 0
     with Session(engine) as db, db.begin():
@@ -213,7 +214,7 @@ def make_effective(engine: Engine, at: datetime, period: timedelta) -> int:
 
 
 def current_status(
-    row: CapitalMovement, events: list[MovementEvent], at: datetime, period: timedelta
+    row: CapitalMovement, events: list[MovementEvent], at: datetime, period: ObjectionPeriod
 ) -> MovementStatus:
     return status(Movement(row.proposed_by, frozenset(), tuple(events)), at, period)
 

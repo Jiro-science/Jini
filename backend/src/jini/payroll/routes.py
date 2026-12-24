@@ -37,7 +37,7 @@ from jini.audit.journal import Category, record_event
 from jini.budgets.service import budgets_of
 from jini.capital.models import Shareholder
 from jini.capital.notify import notify
-from jini.dates import EntryDate, local_day
+from jini.dates import COMPANY_START, EntryDate, local_day
 from jini.db.session import db_session
 from jini.documents import engine
 from jini.documents.builtin import PAYSLIP
@@ -90,15 +90,11 @@ def _refused(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
 
 
-def _period(value: str) -> date:
-    return date(int(value[:4]), int(value[5:]), 1)
-
-
-def _written(value: str, at: datetime) -> date:
-    """Mois où l'on écrit : au plus douze mois d'avance, au-delà c'est une faute de frappe."""
-    period, today = _period(value), local_day(at)
-    if period > date(today.year + 1, today.month, 1):
-        raise _refused(422, "period_too_far", "Douze mois d'avance au plus.")
+def _period(value: str, at: datetime) -> date:
+    period = date(int(value[:4]), int(value[5:]), 1)
+    chosen = policy.may_choose_month(period, local_day(at), COMPANY_START)
+    if not chosen.allowed:
+        raise _refused(422, "period_out_of_range", chosen.reason or "Mois refusé.")
     return period
 
 
@@ -385,10 +381,10 @@ class MassOut(BaseModel):
 
 
 @router.get("/payroll/mass", response_model=MassOut)
-def payroll_mass(_session: MassReader, db: DB, period: Period) -> MassOut:
+def payroll_mass(request: Request, _session: MassReader, db: DB, period: Period) -> MassOut:
     """Salaires de base des contrats en vigueur ce mois-ci, regroupés sans laisser reconnaître
     un salaire (`policies.payroll.payroll_mass`)."""
-    month = _period(period)
+    month = _period(period, now(request))
     active = set(db.scalars(select(User.id).where(User.status == "active")))
     salaries = [
         (row.department_id, row.base_salary_xaf)
@@ -414,8 +410,8 @@ def payroll_mass(_session: MassReader, db: DB, period: Period) -> MassOut:
 
 
 @router.get("/payroll", response_model=PayrollView)
-def payroll(_session: Manager, db: DB, period: Period) -> PayrollView:
-    return _view(db, _period(period))
+def payroll(request: Request, _session: Manager, db: DB, period: Period) -> PayrollView:
+    return _view(db, _period(period, now(request)))
 
 
 # --- Préparation ---
@@ -472,7 +468,7 @@ def add_item(request: Request, body: ItemIn, session: ManagerWrite, db: DB) -> I
     at = now(request)
     _active(db, body.user_id)
     row = PayrollItem(
-        period=_written(body.period, at),
+        period=_period(body.period, at),
         user_id=body.user_id,
         kind=body.kind,
         quantity=body.quantity,
@@ -527,7 +523,8 @@ def _expected(db: Session, period: date) -> dict[uuid.UUID, EmploymentContract]:
 def export(
     request: Request, body: PeriodIn, session: ManagerSensitive, db: DB
 ) -> TemplateFileResponse:
-    period, at = _period(body.period), now(request)
+    at = now(request)
+    period = _period(body.period, at)
     names, items = _names(db), _items(db, period)
     departments = {d: n for d, n in db.execute(select(Department.id, Department.name))}
     people = []
@@ -569,7 +566,7 @@ def _checked(
         written, rows = workbook.read(data)
     except workbook.WorkbookRefusedError as exc:
         raise _refused(422, "payroll_file_refused", str(exc)) from exc
-    period = _period(body.period)
+    period = _period(body.period, now(request))
     people = {reference(u): u for u in _expected(db, period)}
     checked = policy.check(rows, people)
     problem = None
@@ -584,7 +581,7 @@ def _checked(
 @router.post("/payroll/import/preview", response_model=PreviewOut)
 def preview(request: Request, body: ImportIn, session: ManagerWrite, db: DB) -> PreviewOut:
     checked, problem, absent = _checked(request, db, session, body)
-    names, slips = _names(db), _payslips(db, _period(body.period))
+    names, slips = _names(db), _payslips(db, _period(body.period, now(request)))
     return PreviewOut(
         rows=[
             PreviewRow(
@@ -635,7 +632,7 @@ def _rectified(
 def commit(request: Request, body: CommitIn, session: ManagerSensitive, db: DB) -> Done:
     """Une fiche par ligne, toutes ou aucune. Les contrôles sont refaits ici."""
     at = now(request)
-    period = _written(body.period, at)
+    period = _period(body.period, at)
     _lock(db)
     checked, problem, _ = _checked(request, db, session, body)
     if problem or any(c.problems for c in checked):
@@ -751,7 +748,7 @@ def _deposit_one(
 def deposit(request: Request, body: DepositIn, session: ManagerWrite, db: DB) -> PayslipOut:
     """Fiche produite par l'outil du comptable, déposée telle quelle."""
     at = now(request)
-    period = _written(body.period, at)
+    period = _period(body.period, at)
     _lock(db)
     row = _deposit_one(request, db, session, period, body, at)
     _notify(request, db, {body.user_id})
@@ -812,7 +809,7 @@ def match(body: MatchIn, _session: ManagerWrite, db: DB) -> MatchOut:
 def deposit_batch(request: Request, body: BatchIn, session: ManagerWrite, db: DB) -> Done:
     """Toutes les fiches confirmées d'un mois, ensemble : une erreur et rien n'est déposé."""
     at = now(request)
-    period = _written(body.period, at)
+    period = _period(body.period, at)
     users = [line.user_id for line in body.lines]
     files = [line.file_id for line in body.lines]
     if len(set(users)) != len(users):

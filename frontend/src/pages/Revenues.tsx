@@ -48,6 +48,8 @@ function message(error: unknown): string {
     if (error.code === 'revenue_in_future') return 'Une recette ne porte pas sur un mois futur.'
     if (error.code === 'amount_invalid')
       return 'Montant positif ; une correction peut être négative.'
+    if (error.code === 'revenue_category_fixed')
+      return 'Une correction garde la catégorie d’origine.'
     if (error.code === 'file_not_found') return 'Justificatif introuvable : renvoyez-le.'
     if (error.status === 413) return 'Justificatif trop volumineux (20 Mo au plus).'
     if (error.status === 415) return 'Format refusé : PDF, JPG, PNG, HEIC, DOCX ou XLSX.'
@@ -308,11 +310,13 @@ function RecordForm({
   const set = (key: keyof ReturnType<typeof initial>) => (value: string) =>
     setForm({ ...form, [key]: value })
 
+  const corrected = revenues.find((r) => r.id === form.corrects_id)
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     const body: Record<string, unknown> = {
       period: form.period,
-      category: form.category,
+      category: corrected?.category ?? form.category,
       amount: form.amount.replace(/\s/g, '').replace(',', '.'),
       currency: form.currency,
       description: form.description,
@@ -345,22 +349,31 @@ function RecordForm({
         onCurrency={set('currency')}
         hint={form.corrects_id && 'Négatif pour diminuer l’écriture corrigée.'}
       />
-      <div className="field-row">
-        <span>Mois</span>
-        <MonthPicker
-          value={form.period}
-          onChange={set('period')}
-          max={thisMonth}
-          testId="revenue-month-choice"
+      {!corrected && (
+        <div className="field-row">
+          <span>Mois</span>
+          <MonthPicker
+            value={form.period}
+            onChange={set('period')}
+            max={thisMonth}
+            testId="revenue-month-choice"
+          />
+        </div>
+      )}
+      {corrected ? (
+        <p className="hint" data-testid="revenue-category-kept">
+          Catégorie : <strong>{CATEGORY[corrected.category]}</strong>, comme la recette corrigée.
+          Pour en changer, corrigez-la jusqu'à zéro, puis saisissez une nouvelle recette.
+        </p>
+      ) : (
+        <Choice
+          legend="Catégorie"
+          name="category"
+          value={form.category}
+          onChange={set('category')}
+          options={Object.entries(CATEGORY).map(([value, label]) => ({ value, label }))}
         />
-      </div>
-      <Choice
-        legend="Catégorie"
-        name="category"
-        value={form.category}
-        onChange={set('category')}
-        options={Object.entries(CATEGORY).map(([value, label]) => ({ value, label }))}
-      />
+      )}
       <label>
         Description
         <input
@@ -401,7 +414,11 @@ function RecordForm({
       )}
       {refused && <p role="alert">Le justificatif n'est pas passé. Essayez un autre fichier.</p>}
       <FormFoot
-        outcome={`Comptée dans les recettes de ${formatMonth(form.period).toLowerCase()}.`}
+        outcome={
+          corrected
+            ? 'Comptée dans le mois de la recette corrigée ou, s’il est clos, dans le premier mois ouvert.'
+            : `Comptée dans les recettes de ${formatMonth(form.period).toLowerCase()}.`
+        }
         submit="Enregistrer la recette"
         busy={sending}
         testId="revenue-save"

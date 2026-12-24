@@ -383,7 +383,7 @@ def test_external_shareholder_sees_totals_and_large_expenses_only(
     movement = _propose(team, _subscription(shareholder)).json()["id"]
     capital_act(team, team.president, movement, "validate")
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     team.clock.advance(days=8)
     team.clients.clear()  # sessions expirées : on se reconnecte
     small = office.submit(team.employee, amount="200000").json()["id"]
@@ -665,7 +665,7 @@ def test_daily_spending_is_never_shown_to_an_external_shareholder(
     movement = _propose(team, _subscription(shareholder)).json()["id"]
     assert _act(team, team.president, movement, "validate").status_code == 200
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     _paid(office, team.employee)
 
     def report(sub: str) -> Any:

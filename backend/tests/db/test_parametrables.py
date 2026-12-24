@@ -185,7 +185,7 @@ def _statute(team: Team, app_engine: Engine, settings: Any, key: str, value: str
         _post(team, team.president, f"/api/statutes/changes/{change}/validate").status_code == 200
     )
     period = objection_period(settings.capital_objection_days)
-    circuit_effective(app_engine, STATUTES, team.clock.now + period, period)
+    circuit_effective(app_engine, STATUTES, team.clock.now + period.initial, period)
 
 
 def _in_kind(shareholder: str, **extra: Any) -> dict[str, Any]:

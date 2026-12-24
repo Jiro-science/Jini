@@ -13,7 +13,7 @@ immédiatement (RG-32). L'effet est constaté par le worker à la fin du délai 
 
 import logging
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -63,6 +63,7 @@ from jini.policies import rounds as round_policy
 from jini.policies import transfers as transfer_policy
 from jini.policies.capital import (
     EventKind,
+    ObjectionPeriod,
     completes,
     eligible_validators,
     may_amount,
@@ -74,7 +75,7 @@ from jini.policies.capital import (
 )
 from jini.reports.models import Report
 from jini.reports.status import report_status
-from jini.statutes.service import in_force, objection_days
+from jini.statutes.service import in_force, objection_days, objection_terms
 
 logger = logging.getLogger("jini.capital")
 
@@ -102,8 +103,8 @@ def _context(request: Request) -> Context:
     )
 
 
-def _period(request: Request, db: Session) -> timedelta:
-    return objection_period(objection_days(db, request.app.state.settings))
+def _period(request: Request, db: Session) -> ObjectionPeriod:
+    return objection_terms(db, request.app.state.settings)
 
 
 def _reason(value: str) -> str:
@@ -612,7 +613,7 @@ def _in_kind_valuation(request: Request, db: Session, body: MovementIn) -> str |
     L'import de l'historique passe par d'autres routes : la valeur y est déjà constatée."""
     if body.type != "in_kind_contribution":
         return None
-    values = in_force(db, now(request), timedelta(days=1))
+    values = in_force(db, now(request), objection_period(1))
     method = values["in_kind_valuation"].value if "in_kind_valuation" in values else None
     effective: bool | None = None
     if body.valuation_decision_id is not None:
@@ -637,7 +638,7 @@ def _transfer_rules(request: Request, db: Session, body: MovementIn) -> None:
     """Cession saisie : libre sauf ce que prévoient les statuts en vigueur (policies.transfers)."""
     if body.type != "share_transfer":
         return
-    values = in_force(db, now(request), timedelta(days=1))
+    values = in_force(db, now(request), objection_period(1))
 
     def value(key: str) -> str | None:
         return values[key].value if key in values else None

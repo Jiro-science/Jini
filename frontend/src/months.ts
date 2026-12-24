@@ -1,5 +1,8 @@
 import { monthAfter } from './format'
 
+/** Création de TaxiPay : ni paie ni bien avant (ADR-0057, `jini/dates.py`). */
+export const COMPANY_START = '2025-01-01'
+
 // Des montants regroupés par mois ou par jour, pour les graphiques et leurs chiffres clés.
 
 /** `period` : un mois (« 2026-12 ») ou un jour (« 2026-12-23 »). */

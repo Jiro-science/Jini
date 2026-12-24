@@ -55,7 +55,7 @@ def _set(team: Team, decision: str, key: str, value: str) -> str:
 
 def _later(team: Team, app_engine: Engine, settings: Any) -> None:
     period = objection_period(settings.capital_objection_days)
-    at = team.clock.now + period
+    at = team.clock.now + period.initial
     make_effective(app_engine, at, period)
     circuit_effective(app_engine, STATUTES, at, period)
     circuit_effective(app_engine, DIVIDENDS, at, period)

@@ -1,11 +1,14 @@
 """Patrimoine (§6.E, RG-14) : qui gère selon le réglage du Président, achat confirmé avec sa
 dépense, don déclaré puis confirmé, états, attributaire, périmètre, ajout seul. Noms inventés."""
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
+
+from jini.dates import local_day
 
 from .capital_support import _code
 from .test_expenses import Office
@@ -34,6 +37,17 @@ def _laptop(place: Office, **extra: Any) -> dict[str, Any]:
         "amount": "450000",
         **extra,
     }
+
+
+def test_an_asset_dates_from_the_company_to_today(office: Office) -> None:
+    team = office.team
+    early = _post(office, team.finance, "/api/assets", _laptop(office, acquired_on="2024-12-31"))
+    assert early.status_code == 422
+    tomorrow = (local_day(team.clock.now) + timedelta(days=1)).isoformat()
+    late = _post(office, team.finance, "/api/assets", _laptop(office, acquired_on=tomorrow))
+    assert late.status_code == 422 and _code(late) == "asset_in_future"
+    first = _post(office, team.finance, "/api/assets", _laptop(office, acquired_on="2025-01-01"))
+    assert first.status_code == 201, first.text
 
 
 def _set_mode(place: Office, mode: str) -> None:

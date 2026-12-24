@@ -3,7 +3,8 @@
 - `GET /api/revenues` : Président, finance et fondateurs (§3.2) ; liste et totaux par mois.
   L'associé extérieur verra des totaux avec le rapport mensuel (RG-17), pas ici.
 - `POST /api/revenues` : la finance. Une correction est une nouvelle écriture liée
-  (`corrects_id`) qui dit pourquoi ; elle peut être négative. Rien ne s'efface (RG-03).
+  (`corrects_id`) qui dit pourquoi ; elle peut être négative et garde la catégorie d'origine
+  (RG-48). Rien ne s'efface (RG-03).
 """
 
 import uuid
@@ -26,7 +27,7 @@ from jini.files.models import StoredFile
 from jini.identity.permissions import Permission, requires
 from jini.identity.sessions import CurrentSession, now
 from jini.policies import closing
-from jini.policies.revenues import may_correct
+from jini.policies.revenues import may_categorize, may_correct
 from jini.revenues.models import Revenue
 
 router = APIRouter(tags=["revenues"])
@@ -117,11 +118,15 @@ def revenues(
     return RevenueView(revenues=[_out(r) for r in rows[:500]], months=months)
 
 
+def _origin(db: Session, entry: Revenue) -> Revenue:
+    while entry.corrects_id is not None:
+        entry = db.get_one(Revenue, entry.corrects_id)
+    return entry
+
+
 def _remaining(db: Session, entry: Revenue) -> Decimal:
     """La recette d'origine plus toutes ses corrections, y compris les corrections de corrections
     (RG-45). Le verrou dure la transaction : deux corrections simultanées ne passent pas à deux."""
-    while entry.corrects_id is not None:
-        entry = db.get_one(Revenue, entry.corrects_id)
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
         {"key": f"jini.revenue:{entry.id}"},
@@ -158,7 +163,11 @@ def record(
         original = db.get(Revenue, body.corrects_id)
         if original is None:
             raise _refused(422, "revenue_not_found", "Recette à corriger introuvable.")
-        decision = may_correct(_remaining(db, original), amount_xaf)
+        origin = _origin(db, original)
+        kept = may_categorize(origin.category, body.category)
+        if not kept.allowed:
+            raise _refused(422, "revenue_category_fixed", kept.reason or "Refusé.")
+        decision = may_correct(_remaining(db, origin), amount_xaf)
         if not decision.allowed:
             raise _refused(422, "revenue_below_zero", decision.reason or "Refusé.")
         # §4.5 : un mois figé ne bouge plus ; la correction porte sur le mois ouvert.

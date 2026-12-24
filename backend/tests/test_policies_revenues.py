@@ -1,10 +1,24 @@
-"""Correction d'une recette (RG-45) : jamais sous zéro."""
+"""Correction d'une recette : jamais sous zéro (RG-45), même catégorie (RG-48)."""
 
 from decimal import Decimal
 
 import pytest
 
-from jini.policies.revenues import may_correct
+from jini.policies.revenues import may_categorize, may_correct
+
+
+@pytest.mark.parametrize(
+    ("origin", "chosen", "allowed"),
+    [
+        ("sales", "sales", True),
+        ("sales", "other", False),
+        ("sales", "funding_round", False),
+        ("other", "sales", False),
+        ("other", "other", True),
+    ],
+)
+def test_a_correction_keeps_the_category(origin: str, chosen: str, allowed: bool) -> None:
+    assert may_categorize(origin, chosen).allowed is allowed
 
 
 @pytest.mark.parametrize(

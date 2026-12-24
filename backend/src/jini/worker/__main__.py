@@ -3,7 +3,7 @@
 import logging
 import signal
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
 
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from jini.budgets.service import alert_budgets
 from jini.capital.circuit import make_effective as circuit_effective
-from jini.capital.service import make_effective, objection_period, remind_unverified
+from jini.capital.service import make_effective, remind_unverified
 from jini.commitments.service import ask_still_useful, generate_expenses
 from jini.company_settings.service import tuned_from
 from jini.config import Settings, get_settings
@@ -24,11 +24,12 @@ from jini.log_config import configure_logging
 from jini.mail import make_sender
 from jini.messaging import later, ownership
 from jini.monthly.service import announce
+from jini.policies.capital import ObjectionPeriod
 from jini.reports.followup import follow_up_reports
 from jini.retention import run_retention
 from jini.signatures.jobs import follow_up as signature_follow_up
 from jini.statutes.service import CIRCUIT as STATUTES
-from jini.statutes.service import objection_days
+from jini.statutes.service import objection_terms
 from jini.vault.readings import follow_up_readings
 from jini.vault.service import alert_expiries
 from jini.worker import Job, daily, next_hour, next_minute, run_schedule
@@ -64,10 +65,10 @@ def main() -> None:
     def retention(_slot: datetime) -> None:
         run_retention(app_engine, purge_engine, settings, datetime.now(UTC))
 
-    def period() -> timedelta:
+    def period() -> ObjectionPeriod:
         # Délai statutaire s'il est en vigueur, lu à chaque passage (§5.2, ADR-0037).
         with Session(app_engine) as db:
-            return objection_period(objection_days(db, settings))
+            return objection_terms(db, settings)
 
     def tuned() -> Settings:
         # Réglages courants saisis dans Jini (§7.2), lus à chaque passage.

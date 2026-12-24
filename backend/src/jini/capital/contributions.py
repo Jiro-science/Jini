@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from jini.capital.models import CapitalMovement, CapitalMovementFile, Shareholder
 from jini.capital.program_models import FundingRound, InvestmentProgram, ProgramPhase
-from jini.capital.service import current_status, events_of, objection_period, shareholder_ranks
+from jini.capital.service import current_status, events_of, shareholder_ranks
 from jini.db.session import db_session
 from jini.files.models import StoredFile
 from jini.files.routes import FileList, LinkOut, attached, issue_link, serve, take_link
@@ -33,7 +33,7 @@ from jini.identity.permissions import Permission, effective_permissions, require
 from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import PersonProfile
 from jini.policies.capital import MovementStatus
-from jini.statutes.service import objection_days
+from jini.statutes.service import objection_terms
 
 router = APIRouter(tags=["capital"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -109,7 +109,7 @@ def contributions(
     db: DB,
 ) -> ContributionsView:
     instant = now(request)
-    period = objection_period(objection_days(db, request.app.state.settings))
+    period = objection_terms(db, request.app.state.settings)
     everyone, mine = _everyone(request, db, session), _own(db, session)
     rows = list(db.scalars(select(CapitalMovement).order_by(CapitalMovement.occurred_on)))
     events = events_of(db, [r.id for r in rows])

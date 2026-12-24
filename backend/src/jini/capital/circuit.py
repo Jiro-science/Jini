@@ -8,7 +8,7 @@ immédiatement (RG-32). Ce module ne fait que traduire la base en objets de la r
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -26,6 +26,7 @@ from jini.policies.capital import (
     Movement,
     MovementEvent,
     MovementStatus,
+    ObjectionPeriod,
     becomes_effective,
     completes,
     may_oppose,
@@ -64,7 +65,7 @@ def as_policy(row: Any, events: list[MovementEvent]) -> Movement:
     return Movement(row.proposed_by, frozenset(), tuple(events))
 
 
-def status_of(row: Any, events: list[MovementEvent], at: datetime, period: timedelta) -> str:
+def status_of(row: Any, events: list[MovementEvent], at: datetime, period: ObjectionPeriod) -> str:
     return status(as_policy(row, events), at, period).value
 
 
@@ -131,7 +132,7 @@ def act(
     resource_id: uuid.UUID,
     kind: EventKind,
     reason: str | None,
-    period: timedelta,
+    period: ObjectionPeriod,
     context: Context,
 ) -> str:
     """Valider, refuser ou s'opposer selon `policies.capital` ; renvoie le nouveau statut."""
@@ -170,7 +171,7 @@ def act(
     return status_of(row, events, instant, period)
 
 
-def make_effective(engine: Engine, circuit: Circuit, at: datetime, period: timedelta) -> int:
+def make_effective(engine: Engine, circuit: Circuit, at: datetime, period: ObjectionPeriod) -> int:
     """Worker : validés, délai d'opposition écoulé sans suspension → effectifs (ancrés)."""
     done = 0
     with Session(engine) as db, db.begin():
@@ -185,5 +186,7 @@ def make_effective(engine: Engine, circuit: Circuit, at: datetime, period: timed
     return done
 
 
-def is_effective(row: Any, events: list[MovementEvent], at: datetime, period: timedelta) -> bool:
+def is_effective(
+    row: Any, events: list[MovementEvent], at: datetime, period: ObjectionPeriod
+) -> bool:
     return status(as_policy(row, events), at, period) is MovementStatus.EFFECTIVE

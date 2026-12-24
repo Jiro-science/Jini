@@ -11,7 +11,7 @@ qui en dépend reste bloqué (par exemple les dividendes sans réserve légale).
 """
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Context
 from jini.capital.circuit import act, as_policy, events_of, record, status_of
 from jini.capital.program_routes import decision_effective
-from jini.capital.service import holders, objection_period
+from jini.capital.service import holders
 from jini.db.session import db_session
 from jini.decisions.models import Decision
 from jini.identity.permissions import Permission, requires
@@ -30,13 +30,14 @@ from jini.identity.sessions import CurrentSession, now
 from jini.policies.capital import (
     EventKind,
     MovementStatus,
+    ObjectionPeriod,
     may_oppose,
     may_propose,
     may_validate,
 )
 from jini.policies.statutes import CATALOG, normalize
 from jini.statutes.models import StatutoryChange
-from jini.statutes.service import CIRCUIT, in_force, objection_days
+from jini.statutes.service import CIRCUIT, in_force, objection_terms
 
 router = APIRouter(tags=["statutes"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -53,8 +54,8 @@ def _context(request: Request) -> Context:
     )
 
 
-def _period(request: Request, db: Session) -> timedelta:
-    return objection_period(objection_days(db, request.app.state.settings))
+def _period(request: Request, db: Session) -> ObjectionPeriod:
+    return objection_terms(db, request.app.state.settings)
 
 
 def _text(value: str) -> str:

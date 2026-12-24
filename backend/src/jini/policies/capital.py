@@ -7,7 +7,9 @@ Un seul circuit pour tous les mouvements (souscription, libération, cession, ap
    autre personne de la finance, ni auteur ni partie (« l'autre valide, avec un second membre du
    pôle finance ») ; sinon blocage et alerte, jamais de validation automatique (§5.1) ;
 3. **opposition** motivée de tout fondateur pendant le délai : le mouvement est suspendu jusqu'à
-   une décision du registre ;
+   une décision du registre. Si elle lève l'opposition, un nouveau délai, plus court, court à
+   partir de la levée, sans jamais raccourcir le premier ; une nouvelle opposition motivée reste
+   possible (porteur, 24/12/2026) ;
 4. **effectif** à l'issue du délai, sans suspension.
 
 Réglable (porteur, 18/11/2026) : qui valide et combien de personnes (`policies.circuits`,
@@ -50,7 +52,7 @@ class EventKind(StrEnum):
     VALIDATED = "validated"
     REJECTED = "rejected"
     OPPOSED = "opposed"
-    # Décision du registre sur un mouvement suspendu : levée (le délai reprend) ou annulation.
+    # Décision du registre sur un mouvement suspendu : levée (nouveau délai) ou annulation.
     LIFTED = "lifted"
     CANCELLED = "cancelled"
     EFFECTIVE = "effective"
@@ -87,6 +89,14 @@ class MovementEvent:
     kind: EventKind
     actor: uuid.UUID | None
     at: datetime
+
+
+@dataclass(frozen=True)
+class ObjectionPeriod:
+    """Délais d'opposition (D29), réglés séparément : après la validation, après une levée."""
+
+    initial: timedelta
+    after_lift: timedelta
 
 
 @dataclass(frozen=True)
@@ -135,7 +145,7 @@ def completes(movement: Movement, holders: Holders, actor: uuid.UUID) -> bool:
     return _progress(Movement(movement.proposer, movement.parties, events), holders).done
 
 
-def status(movement: Movement, now: datetime, objection_period: timedelta) -> MovementStatus:
+def status(movement: Movement, now: datetime, period: ObjectionPeriod) -> MovementStatus:
     kinds = [event.kind for event in movement.events]
     if EventKind.REJECTED in kinds:
         return MovementStatus.REJECTED
@@ -153,20 +163,19 @@ def status(movement: Movement, now: datetime, objection_period: timedelta) -> Mo
     return MovementStatus.PROPOSED
 
 
-def validated_at(movement: Movement) -> datetime | None:
-    return next((e.at for e in movement.events if e.kind is EventKind.VALIDATED), None)
+def objection_until(movement: Movement, now: datetime, period: ObjectionPeriod) -> datetime | None:
+    """Fin du délai d'opposition d'un mouvement validé ; None s'il n'est pas ouvert.
 
-
-def objection_until(movement: Movement, now: datetime, period: timedelta) -> datetime | None:
-    """Fin du délai d'opposition d'un mouvement validé ; None s'il n'est pas ouvert."""
-    start = validated_at(movement)
-    if start is None or status(movement, now, period) is not MovementStatus.VALIDATED:
+    Une levée ouvre un nouveau délai, mais ne fait jamais finir le premier plus tôt."""
+    if status(movement, now, period) is not MovementStatus.VALIDATED:
         return None
-    return start + period
+    ends = [e.at + period.initial for e in movement.events if e.kind is EventKind.VALIDATED]
+    ends += [e.at + period.after_lift for e in movement.events if e.kind is EventKind.LIFTED]
+    return max(ends)
 
 
 def may_validate(
-    actor: uuid.UUID, movement: Movement, holders: Holders, now: datetime, period: timedelta
+    actor: uuid.UUID, movement: Movement, holders: Holders, now: datetime, period: ObjectionPeriod
 ) -> PolicyDecision:
     """Valider ou refuser : même éligibilité (§5.1)."""
     if status(movement, now, period) is not MovementStatus.PROPOSED:
@@ -180,29 +189,25 @@ def may_validate(
 
 
 def may_oppose(
-    actor: uuid.UUID, movement: Movement, holders: Holders, now: datetime, period: timedelta
+    actor: uuid.UUID, movement: Movement, holders: Holders, now: datetime, period: ObjectionPeriod
 ) -> PolicyDecision:
     if actor not in holders.founders:
         return block("Seul un fondateur peut s'opposer")
     if status(movement, now, period) is not MovementStatus.VALIDATED:
         return block("Opposition possible seulement pendant le délai, après la validation")
-    start = validated_at(movement)
-    if start is None or now >= start + period:
+    end = objection_until(movement, now, period)
+    if end is None or now >= end:
         return block("Le délai d'opposition est écoulé")
     return allow({actor})
 
 
-def becomes_effective(movement: Movement, now: datetime, period: timedelta) -> bool:
+def becomes_effective(movement: Movement, now: datetime, period: ObjectionPeriod) -> bool:
     """Validé, délai écoulé, sans opposition : à rendre effectif (et à ancrer, RG-32)."""
-    start = validated_at(movement)
-    return (
-        status(movement, now, period) is MovementStatus.VALIDATED
-        and start is not None
-        and now >= start + period
-    )
+    end = objection_until(movement, now, period)
+    return end is not None and now >= end
 
 
-def may_resolve(movement: Movement, now: datetime, period: timedelta) -> PolicyDecision:
+def may_resolve(movement: Movement, now: datetime, period: ObjectionPeriod) -> PolicyDecision:
     """Une décision du registre lève ou annule un mouvement suspendu, et lui seul (§5.2)."""
     if status(movement, now, period) is not MovementStatus.SUSPENDED:
         return block("Seul un mouvement suspendu par une opposition se lève ou s'annule")
