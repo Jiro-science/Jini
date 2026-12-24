@@ -32,6 +32,10 @@ ALGORITHMS = ["RS256"]
 # Décalage d'horloge toléré entre Zitadel et Jini.
 CLOCK_SKEW_SECONDS = 60
 HTTP_TIMEOUT_SECONDS = 10
+# Lecture du document de découverte : courte, et un échec vaut quelques secondes pour tous. Sinon
+# des connexions anonymes répétées font attendre tout Jini (H2, audit du 24/12/2026).
+DISCOVERY_TIMEOUT_SECONDS = 5
+DISCOVERY_PAUSE_SECONDS = 10.0
 
 
 class OidcError(Exception):
@@ -68,6 +72,7 @@ class OidcProvider:
         self._settings = settings
         self._transport = transport
         self._metadata: dict[str, Any] | None = None
+        self._unreachable_until = 0.0
         self._lock = threading.Lock()
 
     @property
@@ -98,12 +103,18 @@ class OidcProvider:
         """Document de découverte, mis en cache ; l'émetteur annoncé doit être celui attendu."""
         with self._lock:
             if self._metadata is None:
+                if time.monotonic() < self._unreachable_until:
+                    raise OidcError("Zitadel injoignable il y a un instant")
                 try:
                     with self._http() as http:
-                        response = http.get(f"{self.issuer}/.well-known/openid-configuration")
+                        response = http.get(
+                            f"{self.issuer}/.well-known/openid-configuration",
+                            timeout=DISCOVERY_TIMEOUT_SECONDS,
+                        )
                     response.raise_for_status()
                     metadata: dict[str, Any] = response.json()
                 except (httpx.HTTPError, ValueError) as exc:
+                    self._unreachable_until = time.monotonic() + DISCOVERY_PAUSE_SECONDS
                     raise OidcError(f"Zitadel injoignable ({exc.__class__.__name__})") from exc
                 if str(metadata.get("issuer", "")).rstrip("/") != self.issuer:
                     raise OidcError("émetteur annoncé différent de l'émetteur configuré")

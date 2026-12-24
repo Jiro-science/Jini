@@ -7,12 +7,14 @@ démarre sans base.
 import asyncio
 import threading
 from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 from weakref import WeakKeyDictionary
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from jini.config import Settings
 
@@ -37,12 +39,38 @@ def engine_for(settings: Settings, state: object) -> Engine:
                 pool_pre_ping=True,
                 pool_size=SPARE_CONNECTIONS,
                 max_overflow=REQUEST_SLOTS,
+                hide_parameters=True,
             )
             state.engine = engine  # type: ignore[attr-defined]
         return engine
 
 
-async def request_slot() -> AsyncIterator[None]:
+class _Slot:
+    """La place d'une requête, qu'elle peut rendre le temps d'une longue attente."""
+
+    def __init__(self, slots: asyncio.Semaphore) -> None:
+        self._slots = slots
+        self._held = False
+
+    async def take(self) -> None:
+        try:
+            async with asyncio.timeout(SLOT_TIMEOUT_SECONDS):
+                await self._slots.acquire()
+        except TimeoutError:
+            raise HTTPException(
+                status_code=503,
+                detail="Jini est très demandé en ce moment. Réessayez dans un instant.",
+                headers={"Retry-After": "5"},
+            ) from None
+        self._held = True
+
+    def give_back(self) -> None:
+        if self._held:
+            self._held = False
+            self._slots.release()
+
+
+async def request_slot(request: Request) -> AsyncIterator[None]:
     """Une place par requête, prise avant la connexion et rendue après elle.
 
     Une requête garde sa connexion entre ses étapes, et chaque étape prend un fil. Sans cette
@@ -51,19 +79,27 @@ async def request_slot() -> AsyncIterator[None]:
     loop = asyncio.get_running_loop()
     with _lock:
         slots = _slots.setdefault(loop, asyncio.Semaphore(REQUEST_SLOTS))
-    try:
-        async with asyncio.timeout(SLOT_TIMEOUT_SECONDS):
-            await slots.acquire()
-    except TimeoutError:
-        raise HTTPException(
-            status_code=503,
-            detail="Jini est très demandé en ce moment. Réessayez dans un instant.",
-            headers={"Retry-After": "5"},
-        ) from None
+    slot = _Slot(slots)
+    await slot.take()
+    request.state.slot = slot
     try:
         yield
     finally:
-        slots.release()
+        slot.give_back()
+
+
+@asynccontextmanager
+async def without_slot(request: Request, db: Session) -> AsyncIterator[None]:
+    """Rend la place et la connexion pendant qu'on attend la personne (l'envoi d'un fichier).
+
+    Sinon quinze envois très lents suffisaient à bloquer Jini pour tout le monde (H1, audit du
+    24/12/2026). La transaction est validée avant l'attente : à n'employer qu'avant toute écriture
+    du geste lui-même."""
+    slot: _Slot = request.state.slot
+    await run_in_threadpool(db.commit)
+    slot.give_back()
+    yield
+    await slot.take()
 
 
 def db_session(

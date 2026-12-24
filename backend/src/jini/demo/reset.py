@@ -52,7 +52,7 @@ def refusal(settings: ResetSettings) -> str | None:
 
 
 def already_done(settings: ResetSettings) -> bool:
-    engine = create_engine(settings.migrator_database_url())
+    engine = create_engine(settings.migrator_database_url(), hide_parameters=True)
     try:
         with Session(engine) as db:
             events = db.scalars(select(AuditEvent.after).where(AuditEvent.action == "demo.reset"))
@@ -77,7 +77,7 @@ def empty(connection: Connection) -> None:
 
 
 def mark(settings: ResetSettings) -> None:
-    engine = create_engine(settings.migrator_database_url())
+    engine = create_engine(settings.migrator_database_url(), hide_parameters=True)
     try:
         with Session(engine) as db, db.begin():
             record_event(
@@ -110,7 +110,7 @@ def main(argv: list[str]) -> int:
         logger.info("Démo : remise à zéro déjà faite pour ce jeton")
         return 1
     if argv[:1] == ["empty"]:
-        engine = create_engine(settings.migrator_database_url())
+        engine = create_engine(settings.migrator_database_url(), hide_parameters=True)
         try:
             with engine.begin() as connection:
                 empty(connection)

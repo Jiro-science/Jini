@@ -49,7 +49,7 @@ def main() -> None:
     settings = get_settings()
     if "demo" not in settings.db_name.lower():
         return
-    engine = create_engine(settings.migrator_database_url())
+    engine = create_engine(settings.migrator_database_url(), hide_parameters=True)
     try:
         with engine.begin() as connection:
             if renumber(connection):

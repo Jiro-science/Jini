@@ -28,7 +28,7 @@ from jini.messaging.access import (
     writable,
 )
 from jini.messaging.models import Message, Poll, PollOption, PollVote
-from jini.messaging.routes import MessageOut, _clean, deliver, messages_out, send_limit
+from jini.messaging.routes import MessageOut, clean_text, deliver, messages_out, send_limit
 from jini.policies import messaging as policy
 
 router = APIRouter(prefix="/messaging", tags=["messaging"])
@@ -65,8 +65,8 @@ def create_poll(
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
     seen = writable(db, me, seen, at)
-    question = " ".join(_clean(data.question).split())
-    options = [" ".join(_clean(o).split()) for o in data.options]
+    question = " ".join(clean_text(data.question).split())
+    options = [" ".join(clean_text(o).split()) for o in data.options]
     if not question or not all(options):
         raise refused(422, "poll_incomplete", "Écrivez la question et chaque choix.")
     if len({o.casefold() for o in options}) < len(options):

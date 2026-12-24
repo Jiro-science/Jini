@@ -274,7 +274,7 @@ def _full_data(settings: DemoSettings, subjects: dict[str, str]) -> None:
         return
     seeder = seed.seed(subjects, settings, settings.demo_api_url, domain=EMAIL_DOMAIN)
     if seeder.done:
-        engine = create_engine(settings.app_database_url())
+        engine = create_engine(settings.app_database_url(), hide_parameters=True)
         try:
             with Session(engine) as db, db.begin():
                 _event(
@@ -315,7 +315,7 @@ def main() -> int:
         identities.close()
     if settings.demo_data:
         _full_data(settings, subjects)
-    engine = create_engine(settings.app_database_url())
+    engine = create_engine(settings.app_database_url(), hide_parameters=True)
     try:
         with Session(engine) as db, db.begin():
             outcome = import_accounts(db, subjects, datetime.now(UTC))

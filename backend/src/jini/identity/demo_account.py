@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         zitadel.close()
-    engine = create_engine(Settings().app_database_url())
+    engine = create_engine(Settings().app_database_url(), hide_parameters=True)
     try:
         with engine.begin() as connection:
             for username, sub in zip(USERNAMES, subs, strict=True):

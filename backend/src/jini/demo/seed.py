@@ -1383,7 +1383,7 @@ def seed(
     domain: str = DOMAIN,
 ) -> Seeder:
     """Remplit Jini pour ces comptes ; le résultat dit ce qui est fait et ce qui ne l'est pas."""
-    engine = create_engine(app_settings.app_database_url())
+    engine = create_engine(app_settings.app_database_url(), hide_parameters=True)
     seeder = Seeder(engine, app_settings, base)
     try:
         with Session(engine) as db, db.begin():

@@ -37,9 +37,9 @@ from jini.messaging.routes import (
     Done,
     Hit,
     Priority,
-    _clean,
     _excerpt,
     _root,
+    clean_text,
     send_limit,
 )
 from jini.policies import messaging as policy
@@ -94,7 +94,7 @@ def _moment(wanted: datetime, at: datetime) -> None:
 
 
 def _text(body: str) -> str:
-    text = _clean(body)
+    text = clean_text(body)
     if not text:
         raise refused(422, "message_empty", "Écrivez un message.")
     return text

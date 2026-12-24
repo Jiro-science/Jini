@@ -28,7 +28,9 @@ def main() -> None:
     if settings.environment == "production" or "demo" not in settings.db_name.lower():
         logger.info("Tâches de la démo non lancées : ce n'est pas une base de démonstration")
         return
-    engine = create_engine(settings.app_database_url(), pool_pre_ping=True, pool_size=1)
+    engine = create_engine(
+        settings.app_database_url(), pool_pre_ping=True, pool_size=1, hide_parameters=True
+    )
     stop = threading.Event()
 
     def request_stop(_signum: int, _frame: FrameType | None) -> None:

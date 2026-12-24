@@ -25,6 +25,7 @@ const ERRORS: Record<string, string> = {
   file_type_mismatch: 'Le contenu du fichier ne correspond pas à son extension : il est refusé.',
   file_too_large: TOO_LARGE,
   file_empty: 'Ce fichier est vide.',
+  upload_too_slow: 'L’envoi s’est arrêté en route. Vérifiez la connexion et recommencez.',
   storage_unavailable: 'Le stockage est indisponible. Réessayez plus tard.',
 }
 
