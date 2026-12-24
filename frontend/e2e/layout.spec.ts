@@ -164,3 +164,32 @@ test('a very long name wraps instead of widening the page', async ({ page }) => 
   }))
   expect(width).toBeLessThanOrEqual(screen)
 })
+
+test('a huge amount never widens the home page', async ({ page }) => {
+  await signIn(page, ['expenses.read'])
+  await page.route('**/api/todo', (route) =>
+    json(route, { tasks: [], dashboard: { my_shares: 0, total_shares: 0 } }),
+  )
+  const expense = {
+    id: 'e-1',
+    description: 'Course client',
+    author: 'Eli Fictif',
+    mine: true,
+    spent_on: '2026-12-24',
+    submitted_at: '2026-12-24T09:00:00Z',
+    status: 'rejected',
+    payment_status: null,
+    files: 1,
+    corrections: [],
+    amount_xaf: '9999999999999999',
+  }
+  await page.route('**/api/expenses', (route) =>
+    json(route, { expenses: [expense], categories: [], departments: [] }),
+  )
+  await page.goto('/')
+  await expect(page.getByTestId('home-expenses').locator('.amount')).toBeVisible()
+  const extra = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(extra).toBeLessThanOrEqual(0)
+})
