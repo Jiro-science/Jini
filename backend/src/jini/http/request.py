@@ -101,6 +101,14 @@ def _has_nul(value: object) -> bool:
     return isinstance(value, list) and any(_has_nul(item) for item in value)
 
 
+def _is_json(content_type: str) -> bool:
+    """Le type que FastAPI lit comme du JSON : toute casse, `application/*+json` compris."""
+    kind = content_type.partition(";")[0].strip().lower()
+    return kind == "application/json" or (
+        kind.startswith("application/") and kind.endswith("+json")
+    )
+
+
 async def refuse_nul(request: Request) -> None:
     """422 pour un caractère nul, où qu'il soit : PostgreSQL ne sait pas l'enregistrer.
 
@@ -109,9 +117,13 @@ async def refuse_nul(request: Request) -> None:
     addressed = [*request.path_params.items(), *request.query_params.multi_items()]
     found = [("query", name) for name, value in addressed if _has_nul(value)]
     # Recherche rapide d'abord : presque aucun corps ne contient cette séquence.
-    json_body = request.headers.get("content-type", "").startswith("application/json")
     cleaned_later = request.url.path.startswith("/api/messaging/")
-    if json_body and not cleaned_later and b"\\u0000" in (body := await request.body()):
+    # Les octets nuls retirés : le même corps en UTF-16 ne passe pas à côté.
+    if (
+        _is_json(request.headers.get("content-type", ""))
+        and not cleaned_later
+        and b"\\u0000" in (body := await request.body()).replace(b"\x00", b"")
+    ):
         try:
             content = json.loads(body)
         except ValueError:

@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     settings = Settings()
-    engine = create_engine(settings.app_database_url())
+    engine = create_engine(settings.app_database_url(), hide_parameters=True)
     accounts = ZitadelAccounts(settings)
     try:
         outcome = execute(

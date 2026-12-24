@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.config import Settings
 from jini.db.session import engine_for
-from jini.files.routes import _read_body, _store, clean_name, upload_rate_limit
+from jini.files.routes import _store, clean_name, read_upload, upload_rate_limit
 from jini.files.types import MEDIA_TYPES, FileKind, detect
 from jini.http.file_response import EventStreamResponse, VerifiedFileResponse
 from jini.http.rate_limit import RateLimit
@@ -127,7 +127,7 @@ Priority = Literal["normal", "important", "urgent"]
 Notify = Literal["all", "mentions", "none"]
 
 
-def _clean(body: str) -> str:
+def clean_text(body: str) -> str:
     """Texte brut, sans caractère de contrôle ni d'inversion du sens de lecture."""
     text = unicodedata.normalize("NFC", body.replace("\r\n", "\n"))
     return "".join(
@@ -137,7 +137,7 @@ def _clean(body: str) -> str:
 
 def _one_line(name: str) -> str:
     """Un nom sert de titre de notification : visible, sur une ligne, sans inversion."""
-    return _visible(" ".join(_clean(name).split()), MAX_NAME)
+    return _visible(" ".join(clean_text(name).split()), MAX_NAME)
 
 
 def _visible(line: str, longest: int) -> str:
@@ -151,7 +151,7 @@ def _visible(line: str, longest: int) -> str:
 
 def _topic(title: str) -> str:
     """Titre d'un sujet, sous les mêmes règles qu'un nom ; vide : pas de titre."""
-    line = " ".join(_clean(title).split())
+    line = " ".join(clean_text(title).split())
     return _visible(line, MAX_TITLE) if line else ""
 
 
@@ -1401,7 +1401,7 @@ def send(
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
     seen = writable(db, me, seen, at)
-    body = _clean(data.body)
+    body = clean_text(data.body)
     wanted = list(dict.fromkeys(data.attachments))
     if not body and not wanted and data.card is None:
         raise refused(422, "message_empty", "Écrivez un message ou joignez un fichier.")
@@ -1506,7 +1506,7 @@ def edit(
     if db.get(Poll, row.id) is not None:
         # Les réponses données ne doivent pas changer de sens.
         raise refused(409, "poll_not_editable", "La question d'un sondage ne se modifie pas.")
-    body = _clean(data.body)
+    body = clean_text(data.body)
     if not body:
         raise refused(422, "message_empty", "Écrivez un message, ou supprimez-le.")
     before = body_of(box, row) or ""
@@ -1600,7 +1600,20 @@ async def upload(request: Request, session: Writer, db: DB) -> AttachmentOut:
     box = cipher(request)
     settings: Settings = current(request, db)
     name, announced = clean_name(request.headers.get("x-file-name"))
-    data = await _read_body(request, settings.file_max_mb * 1024 * 1024)
+    data = await read_upload(request, db, session.user_id, settings.file_max_mb * 1024 * 1024)
+    # Dans un fil à part : ni le chiffrement, ni le stockage, ni la base ne figent le serveur.
+    return await run_in_threadpool(_keep, request, session, db, box, name, announced, data)
+
+
+def _keep(
+    request: Request,
+    session: CurrentSession,
+    db: Session,
+    box: Cipher,
+    name: str,
+    announced: FileKind,
+    data: bytes,
+) -> AttachmentOut:
     if not data:
         raise refused(422, "file_empty", "Fichier vide.")
     kind = detect(data)
@@ -1612,7 +1625,7 @@ async def upload(request: Request, session: Writer, db: DB) -> AttachmentOut:
     identifier = uuid.uuid4()
     sealed, file_key = box.encrypt_file(data, identifier)
     key = f"messages/{at:%Y/%m}/{uuid.uuid4()}"
-    await run_in_threadpool(_store(request).put, key, sealed, "application/octet-stream")
+    _store(request).put(key, sealed, "application/octet-stream")
     row = Attachment(
         id=identifier,
         storage_key=key,

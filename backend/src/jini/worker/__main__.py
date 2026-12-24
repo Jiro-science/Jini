@@ -44,8 +44,12 @@ READY_FILE = Path("/run/jini-worker/ready")
 def main() -> None:
     configure_logging()
     settings = get_settings()
-    app_engine = create_engine(settings.app_database_url(), pool_pre_ping=True)
-    purge_engine = create_engine(settings.purge_database_url(), pool_pre_ping=True)
+    app_engine = create_engine(
+        settings.app_database_url(), pool_pre_ping=True, hide_parameters=True
+    )
+    purge_engine = create_engine(
+        settings.purge_database_url(), pool_pre_ping=True, hide_parameters=True
+    )
     stop = threading.Event()
 
     # Arrêt propre sur SIGTERM (docker stop) : l'attente en cours est interrompue.

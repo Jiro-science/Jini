@@ -64,7 +64,7 @@ def verify_all(connection: Connection) -> list[VerificationResult]:
 
 def main() -> int:
     configure_logging()
-    engine = create_engine(get_settings().app_database_url())
+    engine = create_engine(get_settings().app_database_url(), hide_parameters=True)
     try:
         with engine.connect() as connection:
             results = verify_all(connection)

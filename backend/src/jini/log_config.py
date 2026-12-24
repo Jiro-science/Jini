@@ -37,7 +37,18 @@ _TOKEN_PATTERNS = [
 ALLOWED_FIELDS = ("request_id", "method", "path", "status", "duration_ms")
 
 
+# Une erreur de la base cite la ligne refusée, valeurs comprises (motif, nom, salaire) : on garde
+# le code et la contrainte, jamais le détail (H3, audit du 24/12/2026). Une valeur peut contenir
+# des retours à la ligne : on masque jusqu'au repère suivant de la trace.
+_DATABASE_DETAIL = re.compile(
+    r"^([ |]*(?:DETAIL|CONTEXT|LINE \d+):).*?(?=^[ |]*(?:\[SQL: |\(Background on this error|"
+    r"The above exception was|During handling of)|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+
+
 def redact(text: str) -> str:
+    text = _DATABASE_DETAIL.sub(lambda m: f"{m.group(1)} {MASK}\n", text)
     for pattern in _TOKEN_PATTERNS:
         text = pattern.sub(lambda m: m.group(1) + MASK, text)
     return text

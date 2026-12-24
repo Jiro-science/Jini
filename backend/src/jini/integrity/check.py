@@ -68,7 +68,7 @@ def check(engine: Engine, store: AnchorStore) -> CheckReport:
 
 def main() -> int:
     settings = get_settings()
-    engine = create_engine(settings.app_database_url())
+    engine = create_engine(settings.app_database_url(), hide_parameters=True)
     try:
         report = check(engine, S3AnchorStore(settings))
     finally:

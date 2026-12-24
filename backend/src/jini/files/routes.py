@@ -13,6 +13,7 @@
   fichier une seule fois, dans la session de cette personne. Chaque téléchargement est audité.
 """
 
+import asyncio
 import hashlib
 import logging
 import secrets
@@ -21,16 +22,18 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
 from urllib.parse import quote, unquote
+from weakref import WeakKeyDictionary, WeakValueDictionary
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from jini.audit.journal import Category, Context, record_event
 from jini.company_settings.service import current
 from jini.config import Settings
-from jini.db.session import db_session
+from jini.db.session import db_session, without_slot
 from jini.files.models import FileLink, StoredFile
 from jini.files.storage import FileStore, S3FileStore
 from jini.files.types import EXTENSIONS, MEDIA_TYPES, PREVIEWABLE, FileKind, detect
@@ -49,6 +52,15 @@ NOT_FOUND = {"code": "file_not_found", "message": "Fichier introuvable."}
 FORMATS = "Formats admis : PDF, JPG, PNG, HEIC, DOCX, XLSX."
 # Téléversements : 30 par minute et par adresse.
 MAX_UPLOADS, UPLOAD_WINDOW_SECONDS = 30, 60
+# Envois lus en même temps pour une personne, silence admis, et durée totale : vingt mégaoctets
+# passent encore à 200 kbit/s.
+UPLOADS_AT_ONCE = 3
+UPLOAD_SILENCE_SECONDS = 30.0
+UPLOAD_SECONDS = 900.0
+
+_turns: WeakKeyDictionary[
+    asyncio.AbstractEventLoop, WeakValueDictionary[uuid.UUID, asyncio.Semaphore]
+] = WeakKeyDictionary()
 
 
 def _refused(status: int, code: str, message: str) -> HTTPException:
@@ -100,12 +112,32 @@ def clean_name(raw: str | None) -> tuple[str, FileKind]:
     return name, kind
 
 
+async def read_upload(request: Request, db: Session, user_id: uuid.UUID, maximum: int) -> bytes:
+    """Le contenu envoyé, lu sans garder de place ni de connexion (H1, audit du 24/12/2026).
+
+    Quelques envois à la fois par personne : les suivants attendent leur tour. Un envoi arrêté
+    trop longtemps est abandonné ; un envoi lent, lui, a le temps d'aboutir."""
+    turns = _turns.setdefault(asyncio.get_running_loop(), WeakValueDictionary())
+    turn = turns.setdefault(user_id, asyncio.Semaphore(UPLOADS_AT_ONCE))
+    async with without_slot(request, db):
+        try:
+            async with asyncio.timeout(UPLOAD_SECONDS), turn:
+                return await _read_body(request, maximum)
+        except TimeoutError:
+            raise _refused(400, "upload_too_slow", "L'envoi s'est arrêté. Recommencez.") from None
+
+
 async def _read_body(request: Request, maximum: int) -> bytes:
     declared = request.headers.get("content-length")
     if declared is not None and declared.isdigit() and int(declared) > maximum:
         raise _refused(413, "file_too_large", "Fichier trop volumineux.")
     chunks, size = [], 0
-    async for chunk in request.stream():
+    stream = aiter(request.stream())
+    while True:
+        async with asyncio.timeout(UPLOAD_SILENCE_SECONDS):
+            chunk = await anext(stream, None)
+        if chunk is None:
+            break
         size += len(chunk)
         if size > maximum:
             raise _refused(413, "file_too_large", "Fichier trop volumineux.")
@@ -153,7 +185,20 @@ async def upload(
 ) -> FileOut:
     settings: Settings = current(request, db)
     name, announced = clean_name(request.headers.get("x-file-name"))
-    data = await _read_body(request, settings.file_max_mb * 1024 * 1024)
+    data = await read_upload(request, db, session.user_id, settings.file_max_mb * 1024 * 1024)
+    # Dans un fil à part. Sur le fil principal, attendre la chaîne d'audit tenue par une autre
+    # requête figeait Jini pour tous : cette requête ne pouvait plus finir ni rendre la chaîne.
+    return await run_in_threadpool(_keep, request, session, db, name, announced, data)
+
+
+def _keep(
+    request: Request,
+    session: CurrentSession,
+    db: Session,
+    name: str,
+    announced: FileKind,
+    data: bytes,
+) -> FileOut:
     if not data:
         raise _refused(422, "file_empty", "Fichier vide.")
     kind = detect(data)
