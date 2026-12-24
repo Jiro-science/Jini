@@ -16,7 +16,7 @@ import { formatWhen } from './dates'
 import { failureOf } from './failure'
 import { withoutMarks } from './markup'
 import { excerptOf } from './mentions'
-import { fullName, statusOf, unreadOf } from './names'
+import { fullName, statusOf } from './names'
 import { Face, PersonFace, PersonName } from './people'
 import { foldSections, usePreferences } from './prefs'
 import TypingDots from './TypingDots'
@@ -38,7 +38,7 @@ function kept(line: Line, filter: Filter): boolean {
   if (filter === 'mentions') return line.mentions > 0
   if (filter === 'groups') return line.kind === 'group'
   if (line.hidden || line.closed) return false
-  if (filter === 'unread') return unreadOf(line) > 0 || line.marked_unread
+  if (filter === 'unread') return line.unread > 0 || line.marked_unread
   if (filter === 'channels') return line.kind === 'channel'
   // Un canal où rien ne s'est dit reste dans son équipe.
   return line.kind !== 'channel' || line.last !== null || line.pinned
@@ -256,9 +256,7 @@ export default function Talks({
                         <button
                           type="button"
                           className="conversation"
-                          onClick={() =>
-                            onChoose(hit.conversation_id, hit.message_id, hit.thread_id)
-                          }
+                          onClick={() => onChoose(hit.conversation_id, hit.message_id)}
                           data-testid="search-hit"
                         >
                           <span className="conversation-main">
@@ -322,7 +320,7 @@ function Fold({
 
 /** Non lus d'une conversation ou d'une équipe. */
 export function Unread({ line }: { line: Line }) {
-  const unread = unreadOf(line)
+  const unread = line.unread
   if (unread > 0)
     return (
       <span className={line.notify === 'none' && line.mentions === 0 ? 'count quiet' : 'count'}>
@@ -363,7 +361,7 @@ function Entry({
   const last = line.last
   const { show_excerpt: excerpt, show_time: time } = usePreferences()
   const status = statusOf(person)
-  const waiting = unreadOf(line) > 0 || line.marked_unread
+  const waiting = line.unread > 0 || line.marked_unread
   const text = last
     ? last.excerpt
       ? excerptOf(last.excerpt, nameOf)

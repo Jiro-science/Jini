@@ -52,6 +52,7 @@ from jini.loans.routes import router as loans_router
 from jini.log_config import configure_logging
 from jini.mail import MailSender, make_sender
 from jini.messaging.activity import router as message_activity_router
+from jini.messaging.banner_routes import router as message_banners_router
 from jini.messaging.comfort import router as messaging_comfort_router
 from jini.messaging.former import router as messaging_former_router
 from jini.messaging.later_routes import router as messaging_later_router
@@ -60,7 +61,6 @@ from jini.messaging.profile_routes import router as message_profile_router
 from jini.messaging.reports import router as message_reports_router
 from jini.messaging.routes import router as messaging_router
 from jini.messaging.team_routes import router as message_teams_router
-from jini.messaging.topics import router as message_topics_router
 from jini.monthly.routes import router as monthly_router
 from jini.objectives.routes import router as objectives_router
 from jini.organisation.photos import router as photos_router
@@ -167,7 +167,7 @@ def create_app(
     app.include_router(messaging_router, prefix=API_PREFIX)
     app.include_router(message_teams_router, prefix=API_PREFIX)
     app.include_router(message_activity_router, prefix=API_PREFIX)
-    app.include_router(message_topics_router, prefix=API_PREFIX)
+    app.include_router(message_banners_router, prefix=API_PREFIX)
     app.include_router(message_profile_router, prefix=API_PREFIX)
     app.include_router(messaging_comfort_router, prefix=API_PREFIX)
     app.include_router(message_polls_router, prefix=API_PREFIX)

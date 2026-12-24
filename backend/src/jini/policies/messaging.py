@@ -34,8 +34,6 @@ FORMER_ACCESS = timedelta(days=30)
 REPORT_KEPT_MONTHS = 12
 # Fil d'activité : au-delà, rien n'y apparaît (porteur, 22/12/2026).
 ACTIVITY_KEPT = timedelta(days=30)
-# Sans activité depuis, un sujet sort du bandeau « Sujets en cours ».
-TOPIC_ACTIVE = timedelta(days=30)
 # Appareil qui ne reçoit plus de notification.
 DEVICE_KEPT = timedelta(days=30)
 # Envoi prévu : une heure de retard (serveur arrêté), et c'est l'auteur qui décide.
@@ -259,22 +257,6 @@ def may_forward(source: Conversation, *, same: bool) -> PolicyDecision:
     dans la conversation d'arrivée se vérifie à part (`may_write`)."""
     if source.kind != "channel" and not same:
         return block("Un message privé, de groupe ou de canal privé ne sort pas de sa conversation")
-    return allow()
-
-
-def may_open_thread(conversation: Conversation) -> PolicyDecision:
-    """Un fil range les réponses d'un canal ; ailleurs, on répond dans la conversation."""
-    if not conversation.is_channel:
-        return block("Les fils n'existent que dans les canaux")
-    return allow()
-
-
-def may_have_title(conversation: Conversation, *, reply: bool) -> PolicyDecision:
-    """Un sujet avec titre s'ouvre dans un canal, par quiconque peut y écrire."""
-    if not conversation.is_channel:
-        return block("Les sujets avec titre n'existent que dans les canaux")
-    if reply:
-        return block("Une réponse n'a pas de titre")
     return allow()
 
 
@@ -508,6 +490,38 @@ def may_call(person: Person, conversation: Conversation, word: str) -> PolicyDec
     if owns_team(person, team) or (team.kind == "shared" and team.members_call):
         return allow()
     return block("Ici, les propriétaires seuls préviennent tout le monde")
+
+
+# Bandeau : une information générale tient en deux ou trois lignes.
+BANNER_LENGTH = 280
+
+
+def may_banner(person: Person, conversation: Conversation) -> PolicyDecision:
+    """Publier un bandeau (RG-55) : les propriétaires d'un canal, tous les membres d'un groupe."""
+    if not may_read(person, conversation):
+        return block("Conversation introuvable")
+    team = conversation.team
+    if team is None:
+        if conversation.kind == "group":
+            return allow()
+        return block("Pas de bandeau dans une conversation à deux")
+    if owns_team(person, team) or owns_channel(person, conversation):
+        return allow()
+    return block("Dans un canal, ses propriétaires seuls publient un bandeau")
+
+
+def may_remove_banner(
+    person: Person, conversation: Conversation, *, author: uuid.UUID
+) -> PolicyDecision:
+    """Le retirer du haut de la conversation : son auteur, ou un propriétaire."""
+    if not may_read(person, conversation):
+        return block("Conversation introuvable")
+    team = conversation.team
+    if person.id == author:
+        return allow()
+    if team is not None and (owns_team(person, team) or owns_channel(person, conversation)):
+        return allow()
+    return block("Son auteur ou un propriétaire retire un bandeau")
 
 
 # Notifications d'une conversation : tout, mentions et réponses, rien.

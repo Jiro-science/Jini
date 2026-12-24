@@ -23,7 +23,7 @@ from .test_messaging import Chat
 from .test_messaging import chat as chat
 from .test_messaging import shares as shares
 from .test_objectives import _post as _create
-from .test_vault import _add, _file
+from .test_vault import _add, _file, _titles
 from .test_vault import store as store
 
 TITLE = "Taxi pour le rendez-vous client"
@@ -138,6 +138,14 @@ def test_a_document_card_follows_its_audience(chat: Chat, team: Team) -> None:
         card={"kind": "document", "id": add("Horaires", "insurance", roles=["all"])},
     )
     assert _card(chat, team.employee, general)["content"]["title"] == "Horaires"
+
+    # « Depuis Jini » (#242) : la liste ne propose que ce que la personne voit, et le reste ne part
+    # pas, même demandé directement.
+    assert _titles(team, team.employee) == {"Horaires"}
+    for identifier in (lease["id"], str(uuid.uuid4())):
+        body = {"card": {"kind": "document", "id": identifier}}
+        refused = chat.post(team.employee, f"/conversations/{general}/messages", body)
+        assert (refused.status_code, _code(refused)) == (404, "card_not_found")
 
 
 def test_an_objective_card_follows_its_confidentiality(chat: Chat, office: Office) -> None:

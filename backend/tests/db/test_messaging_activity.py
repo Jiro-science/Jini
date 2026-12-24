@@ -95,15 +95,12 @@ def test_what_is_read_in_its_conversation_is_read_in_the_feed(chat: Chat, team: 
         ("everyone", False),
         ("added", True),
     ]
-    # Dans un canal, la réponse se lit dans son fil, pas avec le canal.
+    # Dans un canal aussi, une réponse se lit avec la discussion.
     general = _create(chat, team.employee, team.finance)["general"]
     post = chat.say(team.finance, general, "Quel jour ?")
-    answer = chat.say(team.employee, general, "Lundi", thread_id=post["id"])
-    after = chat.say(team.employee, general, "Autre sujet")
-    chat.post(team.finance, f"/conversations/{general}/read", {"seq": after["seq"]})
+    answer = chat.say(team.employee, general, "Lundi", reply_to=post["id"])
     assert _feed(chat, team.finance)[0]["unread"]
-    body = {"seq": answer["seq"], "thread_id": post["id"]}
-    chat.post(team.finance, f"/conversations/{general}/read", body)
+    chat.post(team.finance, f"/conversations/{general}/read", {"seq": answer["seq"]})
     assert not _feed(chat, team.finance)[0]["unread"]
 
 

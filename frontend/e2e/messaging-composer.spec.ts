@@ -2,7 +2,7 @@
 // qu'elle écrit, et le texte exact qui part. Les droits sont vérifiés par test_messaging_*.py.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import { ME, message, OTHER, OVERVIEW, signIn } from './messaging.ts'
+import { DETAIL, ME, message, openActions, OTHER, OVERVIEW, signIn } from './messaging.ts'
 
 const TALK = '00000000-0000-4000-8000-0000000000aa'
 const POLL = '00000000-0000-4000-8000-0000000000bb'
@@ -17,7 +17,6 @@ const GROUP = {
   last: null,
   unread: 0,
   mentions: 0,
-  threads_unread: 0,
   marked_unread: false,
   pinned: false,
   private: false,
@@ -41,32 +40,14 @@ async function open(page: Page, first: object = message('m-1', 1, 'Bonjour')) {
   const sent: Sent[] = []
   await signIn(page, { ...OVERVIEW, conversations: [GROUP] })
   await page.route(`**/api/messaging/conversations/${TALK}`, (route) =>
-    route.fulfill({
-      json: {
-        participants: [ME, OTHER],
-        can_write: true,
-        why_not: null,
-        can_change: true,
-        can_pin: true,
-        can_close: false,
-        owners: [],
-        calls: ['all'],
-        pinned: [],
-        threads: [],
-        topics: [],
-        department_id: null,
-        tabs: [],
-        read_until: [],
-        shared: null,
-      },
-    }),
+    route.fulfill({ json: DETAIL }),
   )
   await page.route(`**/api/messaging/conversations/${TALK}/**`, (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.split(`${TALK}/`)[1] ?? ''
     if (request.method() === 'GET')
       return route.fulfill({
-        json: { messages: [first], replies: [], notices: [], has_older: false, has_newer: false },
+        json: { messages: [first], has_older: false, has_newer: false },
       })
     const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
     if (path === 'messages') {
@@ -217,9 +198,14 @@ test('pasting keeps only plain text', async ({ page }) => {
   expect(asked.filter((url) => url.includes('piege'))).toEqual([])
 })
 
-test('a real copy of a formatted message pastes as plain text', async ({ page, browserName }) => {
+test('a real copy of a formatted message pastes as plain text', async ({
+  page,
+  browserName,
+  isMobile,
+}) => {
   // WebKit sans écran écrit dans le presse-papiers de la machine : on ne le touche pas.
-  test.skip(browserName === 'webkit')
+  // Au téléphone, un appui long ouvre les actions : le texte se copie par « Copier le texte ».
+  test.skip(browserName === 'webkit' || isMobile)
   const sent = await open(page, message('m-1', 1, '**Rendez-vous** à *8 h*'))
   await page.getByTestId('message').locator('.message-text').selectText()
   await page.keyboard.press('ControlOrMeta+c')
@@ -288,13 +274,13 @@ test('keyboard alone: format, priority, send', async ({ page }) => {
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('priority-banner')).toContainText('sera marqué Important')
+  await expect(priority).toHaveAccessibleName('Priorité du message : Important')
   await page.getByTestId('message-send').focus()
   await page.keyboard.press('Enter')
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]?.body).toMatchObject({ body: '**Pneu crevé**', priority: 'important' })
   // Le message suivant redevient normal.
-  await expect(page.getByTestId('priority-banner')).toHaveCount(0)
+  await expect(priority).toHaveAccessibleName('Priorité du message : Normal')
 })
 
 test('a format applies to the words selected just before', async ({ page }) => {
@@ -317,27 +303,18 @@ test('a format applies to the words selected just before', async ({ page }) => {
   expect(bodyOf(sent)).toBe('**Pneu crevé**')
 })
 
-test('the plus menu and the priority are written out', async ({ page }) => {
+test('at rest one bubble and one button; the tools come while writing', async ({ page }) => {
   await open(page)
-  const plus = page.getByTestId('message-plus')
-  await plus.click()
-  await expect(page.getByTestId('message-plus-later')).toHaveAttribute('aria-disabled', 'true')
-  await plus.click()
-  await expect(page.getByTestId('message-plus-menu')).toBeHidden()
+  const pills = page.getByTestId('composer-pills')
+  await expect(pills).toHaveCount(0)
+  await photo(page, 'barre-repos')
   await field(page).click()
+  await expect(pills).toBeVisible()
+  await expect(page.getByTestId('send-later')).toHaveCount(0)
   await page.keyboard.type('Le véhicule 12 est bloqué à Owendo.')
-  await plus.click()
-  await photo(page, 'menu-plus')
-  const box = await page.getByTestId('message-plus-menu').boundingBox()
-  const view = page.viewportSize()
-  expect(box && view && box.x >= 0 && box.y >= 0).toBe(true)
-  expect(box && view && box.x + box.width <= view.width).toBe(true)
-  await page.getByTestId('message-plus-later').click()
+  await photo(page, 'barre-ecrire')
+  await page.getByTestId('send-later').click()
   await expect(page.getByTestId('schedule')).toBeVisible()
-  await page.getByTestId('dialog-close').click()
-  await plus.click()
-  await page.getByTestId('message-plus-poll').click()
-  await expect(page.getByTestId('new-poll')).toBeVisible()
   await page.getByTestId('dialog-close').click()
 
   await page.getByTestId('message-priority-choice').click()
@@ -345,12 +322,32 @@ test('the plus menu and the priority are written out', async ({ page }) => {
   await page.getByTestId('message-priority-choice-urgent').click()
   await expect(page.getByTestId('message-priority-choice')).toHaveText(/Urgent/)
   await photo(page, 'urgent')
-  await page.getByTestId('priority-remove').click()
+  await page.getByTestId('message-priority-choice').click()
+  await page.getByTestId('message-priority-choice-normal').click()
   await expect(page.getByTestId('message-priority-choice')).toHaveText(/Normal/)
   const wide = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(wide).toBeLessThanOrEqual(0)
+  // Texte parti, ailleurs dans la page : la barre revient au repos.
+  await field(page).fill('')
+  await page.getByRole('log').click({ position: { x: 5, y: 5 } })
+  await expect(pills).toHaveCount(0)
+})
+
+test('the bubble grows up to five lines, then scrolls', async ({ page }) => {
+  await open(page)
+  const height = async () => (await field(page).boundingBox())?.height ?? 0
+  const one = await height()
+  await field(page).click()
+  await paste(field(page), '', 'a\nb\nc')
+  const three = await height()
+  expect(three).toBeGreaterThan(one)
+  await paste(field(page), '', '\nd\ne\nf\ng\nh\ni')
+  const nine = await height()
+  expect(nine).toBeGreaterThan(three)
+  expect(nine).toBeLessThan(170)
+  expect(await field(page).evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
 })
 
 test('a message too long is not sent', async ({ page }) => {
@@ -422,8 +419,7 @@ test('a sent or planned message is corrected with its formatting', async ({ page
     edits.push(route.request().postDataJSON())
     return route.fulfill({ json: message('m-1', 1, body, { edited: true }) })
   })
-  await page.getByTestId('message').hover()
-  await page.getByTestId('message-more').click()
+  await openActions(page.getByTestId('message'))
   await page.getByTestId('message-edit').click()
   await expect(field(page).locator('b')).toHaveText('Rendez-vous')
   await expect(field(page).locator('li')).toHaveText('gilets')
@@ -433,12 +429,11 @@ test('a sent or planned message is corrected with its formatting', async ({ page
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type(' jaunes')
   await page.getByTestId('message-send').click()
-  await expect.poll(() => edits).toEqual([{ body: `${body} jaunes`, title: '' }])
+  await expect.poll(() => edits).toEqual([{ body: `${body} jaunes` }])
 
   const planned = {
     id: 'p-1',
     conversation_id: TALK,
-    thread_id: null,
     body,
     priority: 'normal',
     send_at: '2099-01-01T08:00:00Z',
@@ -545,7 +540,7 @@ async function livePoll(page: Page) {
   await open(page, now())
   await page.route(`**/api/messaging/conversations/${TALK}/messages**`, (route) =>
     route.fulfill({
-      json: { messages: [now()], replies: [], notices: [], has_older: false, has_newer: false },
+      json: { messages: [now()], has_older: false, has_newer: false },
     }),
   )
   await page.route(`**/api/messaging/messages/${POLL}/vote`, async (route) => {

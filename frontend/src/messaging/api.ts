@@ -46,8 +46,6 @@ export type Line = {
   } | null
   unread: number
   mentions: number
-  /** Fils suivis qui ont une nouveauté. */
-  threads_unread: number
   marked_unread: boolean
   pinned: boolean
   private: boolean
@@ -168,12 +166,14 @@ export type Message = {
   id: string
   seq: number
   author_id: string
-  /** Sujet d'un canal. */
+  /** Titre d'un ancien sujet de canal (ADR-0060). */
   title: string | null
   body: string | null
   deleted: boolean
   edited: boolean
   pinned: boolean
+  /** Publié comme bandeau, encore en haut ou non. */
+  banner: boolean
   at: string
   reply_to: { id: string; author_id: string; excerpt: string | null } | null
   attachments: Attachment[]
@@ -184,49 +184,9 @@ export type Message = {
   forwarded_author: string | null
   saved: boolean
   poll: Poll | null
-  /** Fil dont ce message est une réponse. */
-  thread_id: string | null
-  /** Fil ouvert sous ce message. */
-  thread: {
-    replies: number
-    unread: number
-    last_at: string
-    /** Les dernières personnes qui ont répondu. */
-    people: string[]
-  } | null
-}
-/** Sujet avec titre d'un canal, et ce qui s'y passe. */
-export type Topic = {
-  message_id: string
-  title: string
-  author_id: string
-  at: string
-  last_at: string
-  replies: number
-  unread: number
-}
-export type TopicList = { topics: Topic[]; complete: boolean }
-/** Ligne de rappel : les réponses à un même message dans une même heure. */
-export type ReplyNotice = {
-  key: string
-  /** La dernière de ces réponses. */
-  message_id: string
-  seq: number
-  at: string
-  author_id: string
-  excerpt: string
-  replies: number
-  thread_id: string
-  title: string | null
-  /** Début du message sans titre ; vide s'il est supprimé. */
-  about: string | null
 }
 export type MessagePage = {
   messages: Message[]
-  /** Dernières réponses des messages de la page. */
-  replies: Message[]
-  /** Lignes de rappel dont la place est dans la page. */
-  notices: ReplyNotice[]
   has_older: boolean
   has_newer: boolean
 }
@@ -245,9 +205,10 @@ export type Detail = {
   /** Mentions de tous permises ici. */
   calls: Call[]
   pinned: Message[]
-  threads: Message[]
-  /** Sujets actifs depuis 30 jours. */
-  topics: Topic[]
+  /** Information générale en haut de la conversation. */
+  banner: Message | null
+  can_banner: boolean
+  can_remove_banner: boolean
   /** Canal d'un pôle : le pôle, et les onglets ouverts à la personne. */
   department_id: string | null
   tabs: Tab[]
@@ -258,7 +219,6 @@ export type Detail = {
 export type Hit = {
   conversation_id: string
   message_id: string
-  thread_id: string | null
   author_id: string
   title: string | null
   excerpt: string
@@ -357,7 +317,7 @@ export const fetchDetail = (id: string, passive = false) =>
   get<Detail>(`/conversations/${id}`, passive)
 export const fetchMessages = (
   id: string,
-  where: { before?: number; after?: number; around?: string; thread?: string } = {},
+  where: { before?: number; after?: number; around?: string } = {},
   passive = false,
 ) => {
   const query = new URLSearchParams(
@@ -365,8 +325,6 @@ export const fetchMessages = (
   )
   return get<MessagePage>(`/conversations/${id}/messages?${query.toString()}`, passive)
 }
-
-export const fetchTopics = (id: string) => get<TopicList>(`/conversations/${id}/topics`)
 
 export const openDirect = (person: string) => send<Ref>('/direct', { person_id: person })
 export const createGroup = (name: string, people: string[]) =>
@@ -423,23 +381,24 @@ export const changeState = (
   state: { notify?: Notify; hidden?: boolean; pinned?: boolean; unread?: boolean },
 ) => thenRecount(send(`/conversations/${id}/state`, state))
 // Lu parce que la conversation est affichée : pas une action qui prolonge la session.
-/** Mes conversations et les fils que je suis. */
 export const markAllRead = () => thenRecount(send('/read'))
-export const markRead = (id: string, seq: number, thread: string | null) =>
-  thenRecount(send(`/conversations/${id}/read`, { seq, thread_id: thread }, true))
+export const markRead = (id: string, seq: number) =>
+  thenRecount(send(`/conversations/${id}/read`, { seq }, true))
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
 export const sendMessage = (
   id: string,
   message: {
     body: string
-    title?: string
     reply_to?: string | null
     attachments?: string[]
     priority?: Priority
     card?: { kind: CardKind; id: string }
-    thread_id?: string | null
   },
 ) => send<Message>(`/conversations/${id}/messages`, message)
+/** Remplace le bandeau d'avant, qui reste dans la discussion et parmi les épinglés. */
+export const publishBanner = (id: string, body: string) =>
+  send<Message>(`/conversations/${id}/banner`, { body })
+export const removeBanner = (message: string) => send(`/messages/${message}/banner/remove`)
 export const createPoll = (id: string, question: string, options: string[]) =>
   send<Message>(`/conversations/${id}/polls`, { question, options })
 export const votePoll = (id: string, option: string | null) =>
@@ -453,7 +412,6 @@ export const fetchSaved = () => get<{ messages: Hit[] }>('/saved')
 export type Scheduled = {
   id: string
   conversation_id: string
-  thread_id: string | null
   body: string
   priority: Priority
   send_at: string
@@ -466,7 +424,7 @@ export type Later = {
 export const fetchLater = () => get<Later>('/later')
 export const scheduleMessage = (
   conversation: string,
-  planned: { body: string; priority: Priority; thread_id: string | null },
+  planned: { body: string; priority: Priority },
   at: Date,
 ) =>
   send<Scheduled>(`/conversations/${conversation}/scheduled`, {
@@ -481,9 +439,8 @@ export const remindMessage = (id: string, at: Date | null) =>
   send(`/messages/${id}/remind`, { remind_at: at?.toISOString() ?? null })
 export const setStatus = (text: string, until: string) => send('/status', { text, until })
 export const clearStatus = () => send('/status/clear')
-/** `title` vide : pas de titre, ou plus. */
-export const editMessage = (id: string, body: string, title: string) =>
-  send<Message>(`/messages/${id}/edit`, { body, title })
+export const editMessage = (id: string, body: string) =>
+  send<Message>(`/messages/${id}/edit`, { body })
 export const deleteMessage = (id: string) => send(`/messages/${id}/delete`)
 export const react = (id: string, reaction: ReactionCode, active: boolean) =>
   send(`/messages/${id}/reaction`, { reaction, active })
@@ -494,14 +451,13 @@ export const searchMessages = (query: string) =>
   send<{ hits: Hit[]; complete: boolean }>('/search', { query })
 
 export type ActivityItem = {
-  kind: 'mention' | 'everyone' | 'reply' | 'reaction' | 'added' | 'important' | 'pinned'
+  kind: 'mention' | 'everyone' | 'reply' | 'reaction' | 'added' | 'important' | 'pinned' | 'banner'
   at: string
   by: string
   conversation_id: string
   message_id: string | null
-  thread_id: string | null
   excerpt: string | null
-  /** Sujet du message, ou sujet sous lequel on a répondu. */
+  /** Titre d'un ancien sujet. */
   title: string | null
   reaction: ReactionCode | null
   /** Arrivée dans une équipe. */
@@ -530,7 +486,6 @@ export type SentFile = Attachment & {
   author_id: string
   at: string
   message_id: string
-  thread_id: string | null
 }
 export const fetchFiles = (id: string, before?: number) =>
   get<{ files: SentFile[]; has_older: boolean }>(`/conversations/${id}/files${earlier(before)}`)

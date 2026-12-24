@@ -371,6 +371,12 @@ export type StoredFile = {
 export const FILE_ACCEPT =
   '.pdf,.jpg,.jpeg,.png,.heic,.heif,.docx,.xlsx,application/pdf,image/jpeg,image/png,image/heic'
 
+/** Les mêmes types, un par bouton. */
+export const CAMERA_ACCEPT = 'image/*'
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/heic'
+export const DOCUMENT_ACCEPT =
+  '.pdf,.docx,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
 function isStoredFile(value: unknown): value is StoredFile {
   return (
     isObject(value) &&

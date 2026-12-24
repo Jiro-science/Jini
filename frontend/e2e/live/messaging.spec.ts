@@ -3,6 +3,7 @@
 // test_messaging.py ; ici, ce que les deux personnes voient.
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 
+import { openActions } from '../messaging.ts'
 import { signInAtZitadel } from '../zitadel.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -41,10 +42,9 @@ async function own(page: Page, entry: 'status' | 'saved' | 'later') {
   await page.getByTestId(`open-${entry}`).click()
 }
 
-/** Toujours la grande zone de saisie : celle d'une publication vient avant elle. */
 async function write(page: Page, text: string) {
-  await page.getByTestId('message-field').last().fill(text)
-  await page.getByTestId('message-send').last().click()
+  await page.getByTestId('message-field').fill(text)
+  await page.getByTestId('message-send').click()
 }
 
 /** Le crayon, puis « Nouveau message » ; chaque personne s'ajoute à la ligne « À ». */
@@ -118,19 +118,17 @@ test('two people talk, live', async ({ browser }, info) => {
   await expect(last(one).locator('.mention.me')).toHaveText('@Yannick Koumba')
 
   // Réaction, puis correction, visibles en face.
-  await last(one).hover()
-  await last(one).getByTestId('message-more').click()
+  await openActions(last(one))
   await one.getByTestId('react-thanks').click()
   await expect(last(other).getByTestId('reaction-thanks')).toBeVisible()
-  await last(other).hover()
-  await last(other).getByTestId('message-more').click()
+  await openActions(last(other))
   await other.getByTestId('message-edit').click()
   await write(other, 'Oui, à 10 h')
   await expect(last(one)).toContainText('Oui, à 10 h')
   await expect(last(one)).toContainText('modifié')
 
   // Une image, vue par l'autre.
-  await one.getByTestId('message-files').setInputFiles({
+  await one.getByTestId('files-document').setInputFiles({
     name: 'station.png',
     mimeType: 'image/png',
     buffer: PNG,
@@ -148,8 +146,7 @@ test('two people talk, live', async ({ browser }, info) => {
   await expect(other.locator('.message.highlighted')).toContainText('à 10 h')
 
   // Supprimé : caché tout de suite chez l'autre.
-  await last(one).hover()
-  await last(one).getByTestId('message-more').click()
+  await openActions(last(one))
   await one.getByTestId('message-delete').click()
   await one.getByTestId('message-delete-confirm').click()
   await expect(last(other)).toContainText('Message supprimé')
@@ -199,8 +196,7 @@ test('a reported message reaches the president, without the conversation', async
 
   await other.getByTestId('conversation').filter({ hasText: 'Yannick Koumba' }).first().click()
   await expect(last(other)).toContainText(text)
-  await last(other).hover()
-  await last(other).getByTestId('message-more').click()
+  await openActions(last(other))
   await other.getByTestId('message-report').click()
   await other.locator('input[name=report-reason]').fill('Insulte')
   await other.getByTestId('message-report-send').click()
@@ -252,8 +248,7 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
 
   // Elle le transfère en privé, et le garde pour plus tard.
   const act = async (page: Page, action: string) => {
-    await last(page).hover()
-    await last(page).getByTestId('message-more').click()
+    await openActions(last(page))
     await page.getByTestId(action).click()
   }
   await act(other, 'message-save')
@@ -265,8 +260,7 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await other.getByTestId('send-to').getByRole('link').click()
   await expect(last(other).getByTestId('message-forwarded')).toContainText('Yannick Koumba')
   // Un message privé ne se transfère pas.
-  await last(other).hover()
-  await last(other).getByTestId('message-more').click()
+  await openActions(last(other))
   await expect(other.getByTestId('message-forward')).toHaveCount(0)
   await other.getByTestId('dialog-close').click()
 
@@ -311,65 +305,42 @@ test('a card, a forward, a saved message and a status', async ({ browser }, info
   await expect(other.getByTestId('own-status')).not.toContainText('En rendez-vous')
 })
 
-/** « Répondre » : au survol, ou dans les actions du message au téléphone. */
-async function answer(message: Locator, phone: boolean) {
-  if (!phone) {
-    await message.getByTestId('message').first().hover()
-    await message.getByTestId('message-answer').first().click()
-    return
-  }
-  await message.getByTestId('message-more').first().click()
-  await message.page().getByTestId('message-reply').click()
-}
-
-test('a topic with its replies, then a poll', async ({ browser }, info) => {
+test('a reply in a channel, then a poll', async ({ browser }, info) => {
   test.setTimeout(180_000)
   const one = await person(browser, 'salarie')
   const other = await person(browser, 'commercial')
   const text = `Navette ${info.project.name} ${Date.now()}`
-  const post = (page: Page) => page.getByTestId('post').filter({ hasText: text })
 
-  // Le canal de toute l'entreprise, chez les deux personnes.
+  // Le canal de toute l'entreprise, chez les deux personnes : une discussion comme une autre.
   await openChannel(one, "Toute l'entreprise")
-  await one.getByTestId('add-title').click()
-  await one.getByTestId('topic-title').fill(`Sujet ${text}`)
-  await write(one, text)
-  await expect(post(one).getByTestId('message-title')).toHaveText(`Sujet ${text}`)
   await openChannel(other, "Toute l'entreprise")
-  await expect(other.getByTestId('topic-chip').filter({ hasText: text })).toBeVisible()
+  await write(one, text)
+  await expect(last(one)).toHaveClass(/\bmien\b/)
+  await expect(last(other)).toHaveClass(/\bautre\b/)
+  await expect(last(other)).toContainText(text)
 
-  // Une réponse reste sous son message, chez les deux personnes, et se signale dans la discussion.
-  await expect(post(other).getByTestId('message-field')).toHaveCount(0)
-  await answer(post(other), info.project.name === 'telephone')
-  await post(other).getByTestId('message-field').fill(`Réponse ${text}`)
-  await post(other).getByTestId('message-send').click()
-  await expect(post(one)).toHaveCount(1)
-  await expect(post(one).getByTestId('replies-toggle')).toContainText(`Réponse ${text}`)
-  await expect(post(one).getByTestId('replies-new')).toHaveText('1 nouvelle')
-  const notice = one.getByTestId('reply-notice').filter({ hasText: `Sujet ${text}` })
-  await expect(notice).toContainText('a répondu dans')
-  await notice.click()
-  await expect(post(one).getByTestId('replies')).toContainText(`Réponse ${text}`)
-  // Lue : la pastille du bandeau disparaît.
-  await expect(
-    one.getByTestId('topic-chip').filter({ hasText: text }).locator('.count'),
-  ).toHaveCount(0)
-  await post(one).getByTestId('message-field').fill(`Merci ${text}`)
-  await post(one).getByTestId('message-send').click()
-  await expect(post(other).getByTestId('replies')).toContainText(`Merci ${text}`)
-  await one.screenshot({ path: `test-results/publication-${info.project.name}.png` })
+  // Répondre cite le message.
+  await openActions(last(other))
+  await other.getByTestId('message-reply').click()
+  await write(other, `Réponse à ${info.project.name}`)
+  await expect(last(one).locator('.message-reply')).toContainText(text)
+  await one.screenshot({ path: `test-results/canal-${info.project.name}.png` })
 
-  // Repliées, puis retrouvées par la recherche.
-  await post(other).getByTestId('replies-toggle').click()
-  await expect(post(other).getByTestId('replies')).toHaveCount(0)
+  // Un simple membre ne publie pas de bandeau dans ce canal.
+  await one.getByTestId('attach').click()
+  await expect(one.getByTestId('attach-poll')).toBeVisible()
+  await expect(one.getByTestId('attach-banner')).toHaveCount(0)
+  await one.keyboard.press('Escape')
+
+  // Retrouvé par la recherche.
   await lists(other, 'talks')
-  await other.getByTestId('message-search').fill(`Merci ${text}`)
+  await other.getByTestId('message-search').fill(text)
   await other.getByTestId('search-hit').first().click()
-  await expect(other.locator('.message.highlighted')).toContainText('Merci')
+  await expect(other.locator('.message.highlighted')).toContainText(text)
 
   // Un sondage : une réponse par personne, visible en face, puis la clôture.
-  await one.getByTestId('message-plus').last().click()
-  await one.getByTestId('message-plus-poll').last().click()
+  await one.getByTestId('attach').click()
+  await one.getByTestId('attach-poll').click()
   const form = one.getByTestId('new-poll')
   await form.locator('input[name=poll-question]').fill(`Quel jour ? ${text}`)
   await form.locator('input[name=poll-option-1]').fill('Lundi')
@@ -456,8 +427,7 @@ test('a message planned for later, then a reminder', async ({ browser }, info) =
 
   // Prévu pour demain : rien ne part.
   await one.getByTestId('message-field').fill(text)
-  await one.getByTestId('message-plus').last().click()
-  await one.getByTestId('message-plus-later').last().click()
+  await one.getByTestId('send-later').click()
   await one.screenshot({ path: `test-results/plus-tard-${info.project.name}.png` })
   await one.getByTestId('when-tomorrow').click()
   await expect(one.getByTestId('planned')).toBeVisible()
@@ -473,8 +443,7 @@ test('a message planned for later, then a reminder', async ({ browser }, info) =
   await expect(last(other)).toContainText(text, { timeout: 100_000 })
 
   // « Me le rappeler », puis plus de rappel.
-  await last(other).hover()
-  await last(other).getByTestId('message-more').click()
+  await openActions(last(other))
   await other.getByTestId('message-remind').click()
   await other.getByTestId('when-tomorrow').click()
   await other.goto('/messagerie')

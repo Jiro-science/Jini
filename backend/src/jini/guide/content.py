@@ -109,10 +109,11 @@ GUIDE: tuple[Section, ...] = (
             "responsable, le budget du mois et les dépenses à valider.",
             "« Garder pour plus tard » range un message dans « Enregistrés », que personne d'autre "
             "ne voit.",
-            "« Aa » ouvre la mise en forme : gras, italique, liste, citation. Ctrl+B et Ctrl+I "
+            "« Mise en forme » paraît quand vous écrivez : gras, italique, liste, citation. "
+            "Ctrl+B et Ctrl+I "
             "marchent aussi. Sur ordinateur, Entrée envoie et Maj+Entrée va à la "
             "ligne ; au téléphone, Entrée va à la ligne et le bouton envoie.",
-            "« + », puis « Envoyer plus tard », prévoit l'envoi d'un texte. Il se change ou "
+            "« Plus tard » prévoit l'envoi d'un texte. Il se change ou "
             "s'annule dans « À venir ». S'il a plus d'une heure de retard, il ne part pas : "
             "vous décidez.",
             "« Me le rappeler », dans les actions d'un message, vous prévient à l'heure choisie.",
@@ -121,11 +122,15 @@ GUIDE: tuple[Section, ...] = (
             "Le bouton « ! Normal » marque un message Important ou Urgent. Une conversation réglée "
             "sur « Rien » reste silencieuse.",
             "Dans un canal, vous êtes prévenu seulement si on vous mentionne ou si on vous répond.",
-            "Dans un canal, « Répondre » garde les réponses sous le message : cliquez sur leur "
-            "nombre pour les lire. Au téléphone, gardez le doigt sur le message.",
-            "Une annonce à retrouver ? « Ajouter un titre » en fait un sujet, rappelé en haut du "
-            "canal tant qu'on y répond. « Tous les sujets » donne la liste.",
-            "Un sondage (« + ») demande un avis rapide : une réponse par personne, visible de "
+            "« Répondre » cite le message choisi. Au téléphone, glissez-le vers la droite, ou "
+            "gardez le doigt dessus pour voir toutes les actions ; sur ordinateur, faites un clic "
+            "droit.",
+            "Le trombone joint une photo, un document, ou un document déjà dans Jini. Sur "
+            "ordinateur, vous pouvez aussi glisser un fichier dans la conversation.",
+            "Une information pour tous ? Trombone, puis « Bandeau » : elle reste en haut jusqu'au "
+            "prochain bandeau. Dans un canal, seuls ses propriétaires en publient.",
+            "Une coche : votre message est envoyé. Deux coches : il est lu.",
+            "Un sondage (trombone) demande un avis rapide : une réponse par personne, visible de "
             "tous. Jusqu'à sa fermeture, touchez un autre choix pour en changer, ou le même pour "
             "retirer votre vote. Seules comptent les personnes qui lisent encore la "
             "conversation. Il ne vaut ni vote, ni décision.",

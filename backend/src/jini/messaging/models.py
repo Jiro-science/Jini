@@ -245,7 +245,15 @@ class Message(Base):
         CheckConstraint("priority IN ('normal', 'important', 'urgent')", name="priority_known"),
         CheckConstraint("card_kind IN ('expense', 'document', 'objective')", name="card_known"),
         CheckConstraint("(card_kind IS NULL) = (card_id IS NULL)", name="card_complete"),
+        CheckConstraint("banner IN ('shown', 'past')", name="banner_known"),
         Index("ix_messages_conversation_seq", "conversation_id", "seq"),
+        # Un seul bandeau à la fois en haut d'une conversation (RG-55).
+        Index(
+            "uq_messages_banner",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("banner = 'shown'"),
+        ),
         Index(
             "ix_messages_thread_seq",
             "thread_id",
@@ -276,7 +284,9 @@ class Message(Base):
     card_id: Mapped[uuid.UUID | None] = mapped_column()
     # Premier message d'une suite de transferts : dit l'auteur d'origine.
     forwarded_from: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.messages.id"))
-    # Réponse dans le fil d'un message du même canal ; vide : message de la conversation.
+    # Bandeau : `shown` en haut de la conversation, `past` une fois remplacé ou retiré.
+    banner: Mapped[str | None] = mapped_column(String(8))
+    # Ancienne réponse rangée sous un message (avant l'ADR-0060) : lue, jamais plus écrite.
     thread_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jini.messages.id"))
 
 

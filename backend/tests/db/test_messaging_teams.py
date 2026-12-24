@@ -218,7 +218,7 @@ def test_nothing_of_a_private_channel_appears_to_others(
     attached = chat.attach(team.finance, "candidats.pdf", samples.PDF).json()["id"]
     call = f"@{{channel}} @{{{chat.id(team.employee)}}} {PRIVATE_TEXT}"
     sent = chat.say(team.finance, channel, call, attachments=[attached])
-    reply = chat.say(team.founder, channel, "Vu", thread_id=sent["id"])
+    reply = chat.say(team.founder, channel, "Vu", reply_to=sent["id"])
     unknown = str(uuid.uuid4())
 
     # Propriétaire de l'équipe, membre, Président : ni nom, ni existence, ni compteur.

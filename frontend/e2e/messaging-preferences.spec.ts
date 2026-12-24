@@ -22,7 +22,6 @@ const talk = {
   },
   unread: 0,
   mentions: 0,
-  threads_unread: 0,
   marked_unread: false,
   pinned: false,
   private: false,
@@ -58,8 +57,9 @@ async function open(page: Page, choices: object = {}, refused = false) {
         owners: [],
         calls: [],
         pinned: [],
-        threads: [],
-        topics: [],
+        banner: null,
+        can_banner: false,
+        can_remove_banner: false,
         department_id: null,
         tabs: [],
         read_until: [],
@@ -72,8 +72,6 @@ async function open(page: Page, choices: object = {}, refused = false) {
       return route.fulfill({
         json: {
           messages: [message('m-1', 1, 'Bonjour Awa')],
-          replies: [],
-          notices: [],
           has_older: false,
           has_newer: false,
         },

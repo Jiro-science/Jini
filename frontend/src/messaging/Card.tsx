@@ -21,7 +21,8 @@ export default function Card({ content }: { content: CardContent | null }) {
   if (!content)
     return (
       <p className="message-card closed" data-testid="card-closed">
-        Vous n'avez pas accès à cet élément.
+        <Icon name="lock" />
+        Élément réservé : vous n'y avez pas accès.
       </p>
     )
   const { label, icon } = KINDS[content.kind]

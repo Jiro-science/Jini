@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 // Messagerie simulée, commune aux parcours de cette page : deux personnes et le minimum d'API.
 
@@ -61,8 +61,7 @@ export const message = (id: string, seq: number, body: string, more: object = {}
   forwarded_author: null,
   saved: false,
   poll: null,
-  thread_id: null,
-  thread: null,
+  banner: false,
   ...more,
 })
 
@@ -91,4 +90,37 @@ export async function signIn(page: Page, overview: object) {
     }),
   )
   await page.route('**/api/messaging', (route) => route.fulfill({ json: overview }))
+}
+
+/** Détail d'une conversation où tout le monde écrit. */
+export const DETAIL = {
+  participants: [ME, OTHER],
+  can_write: true,
+  why_not: null as string | null,
+  can_change: true,
+  can_pin: true,
+  can_close: false,
+  owners: [] as string[],
+  calls: ['all'] as string[],
+  pinned: [] as unknown[],
+  banner: null as unknown,
+  can_banner: false,
+  can_remove_banner: false,
+  department_id: null,
+  tabs: [] as string[],
+  read_until: [] as unknown[],
+  shared: null,
+}
+
+/** Ouvre les actions d'un message : appui long au doigt, « … » au survol. */
+export async function openActions(target: Locator) {
+  const touch = await target.page().evaluate(() => matchMedia('(pointer: coarse)').matches)
+  if (!touch) {
+    await target.hover()
+    await target.getByTestId('message-more').click()
+    return
+  }
+  const at = { pointerType: 'touch', isPrimary: true, bubbles: true, clientX: 100, clientY: 100 }
+  await target.dispatchEvent('pointerdown', at)
+  await target.page().getByTestId('message-actions').waitFor()
 }

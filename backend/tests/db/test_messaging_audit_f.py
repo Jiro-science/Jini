@@ -214,7 +214,7 @@ def test_changing_a_message_and_answering_it_do_not_block_each_other(
                 gate.wait()
                 return reader.post(
                     f"/api/messaging/conversations/{channel}/messages",
-                    json={"body": "Réponse", "thread_id": target},
+                    json={"body": "Réponse", "reply_to": target},
                 ).status_code
 
             with ThreadPoolExecutor(2) as pool:
