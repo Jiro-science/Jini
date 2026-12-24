@@ -173,10 +173,16 @@ Ce point va dans la **PR 2**.
 
 ## 10. Ordre et rapport final
 
+PR 1 :
 1. Bug du menu (7), seul et rapide.
 2. Bulles et canaux simples (1, 2).
 3. Barre d'écriture et trombone (4, 5), puis bandeaux (3).
-4. Nouvelle dépense et clavier (6, 9).
-5. Fluidité (8).
+4. Adaptation ordinateur de tout cela (11).
+
+PR 2 :
+5. Composant commun pour joindre un fichier, Nouvelle dépense puis tous les autres écrans, et clavier (6, 9, 12), téléphone et ordinateur (11).
+6. Fluidité (8).
+
+Chaque point est fait **au téléphone et à l'ordinateur, en clair et en sombre**. En cas de doute entre deux points, le plus précis l'emporte : le point 11 (ordinateur) précise les points 1 à 6, le point 12 étend le point 6 à tout Jini.
 
 **Rapport final dans #83, en français simple** : ce qui est fait, les liens des PR et leurs captures, les choix pris sans le porteur, et les éventuelles questions, toutes ensemble, pour son retour.
