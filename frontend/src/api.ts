@@ -798,6 +798,14 @@ export type TodoTask = {
   path: string
   resource_id: string | null
   due_at: string | null
+  /** Dépense à valider : de quoi décider sans ouvrir la fiche. */
+  expense?: {
+    description: string
+    author: string
+    department: string
+    amount_xaf: string
+    files: number
+  } | null
 }
 export type Todo = { tasks: TodoTask[]; dashboard: { my_shares: number; total_shares: number } }
 
@@ -881,6 +889,8 @@ export type ExpenseItem = {
   files: number
   rejection_reason: string | null
   can_decide: boolean
+  /** Validable avec d'autres, d'un seul geste : sous le seuil de double validation. */
+  can_group?: boolean
   payment_status: 'to_pay' | 'overdue' | 'paid' | 'cancelled' | 'blocked' | null
   paid_on: string | null
   cancel_reason: string | null
@@ -926,6 +936,12 @@ export async function submitExpense(expense: Record<string, unknown>): Promise<v
 export async function decideExpense(id: string, action: 'approve' | 'reject', reason?: string) {
   const body = reason === undefined ? {} : { reason }
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/${action}`, body)
+}
+
+export type Selection = { approved: string[]; refused: { id: string; reason: string }[] }
+
+export async function approveExpenses(ids: string[]): Promise<Selection> {
+  return (await sendJson('POST', '/api/expenses/approvals', { expense_ids: ids })) as Selection
 }
 
 export async function payExpense(id: string, paidOn: string, reference?: string): Promise<void> {
@@ -1489,14 +1505,21 @@ export type SettingsView = {
   }[]
 }
 
-export async function fetchSettings(signal?: AbortSignal): Promise<SettingsView> {
-  const body = await getJson('/api/settings', signal)
+/** `technical` : ceux de l'administrateur technique (ADR-0062). */
+export async function fetchSettings(
+  signal?: AbortSignal,
+  technical = false,
+): Promise<SettingsView> {
+  const body = await getJson(technical ? '/api/settings/technical' : '/api/settings', signal)
   if (!isObject(body) || !Array.isArray(body.settings)) throw new Error('Réponse inattendue')
   return body as unknown as SettingsView
 }
 
-export async function changeSetting(body: Record<string, unknown>): Promise<void> {
-  await sendJson('POST', '/api/settings', body)
+export async function changeSetting(
+  body: Record<string, unknown>,
+  technical = false,
+): Promise<void> {
+  await sendJson('POST', technical ? '/api/settings/technical' : '/api/settings', body)
 }
 
 // --- Intérêts des prêts (méthode paramétrable) ---
@@ -2302,6 +2325,61 @@ export async function registerEmployee(
   body: Record<string, unknown>,
 ): Promise<{ invited: boolean }> {
   return (await sendJson('POST', '/api/people/employees', body)) as { invited: boolean }
+}
+
+// --- Administrateur technique (ADR-0062) ---
+
+export type TechnicalAccount = {
+  user_id: string
+  name: string
+  status: string
+  last_login_at: string | null
+  passkey_count: number | null
+  invitation_pending: boolean
+  /** Pôle d'un employé sans pouvoir, le seul qu'il puisse déplacer. */
+  movable_from: string | null
+}
+export type AccountsView = {
+  accounts: TechnicalAccount[]
+  departments: { id: string; name: string }[]
+}
+export type KeptTeam = {
+  id: string
+  name: string
+  closed: boolean
+  members: { id: string; owner: boolean }[]
+}
+export type KeptTeams = { teams: KeptTeam[]; people: { id: string; name: string }[] }
+
+export async function fetchAccounts(signal?: AbortSignal): Promise<AccountsView> {
+  return (await getJson('/api/people/accounts', signal)) as AccountsView
+}
+
+export async function resendInvitation(userId: string): Promise<void> {
+  await sendJson('POST', `/api/people/${encodeURIComponent(userId)}/invitation`, {})
+}
+
+export async function moveEmployee(userId: string, department: string): Promise<void> {
+  const path = `/api/people/${encodeURIComponent(userId)}/department`
+  await sendJson('POST', path, { department_id: department })
+}
+
+const KEPT_TEAMS = '/api/messaging/administration/teams'
+
+export async function fetchKeptTeams(signal?: AbortSignal): Promise<KeptTeams> {
+  return (await getJson(KEPT_TEAMS, signal)) as KeptTeams
+}
+
+export async function openKeptTeam(name: string, owner: string): Promise<void> {
+  await sendJson('POST', KEPT_TEAMS, { name, owner_id: owner })
+}
+
+export async function changeKeptTeam(
+  team: string,
+  what: 'name' | 'closed' | 'members' | 'members/remove' | 'owners',
+  body: Record<string, unknown>,
+): Promise<void> {
+  await sendJson('POST', `${KEPT_TEAMS}/${encodeURIComponent(team)}/${what}`, body)
 }
 
 // Page publique : ni cookie, ni jeton de session.

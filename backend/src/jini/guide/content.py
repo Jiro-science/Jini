@@ -156,7 +156,9 @@ GUIDE: tuple[Section, ...] = (
         "/",
         (
             "Ouvrez l'accueil et regardez le cadre « À faire pour moi ».",
-            "Cliquez sur le bouton au bout de la ligne : Jini ouvre la bonne page.",
+            "Une dépense à valider se décide sur sa ligne, reçu à portée de main. Pour le reste, "
+            "le bouton au bout de la ligne ouvre la bonne page.",
+            "La cloche, en haut de chaque page, montre la même liste.",
             "Répondez. La ligne disparaît quand c'est fait.",
         ),
         tour=(
@@ -355,11 +357,14 @@ GUIDE: tuple[Section, ...] = (
             "Ouvrez la dépense depuis le cadre « À faire pour moi » ou la page « Dépenses ».",
             "Regardez le reçu et le motif.",
             "Validez, ou refusez en disant pourquoi.",
+            "Plusieurs à la fois ? Cochez-les dans « Dépenses », puis « Valider la sélection ».",
         ),
         tour=("Les dépenses à valider arrivent dans le cadre « À faire pour moi »."),
         theme="money",
         summary=("Vous décidez des dépenses de votre équipe, jamais des vôtres."),
-        tips=("Une grosse dépense demande l'accord d'une deuxième personne.",),
+        tips=(
+            "Une grosse dépense demande l'accord d'une deuxième personne : elle se valide seule.",
+        ),
     ),
     Section(
         "depenses-payer",
@@ -776,7 +781,59 @@ GUIDE: tuple[Section, ...] = (
         ),
         theme="company",
         summary=("Seuils, délais, et qui valide quoi."),
-        tips=("Seul le Président change un réglage. Chaque changement est noté.",),
+        tips=(
+            "Ce qui change rarement est rangé sous « Avancé ». La recherche le trouve aussi.",
+            "Seul le Président change un réglage. Chaque changement est noté.",
+        ),
+    ),
+    Section(
+        "comptes-aider",
+        P.ACCOUNTS_SUPPORT,
+        "Inscrire et aider un employé",
+        "/directory",
+        (
+            "Ouvrez « Annuaire et organigramme », puis « Inscrire un employé » : son invitation "
+            "part par mail.",
+            "Plus bas, « Comptes » montre qui ne s'est jamais connecté.",
+            "Ouvrez son compte pour renvoyer l'invitation ou changer son pôle.",
+        ),
+        theme="company",
+        summary=("Faire entrer un employé dans Jini, sans rien voir de son travail."),
+        tips=(
+            "Le Président et les fondateurs sont prévenus de chaque inscription.",
+            "Une passkey perdue ? Le Président ou un fondateur débloque la personne.",
+            "Une fonction ou un droit vient toujours d'une décision, jamais d'ici.",
+        ),
+    ),
+    Section(
+        "equipes-tenir",
+        P.TEAMS_ADMINISTER,
+        "Tenir les équipes de la messagerie",
+        "/directory",
+        (
+            "Ouvrez « Annuaire et organigramme », puis descendez à « Équipes de la messagerie ».",
+            "Créez une équipe en choisissant son propriétaire, ou ouvrez-en une.",
+            "Changez son nom, ses membres ou ses propriétaires, ou fermez-la.",
+        ),
+        theme="company",
+        summary=("Vous tenez les équipes créées à la main, sans lire leurs messages."),
+        tips=(
+            "Pour lire une équipe, demandez à un de ses propriétaires de vous ajouter.",
+            "Les propriétaires sont prévenus quand vous ajoutez quelqu'un.",
+        ),
+    ),
+    Section(
+        "reglages-techniques",
+        P.SETTINGS_TECHNICAL,
+        "Changer un réglage technique",
+        "/reglages",
+        (
+            "Ouvrez « Réglages ».",
+            "Cliquez sur la ligne, changez la valeur et dites pourquoi.",
+        ),
+        theme="company",
+        summary=("La taille des fichiers et la durée des liens d'inscription."),
+        tips=("Le Président et les fondateurs sont prévenus de chaque changement.",),
     ),
 )
 

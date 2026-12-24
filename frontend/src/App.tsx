@@ -82,7 +82,7 @@ export default function App() {
   const panel = usePanel(path)
   if (path === '/sign-in' || EXTERNAL_PATH.test(path) || SIGNUP_PATH.test(path))
     return (
-      <Shell path={path} account={null} taskCount={0} expenseCount={0} unreadCount={0}>
+      <Shell path={path} account={null} todo={null} expenseCount={0} unreadCount={0}>
         <Suspense fallback={<Pending />}>
           <Page path={path} account={null} todo={null} />
         </Suspense>
@@ -108,7 +108,7 @@ export default function App() {
           </Suspense>
         )
       }
-      taskCount={todo?.tasks.length ?? 0}
+      todo={todo}
       expenseCount={todo?.tasks.filter((t) => t.kind.startsWith('expense_')).length ?? 0}
       unreadCount={unreadCount}
     >

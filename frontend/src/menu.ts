@@ -21,6 +21,8 @@ export type MenuEntry = {
   label: string
   group: MenuGroupId
   permission: string
+  /** Ouvre la même page, en plus réduit. */
+  or?: string
   testId: string
   // Page trouvée par la recherche et depuis « Mon compte », mais pas dans le menu.
   aside?: boolean
@@ -254,6 +256,7 @@ export const MENU: readonly MenuEntry[] = [
     label: 'Réglages',
     group: 'settings',
     permission: 'settings.read',
+    or: 'settings.technical',
     testId: 'menu-settings',
   },
   {
@@ -289,6 +292,8 @@ function pointless(path: string, { capacities, employed }: Reader): boolean {
 
 export function visibleEntries(reader: Reader): MenuEntry[] {
   return MENU.filter(
-    (entry) => reader.permissions.includes(entry.permission) && !pointless(entry.path, reader),
+    (entry) =>
+      [entry.permission, entry.or].some((p) => p && reader.permissions.includes(p)) &&
+      !pointless(entry.path, reader),
   )
 }

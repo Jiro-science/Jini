@@ -10,6 +10,7 @@ du capital.
 
 import uuid
 from datetime import UTC, datetime, time
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -53,6 +54,7 @@ from jini.identity.permissions import (
     session_roles,
 )
 from jini.identity.sessions import CurrentSession, now
+from jini.organisation.models import Department, PersonProfile
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, objection_until
 from jini.policies.expense_corrections import may_decide as may_decide_correction
 from jini.policies.expenses import may_decide as may_decide_expense
@@ -70,12 +72,24 @@ router = APIRouter(tags=["todo"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
 
 
+class ExpenseBrief(BaseModel):
+    """De quoi décider sans ouvrir la fiche (ADR-0062) ; le valideur attendu la voit déjà."""
+
+    description: str
+    author: str
+    department: str
+    amount_xaf: Decimal
+    files: int
+
+
 class Task(BaseModel):
     # Code stable (l'interface choisit le libellé) et lien interne.
     kind: str
     path: str
     resource_id: uuid.UUID | None
     due_at: datetime | None
+    # Dépense à valider seulement ; les autres familles s'ouvrent d'abord (RG-22).
+    expense: ExpenseBrief | None = None
 
 
 class Dashboard(BaseModel):
@@ -256,6 +270,38 @@ def _signature_tasks(db: Session, me: uuid.UUID, at: datetime) -> list[Task]:
     ]
 
 
+def _briefs(db: Session, rows: list[Expense]) -> dict[uuid.UUID, ExpenseBrief]:
+    if not rows:
+        return {}
+    names = {
+        uid: f"{given} {family}"
+        for uid, given, family in db.execute(
+            select(
+                PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name
+            ).where(PersonProfile.user_id.in_({r.author_id for r in rows}))
+        )
+    }
+    departments = {d.id: d.name for d in db.scalars(select(Department))}
+    files = {
+        expense_id: count
+        for expense_id, count in db.execute(
+            select(ExpenseFile.expense_id, func.count())
+            .where(ExpenseFile.expense_id.in_([r.id for r in rows]))
+            .group_by(ExpenseFile.expense_id)
+        )
+    }
+    return {
+        r.id: ExpenseBrief(
+            description=r.description,
+            author=names.get(r.author_id, ""),
+            department=departments.get(r.department_id, ""),
+            amount_xaf=r.amount_xaf,
+            files=files.get(r.id, 0),
+        )
+        for r in rows
+    }
+
+
 def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -> list[Task]:
     """Dépenses (§4.10, ADR-0031) : celles que j'ai à valider ou à payer (finance, §6.C), et
     mes justificatifs manquants."""
@@ -274,13 +320,24 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
     settled = exists().where(ExpensePayment.expense_id == Expense.id)
     to_pay = list(db.scalars(select(Expense).where(~closed, approvals >= 1, ~settled)))
     circuits = circuits_for(db, {r.department_id for r in [*rows, *to_pay]}, at)
-    tasks = []
-    for row in rows:
-        current = expense_as_policy(row, events[row.id])
-        if may_decide_expense(me, current, circuits[row.department_id], limit).allowed:
-            tasks.append(
-                Task(kind="expense_validate", path="/expenses", resource_id=row.id, due_at=None)
-            )
+    mine = [
+        row
+        for row in rows
+        if may_decide_expense(
+            me, expense_as_policy(row, events[row.id]), circuits[row.department_id], limit
+        ).allowed
+    ]
+    briefs = _briefs(db, mine)
+    tasks = [
+        Task(
+            kind="expense_validate",
+            path="/expenses",
+            resource_id=row.id,
+            due_at=None,
+            expense=briefs[row.id],
+        )
+        for row in mine
+    ]
     events = expense_events_of(db, [row.id for row in to_pay])
     for row in to_pay:
         current = expense_as_policy(row, events[row.id])

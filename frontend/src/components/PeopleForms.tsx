@@ -160,7 +160,10 @@ export function EmployeeForm({
         </select>
       </label>
       {failure && <p role="alert">{failure}</p>}
-      <FormFoot outcome="Son invitation partira par mail." submit="Inscrire et inviter" />
+      <FormFoot
+        outcome="Son invitation partira par mail ; le Président et les fondateurs seront prévenus."
+        submit="Inscrire et inviter"
+      />
     </form>
   )
 }

@@ -100,7 +100,7 @@ def test_the_tech_admin_registers_an_employee(
         )
     done = _post(team, admin, "/api/people/employees", body)
     assert done.status_code == 201, done.text
-    # Le Président est prévenu, sans le nom (audit F3).
+    # Le Président est prévenu, sans le nom (audit F3) ; les fondateurs aussi : test_tech_admin.py.
     alert = NotificationTitle.EMPLOYEE_REGISTERED.value
     notices = [m for m in sender.sent if alert in m.text]
     assert [m.recipients for m in notices] == [("pres@example.test",)]

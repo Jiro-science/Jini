@@ -393,7 +393,7 @@ function RoundForm({
           )}
         </Optional>
       )}
-      <Optional label="Ajouter un prix pour les fondateurs" testId="round-founders">
+      <Optional label="Plus d'options" testId="round-more">
         <label>
           Prix pour les fondateurs (XAF)
           <input
@@ -403,8 +403,6 @@ function RoundForm({
             name="founder_price"
           />
         </label>
-      </Optional>
-      <Optional label="Ajouter la valorisation de l'entreprise" testId="round-valuation">
         <label>
           Valorisation de l'entreprise (XAF)
           <input

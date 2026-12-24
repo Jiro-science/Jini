@@ -151,6 +151,22 @@ class Permission(StrEnum):
     # qui elle écrit et ce qu'elle lit. Pas une permission de base : un rôle sensible sans
     # passkey n'ouvre pas ses conversations.
     MESSAGING_USE = "messaging.use"
+    # Administrateur technique (ADR-0062) : aider les comptes, tenir les équipes communes manuelles
+    # sans les lire, et les deux réglages techniques. Jamais accordés à un autre rôle.
+    ACCOUNTS_SUPPORT = "accounts.support"
+    TEAMS_ADMINISTER = "messaging.teams_administer"
+    SETTINGS_TECHNICAL = "settings.technical"
+
+
+# Droits propres à l'administrateur technique, hors du réglage des droits par rôle.
+TECHNICAL_PERMISSIONS: frozenset[Permission] = frozenset(
+    {
+        Permission.EMPLOYEES_REGISTER,
+        Permission.ACCOUNTS_SUPPORT,
+        Permission.TEAMS_ADMINISTER,
+        Permission.SETTINGS_TECHNICAL,
+    }
+)
 
 
 # Permissions de toute session valide : son propre compte, l'annuaire et l'organigramme
@@ -302,8 +318,8 @@ ROLE_PERMISSIONS: Mapping[Function | Capacity, frozenset[Permission]] = {
             Permission.COMMITMENTS_LIST,
         }
     ),
-    # Aucun accès métier (SPEC §3.2) : inscrire les employés, et ses propres conversations.
-    Function.TECH_ADMIN: frozenset({Permission.EMPLOYEES_REGISTER, Permission.MESSAGING_USE}),
+    # Aucun accès métier (SPEC §3.2) : ce qui est technique, et ses propres conversations.
+    Function.TECH_ADMIN: TECHNICAL_PERMISSIONS | {Permission.MESSAGING_USE},
     # Inscrire et confirmer la présidence (§5.4) ; tout voir (SPEC §3.2).
     Capacity.FOUNDER: frozenset(
         {

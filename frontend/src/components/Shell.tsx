@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { signOut, type Account } from '../api'
+import { signOut, type Account, type Todo } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
 import { GROUPS, MENU, PARTS, visibleEntries, type MenuEntry } from '../menu'
 import { backPage } from '../messaging/display'
 import { find } from '../search'
 import Avatar from './Avatar'
+import Dialog from './Dialog'
 import Icon, { Subject, type IconName } from './Icon'
 import Popover from './Popover'
 import SearchBox from './SearchBox'
 import { go } from '../navigation'
+
+const TodoList = lazy(() => import('../pages/Todo'))
 
 /**
  * Cadre commun des pages : à gauche (en haut sur téléphone), la marque et les rubriques permises
@@ -20,7 +23,7 @@ import { go } from '../navigation'
 export default function Shell({
   path,
   account,
-  taskCount,
+  todo,
   expenseCount,
   unreadCount,
   rail = false,
@@ -30,7 +33,8 @@ export default function Shell({
 }: {
   path: string
   account: Account | null | undefined
-  taskCount: number
+  /** Ce qui attend la personne : la cloche ; null pendant la lecture. */
+  todo: Todo | null
   expenseCount: number
   unreadCount: number
   /** Messagerie en plein écran : le menu se réduit à des icônes. */
@@ -71,7 +75,7 @@ export default function Shell({
         />
       )}
       <div id="contenu" className="shell-content" tabIndex={-1}>
-        {account && <TopBar path={path} account={account} taskCount={taskCount} />}
+        {account && <TopBar path={path} account={account} todo={todo} />}
         {children}
       </div>
       {aside}
@@ -91,15 +95,7 @@ function Brand() {
 const NOBODY = { permissions: [], capacities: [], employed: false }
 
 // Barre du haut : où l'on est, ce qui attend, et qui est connecté.
-function TopBar({
-  path,
-  account,
-  taskCount,
-}: {
-  path: string
-  account: Account
-  taskCount: number
-}) {
+function TopBar({ path, account, todo }: { path: string; account: Account; todo: Todo | null }) {
   const entry =
     visibleEntries(account).find((e) => e.path === path) ?? MENU.find((e) => e.path === path)
   const group = GROUPS.find((g) => g.id === entry?.group)
@@ -114,15 +110,51 @@ function TopBar({
         {group && group.label !== entry?.label && <span>{group.label}</span>}
         <strong>{page}</strong>
       </p>
-      <a className="bell" href="/" data-testid="task-bell">
-        <Icon name="bell" />
-        <Count value={taskCount} />
-        <span className="sr-only">
-          {taskCount > 1 ? 'choses à faire' : taskCount === 1 ? 'chose à faire' : 'Rien à faire'}
-        </span>
-      </a>
+      <Bell todo={todo} />
       <Me path={path} account={account} />
     </div>
+  )
+}
+
+/** Ce qui attend la personne, sans quitter la page : on y valide une dépense comme sur l'accueil. */
+function Bell({ todo }: { todo: Todo | null }) {
+  const [open, setOpen] = useState(false)
+  const count = todo?.tasks.length ?? 0
+  return (
+    <>
+      <button
+        type="button"
+        className="bell"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        data-testid="task-bell"
+      >
+        <Icon name="bell" />
+        <Count value={count} />
+        <span className="sr-only">
+          {count > 1 ? 'choses à faire' : count === 1 ? 'chose à faire' : 'Rien à faire'}
+        </span>
+      </button>
+      {open && todo && (
+        <Dialog
+          label="À faire pour moi"
+          variant="panel"
+          onClose={() => setOpen(false)}
+          testId="bell-panel"
+        >
+          {/* Un lien suivi mène ailleurs : le volet se ferme. */}
+          <div
+            className="sheet-body"
+            onClick={(event) => (event.target as Element).closest('a') && setOpen(false)}
+          >
+            <h2>À faire pour moi</h2>
+            <Suspense fallback={null}>
+              <TodoList todo={todo} />
+            </Suspense>
+          </div>
+        </Dialog>
+      )}
+    </>
   )
 }
 

@@ -36,7 +36,7 @@ Accès d'une personne à Jini, relié à son identité Zitadel (`idp_subject`) ;
 _Avoid_ : profil (réservé aux données personnelles de la personne)
 
 **Session** :
-Connexion en cours d'un navigateur, portée par un cookie opaque ; se termine à la déconnexion, après 30 minutes d'inactivité ou 12 heures après la connexion.
+Connexion en cours d'un navigateur, portée par un cookie opaque ; se termine à la déconnexion, après 8 heures d'inactivité (2 heures pour un rôle sensible) ou 12 heures après la connexion.
 _Avoid_ : jeton (Jini n'expose aucun jeton au navigateur)
 
 **Initialisation** :

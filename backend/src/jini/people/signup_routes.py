@@ -6,8 +6,8 @@
   crée son compte ; il reste **en attente**, sans droit ni accès, jusqu'à une décision du
   registre qui lui donne une qualité ou une fonction ;
 - `GET /api/people/pending` : les comptes en attente, pour les inscrire dans une décision ;
-- `POST /api/people/employees` : l'administrateur technique inscrit un employé sans pouvoir, à la
-  demande du Président (D52), rattaché à un pôle.
+- `POST /api/people/employees` : l'administrateur technique inscrit un employé sans pouvoir,
+  rattaché à un pôle (D52, ADR-0062) ; le Président et les fondateurs sont prévenus.
 Doublons (adresse déjà connue) et liens inconnus, expirés ou déjà servis : refusés avec un motif.
 """
 
@@ -121,6 +121,12 @@ class EmployeeIn(PersonIn):
 class EmployeeOut(BaseModel):
     user_id: uuid.UUID
     invited: bool
+
+
+def overseers(db: Session, at: datetime) -> frozenset[uuid.UUID]:
+    """Prévenus de ce que fait l'administrateur technique (ADR-0062)."""
+    held = holders(db, at)
+    return frozenset(held.presidents) | frozenset(held.founders)
 
 
 def _clean_person(body: PersonIn) -> tuple[str, str, str]:
@@ -342,12 +348,12 @@ def register_employee(
     )
     db.commit()
     invited = _invite(request, user, email) if to_invite else False
-    # Audit F3 : chaque inscription faite par l'administrateur technique est connue du Président
-    # (mail sans nom), pour qu'un compte fantôme ne passe pas inaperçu.
+    # Audit F3, ADR-0062 : chaque inscription faite par l'administrateur technique est connue du
+    # Président et des fondateurs (mail sans nom) : un compte fantôme ne passe pas inaperçu.
     notify(
         db,
         request.app.state.mail_sender,
-        holders(db, at).presidents,
+        overseers(db, at),
         NotificationTitle.EMPLOYEE_REGISTERED,
         path=JiniPath("/directory"),
     )
