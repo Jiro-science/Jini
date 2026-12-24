@@ -119,3 +119,10 @@ test('a department member follows and comments but does not move the status', as
     body: { body: 'Ils ouvrent à 22 h' },
   })
 })
+
+test('a role without access reads a clear refusal, not an error', async ({ page }) => {
+  await mock(page, false)
+  await page.route('**/api/partners', (route) => json(route, 403, { detail: 'refused' }))
+  await page.goto('/partenaires')
+  await expect(page.getByRole('alert')).toContainText('ne vous sont pas ouverts')
+})

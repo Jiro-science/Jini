@@ -143,6 +143,26 @@ test('charts show the distribution and the paid-up capital', async ({ page }) =>
     })
 })
 
+test('the evolution chart fits the screen before any late measure', async ({ page }) => {
+  // Une fenêtre cachée ne reçoit pas les mesures tardives : la première doit suffire.
+  await page.addInitScript(() => {
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  })
+  await mock(page)
+  await page.route('**/api/capital', (route) => json(route, 200, view('effective', 100)))
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/capital')
+  await expect(page.getByTestId('chart-evolution')).toBeVisible()
+  const over = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(over).toBe(0)
+})
+
 test('the President validates a proposed capital movement', async ({ page }) => {
   await mock(page)
   await page.goto('/capital/registre')

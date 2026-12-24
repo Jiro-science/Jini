@@ -57,6 +57,7 @@ type State =
   | { type: 'loading' }
   | { type: 'ready'; list: PartnerList }
   | { type: 'signed-out' }
+  | { type: 'forbidden' }
   | { type: 'error' }
 
 function status(code: string) {
@@ -74,7 +75,9 @@ export default function Partners() {
       .then((list) => setState({ type: 'ready', list }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        setState(error instanceof NotSignedInError ? { type: 'signed-out' } : { type: 'error' })
+        if (error instanceof NotSignedInError) setState({ type: 'signed-out' })
+        else if (error instanceof ApiError && error.status === 403) setState({ type: 'forbidden' })
+        else setState({ type: 'error' })
       })
     return () => controller.abort()
   }, [])
@@ -125,6 +128,7 @@ export default function Partners() {
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <SignedOut />}
+      {state.type === 'forbidden' && <p role="alert">Les partenaires ne vous sont pas ouverts.</p>}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
       {failure && !detail && (
         <p role="alert" className="notice" data-testid="partner-error">
