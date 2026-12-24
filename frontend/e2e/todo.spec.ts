@@ -16,13 +16,21 @@ test('the home page lists my tasks and my share of the capital', async ({ page }
             resource_id: 'm-2',
             due_at: '2026-11-24T09:00:00Z',
           },
+          {
+            kind: 'vault_reading',
+            path: '/coffre-fort',
+            resource_id: 'd-1',
+            due_at: '2026-12-31T00:00:00Z',
+          },
         ],
         dashboard: { my_shares: 25, total_shares: 100 },
       }),
     }),
   )
   await page.goto('/')
-  await expect(page.getByTestId('todo-task')).toHaveCount(2)
+  await expect(page.getByTestId('todo-task')).toHaveCount(3)
+  // Une lecture se demande pour un jour : pas d'heure.
+  await expect(page.getByTestId('todo-task').last().locator('.due')).not.toContainText(':')
   await expect(page.getByTestId('todo-task').first()).toHaveAttribute(
     'data-kind',
     'capital_validate',
