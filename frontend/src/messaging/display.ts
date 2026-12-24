@@ -50,34 +50,30 @@ export const saveWidth = (width: number) => keep('localStorage', WIDTH, String(M
 
 // --- Conversation ouverte : dans l'ancre de l'adresse, ou à part pour le panneau ---
 
-export type Place = { conversation: string | null; thread: string | null }
+/** `message` : à montrer dans la conversation (notification d'une mention, d'un rappel). */
+export type Place = { conversation: string | null; message: string | null }
 
-/** « conversation » ou « conversation:fil ». */
-const encode = ({ conversation, thread }: Place) =>
-  thread ? `${conversation}:${thread}` : (conversation ?? '')
-
+/** « conversation » ou « conversation:message ». */
 function decode(text: string): Place {
-  const [conversation, thread] = text.split(':')
-  return { conversation: conversation || null, thread: thread || null }
+  const [conversation, message] = text.split(':')
+  return { conversation: conversation || null, message: message || null }
 }
 
-const address = (path: string, place: Place) => {
-  const opened = encode(place)
-  return opened ? `${path}#${opened}` : path
-}
+const address = (path: string, conversation: string | null) =>
+  conversation ? `${path}#${conversation}` : path
 
 export const currentPlace = (display: Display): Place =>
   decode(
     display === 'panel' ? (read('sessionStorage', PLACE) ?? '') : window.location.hash.slice(1),
   )
 
-export function savePlace(display: Display, place: Place) {
-  if (display === 'panel') keep('sessionStorage', PLACE, encode(place))
+export function savePlace(display: Display, conversation: string | null) {
+  if (display === 'panel') keep('sessionStorage', PLACE, conversation ?? '')
   else
     window.history.pushState(
       null,
       '',
-      address(display === 'window' ? WINDOW_PATH : FULL_PATH, place),
+      address(display === 'window' ? WINDOW_PATH : FULL_PATH, conversation),
     )
 }
 
@@ -90,13 +86,13 @@ export function backPage(): string {
 }
 
 /** Faux si le navigateur a bloqué la fenêtre. */
-function openApart(place: Place): boolean {
+function openApart(conversation: string | null): boolean {
   window.name = MAIN
   const apart = window.open('', APART, 'popup,width=480,height=820')
   if (!apart) return false
   try {
     // Déjà ouverte sur cette conversation : on la montre sans la recharger.
-    const wanted = address(WINDOW_PATH, place)
+    const wanted = address(WINDOW_PATH, conversation)
     if (apart.location.pathname + apart.location.hash !== wanted) apart.location.href = wanted
   } catch {
     return false
@@ -105,20 +101,20 @@ function openApart(place: Place): boolean {
   return true
 }
 
-function openPanel(place: Place) {
-  keep('sessionStorage', PLACE, encode(place))
+function openPanel(conversation: string | null) {
+  keep('sessionStorage', PLACE, conversation ?? '')
   keep('sessionStorage', OPEN, '1')
 }
 
 /** Change d'affichage en gardant la conversation ouverte. Rend une phrase si c'est impossible. */
 export function switchTo(from: Display, to: Display): string | null {
-  const place = currentPlace(from)
-  if (to === 'window' && !openApart(place))
+  const { conversation } = currentPlace(from)
+  if (to === 'window' && !openApart(conversation))
     return 'Votre navigateur a bloqué la fenêtre. Autorisez les fenêtres de Jini, puis réessayez.'
   keep('localStorage', DISPLAY, to)
-  if (to === 'full') window.location.assign(address(FULL_PATH, place))
+  if (to === 'full') window.location.assign(address(FULL_PATH, conversation))
   else if (to === 'panel') {
-    openPanel(place)
+    openPanel(conversation)
     if (from === 'full') window.location.assign(backPage())
   } else if (from === 'full') window.location.assign(backPage())
   return null
@@ -126,12 +122,12 @@ export function switchTo(from: Display, to: Display): string | null {
 
 /** « Remettre dans Jini » : la fenêtre se ferme, la messagerie revient dans la page principale. */
 export function returnToJini() {
-  const place = currentPlace('window')
+  const { conversation } = currentPlace('window')
   keep('localStorage', DISPLAY, 'panel')
   try {
     const main = window.opener as Window | null
     if (main && !main.closed) {
-      main.sessionStorage.setItem(PLACE, encode(place))
+      main.sessionStorage.setItem(PLACE, conversation ?? '')
       main.sessionStorage.setItem(OPEN, '1')
       main.dispatchEvent(new Event(RETURNED))
       main.focus()
@@ -141,7 +137,7 @@ export function returnToJini() {
   } catch {
     // Ouverte par une page qui n'est pas Jini, ou partie ailleurs.
   }
-  window.location.assign(address(FULL_PATH, place))
+  window.location.assign(address(FULL_PATH, conversation))
 }
 
 /** Depuis la fenêtre à part, une carte s'ouvre dans la page principale, rouverte au besoin. */
@@ -163,7 +159,7 @@ export function usePanel(path: string) {
     const returned = () => {
       if (!elsewhere) return
       if (!query.matches) {
-        window.location.assign(address(FULL_PATH, currentPlace('panel')))
+        window.location.assign(address(FULL_PATH, currentPlace('panel').conversation))
         return
       }
       setOpen(true)
@@ -187,7 +183,7 @@ export function usePanel(path: string) {
     const display = savedDisplay()
     // Noté seulement en ouvrant la messagerie : rien dans l'onglet pour qui ne s'en sert pas.
     if (elsewhere) keep('sessionStorage', BACK, path)
-    if (display === 'window') return openApart({ conversation: null, thread: null })
+    if (display === 'window') return openApart(null)
     if (display === 'full' || !wide || !elsewhere) return false
     keep('sessionStorage', OPEN, '1')
     setOpen(true)

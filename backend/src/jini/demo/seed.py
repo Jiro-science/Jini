@@ -1167,12 +1167,12 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
             },
         )
 
-        # Étape C (#193) : un fil sous un message du canal, un sondage.
+        # Étape C (#193) : des réponses qui citent (ADR-0060), un sondage.
         for who, body in (
             ("salarie", "Faut-il apporter les carnets d'entretien ?"),
             ("chef-pole", "Oui, ceux des trois derniers mois."),
         ):
-            say(who, operations, body, thread_id=safety)
+            say(who, operations, body, reply_to=safety)
         poll = s.as_("chef-pole").post(
             f"/messaging/conversations/{operations}/polls",
             {
@@ -1213,8 +1213,8 @@ def seed_data(s: Seeder, departments: dict[str, uuid.UUID]) -> None:
         opening = say(
             "chef-pole", launch, "@{team} Ouverture le 15 : 20 véhicules, dépôt d'Owendo."
         )
-        say("commercial", launch, "La radio confirme trois passages.", thread_id=opening)
-        say("associe", launch, "Merci, je relaie autour de moi.", thread_id=opening)
+        say("commercial", launch, "La radio confirme trois passages.", reply_to=opening)
+        say("associe", launch, "Merci, je relaie autour de moi.", reply_to=opening)
         hiring = s.as_("chef-pole").post(
             f"{team}/channels",
             {"name": "Recrutement", "private": True, "people": [_uid(s, "commercial")]},

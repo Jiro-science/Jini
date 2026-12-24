@@ -20,9 +20,7 @@ from jini.policies.messaging import (
     may_create_group,
     may_create_team,
     may_forward,
-    may_have_title,
     may_join_group,
-    may_open_thread,
     may_pin,
     may_read,
     may_write,
@@ -279,23 +277,34 @@ def test_what_may_be_forwarded(kind: str, same: bool, allowed: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "allowed"), [("channel", True), ("private", True), ("group", False), ("direct", False)]
-)
-def test_threads_belong_to_channels(kind: str, allowed: bool) -> None:
-    assert may_open_thread(Conversation(kind=kind)).allowed is allowed
-
-
-@pytest.mark.parametrize(
-    ("kind", "reply", "allowed"),
+    ("person", "team", "allowed"),
     [
-        ("channel", False, True),
-        ("channel", True, False),
-        ("direct", False, False),
-        ("group", False, False),
+        # Les propriétaires, déduits compris ; pas la direction d'un autre pôle.
+        (HEAD, DEPARTMENT, True),
+        (FINANCE_OF_TECH, DEPARTMENT, True),
+        (OTHER_HEAD_IN_TECH, DEPARTMENT, False),
+        (EMPLOYEE, DEPARTMENT, False),
+        (PRESIDENT, COMPANY, True),
+        (EMPLOYEE, COMPANY, False),
+        (FOUNDER, COMPANY, False),
     ],
 )
-def test_a_topic_opens_in_a_channel_only(kind: str, reply: bool, allowed: bool) -> None:
-    assert may_have_title(Conversation(kind=kind), reply=reply).allowed is allowed
+def test_who_publishes_a_banner_in_a_channel(person: Person, team: Team, allowed: bool) -> None:
+    channel = Conversation("channel", team=team)
+    assert policy.may_banner(person, channel).allowed is allowed
+    # Un propriétaire retire celui d'un autre ; un membre, seulement le sien.
+    assert policy.may_remove_banner(person, channel, author=uuid.uuid4()).allowed is allowed
+    assert policy.may_remove_banner(person, channel, author=person.id).allowed
+
+
+@pytest.mark.parametrize(("kind", "allowed"), [("group", True), ("direct", False)])
+def test_every_member_of_a_group_publishes_a_banner(kind: str, allowed: bool) -> None:
+    conversation = Conversation(kind, participants=frozenset({OUTSIDER.id, EMPLOYEE.id}))
+    assert policy.may_banner(OUTSIDER, conversation).allowed is allowed
+    # Hors de la conversation, personne, même le Président.
+    assert not policy.may_banner(PRESIDENT, conversation).allowed
+    assert not policy.may_remove_banner(PRESIDENT, conversation, author=PRESIDENT.id).allowed
+    assert not policy.may_remove_banner(EMPLOYEE, conversation, author=OUTSIDER.id).allowed
 
 
 def test_a_poll_is_closed_by_its_author_alone() -> None:
@@ -431,6 +440,7 @@ def test_a_private_channel_belongs_to_its_members(
     assert may_change_participants(person, PRIVATE).allowed is changes
     assert policy.may_close_channel(person, PRIVATE).allowed is closes
     assert may_pin(person, PRIVATE).allowed is (reads and person in (EMPLOYEE,))
+    assert policy.may_banner(person, PRIVATE).allowed is (reads and person in (EMPLOYEE,))
 
 
 def test_what_is_closed_is_read_only() -> None:

@@ -162,12 +162,9 @@ _Avoid_ : supprimer, archiver
 **Masquer** (un canal) :
 Le retirer de sa propre liste, sans rien changer pour les autres.
 
-**Sujet** :
-Message d'un canal publié avec un titre, montré en carte avec ses réponses.
-_Avoid_ : publication, fil (toutes les réponses à un message, avec ou sans titre)
-
-**Ligne de rappel** :
-Dans la discussion d'un canal, ligne qui signale une réponse à son heure et y mène.
+**Bandeau** :
+Message d'information générale gardé en haut d'un canal ou d'un groupe, un seul à la fois.
+_Avoid_ : annonce, sujet
 
 **Activité** :
 Ce qui s'est passé dans la messagerie et me concerne, sur 30 jours.
@@ -270,11 +267,11 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Règle d'une équipe ; exclure, réintégrer | `rule` ; `exclude`, `readmit` |
 | Message, mention, carte | `message`, `mention`, `card` |
 | Message signalé | `message_report` |
-| Citation, réaction, fil | `reply`, `reaction`, `thread` |
+| Citation, réaction | `reply`, `reaction` |
 | Épinglé, sourdine, non lu | `pinned`, `muted`, `unread` |
 | Propriétaire, canal privé | `owner`, `private channel` |
 | Fermer, fermé ; masquer un canal | `close`, `closed` ; `hide`, `hidden` |
-| Activité ; sujet, ligne de rappel | `activity` ; `topic`, `reply_notice` |
+| Activité ; bandeau | `activity` ; `banner` |
 | Présence, « Vu », « est en train d'écrire » | `presence`, `read_receipt`, `typing` |
 | Statut personnalisé | `custom_status` |
 | Transférer, message enregistré | `forward`, `saved_message` |

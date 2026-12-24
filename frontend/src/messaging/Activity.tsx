@@ -24,6 +24,7 @@ const ICONS: Record<ActivityItem['kind'], IconName> = {
   added: 'plus',
   important: 'alert',
   pinned: 'pin',
+  banner: 'megaphone',
 }
 
 function kept(item: ActivityItem, filter: Filter): boolean {
@@ -57,7 +58,7 @@ export default function Activity({
   overview: Overview
   people: ReadonlyMap<string, Contact>
   nameOf: (id: string) => string
-  onOpen: (conversation: string, message: string | null, thread: string | null) => void
+  onOpen: (conversation: string, message: string | null) => void
   onRead: () => void
 }) {
   const [items, setItems] = useState<ActivityItem[] | null>(null)
@@ -99,7 +100,7 @@ export default function Activity({
                   type="button"
                   className="conversation activity"
                   data-unread={item.unread}
-                  onClick={() => onOpen(item.conversation_id, item.message_id, item.thread_id)}
+                  onClick={() => onOpen(item.conversation_id, item.message_id)}
                   data-testid="activity"
                   data-kind={item.kind}
                 >
@@ -124,8 +125,7 @@ export default function Activity({
                     </small>
                     {item.excerpt && (
                       <small>
-                        {item.title && item.kind !== 'reply' && <b>{item.title} : </b>}«{' '}
-                        {withoutMarks(item.excerpt)} »
+                        {item.title && <b>{item.title} : </b>}« {withoutMarks(item.excerpt)} »
                       </small>
                     )}
                   </span>
@@ -202,15 +202,11 @@ function happened(
     case 'everyone':
       return 'a prévenu tout le monde'
     case 'reply':
-      if (item.thread_id && item.title)
-        return (
-          <>
-            a répondu dans <strong>{item.title}</strong>
-          </>
-        )
-      return item.thread_id ? 'a répondu dans un fil que vous suivez' : 'vous a répondu'
+      return 'vous a répondu'
     case 'important':
       return 'a envoyé un message important'
+    case 'banner':
+      return 'a publié un bandeau'
     case 'pinned':
       return 'a épinglé un message'
     case 'reaction': {

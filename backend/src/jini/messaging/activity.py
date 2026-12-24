@@ -43,7 +43,7 @@ activity_limit = RateLimit(maximum=120, window_seconds=60)
 # Éléments rendus, les plus récents d'abord.
 SHOWN = 200
 
-Kind = Literal["mention", "everyone", "reply", "reaction", "added", "important", "pinned"]
+Kind = Literal["mention", "everyone", "reply", "banner", "reaction", "added", "important", "pinned"]
 
 
 class ActivityItem(BaseModel):
@@ -52,10 +52,9 @@ class ActivityItem(BaseModel):
     by: uuid.UUID
     conversation_id: uuid.UUID
     message_id: uuid.UUID | None = None
-    thread_id: uuid.UUID | None = None
     # Début du message ; vide pour une arrivée.
     excerpt: str | None = None
-    # Titre du sujet, ou de celui sous lequel on a répondu.
+    # Titre d'un ancien sujet.
     title: str | None = None
     reaction: str | None = None
     # Arrivée : dans l'équipe, ou dans un groupe avec l'historique d'une conversation à deux.
@@ -77,7 +76,7 @@ class Done(BaseModel):
 
 
 # Un message n'apparaît qu'une fois, pour sa raison la plus directe.
-ORDER: tuple[Kind, ...] = ("mention", "reply", "everyone", "important", "pinned")
+ORDER: tuple[Kind, ...] = ("mention", "reply", "banner", "everyone", "important", "pinned")
 
 
 def items(
@@ -118,6 +117,7 @@ def items(
             .where(root.id == Message.thread_id, threads.followed_by(me.id, root))
             .exists(),
         ),
+        "banner": Message.banner.is_not(None),
         "important": Message.priority != "normal",
     }
     found: list[tuple[ActivityItem, Message | None]] = []
@@ -132,7 +132,6 @@ def items(
                     by=by,
                     conversation_id=row.conversation_id,
                     message_id=row.id,
-                    thread_id=row.thread_id,
                     unread=unread(moment),
                     **more,  # type: ignore[arg-type]
                 ),
@@ -149,7 +148,10 @@ def items(
             if row.id not in taken and shown(row) and loud:
                 taken.add(row.id)
                 add(kind, row, row.created_at, row.author_id)
-    pinned = and_(alive, Message.pinned_at > since, Message.pinned_by != me.id)
+    # Un bandeau est déjà dans le fil, sous ce nom.
+    pinned = and_(
+        alive, Message.pinned_at > since, Message.pinned_by != me.id, Message.banner.is_(None)
+    )
     for row in latest(pinned):
         if shown(row) and row.conversation_id not in quiet and row.pinned_at and row.pinned_by:
             add("pinned", row, row.pinned_at, row.pinned_by)
@@ -176,7 +178,7 @@ def items(
                 reaction=reaction.reaction,
             )
 
-    # Lu dans sa conversation ou dans son fil : lu ici aussi.
+    # Lu dans sa conversation, ou autrefois dans son fil : lu ici aussi.
     in_threads = {row.thread_id for _, row in found if row is not None and row.thread_id}
     read_there = threads.read_until(db, me.id, in_threads)
     for item, message in found:
@@ -184,7 +186,9 @@ def items(
             continue
         state = states.get(message.conversation_id)
         there = state.read_until if state else 0
-        if message.seq <= (read_there.get(message.thread_id, 0) if message.thread_id else there):
+        if message.thread_id:
+            there = max(there, read_there.get(message.thread_id, 0))
+        if message.seq <= there:
             item.unread = False
 
     found += [(item, None) for item in _arrivals(db, me, seen, since, unread)]
@@ -262,17 +266,9 @@ def activity(request: Request, session: Reader, db: DB) -> ActivityOut:
     me = service.person(db, session.user_id, at)
     found = []
     listed = items(db, me, at)
-    roots = {
-        m.id: m
-        for m in db.scalars(
-            select(Message).where(
-                Message.id.in_({row.thread_id for _, row in listed if row and row.thread_id})
-            )
-        )
-    }
     for item, row in listed:
         if row is not None:
-            item.title = title_of(box, roots[row.thread_id] if row.thread_id else row)
+            item.title = title_of(box, row)
             text = plain(body_of(box, row) or "", known)
             item.excerpt = text or ("Élément de Jini" if row.card_kind else "Fichier joint")
         found.append(item)

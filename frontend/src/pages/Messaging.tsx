@@ -66,8 +66,8 @@ export default function Messaging({
 }) {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [problem, setProblem] = useState<'signed-out' | 'error' | null>(null)
-  const [chosen, setChosen] = useState(() => currentPlace(display))
-  const [target, setTarget] = useState<string | null>(null)
+  const [chosen, setChosen] = useState(() => currentPlace(display).conversation)
+  const [target, setTarget] = useState(() => currentPlace(display).message)
   const [online, setOnline] = useState<ReadonlySet<string>>(new Set())
   const [open, setOpen] = useState<Window>(null)
   const [section, setSection] = useState<Section>('talks')
@@ -111,10 +111,10 @@ export default function Messaging({
     read(false).catch(refresh)
     loadPresence()
     const move = () => {
-      setTarget(null)
-      setTurn((n) => n + 1)
       const place = currentPlace(display)
-      setChosen(place)
+      setTarget(place.message)
+      setTurn((n) => n + 1)
+      setChosen(place.conversation)
       if (place.conversation && covered.current) setSection('talks')
     }
     // Notification touchée alors que la page est déjà ouverte.
@@ -161,15 +161,14 @@ export default function Messaging({
     [people],
   )
 
-  function choose(id: string | null, message: string | null = null, thread: string | null = null) {
+  function choose(id: string | null, message: string | null = null) {
     // Une entrée d'historique par conversation : « Retour » du téléphone revient à la liste.
-    if (id !== chosen.conversation || thread !== chosen.thread)
-      savePlace(display, { conversation: id, thread })
+    if (id !== chosen) savePlace(display, id)
     setTarget(message)
     // Les préférences occupent la place de la conversation.
     if (open === 'preferences') setOpen(null)
-    if (message || thread) setTurn((n) => n + 1)
-    setChosen({ conversation: id, thread })
+    if (message) setTurn((n) => n + 1)
+    setChosen(id)
     if (id && tiles) reveal(overview?.conversations.find((c) => c.id === id))
   }
 
@@ -219,7 +218,7 @@ export default function Messaging({
       </main>
     )
 
-  const line = overview.conversations.find((c) => c.id === chosen.conversation)
+  const line = overview.conversations.find((c) => c.id === chosen)
   const mine = people.get(overview.me)
   const shownPerson = card ? people.get(card) : undefined
   const teamsWaiting = overview.conversations.some(
@@ -401,7 +400,7 @@ export default function Messaging({
           {section === 'talks' && (
             <Talks
               overview={overview}
-              chosen={chosen.conversation}
+              chosen={chosen}
               people={people}
               nameOf={nameOf}
               online={online}
@@ -441,7 +440,7 @@ export default function Messaging({
               overview={overview}
               people={people}
               online={online}
-              chosen={chosen.conversation}
+              chosen={chosen}
               onChoose={choose}
               onBack={() => setTeamId(null)}
               onSettings={() => setOpen('team')}
@@ -471,8 +470,7 @@ export default function Messaging({
             online={online}
             typing={typingIn(line.id)}
             target={target}
-            root={chosen.thread}
-            onThread={(root, message) => choose(line.id, message, root)}
+            vault={account?.permissions.includes('vault.use') ?? false}
             tools={tools}
             onOpen={openNew}
             onBack={() => choose(null)}
@@ -482,7 +480,7 @@ export default function Messaging({
           <div className="thread-none">
             {display === 'full' && tools}
             <p>
-              {chosen.conversation
+              {chosen
                 ? "Cette conversation n'est pas ou plus accessible."
                 : 'Choisissez une conversation, ou écrivez à quelqu’un.'}
             </p>
@@ -539,7 +537,7 @@ export default function Messaging({
             titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
             onOpen={(hit) => {
               setOpen(null)
-              choose(hit.conversation_id, hit.message_id, hit.thread_id)
+              choose(hit.conversation_id, hit.message_id)
             }}
             onClose={() => setOpen(null)}
           />
@@ -550,7 +548,7 @@ export default function Messaging({
             titleOf={(id) => overview.conversations.find((c) => c.id === id)?.name ?? ''}
             onOpen={(hit) => {
               setOpen(null)
-              choose(hit.conversation_id, hit.message_id, hit.thread_id)
+              choose(hit.conversation_id, hit.message_id)
             }}
             onClose={() => setOpen(null)}
             onChanged={refresh}

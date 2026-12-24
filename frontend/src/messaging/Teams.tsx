@@ -5,7 +5,6 @@ import SearchBox from '../components/SearchBox'
 import { matches } from '../search'
 import type { Contact, Line, Overview, Team } from './api'
 import ChannelMenu from './ChannelMenu'
-import { unreadOf } from './names'
 import { PersonFace, TeamLogo } from './people'
 import { Unread } from './Talks'
 
@@ -89,7 +88,7 @@ export function TeamGrid({
       <ul className="team-grid">
         {shown.map((team) => {
           const channels = channelsOf(team)
-          const unread = channels.filter((c) => !c.hidden).reduce((sum, c) => sum + unreadOf(c), 0)
+          const unread = channels.filter((c) => !c.hidden).reduce((sum, c) => sum + c.unread, 0)
           return (
             <li key={team.id}>
               <button
@@ -166,7 +165,7 @@ export function TeamChannels({
         data-testid="channel"
       >
         <Icon name={line.private ? 'lock' : 'hash'} />
-        <span className={unreadOf(line) > 0 ? 'channel-name waiting' : 'channel-name'}>
+        <span className={line.unread > 0 ? 'channel-name waiting' : 'channel-name'}>
           {line.name}
         </span>
         {line.private && <small>privé</small>}

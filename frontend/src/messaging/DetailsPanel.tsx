@@ -12,13 +12,11 @@ import {
   type Line,
   type Overview,
 } from './api'
-import { formatWhen } from './dates'
 import CloseChannel from './CloseChannel'
 import { failureOf } from './failure'
 import ForMe from './ForMe'
 import { fullName, statusOf } from './names'
 import { PersonFace, PersonName } from './people'
-import { summary } from './mentions'
 
 /** Détails d'une conversation : mes réglages, les fils que je suis, les personnes. */
 export default function DetailsPanel({
@@ -29,8 +27,6 @@ export default function DetailsPanel({
   online,
   nameOf,
   onClose,
-  onThread,
-  onTopics,
   onLeft,
   onChanged,
 }: {
@@ -41,8 +37,6 @@ export default function DetailsPanel({
   online: ReadonlySet<string>
   nameOf: (id: string) => string
   onClose: () => void
-  onThread: (root: string) => void
-  onTopics: () => void
   onLeft: () => void
   onChanged: () => void
 }) {
@@ -100,32 +94,6 @@ export default function DetailsPanel({
           >
             Marquer comme non lue
           </button>
-
-          {line.kind === 'channel' && (
-            <button type="button" onClick={onTopics} data-testid="detail-topics">
-              Tous les sujets
-            </button>
-          )}
-
-          {detail.threads.length > 0 && (
-            <section>
-              <h3>Fils que je suis</h3>
-              <ul className="pinned-list">
-                {detail.threads.map((m) => (
-                  <li key={m.id}>
-                    <button type="button" onClick={() => onThread(m.id)} data-testid="my-thread">
-                      <strong>{nameOf(m.author_id)}</strong>{' '}
-                      <small>{m.thread && formatWhen(m.thread.last_at)}</small>
-                      {m.thread && m.thread.unread > 0 && (
-                        <span className="pill attente">Nouveau</span>
-                      )}
-                      <span>{summary(m, nameOf)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
 
           {detail.can_change && line.kind === 'group' && (
             <form

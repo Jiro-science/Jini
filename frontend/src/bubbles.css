@@ -1,0 +1,807 @@
+/* Discussion en bulles et barre d'écriture (ADR-0060) : mes messages à droite, en vert ; ceux des
+   autres à gauche. Les mêmes règles à deux, en groupe et dans un canal. */
+
+:root {
+  --discussion: #eef2f6;
+  --bulle-mienne: var(--ok-doux);
+  --ombre-bulle: 0 1px 1px rgb(22 38 59 / 12%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --discussion: #090e16;
+    --bulle-mienne: #16402e;
+    --ombre-bulle: none;
+  }
+}
+
+.thread,
+.messaging:not([data-display='panel']) .thread {
+  background: var(--discussion);
+}
+
+.thread-head,
+.thread-tabs,
+.thread-tab {
+  background: var(--surface);
+}
+
+.thread-messages {
+  container-type: inline-size;
+}
+
+.thread-day {
+  display: flex;
+  justify-content: center;
+  margin: 0.9rem 0 0.6rem;
+}
+
+.thread-day > span {
+  padding: 0.2rem 0.8rem;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  box-shadow: var(--ombre-bulle);
+  color: var(--discret);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.message {
+  position: relative;
+  display: flex;
+  margin-top: 3px;
+}
+
+.message.first {
+  margin-top: 0.7rem;
+}
+
+.message.mien {
+  justify-content: flex-end;
+}
+
+.message.reacted {
+  margin-bottom: 1.35rem;
+}
+
+.message.highlighted {
+  border-radius: var(--rayon);
+  animation: found 2.4s ease-out;
+}
+
+@keyframes found {
+  0%,
+  50% {
+    background: var(--attente-doux);
+  }
+}
+
+.bubble {
+  /* Place réservée à l'heure et à ses marques, au bout de la dernière ligne. */
+  --clock: 2.9rem;
+  --ticks: 0rem;
+  --fixed: 0rem;
+  --pinned: 0rem;
+  --kept: 0rem;
+
+  position: relative;
+  min-width: 5rem;
+  max-width: min(65%, 640px);
+  padding: 0.4rem 0.75rem 0.45rem;
+  border-radius: 0.9rem;
+  background: var(--surface);
+  box-shadow: var(--ombre-bulle);
+}
+
+.mien > .bubble {
+  background: var(--bulle-mienne);
+}
+
+.autre.first > .bubble {
+  border-top-left-radius: 0.2rem;
+}
+
+.mien.first > .bubble {
+  border-top-right-radius: 0.2rem;
+}
+
+/* Téléphone, panneau à côté et fenêtre à part : la bulle prend plus de place. */
+@container (max-width: 32rem) {
+  .bubble {
+    max-width: 84%;
+  }
+}
+
+.message-author {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.message-author .person-name:not(.button, .nav-link) {
+  color: var(--hue);
+}
+
+.bubble > .pill {
+  margin: 0.1rem 0 0.2rem;
+}
+
+.message-title {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.message-forwarded {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--discret);
+}
+
+/* L'heure, dans la bulle, en bas à droite. */
+.message-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  margin: 0.1rem 0 0;
+  color: var(--discret);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.message-foot .icon {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+}
+
+.message-mark.new {
+  animation: pop var(--doux);
+}
+
+.message-seen[data-seen='true'] {
+  color: var(--primaire);
+}
+
+.message-foot.tucked {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.4rem;
+}
+
+.bubble:has(> .tucked) .message-text > p:last-child::after {
+  display: inline-block;
+  width: calc(var(--clock) + var(--ticks) + var(--fixed) + var(--pinned) + var(--kept));
+  height: 1px;
+  content: '';
+}
+
+.bubble:has(.message-seen) {
+  --ticks: 1.3rem;
+}
+
+.bubble:has(.message-edited) {
+  --fixed: 3rem;
+}
+
+.bubble:has(.message-mark .icon-pin) {
+  --pinned: 1.3rem;
+}
+
+.bubble:has(.message-mark .icon-bookmark) {
+  --kept: 1.3rem;
+}
+
+/* Une liste ou une citation à la fin : l'heure passe dessous. */
+.bubble:has(.message-text > :not(p):last-child) > .tucked {
+  position: static;
+}
+
+.message-reply:not(.button, .nav-link) {
+  display: block;
+  width: 100%;
+  margin: 0.15rem 0 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border: 0;
+  border-left: 3px solid var(--primaire);
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--primaire) 11%, transparent);
+  font-size: 0.9rem;
+  font-weight: 400;
+  text-align: left;
+}
+
+.message-reply strong {
+  display: block;
+  color: var(--primaire-fonce);
+}
+
+.message-reply span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--discret);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* Sur le vert, un gris un peu plus soutenu reste lisible. */
+.mien .message-reply span,
+.mien .message-foot {
+  color: color-mix(in srgb, var(--texte) 25%, var(--discret));
+}
+
+.mien .message-seen[data-seen='true'] {
+  color: var(--primaire-fonce);
+}
+
+.message-card {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  max-width: 28rem;
+  margin: 0.2rem 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--texte);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.message-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.2rem 0;
+}
+
+.bubble .poll {
+  margin: 0.2rem 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.bubble:has(> .poll) {
+  width: 34rem;
+}
+
+/* Réactions : une pastille posée sur le bord bas de la bulle. */
+.reactions {
+  position: absolute;
+  bottom: -1.2rem;
+  left: 0.6rem;
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mien .reactions {
+  right: 0.6rem;
+  left: auto;
+}
+
+.reaction:not(.button, .nav-link) {
+  min-width: 2.6rem;
+  min-height: 1.6rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  border: 1px solid var(--ligne);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.85rem;
+  line-height: 1.4rem;
+}
+
+.reaction:not(.button, .nav-link)[aria-pressed='true'] {
+  border-color: var(--primaire);
+}
+
+/* Bandeau : une information générale, sur toute la largeur. */
+.message.bandeau {
+  margin-block: 0.7rem;
+}
+
+.message.bandeau.reacted {
+  margin-bottom: 1.6rem;
+}
+
+.bandeau > .bubble {
+  width: 100%;
+  max-width: none;
+  padding: 0.7rem 0.9rem 0.6rem 2.9rem;
+  border-left: 4px solid var(--attente);
+  background: var(--attente-doux);
+}
+
+.bandeau > .bubble > .icon {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.8rem;
+  color: var(--attente);
+}
+
+.bandeau .message-foot,
+.bandeau .message-foot.tucked {
+  position: static;
+  justify-content: flex-start;
+  color: color-mix(in srgb, var(--texte) 40%, var(--discret));
+}
+
+.bandeau .bubble .message-text > p:last-child::after {
+  content: none;
+}
+
+.banner-line:not(.button, .nav-link) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.35rem 1rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--attente-doux);
+  color: var(--texte);
+  text-align: left;
+}
+
+.banner-line > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner-line .icon {
+  flex: none;
+  color: var(--attente);
+}
+
+.banner-line .icon-chevron {
+  width: 1rem;
+  height: 1rem;
+}
+
+.banner-full h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.banner-full h2 .icon {
+  color: var(--attente);
+}
+
+/* Au doigt, un appui long ouvre les actions au lieu de choisir du texte. */
+.message-tools {
+  display: flex;
+  flex: none;
+}
+
+@media (pointer: coarse) {
+  .message {
+    touch-action: pan-y pinch-zoom;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+/* Sans souris, les boutons restent pour le clavier et le lecteur d'écran. */
+.message-tools:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.message-tools:focus-within {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: calc(100% - 0.4rem);
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+}
+
+.message-tools .icon-button:not(.button, .nav-link) {
+  min-width: 2.25rem;
+  height: 2.25rem;
+}
+
+.message-tools .pointer-only:not(.button, .nav-link) {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .message-tools,
+  .message-tools:not(:focus-within) {
+    position: absolute;
+    z-index: 1;
+    bottom: calc(100% - 0.4rem);
+    left: 0.3rem;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    border: 1px solid var(--ligne);
+    border-radius: var(--rayon);
+    background: var(--surface);
+    clip-path: none;
+    opacity: 0;
+  }
+
+  .mien .message-tools {
+    right: 0.3rem;
+    left: auto;
+  }
+
+  .message-tools .pointer-only:not(.button, .nav-link) {
+    display: inline-flex;
+  }
+
+  .message:hover .message-tools,
+  .message-tools:focus-within {
+    opacity: 1;
+  }
+}
+
+.thread-seen {
+  margin: 0.25rem 0.2rem 0;
+  color: var(--discret);
+  font-size: 0.82rem;
+  text-align: right;
+}
+
+/* Barre d'écriture : au repos, une bulle et un bouton rond. */
+.composer {
+  position: relative;
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.3rem 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+}
+
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.composer-field {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  min-width: 0;
+  padding-right: 0.4rem;
+  border: 1px solid var(--bord-champ);
+  border-radius: 1.5rem;
+  background: var(--surface);
+}
+
+.composer-field:focus-within {
+  border-color: var(--primaire);
+  box-shadow: 0 0 0 1px var(--primaire);
+}
+
+.composer-field .icon-button:not(.button, .nav-link) {
+  min-width: 2.5rem;
+  height: 2.9rem;
+}
+
+/* Champ qui montre la mise en forme ; les mêmes règles qu'un message (.message-text). */
+.editor {
+  min-height: 2.9rem;
+  /* Cinq lignes, puis il défile. */
+  max-height: 9rem;
+  overflow-y: auto;
+  padding: 0.7rem 1rem;
+  outline: 0;
+  white-space: pre-wrap;
+}
+
+.composer-field .editor {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem 0.3rem 0.7rem 1.1rem;
+}
+
+.composer-field .format-bar {
+  flex: 1 0 100%;
+  margin-right: -0.4rem;
+}
+
+.format-bar button:not(.button, .nav-link)[aria-pressed='true'] {
+  background: var(--actif);
+  color: var(--sur-actif);
+}
+
+.composer-send:not(.button, .nav-link) {
+  display: grid;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primaire);
+  color: var(--sur-primaire);
+  opacity: 1;
+  place-items: center;
+}
+
+.composer-send:not(.button, .nav-link):hover:enabled {
+  background: var(--primaire-fonce);
+}
+
+.composer-pills {
+  display: flex;
+  gap: 0.45rem;
+  margin-inline: -0.6rem;
+  padding: 0.1rem 0.6rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.composer-pills button:not(.button, .nav-link) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.4rem;
+  margin: 0;
+  padding: 0.2rem 0.85rem;
+  border: 1px solid var(--ligne);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--texte);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.composer-pills button:not(.button, .nav-link):hover {
+  border-color: var(--primaire);
+}
+
+.composer-pills button:not(.button, .nav-link)[aria-pressed='true'] {
+  border-color: var(--primaire);
+  background: var(--actif);
+  color: var(--sur-actif);
+}
+
+.composer-pills .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.composer-pills .priority-button.important:not(.button, .nav-link) {
+  border-color: var(--attente);
+  background: var(--attente-doux);
+  color: var(--attente);
+}
+
+.composer-pills .priority-button.urgent:not(.button, .nav-link) {
+  border-color: var(--ko);
+  background: var(--ko-doux);
+  color: var(--ko);
+}
+
+/* Les menus s'ouvrent dans la ligne des pastilles, sans en prendre l'allure. */
+.composer-pills .choice-menu button:not(.button, .nav-link) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-color: transparent;
+  border-radius: var(--rayon);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.composer-context {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.3rem 0.35rem 0.6rem;
+  border-radius: 0.9rem;
+  background: var(--surface);
+  box-shadow: var(--ombre-bulle);
+}
+
+.composer-context .message-reply:not(.button, .nav-link) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.composer-files li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: 0.8rem;
+  border-radius: var(--rayon);
+  background: var(--surface);
+  font-size: 0.9rem;
+}
+
+.composer-files li[role='status'] {
+  padding: 0.6rem 0.8rem;
+}
+
+.composer-files span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-failure,
+.composer-planned {
+  margin: 0;
+  padding: 0 0.6rem;
+}
+
+.composer-planned {
+  color: var(--ok);
+}
+
+.thread[data-drop]::after {
+  position: absolute;
+  z-index: 6;
+  inset: 0.6rem;
+  display: grid;
+  border: 2px dashed var(--primaire);
+  border-radius: var(--rayon-panneau);
+  background: color-mix(in srgb, var(--primaire-doux) 88%, transparent);
+  color: var(--primaire-fonce);
+  content: 'Déposez le fichier ici';
+  font-weight: 600;
+  place-items: center;
+  pointer-events: none;
+}
+
+@media (min-width: 60rem) {
+  .messaging:not([data-display='panel']) .thread {
+    position: relative;
+  }
+
+  .messaging:not([data-display='panel']) .composer {
+    padding-inline: 1rem;
+  }
+}
+
+/* Le trombone. */
+.subject.round {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hue) 15%, transparent);
+  color: var(--hue);
+}
+
+.choice-menu button .subject .icon {
+  color: inherit;
+}
+
+.choice-menu button:has(> .subject.round):not(.button, .nav-link) {
+  align-items: center;
+}
+
+.attach-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem 0.3rem;
+  margin: 0.6rem 0;
+}
+
+.attach-choices button:not(.button, .nav-link) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 0.4rem 0.1rem;
+  border-color: transparent;
+  background: none;
+  color: var(--texte);
+  text-align: center;
+}
+
+.attach-choices .subject {
+  width: 4rem;
+  height: 4rem;
+  margin-bottom: 0.5rem;
+}
+
+.attach-choices .subject .icon {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+
+.attach-choices strong {
+  font-weight: 500;
+}
+
+.attach-choices small {
+  color: var(--discret);
+  font-weight: 400;
+}
+
+.attach-cancel:not(.button, .nav-link) {
+  width: 100%;
+  min-height: 2.9rem;
+  margin: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--discret);
+  font-weight: 600;
+}
+
+.vault-choice {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 45dvh;
+  margin: 0.8rem 0;
+  overflow-y: auto;
+}
+
+.form label.vault-option:not(.check, .file-drop) {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  cursor: pointer;
+}
+
+.form label.vault-option:has(:checked) {
+  border-color: var(--primaire);
+  background: var(--primaire-doux);
+}
+
+.vault-option input {
+  flex: none;
+  width: auto;
+}
+
+.vault-option :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* Densité compacte. */
+.messaging[data-density='compact'] .message.first {
+  margin-top: 0.35rem;
+}
+
+.messaging[data-density='compact'] .bubble {
+  padding-block: 0.2rem 0.25rem;
+}
+
+.messaging[data-density='compact'] .message-foot.tucked {
+  bottom: 0.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message.highlighted {
+    background: var(--attente-doux);
+    animation: none;
+  }
+}

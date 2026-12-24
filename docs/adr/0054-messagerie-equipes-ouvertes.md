@@ -23,7 +23,7 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
 | Mentions de tous | @tous dans un groupe ; @canal et @équipe dans un canal. Réservées aux propriétaires dans Toute l'entreprise et les équipes de pôle ; réglables dans une équipe commune. |
 | Notifications | Par conversation : tout, mentions et réponses, ou rien. Un canal se masque pour soi. |
 | Activité | Un fil sur **30 jours**, déduit, séparé de la cloche de Jini. |
-| Canaux mixtes | Une discussion, et des **sujets avec titre** en carte. Les réponses restent sous leur message, repliées. Remplace les publications de l'étape F3 (porteur, 23/12/2026). |
+| Canaux mixtes | Une discussion, et des **sujets avec titre** en carte. Les réponses restent sous leur message, repliées. Remplace les publications de l'étape F3 (porteur, 23/12/2026). **Remplacé par les canaux simples de l'ADR-0060.** |
 | Affichages | Plein écran, panneau ou fenêtre à part ; le choix reste sur l'appareil. |
 
 ## Choix faits à l'étape F0 (#207)
@@ -112,6 +112,8 @@ Après les étapes A à E, le porteur a comparé la messagerie à Teams. Il manq
   la citation.
 
 ## Choix faits à l'étape F5 (#222, 23/12/2026)
+
+> Présentation remplacée par l'ADR-0060 (24/12/2026).
 
 - **Un sujet est un message avec un titre**, pas un nouvel objet : ses réponses restent un fil au sens de
   l'ADR-0053, sans règle de lecture propre.

@@ -10,7 +10,6 @@ const ITEMS = Array.from({ length: 30 }, (_, index) => ({
   by: OTHER,
   conversation_id: TEAM,
   message_id: null,
-  thread_id: null,
   excerpt: null,
   reaction: null,
   team_id: TEAM,

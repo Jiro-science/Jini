@@ -7,8 +7,8 @@ from datetime import datetime
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from jini.messaging import push, service, threads
-from jini.messaging.access import FORMER, headed, names, title_of
+from jini.messaging import push, service
+from jini.messaging.access import FORMER, names
 from jini.messaging.cipher import Cipher
 from jini.messaging.models import Mention, Message
 
@@ -24,10 +24,19 @@ class Notice:
     preview: str
 
 
-def mention(db: Session, seen: service.Seen, row: Message, body: str, at: datetime) -> None:
+def mention(
+    db: Session,
+    seen: service.Seen,
+    row: Message,
+    body: str,
+    at: datetime,
+    *,
+    everyone: bool = False,
+) -> None:
     """Seuls les lecteurs sont mentionnés : une mention ne révèle rien à un tiers. Le droit de
-    prévenir tout le monde se vérifie avant (`service.may_call`)."""
-    named, called = service.mentioned(body), service.calls(body)
+    prévenir tout le monde se vérifie avant (`service.may_call`). `everyone` : un bandeau prévient
+    comme une mention de tous."""
+    named, called = service.mentioned(body), everyone or bool(service.calls(body))
     if not named and not called:
         return
     readers = service.readers(db, seen.row.id, at)
@@ -50,23 +59,17 @@ def mention(db: Session, seen: service.Seen, row: Message, body: str, at: dateti
 
 def announce(db: Session, box: Cipher, seen: service.Seen, row: Message, body: str) -> Notice:
     """Lu par son auteur, annoncé aux pages ouvertes ; la notification part après la validation."""
-    where = {}
-    if row.thread_id is None:
-        service.set_state(db, seen.row.id, row.author_id, read_until=row.seq, unread=False)
-    else:
-        threads.mark_read(db, row.author_id, row.thread_id, row.seq)
-        where = {"thread": str(row.thread_id)}
-    service.announce(db, "message", seen.row.id, by=row.author_id, **where)
+    service.set_state(db, seen.row.id, row.author_id, read_until=row.seq, unread=False)
+    service.announce(db, "message", seen.row.id, by=row.author_id)
     db.flush()
     known = names(db)
     author = known.get(row.author_id, FORMER)
     # Un groupe sans nom : le même titre part à tous, donc sans prénoms.
     title = author if seen.row.kind == "direct" else f"{author} · {seen.row.name or 'Groupe'}"
+    if row.banner:
+        title = f"Bandeau · {title}"
     if row.priority in PRIORITY_LABELS:
         title = f"{PRIORITY_LABELS[row.priority]} · {title}"
     # Une carte ne montre rien de la fiche : la notification part à des droits différents.
     empty = "Élément de Jini partagé" if row.card_kind else "Fichier joint"
-    # Le sujet, ou celui sous lequel on répond.
-    topic = row if row.thread_id is None else db.get(Message, row.thread_id)
-    subject = title_of(box, topic) if topic else None
-    return Notice(row.id, title, push.plain(headed(subject, body or empty), known))
+    return Notice(row.id, title, push.plain(body or empty, known))

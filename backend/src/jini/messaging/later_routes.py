@@ -39,8 +39,8 @@ from jini.messaging.routes import (
     Hit,
     Priority,
     _excerpt,
-    _root,
     clean_text,
+    plain_discussion,
     send_limit,
 )
 from jini.policies import messaging as policy
@@ -70,7 +70,6 @@ class RemindIn(BaseModel):
 class ScheduledOut(BaseModel):
     id: uuid.UUID
     conversation_id: uuid.UUID
-    thread_id: uuid.UUID | None
     body: str
     priority: Priority
     send_at: datetime
@@ -105,7 +104,6 @@ def _out(request: Request, row: ScheduledMessage) -> ScheduledOut:
     return ScheduledOut(
         id=row.id,
         conversation_id=row.conversation_id,
-        thread_id=row.thread_id,
         body=later.text_of(cipher(request), row),
         priority=row.priority,  # type: ignore[arg-type]
         send_at=row.send_at,
@@ -137,9 +135,9 @@ def schedule(
     seen = conversation(db, me, conversation_id)
     seen = writable(db, me, seen, at)
     body = _text(data.body)
+    plain_discussion(data.thread_id, "")
     check(service.may_call(me, seen, body))
     _moment(data.send_at, at)
-    root = _root(db, me, seen, data.thread_id) if data.thread_id else None
     # Un seul compte à la fois par personne : deux envois simultanés ne dépassent pas la limite.
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"scheduled:{me.id}"))))
     if len(later.planned_by(db, me.id)) >= MAX_WAITING:
@@ -149,7 +147,6 @@ def schedule(
         id=identifier,
         conversation_id=seen.row.id,
         author_id=me.id,
-        thread_id=root.id if root else None,
         body=box.encrypt(body.encode(), identifier),
         priority=data.priority,
         send_at=data.send_at,
@@ -175,7 +172,6 @@ def upcoming(request: Request, session: Reader, db: DB) -> LaterOut:
                 message=Hit(
                     conversation_id=m.conversation_id,
                     message_id=m.id,
-                    thread_id=m.thread_id,
                     author_id=m.author_id,
                     title=title_of(box, m),
                     excerpt=_excerpt(push.plain(body_of(box, m) or "", known))

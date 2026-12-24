@@ -47,8 +47,6 @@ from jini.messaging import (
     push,
     service,
     tabs,
-    threads,
-    topics,
 )
 from jini.messaging.access import (
     DB,
@@ -70,7 +68,6 @@ from jini.messaging.access import (
     refused,
     reveal,
     reveal_title,
-    seal_title,
     settled,
     title_of,
     writable,
@@ -101,15 +98,9 @@ router = APIRouter(prefix="/messaging", tags=["messaging"])
 
 MAX_BODY = 4000
 MAX_FILES = 10
-# Réponses montrées sous un message de canal, avant de demander les autres.
-REPLIES = 3
 PAGE = 50
-# Fils suivis montrés dans les détails d'un canal.
-FOLLOWED = 20
 EXCERPT = 140
 MAX_TITLE = 120
-# Photos montrées à côté du nombre de réponses.
-REPLIERS = 3
 # Recherche : messages les plus récents parcourus, et résultats rendus.
 SEARCHED, FOUND = 20_000, 50
 IMAGES = {FileKind.JPEG, FileKind.PNG}
@@ -205,8 +196,6 @@ class ConversationLine(BaseModel):
     last: LastMessage | None
     unread: int
     mentions: int
-    # Fils suivis qui ont une nouveauté (canal).
-    threads_unread: int
     marked_unread: bool
     pinned: bool
     # Canal : privé, fermé (lui-même ou son équipe), masqué pour soi.
@@ -299,19 +288,11 @@ class ReplyOut(BaseModel):
     excerpt: str | None
 
 
-class ThreadOut(BaseModel):
-    replies: int
-    unread: int
-    last_at: datetime
-    # Les dernières personnes qui ont répondu.
-    people: list[uuid.UUID]
-
-
 class MessageOut(BaseModel):
     id: uuid.UUID
     seq: int
     author_id: uuid.UUID
-    # Sujet d'un canal.
+    # Ancien sujet d'un canal (avant l'ADR-0060).
     title: str | None
     body: str | None
     deleted: bool
@@ -327,17 +308,12 @@ class MessageOut(BaseModel):
     forwarded_author: uuid.UUID | None
     saved: bool
     poll: polls.PollOut | None
-    # Fil auquel appartient la réponse ; ou fil ouvert sous ce message.
-    thread_id: uuid.UUID | None
-    thread: ThreadOut | None
+    # Information générale, montrée sur toute la largeur.
+    banner: bool
 
 
 class MessagePage(BaseModel):
     messages: list[MessageOut]
-    # Canal : les dernières réponses à chaque message de la page.
-    replies: list[MessageOut] = []
-    # Canal : lignes de rappel dont la place est dans la page.
-    notices: list[topics.ReplyNotice] = []
     has_older: bool
     has_newer: bool
 
@@ -369,10 +345,10 @@ class ConversationOut(BaseModel):
     # Mentions de tous permises ici à cette personne.
     calls: list[Literal["all", "channel", "team"]]
     pinned: list[MessageOut]
-    # Fils que la personne suit : les nouveautés d'abord.
-    threads: list[MessageOut]
-    # Sujets actifs depuis 30 jours, le plus récent d'abord.
-    topics: list[topics.TopicOut]
+    # Bandeau affiché en haut, et ce que la personne peut en faire.
+    banner: MessageOut | None
+    can_banner: bool
+    can_remove_banner: bool
     # Canal d'un pôle : le pôle, et les onglets de Jini ouverts à cette personne.
     department_id: uuid.UUID | None
     tabs: list[tabs.Tab]
@@ -393,7 +369,6 @@ class PresenceOut(BaseModel):
 class Hit(BaseModel):
     conversation_id: uuid.UUID
     message_id: uuid.UUID
-    thread_id: uuid.UUID | None
     author_id: uuid.UUID
     title: str | None
     excerpt: str
@@ -438,17 +413,18 @@ class PersonIn(BaseModel):
 
 
 class MessageIn(BaseModel):
-    title: Title = ""
     body: str = Field(default="", max_length=MAX_BODY)
     reply_to: uuid.UUID | None = None
     attachments: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_FILES)
     priority: Priority = "normal"
     card: cards.CardIn | None = None
+    # Refusés depuis l'ADR-0060 : une page restée ouverte le lit, au lieu de perdre son texte.
+    title: Title = ""
     thread_id: uuid.UUID | None = None
 
 
 class EditIn(BaseModel):
-    # Absent : le titre ne change pas ; vide : il est retiré.
+    # Ancien sujet. Absent : son titre ne change pas ; vide : il est retiré.
     title: Title | None = None
     body: str = Field(min_length=1, max_length=MAX_BODY)
 
@@ -464,7 +440,6 @@ class PinIn(BaseModel):
 
 class ReadIn(BaseModel):
     seq: Seq
-    thread_id: uuid.UUID | None = None
 
 
 class StateIn(BaseModel):
@@ -568,6 +543,11 @@ def _statuses(db: Session, box: Cipher, at: datetime) -> dict[uuid.UUID, StatusO
     return found
 
 
+def cited_by(row: Message) -> uuid.UUID | None:
+    """Le message auquel il répond. Une ancienne réponse rangée cite celui qui la portait."""
+    return row.reply_to or row.thread_id
+
+
 def messages_out(
     request: Request,
     db: Session,
@@ -588,8 +568,6 @@ def messages_out(
             )
         )
     }
-    opened = threads.summaries(db, session.user_id, [r.id for r in rows if r.thread_id is None])
-    said = threads.repliers(db, list(opened), REPLIERS)
     asked = polls.polls_of(db, box, ids, now(request))
     saved = set(
         db.scalars(
@@ -618,12 +596,12 @@ def messages_out(
     cited = {
         m.id: m
         for m in db.scalars(
-            select(Message).where(Message.id.in_([r.reply_to for r in rows if r.reply_to]))
+            select(Message).where(Message.id.in_([cited_by(r) for r in rows if cited_by(r)]))
         )
     }
 
     def reply(row: Message) -> ReplyOut | None:
-        source = cited.get(row.reply_to) if row.reply_to and row.deleted_at is None else None
+        source = cited.get(cited_by(row)) if row.deleted_at is None else None  # type: ignore[arg-type]
         if source is None:
             return None
         # Citation d'un message d'avant l'arrivée de la personne : son texte reste caché.
@@ -658,12 +636,7 @@ def messages_out(
             else None,
             saved=row.id in saved,
             poll=asked.get(row.id),
-            thread_id=row.thread_id,
-            thread=ThreadOut(
-                replies=t.replies, unread=t.unread, last_at=t.last_at, people=said.get(row.id, [])
-            )
-            if (t := opened.get(row.id))
-            else None,
+            banner=row.banner is not None and row.deleted_at is None,
         )
         for row in rows
     ]
@@ -695,8 +668,6 @@ def _unread(
             Message.seq > ConversationState.read_until,
             Message.author_id != me,
             Message.deleted_at.is_(None),
-            # Un fil a ses propres non lus (`threads.unread`).
-            Message.thread_id.is_(None),
         )
         .group_by(Message.conversation_id)
     )
@@ -814,7 +785,7 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
     last: dict[uuid.UUID, Message] = {}
     newest = (
         select(func.max(Message.seq))
-        .where(Message.conversation_id.in_(ids), Message.thread_id.is_(None))
+        .where(Message.conversation_id.in_(ids))
         .group_by(Message.conversation_id)
     )
     for m in db.scalars(select(Message).where(Message.seq.in_(newest))):
@@ -828,10 +799,6 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
         )
     )
     unread, called = _unread(db, me.id, ids)
-    in_threads: dict[uuid.UUID, int] = {}
-    for thread in threads.unread(db, me.id, ids):
-        in_threads[thread.conversation] = in_threads.get(thread.conversation, 0) + 1
-        called[thread.conversation] = called.get(thread.conversation, 0) + thread.mentions
 
     unnamed = {uid for s in seen if s.row.name is None for uid in s.rule.participants}
     given = service.given_names(db, unnamed)
@@ -870,7 +837,6 @@ def overview(request: Request, session: Reader, db: DB) -> Overview:
                 last=last_of(s.row),
                 unread=unread.get(s.row.id, 0),
                 mentions=called.get(s.row.id, 0),
-                threads_unread=in_threads.get(s.row.id, 0),
                 marked_unread=state.unread,
                 pinned=state.pinned,
                 private=s.row.kind == "private",
@@ -969,10 +935,6 @@ def unread_count(request: Request, session: Reader, db: DB) -> UnreadOut:
     ids = [s.row.id for s in seen]
     unread, called = _unread(db, me.id, ids)
     waiting, mentioned = set(unread), set(called)
-    for thread in threads.unread(db, me.id, ids):
-        waiting.add(thread.conversation)
-        if thread.mentions:
-            mentioned.add(thread.conversation)
     return UnreadOut(
         conversations=sum(
             1
@@ -1185,11 +1147,15 @@ def detail(
         .order_by(Message.pinned_at.desc())
         .limit(PAGE)
     ).all()
-    followed: list[MessageOut] = []
-    if channel:
-        order = [t.root for t in threads.followed(db, me.id, seen.row.id, FOLLOWED)]
-        roots = {m.id: m for m in db.scalars(select(Message).where(Message.id.in_(order)))}
-        followed = messages_out(request, db, session, [roots[i] for i in order], seen.hidden_until)
+    banner = db.scalar(
+        select(Message).where(
+            Message.conversation_id == seen.row.id,
+            Message.banner == "shown",
+            Message.pinned_at.is_not(None),
+            Message.deleted_at.is_(None),
+            Message.seq > seen.hidden_until,
+        )
+    )
     read_until: list[ReadUntil] = []
     if not channel and _receipts_on(db, me.id):
         silent = set(
@@ -1219,12 +1185,13 @@ def detail(
         owners=sorted(seen.rule.owners),
         calls=[word for word in policy.CALLS if policy.may_call(me, seen.rule, word).allowed],  # type: ignore[misc]
         pinned=messages_out(request, db, session, pinned, seen.hidden_until),
-        threads=followed,
-        topics=topics.topics(
-            db, cipher(request), me.id, seen, topics.ACTIVE, at - policy.TOPIC_ACTIVE
-        )[0]
-        if channel
-        else [],
+        banner=messages_out(request, db, session, [banner], seen.hidden_until)[0]
+        if banner
+        else None,
+        can_banner=write.allowed and policy.may_banner(me, seen.rule).allowed,
+        can_remove_banner=banner is not None
+        and write.allowed
+        and policy.may_remove_banner(me, seen.rule, author=banner.author_id).allowed,
         department_id=department,
         tabs=tabs.tabs_of(db, session, department, at),
         read_until=read_until,
@@ -1263,9 +1230,6 @@ def mark_read(
 ) -> Done:
     me = service.person(db, session.user_id, now(request))
     seen = conversation(db, me, conversation_id)
-    if data.thread_id is not None:
-        threads.mark_read(db, me.id, _root(db, me, seen, data.thread_id).id, data.seq)
-        return Done()
     until = min(data.seq, service.last_seq(db, seen.row.id))
     service.set_state(db, seen.row.id, me.id, read_until=until, unread=False)
     if not seen.rule.is_channel and _receipts_on(db, me.id):
@@ -1275,7 +1239,7 @@ def mark_read(
 
 @router.post("/read", response_model=Done)
 def mark_all_read(request: Request, session: Writer, db: DB) -> Done:
-    """« Tout marquer comme lu » : mes conversations et les fils que je suis, rien d'autre."""
+    """« Tout marquer comme lu » : mes conversations, rien d'autre."""
     me = service.person(db, session.user_id, now(request))
     seen = service.visible_conversations(db, me)
     states = service.states(db, me.id, seen)
@@ -1289,8 +1253,6 @@ def mark_all_read(request: Request, session: Writer, db: DB) -> Done:
         service.set_state(db, one.row.id, me.id, read_until=until, unread=False)
         if receipts and not one.rule.is_channel:
             service.announce(db, "read", one.row.id, by=me.id)
-    for thread in threads.unread(db, me.id, ids):
-        threads.mark_read(db, me.id, thread.root, 2**63 - 1)
     return Done()
 
 
@@ -1323,23 +1285,16 @@ def messages(
     before: Seq | None = None,
     after: Seq | None = None,
     around: uuid.UUID | None = None,
-    thread: uuid.UUID | None = None,
 ) -> MessagePage:
-    """Les plus récents ; ou ceux d'avant, d'après, ou autour d'un message. `thread` : un fil, son
-    premier message compris ; sinon la conversation sans ses fils."""
+    """Les plus récents ; ou ceux d'avant, d'après, ou autour d'un message."""
     me = service.person(db, session.user_id, now(request))
     seen = conversation(db, me, conversation_id)
-    if thread is None:
-        part: ColumnElement[bool] = Message.thread_id.is_(None)
-    else:
-        root = _root(db, me, seen, thread)
-        part = or_(Message.id == root.id, Message.thread_id == root.id)
     base = select(Message).where(
-        Message.conversation_id == seen.row.id, Message.seq > seen.hidden_until, part
+        Message.conversation_id == seen.row.id, Message.seq > seen.hidden_until
     )
     if around is not None:
         target, _ = message(db, me, around)
-        if target.conversation_id != seen.row.id or thread not in (target.thread_id, target.id):
+        if target.conversation_id != seen.row.id:
             raise refused(404, "message_not_found", "Message introuvable.")
         older = db.scalars(
             base.where(Message.seq <= target.seq).order_by(Message.seq.desc()).limit(PAGE // 2)
@@ -1354,42 +1309,29 @@ def messages(
         older_only = base.where(Message.seq < before) if before is not None else base
         rows = list(reversed(db.scalars(older_only.order_by(Message.seq.desc()).limit(PAGE)).all()))
 
-    def exists(condition: object) -> bool:
-        return db.scalar(base.where(condition).limit(1)) is not None  # type: ignore[arg-type]
+    def exists(condition: ColumnElement[bool]) -> bool:
+        return db.scalar(base.where(condition).limit(1)) is not None
 
-    replies = (
-        threads.latest(db, [r.id for r in rows], REPLIES, seen.hidden_until)
-        if thread is None and seen.rule.is_channel
-        else []
-    )
     has_older = bool(rows) and exists(Message.seq < rows[0].seq)
     has_newer = bool(rows) and exists(Message.seq > rows[-1].seq)
-    notices = []
-    if thread is None and seen.rule.is_channel:
-        # Pages bout à bout : chaque ligne de rappel est dans une seule.
-        start = rows[0].seq if has_older else 0
-        end = rows[-1].seq if has_newer else None
-        if around is None and after is not None:
-            start = after
-        elif around is None and before is not None:
-            end = before
-        notices = topics.notices(db, cipher(request), seen, start, end)
     return MessagePage(
         messages=messages_out(request, db, session, rows, seen.hidden_until),
-        replies=messages_out(request, db, session, replies, seen.hidden_until),
-        notices=notices,
         has_older=has_older,
         has_newer=has_newer,
     )
 
 
-def _root(db: Session, me: policy.Person, seen: service.Seen, message_id: uuid.UUID) -> Message:
-    """Premier message d'un fil de cette conversation ; une réponse n'ouvre pas de second fil."""
-    check(policy.may_open_thread(seen.rule))
-    row, _ = message(db, me, message_id)
-    if row.conversation_id != seen.row.id or row.thread_id is not None:
-        raise refused(404, "message_not_found", "Message introuvable.")
-    return row
+BANNER_TOO_LONG = f"{policy.BANNER_LENGTH} caractères au plus pour un bandeau."
+
+
+def plain_discussion(thread_id: uuid.UUID | None, title: str) -> None:
+    """Un canal est une discussion simple (ADR-0060) : ni réponse rangée, ni sujet avec titre."""
+    if thread_id is not None:
+        raise refused(
+            422, "threads_closed", "On répond maintenant en citant le message. Rechargez la page."
+        )
+    if title:
+        raise refused(422, "titles_closed", "Les messages n'ont plus de titre. Rechargez la page.")
 
 
 @router.post(
@@ -1415,16 +1357,11 @@ def send(
     wanted = list(dict.fromkeys(data.attachments))
     if not body and not wanted and data.card is None:
         raise refused(422, "message_empty", "Écrivez un message ou joignez un fichier.")
+    plain_discussion(data.thread_id, data.title)
     check(service.may_call(me, seen, body))
-    root = _root(db, me, seen, data.thread_id) if data.thread_id else None
-    if data.title:
-        check(policy.may_have_title(seen.rule, reply=root is not None))
     if data.reply_to is not None:
         cited, _ = message(db, me, data.reply_to)
-        elsewhere = cited.conversation_id != seen.row.id or (
-            cited.thread_id != data.thread_id and cited.id != data.thread_id
-        )
-        if elsewhere or cited.deleted_at is not None:
+        if cited.conversation_id != seen.row.id or cited.deleted_at is not None:
             raise refused(404, "message_not_found", "Message introuvable.")
     files = db.scalars(
         select(Attachment)
@@ -1450,12 +1387,10 @@ def send(
         author_id=me.id,
         kind="file" if wanted and not body else "text",
         body=box.encrypt(body.encode(), identifier),
-        title=seal_title(box, data.title, identifier),
         reply_to=data.reply_to,
         priority=data.priority,
         card_kind=data.card.kind if data.card else None,
         card_id=data.card.id if data.card else None,
-        thread_id=root.id if root else None,
         created_at=at,
     )
     db.add(row)
@@ -1523,12 +1458,15 @@ def edit(
     title_before = title_of(box, row) or ""
     title = title_before if data.title is None else data.title
     if title and title != title_before:
-        check(policy.may_have_title(seen.rule, reply=row.thread_id is not None))
+        plain_discussion(None, title)
+    if row.banner and len(body) > policy.BANNER_LENGTH:
+        raise refused(422, "banner_too_long", BANNER_TOO_LONG)
     if (body, title) != (before, title_before):
         check(service.may_call(me, seen, body, before))
         db.add(MessageVersion(message_id=row.id, body=row.body, title=row.title, replaced_at=at))
         row.body = box.encrypt(body.encode(), row.id)
-        row.title = seal_title(box, title, row.id)
+        if not title:
+            row.title = None
         row.edited_at = at
         delivery.mention(db, seen, row, body, at)
         service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
@@ -1545,6 +1483,7 @@ def delete(request: Request, message_id: uuid.UUID, session: Writer, db: DB) -> 
     row, seen = _own_message(db, me, message_id, at)
     row.deleted_at = at
     row.pinned_at = row.pinned_by = None
+    row.banner = row.banner and "past"
     service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
     return Done()
 
@@ -1588,6 +1527,10 @@ def pin(request: Request, message_id: uuid.UUID, data: PinIn, session: Writer, d
     seen = writable(db, me, seen, at)
     if row.deleted_at is not None:
         raise refused(409, "message_deleted", "Ce message est supprimé.")
+    if row.banner == "shown" and not data.pinned:
+        # Ne plus l'épingler le retire aussi du haut : le même droit.
+        check(policy.may_remove_banner(me, seen.rule, author=row.author_id))
+        row.banner = "past"
     row.pinned_at = at if data.pinned else None
     row.pinned_by = me.id if data.pinned else None
     service.announce(db, "changed", seen.row.id, by=me.id, message=str(row.id))
@@ -1732,7 +1675,6 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
             Message.id,
             Message.seq,
             Message.conversation_id,
-            Message.thread_id,
             Message.author_id,
             Message.created_at,
             Message.body,
@@ -1759,7 +1701,6 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
             Hit(
                 conversation_id=row.conversation_id,
                 message_id=row.id,
-                thread_id=row.thread_id,
                 author_id=row.author_id,
                 title=title,
                 excerpt=_excerpt(excerpt) or "",
