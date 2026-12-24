@@ -256,20 +256,46 @@ function Joined({
   onReplace: () => void
   onRemove: () => void
 }) {
-  const picture = useRef<HTMLImageElement>(null)
+  const picture = useRef<HTMLCanvasElement>(null)
   // Une photo que le navigateur ne sait pas lire (HEIC) garde l'icône.
   const [readable, setReadable] = useState(file.type.startsWith('image/'))
   useEffect(() => {
-    if (!picture.current) return
-    const url = URL.createObjectURL(file)
-    picture.current.src = url
-    return () => URL.revokeObjectURL(url)
+    let gone = false
+    // Dessinée, et non chargée par une adresse « blob: » : la CSP les refuse, et elle reste fermée.
+    createImageBitmap(file)
+      .then((photo) => {
+        const canvas = picture.current
+        if (canvas && !gone) {
+          const side = Math.min(photo.width, photo.height)
+          canvas
+            .getContext('2d')
+            ?.drawImage(
+              photo,
+              (photo.width - side) / 2,
+              (photo.height - side) / 2,
+              side,
+              side,
+              0,
+              0,
+              canvas.width,
+              canvas.height,
+            )
+          canvas.dataset.drawn = ''
+        }
+        photo.close()
+      })
+      .catch(() => {
+        if (!gone) setReadable(false)
+      })
+    return () => {
+      gone = true
+    }
   }, [file])
   const kind = KINDS.find(([names]) => names.test(file.name))?.[1]
   return (
     <li data-testid="file-joined">
       {readable ? (
-        <img ref={picture} alt="" onError={() => setReadable(false)} />
+        <canvas ref={picture} width={120} height={120} aria-hidden data-testid="file-preview" />
       ) : (
         <span className="subject round hue-signatures">
           <Icon name="document" />
