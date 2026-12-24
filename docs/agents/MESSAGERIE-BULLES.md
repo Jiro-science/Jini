@@ -80,7 +80,7 @@ S'applique aux conversations à deux, aux groupes **et aux canaux**.
 
 ## 4. Barre d'écriture façon WhatsApp (maquette `barre.png`)
 
-- **Au repos** : une seule bulle arrondie pour écrire (« Écrire à Serge », « Écrire dans Général »), avec **le trombone et l'appareil photo à l'intérieur, à droite**. À côté, **un bouton rond** d'envoi vert. Rien d'autre visible.
+- **Au repos** : une seule bulle arrondie pour écrire (« Écrire à Paul », « Écrire dans Général »), avec **le trombone et l'appareil photo à l'intérieur, à droite**. À côté, **un bouton rond** d'envoi vert. Rien d'autre visible.
 - **Pendant qu'on écrit** (champ actif ou texte saisi), une ligne de petites pastilles apparaît **au-dessus** de la bulle :
   - « Aa Mise en forme » (ouvre les outils de `Editor.tsx` existants),
   - « @ Mention »,
