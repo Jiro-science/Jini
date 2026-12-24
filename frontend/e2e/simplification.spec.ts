@@ -50,11 +50,17 @@ async function noOverflow(page: Page) {
   expect(wide).toBeLessThanOrEqual(0)
 }
 
+/** Captures demandées par `JINI_SCREENSHOTS`, en clair et en sombre. */
 async function shot(page: Page, name: string) {
   if (!process.env.JINI_SCREENSHOTS) return
-  await page.screenshot({
-    path: `${process.env.JINI_SCREENSHOTS}/${name}-${test.info().project.name}.png`,
-  })
+  for (const theme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: theme })
+    // Le temps du fondu entre les deux.
+    await page.waitForTimeout(400)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/${name}-${theme}-${test.info().project.name}.png`,
+    })
+  }
 }
 
 const FIRST = '11111111-1111-4111-8111-111111111111'
