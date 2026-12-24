@@ -19,7 +19,6 @@ const line = (id: string, kind: string, more: object) => ({
   last: { ...last, has_files: false, has_card: false },
   unread: 0,
   mentions: 0,
-  threads_unread: 0,
   marked_unread: false,
   pinned: false,
   private: false,
@@ -68,8 +67,6 @@ async function open(page: Page, id: string, onRead?: () => Promise<void>) {
       return route.fulfill({
         json: {
           messages: [message('m-1', 1, 'Bonjour')],
-          replies: [],
-          notices: [],
           has_older: false,
           has_newer: false,
         },
@@ -86,8 +83,9 @@ async function open(page: Page, id: string, onRead?: () => Promise<void>) {
         owners: [],
         calls: ['all'],
         pinned: [],
-        threads: [],
-        topics: [],
+        banner: null,
+        can_banner: false,
+        can_remove_banner: false,
         department_id: null,
         tabs: [],
         read_until: [],
@@ -181,7 +179,7 @@ test('a cut connection or a failed reading never freezes the discussion', async 
   await page.route('**/api/messaging/conversations/*/messages**', (route) => {
     if (failures-- > 0) return route.fulfill({ status: 503, json: {} })
     return route.fulfill({
-      json: { messages: found, replies: [], notices: [], has_older: false, has_newer: false },
+      json: { messages: found, has_older: false, has_newer: false },
     })
   })
   // La première relecture échoue : la page recommence d'elle-même.

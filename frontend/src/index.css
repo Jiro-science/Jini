@@ -201,12 +201,12 @@ a:hover {
   line-height: 1.7;
 }
 
-.sidebar nav {
+.sidebar nav:not(.rail) {
   display: none;
   padding: 0.25rem 0.75rem 1rem;
 }
 
-.sidebar[data-open='true'] nav {
+.sidebar[data-open='true'] nav:not(.rail) {
   display: block;
 }
 
@@ -372,7 +372,7 @@ a:hover {
   }
 
   /* Menu ouvert : par-dessus la page, où qu'on en soit dans le défilement. */
-  .sidebar[data-open='true'] nav {
+  .sidebar[data-open='true'] nav:not(.rail) {
     position: fixed;
     inset: 0;
     z-index: 19;
@@ -446,8 +446,8 @@ a:hover {
     margin: 0.9rem 1.4rem 0.9rem;
   }
 
-  .sidebar nav,
-  .sidebar[data-open='true'] nav {
+  .sidebar nav:not(.rail),
+  .sidebar[data-open='true'] nav:not(.rail) {
     display: flex;
     flex: 1;
     flex-direction: column;

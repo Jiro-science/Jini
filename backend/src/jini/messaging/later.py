@@ -113,7 +113,8 @@ def _send(
                 kind="text",
                 body=planned.body,
                 priority=planned.priority,
-                thread_id=planned.thread_id,
+                # Prévu avant l'ADR-0060 comme réponse rangée : il cite le message.
+                reply_to=planned.thread_id,
                 created_at=at,
             )
             db.add(row)
@@ -149,7 +150,7 @@ def _send(
 def _open(
     db: Session, me: policy.Person, planned: ScheduledMessage, at: datetime
 ) -> service.Seen | None:
-    """La conversation, si l'auteur peut encore y écrire, dans ce fil compris."""
+    """La conversation, si l'auteur peut encore y écrire, et lire le message cité."""
     # Verrou d'abord : un départ en cours est pris en compte.
     ownership.before_writing(db, planned.conversation_id, at)
     seen = service.conversation_for(db, me, planned.conversation_id)
@@ -192,7 +193,7 @@ def _remind(
         known = names(db)
         text = push.plain(body_of(box, row) or "", known) or "Fichier ou élément de Jini"
         preview = f"{known.get(row.author_id, FORMER)} : {text}"
-        opens = f"{row.conversation_id}:{row.thread_id}" if row.thread_id else row.conversation_id
+        opens = f"{row.conversation_id}:{row.id}"
         service.announce_person(db, user_id)
     push.send_personal(
         engine,
@@ -200,7 +201,7 @@ def _remind(
         user_id,
         title="Rappel",
         preview=preview,
-        opens=str(opens),
+        opens=opens,
         at=at,
         transport=transport,
     )

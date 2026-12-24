@@ -1,6 +1,5 @@
-"""Messagerie, étape C (#193) : fils de discussion d'un canal et sondage rapide. Noms inventés."""
+"""Messagerie, étape C (#193) : sondage rapide, et tout marquer comme lu. Noms inventés."""
 
-import asyncio
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -9,34 +8,20 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import Session
 
 from jini.config import Settings
-from jini.messaging import push
-from jini.messaging.models import Message
-from jini.messaging.realtime import Hub
 from jini.retention import purge
 
 from .capital_support import Team, _code
-from .test_expenses import Office
 from .test_expenses import office as office
-from .test_messaging import Chat, _next
+from .test_messaging import Chat
 from .test_messaging import chat as chat
 from .test_messaging import hub as hub
 from .test_messaging import shares as shares
 from .test_messaging_comfort import _general, _profiles
-from .test_messaging_teams import _create
 from .test_vault import store as store
 
 POLL = {"question": "Quel jour pour la réunion ?", "options": ["Lundi", "Mardi"]}
-
-
-def _thread(chat: Chat, sub: str, conversation: str, root: str) -> list[dict[str, Any]]:
-    path = f"/conversations/{conversation}/messages"
-    response = chat.get(sub, path, params={"thread": root})
-    assert response.status_code == 200, response.text
-    found: list[dict[str, Any]] = response.json()["messages"]
-    return found
 
 
 def _shown(chat: Chat, sub: str, conversation: str, message: str) -> dict[str, Any]:
@@ -52,158 +37,6 @@ def _found(chat: Chat, sub: str, query: str) -> list[dict[str, Any]]:
 
 def _refusal(response: Any) -> tuple[int, str]:
     return response.status_code, _code(response)
-
-
-# --- Fils ---
-
-
-def test_a_thread_stays_out_of_its_channel(chat: Chat, team: Team) -> None:
-    general = _general(chat, team.employee)
-    root = chat.say(team.employee, general, "Point sur les véhicules")["id"]
-    reply = chat.say(team.finance, general, "Deux sont au garage", thread_id=root)
-    assert reply["thread_id"] == root
-    assert [m["id"] for m in chat.read(team.president, general)][-1] == root
-    assert _shown(chat, team.president, general, root)["thread"]["replies"] == 1
-    assert [m["id"] for m in _thread(chat, team.president, general, root)] == [root, reply["id"]]
-    # La liste montre le dernier message du canal, pas la réponse.
-    assert chat.line(team.president, general)["last"]["excerpt"] == "Point sur les véhicules"
-    # Une réponse supprimée ne compte plus.
-    chat.post(team.finance, f"/messages/{reply['id']}/delete")
-    assert _shown(chat, team.president, general, root)["thread"] is None
-
-
-def test_threads_exist_only_in_channels_and_at_one_level(chat: Chat, team: Team) -> None:
-    general = _general(chat, team.employee)
-    group = chat.group(team.employee, team.finance)
-    inside = chat.say(team.employee, group, "Dans le groupe")["id"]
-    path = f"/conversations/{group}/messages"
-    refused = chat.post(team.employee, path, {"body": "Non", "thread_id": inside})
-    assert refused.status_code == 403
-    assert chat.get(team.employee, path, params={"thread": inside}).status_code == 403
-
-    root = chat.say(team.employee, general, "Premier")["id"]
-    reply = chat.say(team.employee, general, "Réponse", thread_id=root)["id"]
-    other = chat.say(team.employee, general, "Autre sujet")["id"]
-    path = f"/conversations/{general}/messages"
-    for body in (
-        {"body": "Fil dans un fil", "thread_id": reply},
-        {"body": "Fil d'une autre conversation", "thread_id": inside},
-        {"body": "Cite un autre sujet", "thread_id": root, "reply_to": other},
-        {"body": "Cite un fil depuis le canal", "reply_to": reply},
-    ):
-        assert _refusal(chat.post(team.employee, path, body)) == (404, "message_not_found"), body
-
-
-def test_a_thread_has_exactly_the_readers_of_its_channel(
-    chat: Chat, office: Office, migrator_engine: Engine
-) -> None:
-    team = office.team
-    lines = chat.get(office.head).json()
-    mine = next(t["id"] for t in lines["teams"] if t["kind"] == "department")
-    channel = next(c["id"] for c in lines["conversations"] if c["team_id"] == mine)
-    root = chat.say(office.head, channel, "Planning de l'équipe")["id"]
-    reply = chat.say(team.employee, channel, "Reçu", thread_id=root)["id"]
-
-    def closed(sub: str) -> None:
-        path = f"/conversations/{channel}"
-        assert chat.get(sub, f"{path}/messages", params={"thread": root}).status_code == 404
-        body = {"body": "Coucou", "thread_id": root}
-        assert chat.post(sub, f"{path}/messages", body).status_code == 404
-        assert chat.post(sub, f"{path}/read", {"seq": 1, "thread_id": root}).status_code == 404
-        assert chat.post(sub, f"/messages/{reply}/save", {"saved": True}).status_code == 404
-        assert not _found(chat, sub, "Reçu")
-
-    closed(office.other)
-    assert _found(chat, team.employee, "Reçu")
-    # Il quitte le pôle : le fil auquel il participait se ferme avec le canal.
-    assert len(_thread(chat, team.employee, channel, root)) == 2
-    with migrator_engine.begin() as c:
-        c.execute(
-            text("UPDATE jini.function_assignments SET department_id = :d WHERE user_id = :u"),
-            {"d": office.tech, "u": chat.id(team.employee)},
-        )
-    closed(team.employee)
-
-
-def test_unread_replies_count_for_those_who_follow(chat: Chat, team: Team) -> None:
-    general = _general(chat, team.employee)
-    root = chat.say(team.employee, general, "Qui prend la navette ?")["id"]
-    for sub in (team.finance, team.president):
-        last = chat.read(sub, general)[-1]["seq"]
-        chat.post(sub, f"/conversations/{general}/read", {"seq": last})
-    reply = chat.say(team.finance, general, "Moi", thread_id=root)
-
-    line = chat.line(team.employee, general)
-    assert (line["unread"], line["threads_unread"]) == (0, 1)
-    assert _shown(chat, team.employee, general, root)["thread"]["unread"] == 1
-    # Le Président ne suit pas ce fil : rien ne lui est signalé, mais il peut le lire.
-    line = chat.line(team.president, general)
-    assert (line["unread"], line["threads_unread"], line["mentions"]) == (0, 0, 0)
-    # Mentionné, il le suit.
-    call = f"@{{{chat.id(team.president)}}} et vous ?"
-    chat.say(team.finance, general, call, thread_id=root)
-    line = chat.line(team.president, general)
-    assert (line["threads_unread"], line["mentions"]) == (1, 1)
-    followed = chat.get(team.president, f"/conversations/{general}").json()["threads"]
-    assert [m["id"] for m in followed] == [root]
-
-    # Lire le canal ne lit pas le fil ; la lecture d'un fil ne recule pas.
-    path = f"/conversations/{general}/read"
-    chat.post(team.employee, path, {"seq": 10**9})
-    assert chat.line(team.employee, general)["threads_unread"] == 1
-    last = _thread(chat, team.employee, general, root)[-1]["seq"]
-    chat.post(team.employee, path, {"seq": last, "thread_id": root})
-    chat.post(team.employee, path, {"seq": reply["seq"], "thread_id": root})
-    assert chat.line(team.employee, general)["threads_unread"] == 0
-    # Un numéro inventé ne cache pas les réponses à venir.
-    chat.post(team.employee, path, {"seq": 10**9, "thread_id": root})
-    chat.say(team.finance, general, "Départ à 8 h", thread_id=root)
-    assert chat.line(team.employee, general)["threads_unread"] == 1
-
-
-def test_a_reply_notifies_those_who_follow(chat: Chat, team: Team, app_engine: Engine) -> None:
-    general = _general(chat, team.employee)
-    root = chat.say(team.employee, general, "Livraison")["id"]
-
-    def called(message: str) -> set[uuid.UUID]:
-        with Session(app_engine) as db:
-            row = db.get(Message, uuid.UUID(message))
-            assert row is not None
-            return push.recipients(db, row, team.clock.now)
-
-    employee, finance = uuid.UUID(chat.id(team.employee)), uuid.UUID(chat.id(team.finance))
-    first = chat.say(team.finance, general, "En route", thread_id=root)["id"]
-    assert called(first) == {employee}
-    second = chat.say(team.president, general, "Merci", thread_id=root)["id"]
-    assert called(second) == {employee, finance}
-    chat.post(team.finance, f"/conversations/{general}/state", {"notify": "none"})
-    assert called(second) == {employee}
-
-
-def test_search_finds_a_reply_and_says_where(chat: Chat, team: Team) -> None:
-    general = _general(chat, team.employee)
-    root = chat.say(team.employee, general, "Sujet")["id"]
-    reply = chat.say(team.finance, general, "Le garagiste rappelle", thread_id=root)["id"]
-    hits = [h for h in _found(chat, team.president, "garagiste") if h["message_id"] == reply]
-    assert [h["thread_id"] for h in hits] == [root]
-
-
-def test_the_live_event_names_the_thread(chat: Chat, team: Team, hub: Hub) -> None:
-    general = _general(chat, team.employee)
-    root = chat.say(team.employee, general, "Sujet")["id"]
-
-    async def scenario() -> None:
-        stream = hub.open(uuid.UUID(chat.id(team.president)), asyncio.get_running_loop())
-        await asyncio.sleep(1)
-        await asyncio.to_thread(chat.say, team.finance, general, "Suite", thread_id=root)
-        event = await _next(stream)
-        assert (event["kind"], event["thread"]) == ("message", root)
-        assert "Suite" not in str(event)
-
-    asyncio.run(scenario())
-
-
-# --- Sondage ---
 
 
 def _ask(chat: Chat, sub: str, conversation: str, **changes: Any) -> dict[str, Any]:
@@ -414,27 +247,10 @@ def test_the_application_role_cannot_rewrite_answers(app_engine: Engine, stateme
         c.execute(text(statement))
 
 
-def test_a_page_of_a_channel_brings_the_last_replies(chat: Chat, team: Team) -> None:
-    mine = _create(chat, team.employee, team.finance)
-    general = mine["general"]
-    post = chat.say(team.employee, general, "Une idée ?")
-    alone = chat.say(team.employee, general, "Sans réponse")
-    said = [
-        chat.say(team.finance, general, f"Réponse {n}", thread_id=post["id"])["id"]
-        for n in range(5)
-    ]
-    chat.post(team.finance, f"/messages/{said[4]}/delete")
-    page = chat.get(team.employee, f"/conversations/{general}/messages").json()
-    assert [m["id"] for m in page["messages"]] == [post["id"], alone["id"]]
-    assert [m["id"] for m in page["replies"]] == said[1:4]
-    thread = chat.get(team.employee, f"/conversations/{general}/messages?thread={post['id']}")
-    assert thread.json()["replies"] == [] and len(thread.json()["messages"]) == 6
-
-
 def test_everything_is_marked_read_for_oneself_only(chat: Chat, team: Team) -> None:
     general = _general(chat, team.employee)
     root = chat.say(team.finance, general, "Qui prend la garde ?")["id"]
-    chat.say(team.employee, general, "Moi", thread_id=root)
+    chat.say(team.employee, general, "Moi", reply_to=root)
     group = chat.group(team.employee, team.finance, team.president)
     chat.say(team.employee, group, "Bonjour")
     direct = chat.direct(team.finance, team.employee)
@@ -448,7 +264,7 @@ def test_everything_is_marked_read_for_oneself_only(chat: Chat, team: Team) -> N
     assert chat.post(team.finance, "/read").status_code == 200
     assert waiting(team.finance) == 0
     lines = chat.get(team.finance).json()["conversations"]
-    assert not any(c["unread"] or c["threads_unread"] or c["marked_unread"] for c in lines)
+    assert not any(c["unread"] or c["marked_unread"] for c in lines)
     # Les autres gardent leurs non lus, et la suite compte de nouveau.
     assert waiting(team.president) == before
     chat.say(team.employee, group, "Encore")

@@ -18,7 +18,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import or_, select, true
+from sqlalchemy import select, true
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
@@ -221,10 +221,6 @@ def report_message(
         Message.seq > first,
         Message.seq <= last if last is not None else true(),
         Message.deleted_at.is_(None),
-        # Le même fil, ou la conversation sans ses fils.
-        Message.thread_id.is_(None)
-        if row.thread_id is None
-        else or_(Message.thread_id == row.thread_id, Message.id == row.thread_id),
     )
     kept = {
         row.id,

@@ -81,10 +81,6 @@ def _title_key(message_id: uuid.UUID) -> uuid.UUID:
     return uuid.uuid5(message_id, "title")
 
 
-def seal_title(box: Cipher, title: str | None, message_id: uuid.UUID) -> bytes | None:
-    return box.encrypt(title.encode(), _title_key(message_id)) if title else None
-
-
 def reveal_title(box: Cipher, stored: bytes | None, message_id: uuid.UUID) -> str | None:
     return reveal(box, stored, _title_key(message_id))
 

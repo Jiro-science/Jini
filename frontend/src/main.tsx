@@ -7,6 +7,7 @@ import './forms.css'
 import './people.css'
 import './signing.css'
 import './messaging.css'
+import './bubbles.css'
 import { limitAmounts } from './amountLimit.ts'
 import App from './App.tsx'
 

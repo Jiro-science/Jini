@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
-import { formatClock, formatMoment } from './dates'
+import { formatClock } from './dates'
 import Card from './Card'
 import Poll from './Poll'
 import {
@@ -10,8 +10,8 @@ import {
   type Message,
   type ReactionCode,
 } from './api'
-import { fullName } from './names'
-import { PersonFace, PersonName } from './people'
+import { fullName, hueOf } from './names'
+import { PersonName } from './people'
 import { PRIORITY_LABELS } from './priority'
 import { REACTIONS } from './reactions'
 import { excerptOf } from './mentions'
@@ -74,8 +74,8 @@ export default function MessageItem({
   me,
   first,
   fresh,
-  dated = false,
-  channel = false,
+  named,
+  seen,
   nameOf,
   canAct,
   highlighted,
@@ -90,15 +90,14 @@ export default function MessageItem({
   author: Contact | undefined
   people: ReadonlyMap<string, Contact>
   me: string
-  /** Premier d'une suite du même auteur : avec son nom et son portrait. */
+  /** Première bulle d'une série du même auteur. */
   first: boolean
   /** Arrivé pendant la lecture. */
   fresh: boolean
-  /** Heure avec le jour : réponse sous un message. */
-  dated?: boolean
-  /** Dans un canal : réactions rapides au survol, appui long au téléphone. Le glissé vers la
-   *  droite pour répondre marche partout. */
-  channel?: boolean
+  /** Groupe ou canal : le nom de l'auteur en tête de chaque série. */
+  named: boolean
+  /** Qui a lu ce message, s'il est de moi ; null : on ne le dit pas ici (canal). */
+  seen: string[] | null
   nameOf: (id: string) => string
   canAct: boolean
   highlighted: boolean
@@ -116,16 +115,40 @@ export default function MessageItem({
   )
   const [wasPinned] = useState(message.pinned)
   const actionable = !message.deleted || message.author_id !== me
+  const chosen = useRef(false)
   const touch = useTouch({
-    onHold: channel && actionable ? onMore : undefined,
+    onHold: actionable ? onMore : undefined,
     onSwipe: canAct && !message.deleted ? onReply : undefined,
   })
+  const mine = message.author_id === me
   const name = author ? fullName(author) : nameOf(message.author_id)
+  const banner = message.banner && !message.deleted
+  const block = message.card || message.poll || message.attachments.length > 0
+  const state = [
+    banner ? 'bandeau' : mine ? 'mien' : 'autre',
+    first && 'first',
+    highlighted && 'highlighted',
+    fresh && 'fresh',
+    message.reactions.length > 0 && 'reacted',
+  ]
+  const time = <time dateTime={message.at}>{formatClock(message.at)}</time>
   return (
     <li
       id={`message-${message.id}`}
-      className={`message${first ? ' first' : ''}${highlighted ? ' highlighted' : ''}${fresh ? ' fresh' : ''}`}
+      className={['message', ...state].filter(Boolean).join(' ')}
       data-testid="message"
+      onPointerDownCapture={() => {
+        // Noté avant le clic droit, qui choisit lui-même un mot sous macOS.
+        chosen.current = Boolean(getSelection()?.toString())
+      }}
+      onContextMenu={(event) => {
+        // Clic droit : les actions, sauf sur un lien ou un texte choisi, où le navigateur a les
+        // siennes.
+        if (!actionable || (event.target as Element).closest('a, button, img')) return
+        if (chosen.current) return
+        event.preventDefault()
+        if (matchMedia('(pointer: fine)').matches) onMore()
+      }}
       {...touch}
     >
       {canAct && !message.deleted && (
@@ -133,26 +156,29 @@ export default function MessageItem({
           <Icon name="reply" />
         </span>
       )}
-      {first ? <PersonFace person={author} /> : <span className="message-gap" aria-hidden />}
-      <div className="message-main">
-        <p className="message-head">
-          <strong className={first ? undefined : 'sr-only'}>
-            {first && author ? <PersonName id={author.id} name={name} /> : name}
-          </strong>{' '}
-          <time dateTime={message.at}>{(dated ? formatMoment : formatClock)(message.at)}</time>
-          {message.priority !== 'normal' && (
-            <span
-              className={message.priority === 'urgent' ? 'pill ko' : 'pill attente'}
-              data-testid="message-priority"
-            >
-              {PRIORITY_LABELS[message.priority]}
-            </span>
+      <div className="bubble">
+        {banner && <Icon name="megaphone" />}
+        <p
+          className={
+            !banner && first && named && !mine
+              ? `message-author hue-${hueOf(message.author_id)}`
+              : 'sr-only'
+          }
+        >
+          {author && !mine && named && first && !banner ? (
+            <PersonName id={author.id} name={name} />
+          ) : (
+            name
           )}
-          {message.pinned && (
-            <span className={wasPinned ? 'message-mark' : 'message-mark new'}>Épinglé</span>
-          )}
-          {message.saved && <span className="message-mark">Enregistré</span>}
         </p>
+        {message.priority !== 'normal' && (
+          <span
+            className={message.priority === 'urgent' ? 'pill ko' : 'pill attente'}
+            data-testid="message-priority"
+          >
+            {PRIORITY_LABELS[message.priority]}
+          </span>
+        )}
         {message.deleted ? (
           <p className="message-deleted">Message supprimé</p>
         ) : (
@@ -162,11 +188,6 @@ export default function MessageItem({
                 <Icon name="forward" /> Transféré, écrit par {nameOf(message.forwarded_author)}
               </small>
             )}
-            {message.title && (
-              <h3 className="message-title" data-testid="message-title">
-                {message.title}
-              </h3>
-            )}
             {reply && (
               <button type="button" className="message-reply" onClick={() => onJump(reply.id)}>
                 <strong>{nameOf(reply.author_id)}</strong>
@@ -174,6 +195,11 @@ export default function MessageItem({
                   {reply.excerpt ? excerptOf(reply.excerpt, nameOf) : 'Message non disponible'}
                 </span>
               </button>
+            )}
+            {message.title && (
+              <h3 className="message-title" data-testid="message-title">
+                {message.title}
+              </h3>
             )}
             {message.body && !message.poll && (
               <MessageText body={message.body} nameOf={nameOf} me={me} />
@@ -185,41 +211,77 @@ export default function MessageItem({
                 question={<MessageText body={message.body ?? ''} nameOf={nameOf} me={me} />}
                 people={people}
                 me={me}
-                mine={message.author_id === me}
+                mine={mine}
                 nameOf={nameOf}
                 canAnswer={canAct}
                 onVote={onVote}
                 onClose={onClosePoll}
               />
             )}
-            {message.edited && <small className="message-edited">modifié</small>}
             {message.attachments.length > 0 && <Files files={message.attachments} />}
-            {message.reactions.length > 0 && (
-              <ul className="reactions">
-                {message.reactions.map(({ reaction, people: from }) => {
-                  const known = REACTIONS.find((r) => r.code === reaction)
-                  const mine = from.includes(me)
-                  const count = `${reaction}-${from.length}`
-                  return (
-                    <li key={count}>
-                      <button
-                        type="button"
-                        className={settled.has(count) ? 'reaction' : 'reaction new'}
-                        aria-pressed={mine}
-                        aria-label={`${known?.label} : ${from.map(nameOf).join(', ')}`}
-                        title={from.map(nameOf).join(', ')}
-                        disabled={!canAct}
-                        onClick={() => onReact(reaction, !mine)}
-                        data-testid={`reaction-${reaction}`}
-                      >
-                        <span aria-hidden>{known?.sign}</span> {from.length}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
           </>
+        )}
+        <p
+          className={
+            block || message.deleted || !message.body ? 'message-foot' : 'message-foot tucked'
+          }
+        >
+          {message.pinned && !banner && (
+            <span className={wasPinned ? 'message-mark' : 'message-mark new'} title="Épinglé">
+              <Icon name="pin" />
+              <span className="sr-only">Épinglé</span>
+            </span>
+          )}
+          {message.saved && (
+            <span className="message-mark" title="Enregistré">
+              <Icon name="bookmark" />
+              <span className="sr-only">Enregistré</span>
+            </span>
+          )}
+          {message.edited && <span className="message-edited">modifié</span>}
+          {banner ? (
+            <span>
+              Bandeau de {name}, {time}
+            </span>
+          ) : (
+            time
+          )}
+          {mine && !banner && !message.deleted && seen && (
+            <span
+              className="message-seen"
+              data-seen={seen.length > 0}
+              title={seen.length > 0 ? `Vu par ${seen.map(nameOf).join(', ')}` : 'Envoyé'}
+              data-testid="message-seen"
+            >
+              <Icon name={seen.length > 0 ? 'seen' : 'sent'} />
+              <span className="sr-only">{seen.length > 0 ? 'Vu' : 'Envoyé'}</span>
+            </span>
+          )}
+        </p>
+        {!message.deleted && message.reactions.length > 0 && (
+          <ul className="reactions">
+            {message.reactions.map(({ reaction, people: from }) => {
+              const known = REACTIONS.find((r) => r.code === reaction)
+              const chosen = from.includes(me)
+              const count = `${reaction}-${from.length}`
+              return (
+                <li key={count}>
+                  <button
+                    type="button"
+                    className={settled.has(count) ? 'reaction' : 'reaction new'}
+                    aria-pressed={chosen}
+                    aria-label={`${known?.label} : ${from.map(nameOf).join(', ')}`}
+                    title={from.map(nameOf).join(', ')}
+                    disabled={!canAct}
+                    onClick={() => onReact(reaction, !chosen)}
+                    data-testid={`reaction-${reaction}`}
+                  >
+                    <span aria-hidden>{known?.sign}</span> {from.length}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </div>
       {/* Un message supprimé se signale encore : le supprimer ne l'efface pas aussitôt. */}
@@ -227,35 +289,33 @@ export default function MessageItem({
         <div className="message-tools">
           {canAct && !message.deleted && (
             <>
-              {channel &&
-                QUICK.map(({ code, sign, label }) => {
-                  const mine = message.reactions.some(
-                    (r) => r.reaction === code && r.people.includes(me),
-                  )
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      className="icon-button pointer-only"
-                      aria-label={label}
-                      title={label}
-                      aria-pressed={mine}
-                      onClick={() => onReact(code, !mine)}
-                      data-testid={`quick-${code}`}
-                    >
-                      <span aria-hidden>{sign}</span>
-                    </button>
-                  )
-                })}
+              {QUICK.map(({ code, sign, label }) => {
+                const chosen = message.reactions.some(
+                  (r) => r.reaction === code && r.people.includes(me),
+                )
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    className="icon-button pointer-only"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={chosen}
+                    onClick={() => onReact(code, !chosen)}
+                    data-testid={`quick-${code}`}
+                  >
+                    <span aria-hidden>{sign}</span>
+                  </button>
+                )
+              })}
               <button
                 type="button"
-                className={`icon-button pointer-only${channel ? ' written' : ''}`}
+                className="icon-button pointer-only"
                 aria-label="Répondre"
                 onClick={onReply}
                 data-testid="message-answer"
               >
-                <Icon name={channel ? 'thread' : 'reply'} />
-                {channel && 'Répondre'}
+                <Icon name="reply" />
               </button>
             </>
           )}

@@ -254,18 +254,22 @@ def test_an_hour_late_the_author_decides(plans: Later, chat: Chat, team: Team) -
     assert plans.bodies(team.finance, group) == ["Juste à temps", "Toujours vrai"]
 
 
-def test_a_planned_reply_goes_to_its_thread(plans: Later, chat: Chat, team: Team) -> None:
+def test_a_reply_planned_before_the_plain_channels_quotes_its_message(
+    plans: Later, chat: Chat, team: Team, migrator_engine: Engine
+) -> None:
     general = _general(chat, team.employee)
     root = chat.say(team.finance, general, "Sujet")["id"]
-    assert plans.plan(team.employee, general, "Ma réponse", thread_id=root).status_code == 201
-    group = chat.group(team.employee, team.finance)
-    elsewhere = chat.say(team.employee, group, "Ailleurs")["id"]
-    assert plans.plan(team.employee, general, "Non", thread_id=elsewhere).status_code == 404
+    refused = plans.plan(team.employee, general, "Non", thread_id=root)
+    assert (refused.status_code, _code(refused)) == (422, "threads_closed")
+    planned = plans.plan(team.employee, general, "Ma réponse").json()["id"]
+    with migrator_engine.begin() as c:
+        c.execute(
+            text("UPDATE jini.scheduled_messages SET thread_id = :r WHERE id = :m"),
+            {"r": root, "m": planned},
+        )
     plans.work()
-    answer = chat.get(
-        team.finance, f"/conversations/{general}/messages", params={"thread": root}
-    ).json()["messages"]
-    assert [m["body"] for m in answer] == ["Sujet", "Ma réponse"]
+    last = chat.read(team.finance, general)[-1]
+    assert (last["body"], last["reply_to"]["id"]) == ("Ma réponse", root)
 
 
 def test_a_member_of_another_department_loses_the_channel(

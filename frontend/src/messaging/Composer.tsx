@@ -1,7 +1,7 @@
 import { usePreferences } from './prefs'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
-import { ApiError, FILE_ACCEPT } from '../api'
+import { ApiError } from '../api'
 import Icon from '../components/Icon'
 import { matches } from '../search'
 import {
@@ -12,9 +12,10 @@ import {
   type Message,
   type Priority,
 } from './api'
+import Attach, { type Join } from './Attach'
 import { formatDate } from './dates'
 import Editor, { type EditorHandle } from './Editor'
-import Menu, { type MenuEntry } from './Menu'
+import Menu from './Menu'
 import { PRIORITIES } from './priority'
 import { fullName } from './names'
 import { Face } from './people'
@@ -24,10 +25,11 @@ import When from './When'
 const MAX_FILES = 10
 const TYPING_EVERY = 4000
 const MAX_LENGTH = 4000
-const MAX_TITLE = 120
+/** Au clic à côté, les pastilles attendent que le bouton visé ait reçu le sien. */
+const REST_AFTER = 250
 
 // Texte commencé puis laissé : gardé tant que la page est ouverte, jamais écrit sur l'appareil.
-type Draft = { text: string; called: Map<string, string>; title: string | null }
+type Draft = { text: string; called: Map<string, string> }
 const drafts = new Map<string, Draft>()
 
 function uploadFailure(error: unknown): string {
@@ -38,7 +40,7 @@ function uploadFailure(error: unknown): string {
   return "Le fichier n'est pas parti. Réessayez."
 }
 
-/** Champ de saisie d'une conversation : texte, mentions, fichiers, réponse et correction. */
+/** Barre d'écriture : au repos, une bulle et un bouton rond ; en écrivant, les outils au-dessus. */
 export default function Composer({
   conversation,
   mentionable,
@@ -49,11 +51,10 @@ export default function Composer({
   onCancel,
   onSend,
   onTyping,
-  onPoll,
   onSchedule,
   placeholder = 'Écrire un message',
-  topics = false,
-  focused = null,
+  joins,
+  onJoin,
 }: {
   conversation: string
   mentionable: Contact[]
@@ -64,25 +65,20 @@ export default function Composer({
   editing: Message | null
   onCancel: () => void
   /** Faux si le message n'est pas parti : il revient dans le champ. */
-  onSend: (body: string, files: string[], priority: Priority, title: string) => Promise<boolean>
+  onSend: (body: string, files: string[], priority: Priority) => Promise<boolean>
   onTyping: () => void
-  /** Ouvre un nouveau sondage ; absent dans un fil. */
-  onPoll?: () => void
   onSchedule: (body: string, priority: Priority, at: Date) => Promise<unknown>
   placeholder?: string
-  /** Canal : un message peut ouvrir un sujet avec titre. */
-  topics?: boolean
-  /** Prend le curseur, à chaque nouvelle demande. */
-  focused?: object | null
+  /** Ce que le trombone propose en plus des fichiers de l'appareil. */
+  joins: readonly Join[]
+  onJoin: (join: Join) => void
 }) {
   const initial = editing
-    ? { ...decodeMentions(editing.body ?? '', nameOf), title: editing.title }
-    : (drafts.get(conversation) ?? { text: '', called: new Map<string, string>(), title: null })
+    ? decodeMentions(editing.body ?? '', nameOf)
+    : (drafts.get(conversation) ?? { text: '', called: new Map<string, string>() })
   const [text, setText] = useState(initial.text)
   const { enter_sends: enterSends } = usePreferences()
   const called = useRef(initial.called)
-  // Vide : le champ attend son titre ; null : un message simple.
-  const [title, setTitle] = useState(initial.title)
   const [files, setFiles] = useState<Attachment[]>([])
   const [uploading, setUploading] = useState(0)
   const [failure, setFailure] = useState<string | null>(null)
@@ -95,17 +91,20 @@ export default function Composer({
   const [formatting, setFormatting] = useState(false)
   const [choice, setChoice] = useState(0)
   const editor = useRef<EditorHandle>(null)
-  const picker = useRef<HTMLInputElement>(null)
-  const subject = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const typedAt = useRef(0)
+  // Le champ, ou un de ses outils, est utilisé.
+  const [active, setActive] = useState(false)
+  const resting = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(resting.current), [])
 
   useEffect(() => {
-    if (!editing) drafts.set(conversation, { text, called: called.current, title })
-  }, [conversation, editing, text, title])
+    if (!editing) drafts.set(conversation, { text, called: called.current })
+  }, [conversation, editing, text])
 
   useEffect(() => {
-    if (replyTo || editing || focused) editor.current?.focus()
-  }, [replyTo, editing, focused])
+    if (replyTo || editing) editor.current?.focus()
+  }, [replyTo, editing])
 
   const asked = /(?:^|\s)@([\p{L}\p{M}'’-]*(?: [\p{L}\p{M}'’-]*)?)$/u.exec(before ?? '')?.[1]
   const suggestions: { id: string; name: string; person?: Contact }[] =
@@ -149,21 +148,16 @@ export default function Composer({
 
   const extra = text.length - MAX_LENGTH
   const ready =
-    !sending &&
-    uploading === 0 &&
-    extra <= 0 &&
-    (text.trim() !== '' || files.length > 0) &&
-    title?.trim() !== ''
+    !sending && uploading === 0 && extra <= 0 && (text.trim() !== '' || files.length > 0)
 
   async function submit() {
     if (!ready) return
     setSending(true)
-    const sent = { text, files, priority, title, called: called.current }
+    const sent = { text, files, priority, called: called.current }
     const going = onSend(
       encodeMentions(text, called.current, calls),
       files.map((f) => f.id),
       priority,
-      title?.trim() ?? '',
     )
     // Vidé dès l'envoi : ce qu'on écrit pendant qu'il part est le message suivant.
     if (!editing) empty()
@@ -180,36 +174,22 @@ export default function Composer({
       drafts.set(conversation, {
         text: [sent.text, since?.text].filter(Boolean).join('\n'),
         called: new Map([...sent.called, ...(since?.called ?? [])]),
-        title: since?.title ?? sent.title,
       })
       return
     }
     called.current = new Map([...sent.called, ...called.current])
     editor.current.restore(sent.text)
     setFiles((since) => [...sent.files, ...since])
-    setTitle((since) => since ?? sent.title)
     setPriority((since) => (since === 'normal' ? sent.priority : since))
   }
 
   function empty() {
     editor.current?.clear()
     setFiles([])
-    setTitle(null)
     setPriority('normal')
     setFailure(null)
     called.current = new Map()
     editor.current?.focus()
-  }
-
-  function toggleTitle() {
-    if (title !== null) {
-      setTitle(null)
-      editor.current?.focus()
-      return
-    }
-    setTitle('')
-    // Une fois le champ affiché.
-    requestAnimationFrame(() => subject.current?.focus())
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -239,35 +219,64 @@ export default function Composer({
     }
   }
 
-  const more: MenuEntry[] = []
-  if (onPoll)
-    more.push({
-      key: 'poll',
-      label: 'Sondage',
-      help: 'Poser une question avec plusieurs réponses.',
-      mark: <Icon name="poll" />,
-      onChoose: onPoll,
-    })
-  // Un texte seul : ni fichier, ni réponse citée, ni titre.
-  const alone = !replyTo && files.length === 0 && uploading === 0 && title === null
-  more.push({
-    key: 'later',
-    label: 'Envoyer plus tard',
-    help: !alone
-      ? 'Pour un texte seul, sans fichier, titre ni réponse citée.'
-      : text.trim()
-        ? "Choisir le jour et l'heure d'envoi."
-        : "Écrivez d'abord votre message.",
-    mark: <Icon name="clock" />,
-    disabled: !alone || !text.trim() || extra > 0,
-    onChoose: () => setTiming(true),
+  // Un fichier déposé n'importe où dans la conversation se joint. L'éditeur traite les siens.
+  const takeFiles = useRef(attach)
+  useEffect(() => {
+    takeFiles.current = attach
   })
+  useEffect(() => {
+    const area = form.current?.closest<HTMLElement>('.thread')
+    if (!area || editing) return
+    const carries = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false
+    const over = (event: DragEvent) => {
+      if (!carries(event)) return
+      event.preventDefault()
+      area.dataset.drop = 'true'
+    }
+    const leave = (event: DragEvent) => {
+      if (!area.contains(event.relatedTarget as Node | null)) delete area.dataset.drop
+    }
+    const drop = (event: DragEvent) => {
+      delete area.dataset.drop
+      if (!carries(event) || event.defaultPrevented) return
+      event.preventDefault()
+      void takeFiles.current([...(event.dataTransfer?.files ?? [])])
+    }
+    area.addEventListener('dragover', over)
+    area.addEventListener('dragleave', leave)
+    area.addEventListener('drop', drop)
+    return () => {
+      delete area.dataset.drop
+      area.removeEventListener('dragover', over)
+      area.removeEventListener('dragleave', leave)
+      area.removeEventListener('drop', drop)
+    }
+  }, [editing])
+
+  // Un texte seul se prévoit : ni fichier, ni réponse citée.
+  const plannable =
+    !editing &&
+    !replyTo &&
+    files.length === 0 &&
+    uploading === 0 &&
+    text.trim() !== '' &&
+    extra <= 0
+  const writing = active || text !== '' || priority !== 'normal' || !!replyTo
 
   return (
     <>
       <form
+        ref={form}
         className="composer"
         data-testid="composer"
+        onFocus={(event) => {
+          window.clearTimeout(resting.current)
+          if (event.target.closest('.composer-field .editor, .composer-pills')) setActive(true)
+        }}
+        onBlur={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget)) return
+          resting.current = window.setTimeout(() => setActive(false), REST_AFTER)
+        }}
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
@@ -285,33 +294,20 @@ export default function Composer({
         )}
         {(replyTo ?? editing) && (
           <div className="composer-context">
-            <p>
-              <strong>
-                {editing ? 'Modifier le message' : `Répondre à ${nameOf(replyTo?.author_id ?? '')}`}
-              </strong>
-              {replyTo && <span>{excerptOf(replyTo.body ?? '', nameOf) || 'Fichier'}</span>}
+            <p className="message-reply">
+              <strong>{editing ? 'Modifier le message' : nameOf(replyTo?.author_id ?? '')}</strong>
+              <span>{excerptOf((replyTo ?? editing)?.body ?? '', nameOf) || 'Fichier'}</span>
             </p>
-            <button type="button" className="icon-button" aria-label="Annuler" onClick={onCancel}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={editing ? 'Ne plus modifier' : 'Annuler la réponse'}
+              onClick={onCancel}
+              data-testid="composer-cancel"
+            >
               <Icon name="close" />
             </button>
           </div>
-        )}
-        {priority !== 'normal' && (
-          <p className="composer-priority" data-priority={priority} data-testid="priority-banner">
-            <span role="status">
-              <b aria-hidden>!</b> Ce message sera marqué {PRIORITIES[priority].label}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setPriority('normal')
-                editor.current?.focus()
-              }}
-              data-testid="priority-remove"
-            >
-              Retirer <Icon name="close" />
-            </button>
-          </p>
         )}
         {suggestions.length > 0 && (
           <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mentionner">
@@ -359,128 +355,37 @@ export default function Composer({
             {uploading > 0 && <li role="status">Envoi du fichier…</li>}
           </ul>
         )}
-        {title !== null && (
-          <input
-            ref={subject}
-            className="topic-title"
-            value={title}
-            maxLength={MAX_TITLE}
-            placeholder="Titre du sujet"
-            aria-label="Titre du sujet"
-            autoComplete="off"
-            onChange={(event) => setTitle(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              editor.current?.focus()
-            }}
-            data-testid="topic-title"
-          />
-        )}
-        <Editor
-          ref={editor}
-          initial={initial.text}
-          label="Votre message"
-          placeholder={title === null ? placeholder : 'Écrivez le sujet…'}
-          formatting={formatting}
-          suggestions={suggestions.length > 0 ? 'mention-list' : undefined}
-          active={picked && `mention-${picked.id}`}
-          testId="message-field"
-          onChange={(next) => {
-            setText(next)
-            setChoice(0)
-            if (next && !editing && Date.now() - typedAt.current > TYPING_EVERY) {
-              typedAt.current = Date.now()
-              onTyping()
-            }
-          }}
-          onCaret={setBefore}
-          onKeyDown={onKeyDown}
-          onFiles={(dropped) => !editing && void attach(dropped)}
-        />
         {extra > 0 && (
           <p className="composer-failure" role="status">
             Message trop long : {extra} {extra > 1 ? 'caractères' : 'caractère'} de trop.
           </p>
         )}
-        <div className="composer-tools">
-          {!editing && (
-            <>
+        {writing && (
+          <div className="composer-pills" data-testid="composer-pills">
+            <button
+              type="button"
+              aria-pressed={formatting}
+              // Le curseur reste dans le texte, et le clavier du téléphone ouvert.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setFormatting(!formatting)}
+              data-testid="open-format"
+            >
+              <span className="letters" aria-hidden>
+                Aa
+              </span>
+              Mise en forme
+            </button>
+            {(calls.length > 0 || mentionable.length > 0) && (
               <button
                 type="button"
-                className="icon-button"
-                aria-label="Joindre un fichier"
-                title="Joindre un fichier"
-                onClick={() => picker.current?.click()}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={callSomeone}
+                data-testid="open-mentions"
               >
-                <Icon name="clip" />
+                <b aria-hidden>@</b> Mention
               </button>
-              <input
-                ref={picker}
-                type="file"
-                multiple
-                hidden
-                accept={FILE_ACCEPT}
-                onChange={(event) => {
-                  void attach([...(event.target.files ?? [])])
-                  event.target.value = ''
-                }}
-                data-testid="message-files"
-              />
-            </>
-          )}
-          {(calls.length > 0 || mentionable.length > 0) && (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Mentionner quelqu'un"
-              title="Mentionner quelqu'un"
-              onClick={callSomeone}
-              data-testid="open-mentions"
-            >
-              <span aria-hidden>@</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Mise en forme"
-            title="Mise en forme"
-            aria-pressed={formatting}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setFormatting(!formatting)}
-            data-testid="open-format"
-          >
-            <span className="letters" aria-hidden>
-              Aa
-            </span>
-          </button>
-          {topics && (
-            <button
-              type="button"
-              className="title-button"
-              aria-label={title === null ? 'Ajouter un titre' : 'Retirer le titre'}
-              title={title === null ? 'Ajouter un titre' : 'Retirer le titre'}
-              aria-pressed={title !== null}
-              onClick={toggleTitle}
-              data-testid="add-title"
-            >
-              <Icon name="documents" />
-              <span>{title === null ? 'Ajouter un titre' : 'Sujet avec titre'}</span>
-              {title !== null && <Icon name="close" />}
-            </button>
-          )}
-          {!editing && (
-            <>
-              <Menu
-                label="Plus d'actions"
-                title="Plus d'actions"
-                className="icon-button"
-                entries={more}
-                testId="message-plus"
-              >
-                <Icon name="plus" />
-              </Menu>
+            )}
+            {!editing && (
               <Menu
                 label={`Priorité du message : ${PRIORITIES[priority].label}`}
                 title="Priorité du message"
@@ -498,21 +403,52 @@ export default function Composer({
                 note="Important et Urgent se voient aussi dans l'Activité et sur la notification. Une conversation en sourdine reste silencieuse."
                 testId="message-priority-choice"
               >
-                <b aria-hidden>!</b> {PRIORITIES[priority].label} <Icon name="chevron" />
+                <b aria-hidden>!</b> {PRIORITIES[priority].label}
               </Menu>
-            </>
-          )}
-          <button type="submit" className="button" disabled={!ready} data-testid="message-send">
-            <Icon name="send" />
-            <span className={editing ? undefined : 'send-label'}>
-              {editing
-                ? 'Enregistrer'
-                : sending
-                  ? 'Envoi…'
-                  : title === null
-                    ? 'Envoyer'
-                    : 'Publier'}
-            </span>
+            )}
+            {plannable && (
+              <button type="button" onClick={() => setTiming(true)} data-testid="send-later">
+                <Icon name="clock" /> Plus tard
+              </button>
+            )}
+          </div>
+        )}
+        <div className="composer-row">
+          <div className="composer-field">
+            <Editor
+              ref={editor}
+              initial={initial.text}
+              label="Votre message"
+              placeholder={placeholder}
+              formatting={formatting && writing}
+              suggestions={suggestions.length > 0 ? 'mention-list' : undefined}
+              active={picked && `mention-${picked.id}`}
+              testId="message-field"
+              onChange={(next) => {
+                setText(next)
+                setChoice(0)
+                if (next && !editing && Date.now() - typedAt.current > TYPING_EVERY) {
+                  typedAt.current = Date.now()
+                  onTyping()
+                }
+              }}
+              onCaret={setBefore}
+              onKeyDown={onKeyDown}
+              onFiles={(dropped) => !editing && void attach(dropped)}
+            />
+            {!editing && (
+              <Attach joins={joins} onFiles={(chosen) => void attach(chosen)} onJoin={onJoin} />
+            )}
+          </div>
+          <button
+            type="submit"
+            className="composer-send"
+            disabled={!ready}
+            aria-label={editing ? 'Enregistrer' : 'Envoyer'}
+            title={editing ? 'Enregistrer' : 'Envoyer'}
+            data-testid="message-send"
+          >
+            <Icon name={editing ? 'check' : 'send'} />
           </button>
         </div>
       </form>

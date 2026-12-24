@@ -32,7 +32,7 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from jini.config import Settings
-from jini.messaging import service, threads
+from jini.messaging import service
 from jini.messaging.access import one_line
 from jini.messaging.models import (
     Conversation,
@@ -213,8 +213,6 @@ def recipients(db: Session, message: Message, at: datetime) -> set[uuid.UUID]:
     replied: set[uuid.UUID] = set()
     if message.reply_to is not None:
         replied |= set(db.scalars(select(Message.author_id).where(Message.id == message.reply_to)))
-    if message.thread_id is not None:
-        replied |= threads.followers(db, message.thread_id)
     chosen = {
         s.user_id: s
         for s in db.scalars(
