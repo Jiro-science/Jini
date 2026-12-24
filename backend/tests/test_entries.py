@@ -42,11 +42,12 @@ def test_the_day_is_the_one_of_libreville() -> None:
     assert local_day(datetime(2026, 12, 31, 23, 0, tzinfo=UTC)) == date(2027, 1, 1)
 
 
-def test_an_old_asset_keeps_its_real_date() -> None:
+def test_an_asset_is_never_older_than_the_company() -> None:
     acquired: TypeAdapter[date] = TypeAdapter(AcquiredDate)
-    assert acquired.validate_python("1987-05-04") == date(1987, 5, 4)
-    with pytest.raises(ValidationError):
-        acquired.validate_python("0206-05-04")
+    assert acquired.validate_python("2025-01-01") == date(2025, 1, 1)
+    for value in ("2024-12-31", "1987-05-04", "0206-05-04"):
+        with pytest.raises(ValidationError):
+            acquired.validate_python(value)
 
 
 def test_every_entered_date_is_bounded() -> None:

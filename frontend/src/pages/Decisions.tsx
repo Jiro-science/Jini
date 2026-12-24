@@ -48,6 +48,8 @@ type Target = { type: 'statutory_change' | 'dividend_distribution'; id: string; 
 // finance, à la confirmation du Président. Effet possible : lever ou annuler un mouvement de capital
 // suspendu par une opposition.
 
+const LIFTED = "Un nouveau délai d'opposition s'ouvre ; les fondateurs sont prévenus."
+
 function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'reauthentication_required')
@@ -466,7 +468,7 @@ function RecordForm({
               value={form.capital_outcome}
               onChange={set('capital_outcome')}
               options={[
-                { value: 'lift', label: 'Lever la suspension', help: 'Le délai reprend.' },
+                { value: 'lift', label: 'Lever la suspension', help: LIFTED },
                 { value: 'cancel', label: 'Annuler le mouvement' },
               ]}
             />
@@ -499,7 +501,7 @@ function RecordForm({
               value={targetOutcome}
               onChange={setTargetOutcome}
               options={[
-                { value: 'lift', label: 'Lever la suspension', help: 'Le délai reprend.' },
+                { value: 'lift', label: 'Lever la suspension', help: LIFTED },
                 { value: 'cancel', label: 'Annuler' },
               ]}
             />

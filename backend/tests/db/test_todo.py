@@ -53,7 +53,7 @@ def test_tasks_follow_the_capital_circuit(
         assert _kinds(team, team.president) == []
 
         period = objection_period(settings.capital_objection_days)
-        make_effective(app_engine, team.clock.now + period, period)
+        make_effective(app_engine, team.clock.now + period.initial, period)
         client, _ = team.as_(team.associate)
         body = client.get("/api/todo").json()
         # Sa ligne à vérifier, et ce qu'il lui reste à libérer (échéance de la souscription).

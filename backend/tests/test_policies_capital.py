@@ -12,6 +12,7 @@ from jini.policies.capital import (
     Movement,
     MovementEvent,
     MovementStatus,
+    ObjectionPeriod,
     becomes_effective,
     may_amount,
     may_date,
@@ -19,12 +20,14 @@ from jini.policies.capital import (
     may_propose,
     may_resolve,
     may_validate,
+    objection_until,
     status,
 )
 
 PRES, FIN, FIN2, FOUND, ASSOC, OTHER = (uuid.uuid4() for _ in range(6))
 T0 = datetime(2026, 11, 17, 9, tzinfo=UTC)
 WEEK = timedelta(days=7)
+PERIOD = ObjectionPeriod(initial=WEEK, after_lift=timedelta(days=3))
 FULL = Holders(
     presidents=frozenset({PRES}),
     finance=frozenset({FIN, FIN2}),
@@ -79,11 +82,11 @@ def _movement(proposer: uuid.UUID, parties: set[uuid.UUID], *events: MovementEve
 def test_may_validate(
     actor: uuid.UUID, movement: Movement, holders: Holders, allowed: bool
 ) -> None:
-    assert may_validate(actor, movement, holders, T0, WEEK).allowed is allowed
+    assert may_validate(actor, movement, holders, T0, PERIOD).allowed is allowed
 
 
 def test_blocked_without_eligible_validator_gives_a_reason() -> None:
-    decision = may_validate(FIN, _movement(FIN, {PRES}), ONE_FIN, T0, WEEK)
+    decision = may_validate(FIN, _movement(FIN, {PRES}), ONE_FIN, T0, PERIOD)
     assert not decision.allowed and "Aucun valideur" in (decision.reason or "")
 
 
@@ -112,7 +115,7 @@ VALIDATED = _movement(FIN, {ASSOC}, MovementEvent(EventKind.VALIDATED, PRES, T0)
     ],
 )
 def test_may_oppose(actor: uuid.UUID, movement: Movement, now: datetime, allowed: bool) -> None:
-    assert may_oppose(actor, movement, FULL, now, WEEK).allowed is allowed
+    assert may_oppose(actor, movement, FULL, now, PERIOD).allowed is allowed
 
 
 @pytest.mark.parametrize(
@@ -138,7 +141,7 @@ def test_may_oppose(actor: uuid.UUID, movement: Movement, now: datetime, allowed
     ],
 )
 def test_status(events: tuple[MovementEvent, ...], expected: MovementStatus) -> None:
-    assert status(_movement(FIN, {ASSOC}, *events), T0, WEEK) is expected
+    assert status(_movement(FIN, {ASSOC}, *events), T0, PERIOD) is expected
 
 
 @pytest.mark.parametrize(
@@ -160,7 +163,7 @@ def test_status(events: tuple[MovementEvent, ...], expected: MovementStatus) -> 
     ],
 )
 def test_becomes_effective(movement: Movement, now: datetime, expected: bool) -> None:
-    assert becomes_effective(movement, now, WEEK) is expected
+    assert becomes_effective(movement, now, PERIOD) is expected
 
 
 OPPOSED = (
@@ -198,13 +201,72 @@ def test_decision_lifts_or_cancels_a_suspension(
     events: tuple[MovementEvent, ...], expected: MovementStatus, effective_after_delay: bool
 ) -> None:
     movement = _movement(FIN, {ASSOC}, *events)
-    assert status(movement, T0, WEEK) is expected
-    assert becomes_effective(movement, T0 + 2 * WEEK, WEEK) is effective_after_delay
+    assert status(movement, T0, PERIOD) is expected
+    assert becomes_effective(movement, T0 + 2 * WEEK, PERIOD) is effective_after_delay
+
+
+def _days(count: float) -> datetime:
+    return T0 + timedelta(days=count)
+
+
+def _lifted(*steps: tuple[EventKind, float]) -> Movement:
+    """Validé à T0, puis les étapes données, en jours."""
+    events = [MovementEvent(EventKind.VALIDATED, PRES, T0)]
+    events += [MovementEvent(kind, FOUND, _days(day)) for kind, day in steps]
+    return _movement(FIN, {ASSOC}, *events)
+
+
+OPPOSE, LIFT = EventKind.OPPOSED, EventKind.LIFTED
+VERY_EARLY = _lifted((OPPOSE, 1), (LIFT, 2))
+EARLY = _lifted((OPPOSE, 1), (LIFT, 5))
+LATE = _lifted((OPPOSE, 6), (LIFT, 20))
+AGAIN = _lifted((OPPOSE, 1), (LIFT, 5), (OPPOSE, 6))
+TWICE = _lifted((OPPOSE, 1), (LIFT, 5), (OPPOSE, 6), (LIFT, 12))
+
+
+@pytest.mark.parametrize(
+    ("movement", "day", "until", "opposable", "effective"),
+    [
+        # Levée avant la fin du délai initial (J+7) : trois jours à partir de la levée.
+        (EARLY, 5, 8, True, False),
+        (EARLY, 7, 8, True, False),
+        (EARLY, 7.99, 8, True, False),
+        (EARLY, 8, 8, False, True),
+        # Levée très tôt : le nouveau délai ne raccourcit jamais les sept jours du premier.
+        (VERY_EARLY, 5, 7, True, False),
+        (VERY_EARLY, 6.99, 7, True, False),
+        (VERY_EARLY, 7, 7, False, True),
+        # Levée après la fin du délai initial : jamais effectif aussitôt.
+        (LATE, 20, 23, True, False),
+        (LATE, 22.99, 23, True, False),
+        (LATE, 23, 23, False, True),
+        # Nouvelle opposition après une levée : suspendu, plus de délai.
+        (AGAIN, 6, None, False, False),
+        (AGAIN, 60, None, False, False),
+        # Levée de nouveau : trois jours à partir de la dernière levée.
+        (TWICE, 14.99, 15, True, False),
+        (TWICE, 15, 15, False, True),
+    ],
+)
+def test_a_lifted_objection_opens_a_new_period(
+    movement: Movement, day: float, until: float | None, opposable: bool, effective: bool
+) -> None:
+    now = _days(day)
+    assert objection_until(movement, now, PERIOD) == (None if until is None else _days(until))
+    assert may_oppose(FOUND, movement, FULL, now, PERIOD).allowed is opposable
+    assert not may_oppose(FIN, movement, FULL, now, PERIOD).allowed  # toujours un fondateur
+    assert becomes_effective(movement, now, PERIOD) is effective
+
+
+def test_each_period_has_its_own_setting() -> None:
+    longer = ObjectionPeriod(initial=WEEK, after_lift=timedelta(days=5))
+    assert objection_until(LATE, _days(20), longer) == _days(25)
+    assert objection_until(VALIDATED, T0, longer) == _days(7)
 
 
 def test_only_a_suspended_movement_is_resolved() -> None:
-    assert may_resolve(_movement(FIN, {ASSOC}, *OPPOSED), T0, WEEK).allowed
-    assert not may_resolve(VALIDATED, T0, WEEK).allowed
+    assert may_resolve(_movement(FIN, {ASSOC}, *OPPOSED), T0, PERIOD).allowed
+    assert not may_resolve(VALIDATED, T0, PERIOD).allowed
 
 
 @pytest.mark.parametrize(

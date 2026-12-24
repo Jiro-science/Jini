@@ -49,7 +49,7 @@ Les deux temps d'un circuit : une personne propose, une autre valide.
 _Avoid_ : approbation, accord
 
 **Délai d'opposition** :
-Période après validation pendant laquelle tout fondateur peut suspendre une opération sensible.
+Période après validation pendant laquelle tout fondateur peut suspendre une opération sensible. Une opposition levée ouvre un nouveau délai, plus court.
 
 **Opposition** :
 Suspension motivée d'une opération pendant son délai d'opposition, renvoyée au registre des décisions.

@@ -12,27 +12,31 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => ({
 
 /**
  * Le sélecteur de mois de Jini : « ‹ Décembre 2026 › ». Les flèches changent d'un mois ; un clic
- * sur le mois en propose un autre. `max` : dernier mois permis (« 2026-12 »).
+ * sur le mois en propose un autre. `min`, `max` : premier et dernier mois permis (« 2026-12 »).
  */
 export function MonthPicker({
   value,
   onChange,
+  min,
   max,
   testId,
 }: {
   value: string
   onChange: (month: string) => void
+  min?: string
   max?: string
   testId: string
 }) {
-  const allowed = (month: string) => !max || month <= max
+  const allowed = (month: string) => (!min || month >= min) && (!max || month <= max)
+  const previous = monthAfter(value, -1)
   const next = monthAfter(value, 1)
   return (
     <div className="month-picker" role="group" aria-label="Mois" data-testid={testId}>
       <button
         type="button"
         aria-label="Mois précédent"
-        onClick={() => onChange(monthAfter(value, -1))}
+        disabled={!allowed(previous)}
+        onClick={() => onChange(previous)}
         data-testid={`${testId}-previous`}
       >
         <Icon name="chevron" />
@@ -87,7 +91,12 @@ function MonthGrid({
   return (
     <div className="month-grid">
       <div className="month-year">
-        <button type="button" aria-label="Année précédente" onClick={() => setYear(year - 1)}>
+        <button
+          type="button"
+          aria-label="Année précédente"
+          disabled={!allowed(`${year - 1}-12`)}
+          onClick={() => setYear(year - 1)}
+        >
           <Icon name="chevron" />
         </button>
         <strong>{year}</strong>

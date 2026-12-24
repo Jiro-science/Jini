@@ -136,3 +136,30 @@ test('the last month label stays inside the chart', async ({ page }) => {
   if (!chart || !label) throw new Error('graphique absent')
   expect(label.x + label.width).toBeLessThanOrEqual(chart.x + chart.width + 0.5)
 })
+
+test('a correction keeps the category of the original', async ({ page }) => {
+  const other = { ...VIEW.revenues[0], category: 'other' }
+  const posted = await mock(page, ['revenues.read', 'revenues.record'], {
+    ...VIEW,
+    revenues: [other],
+  })
+  await page.goto('/revenues')
+  await page.getByTestId('revenue-new').click()
+  const form = page.getByTestId('revenue-record')
+  await expect(form.locator('input[name=category]')).toHaveCount(3)
+  await page.getByTestId('revenue-correct').click()
+  await form.locator('select[name=corrects_id]').selectOption('r-1')
+  // Plus de choix : la catégorie de la recette corrigée, et comment en changer.
+  await expect(form.locator('input[name=category]')).toHaveCount(0)
+  await expect(page.getByTestId('revenue-category-kept')).toBeVisible()
+  await expect(page.getByTestId('revenue-month-choice')).toHaveCount(0)
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/correction-${test.info().project.name}.png`,
+    })
+  await form.locator('input[name=amount]').fill('-20 000')
+  await form.locator('input[name=description]').fill('Montant saisi en trop')
+  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect.poll(() => posted.length).toBe(1)
+  expect(posted[0]).toMatchObject({ corrects_id: 'r-1', category: 'other', amount: '-20000' })
+})

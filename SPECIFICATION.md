@@ -239,6 +239,7 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 | Le Président ou la personne finance est **partie** au mouvement (cession, souscription…) | L'autre valide, avec un **second membre du pôle finance** s'il existe ; sinon blocage et alerte |
 | Fonction finance vacante | Recours au Président ou à un autre membre du pôle finance, dans le respect de 5.1 ; sinon blocage et alerte (D30) |
 | Opération suspendue | Reste suspendue jusqu'à une décision inscrite au registre, qui la lève ou l'annule |
+| Opposition levée | Un nouveau délai de **3 jours** (réglable, séparé du délai de 7 jours) court à partir de la levée, sans raccourcir le premier ; tous les fondateurs sont notifiés de nouveau ; une nouvelle opposition motivée reste possible pendant ce délai (porteur, 24/12/2026, ADR-0057) |
 
 ### 5.3 Dépenses (D23) et corrections (D32)
 
@@ -355,7 +356,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - **Dépassement de budget** : alerte quand un pôle approche ou dépasse son budget.
 - Réglages modifiables par le Président, **chaque modification tracée avec pourquoi** (RG-18).
 
-**Recettes** : saisie **mensuelle** du chiffre d'affaires par la finance : montant, catégorie (chiffre d'affaires, levée de fonds, autre), période, justificatif. Une erreur se corrige par une écriture liée, qui ne peut pas rendre la recette négative (RG-45).
+**Recettes** : saisie **mensuelle** du chiffre d'affaires par la finance : montant, catégorie (chiffre d'affaires, levée de fonds, autre), période, justificatif. Une erreur se corrige par une écriture liée, qui ne peut pas rendre la recette négative (RG-45) et garde sa catégorie (RG-48).
 
 **Relevé bancaire et rapprochement**
 - **Import manuel** du relevé BGFI ; format **[À DÉFINIR]** : import **adaptable** (correspondance des colonnes configurable) pour CSV / Excel ; PDF seul → saisie manuelle.
@@ -617,6 +618,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Délai de signalement sur les investissements | **30 jours** après l'effet de la ligne (ADR-0032) |
 | Engagements : dépense créée avant l'échéance | **15 jours** (porteur, 18/11/2026) |
 | Intérêts d'un prêt : validation du Président | **Oui** (porteur, 18/11/2026 ; réglable) |
+| Nouveau délai d'opposition après une levée (§5.2) | **3 jours** (porteur, 24/12/2026, ADR-0057) |
 | Délai de clôture | Fin du mois M+1 |
 | Taille maximale des fichiers | **20 Mo** (porteur, 15 novembre 2026) |
 | Durée de validité de la ré-authentification | 5 minutes (validé le 10 novembre 2026) |
@@ -704,6 +706,8 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-45 | Une correction ne rend jamais une recette négative : la recette d'origine plus toutes ses corrections reste supérieure ou égale à zéro ; une correction à la hausse reste permise. | RG-03, porteur (23/12/2026) |
 | RG-46 | Un mouvement de capital ne peut pas avoir une date future. | porteur (23/12/2026) |
 | RG-47 | Quand le prix par action d'un mouvement de capital est rempli, son montant est calculé (nombre d'actions × prix) et tout autre montant est refusé ; quand il ne l'est pas (cession gratuite, prix inconnu), le montant reste libre. | RG-07, porteur (23/12/2026) |
+| RG-48 | Une correction de recette garde toujours la catégorie de la recette d'origine. Si la catégorie était fausse, on annule toute la recette par une correction jusqu'à zéro, puis on la ressaisit dans la bonne catégorie. | RG-03, RG-45, porteur (24/12/2026) |
+| RG-49 | Le mois de paie choisi va de janvier 2025 (création de TaxiPay) à douze mois après le mois en cours. La date d'achat d'un bien va du 1er janvier 2025 au jour même ; un bien apporté par un associé entre dans l'entreprise à la date de l'apport, avec la même limite. | ADR-0057, porteur (24/12/2026) |
 
 ---
 

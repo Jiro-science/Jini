@@ -51,7 +51,7 @@ def test_sheet_counts_effective_movements_and_scopes(
     for movement in (mine, theirs, payment):
         _act(team, team.president, movement, "validate")
     pending = _propose(team, _subscription(associate, 50, "500000")).json()["id"]
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
 
     own = _sheet(team, team.associate)
     assert own.status_code == 200, own.text

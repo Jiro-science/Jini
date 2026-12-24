@@ -141,7 +141,7 @@ def test_subscriptions_carry_the_round_price_and_fund_the_program(
     client, _ = team.as_(team.finance)
     assert client.get("/api/capital/programs").json()["programs"][0]["raised_xaf"] == "0"
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     # L'argent levé par le programme : les libérations effectives seulement.
     assert client.get("/api/capital/programs").json()["programs"][0]["raised_xaf"] == "40000"
 

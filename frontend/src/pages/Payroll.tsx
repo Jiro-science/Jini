@@ -29,6 +29,7 @@ import ReasonForm from '../components/ReasonForm'
 import { RecordRow, RecordSheet } from '../components/Records'
 import { MonthPicker } from '../components/Period'
 import { formatDay, formatMonth, formatXaf, isoToday, monthAfter } from '../format'
+import { COMPANY_START } from '../months'
 import SignedOut from '../components/SignedOut'
 
 // Paie (SPEC §6.J, RG-25 à RG-28, ADR-0048) : Jini prépare le mois, le comptable calcule, chacun
@@ -58,9 +59,9 @@ function message(error: unknown): string {
     if (error.status === 415 || error.status === 413)
       return 'Fichier refusé : un Excel (.xlsx) ou un PDF, 20 Mo au plus.'
     if (error.status === 403) return 'Cette action ne vous est pas ouverte.'
+    if (error.code === 'period_out_of_range')
+      return 'La paie va de janvier 2025 à douze mois d’avance.'
     if (error.reason) return error.reason
-    if (error.code === 'period_too_far')
-      return 'Ce mois est trop loin : douze mois d’avance au plus.'
     if (error.status === 422) return 'Vérifiez les champs, et un pourquoi d’au moins 3 caractères.'
   }
   return 'Une erreur est survenue. Réessayez dans un instant.'
@@ -170,6 +171,7 @@ export default function Payroll() {
           <MonthPicker
             value={period}
             onChange={setPeriod}
+            min={COMPANY_START.slice(0, 7)}
             max={monthAfter(isoToday().slice(0, 7), 12)}
             testId="payroll-month"
           />

@@ -18,6 +18,6 @@ Ticket #84 (SPEC §5.2, §6.B, RG-04 à RG-07, RG-11, RG-22, RG-32 à RG-34). Ch
 
 ## Conséquences
 
-- Une opposition suspend le mouvement jusqu'à une décision du registre (#17), qui le lèvera ou l'annulera.
+- Une opposition suspend le mouvement jusqu'à une décision du registre (#17), qui le lèvera ou l'annulera. Une levée ouvre un nouveau délai de 3 jours, réglable à part, avec une nouvelle notification des fondateurs ([ADR-0057](0057-regles-du-24-decembre.md)).
 - RG-02 (droits d'une qualité seulement avec au moins une action effective) n'est pas encore branchée : question en attente du porteur (#83).
 - Import Excel, vérification de sa ligne par l'associé et signalements suivent dans des tickets distincts.

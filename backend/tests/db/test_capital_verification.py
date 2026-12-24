@@ -28,7 +28,7 @@ def effective_line(team: Team, app_engine: Engine, migrator_engine: Engine, sett
     movement = _propose(team, _subscription(shareholder)).json()["id"]
     _act(team, team.president, movement, "validate")
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     return str(movement)
 
 
@@ -143,7 +143,7 @@ def test_no_unconcerned_founder_goes_to_the_decision_register(
     movement = _propose(team, _subscription(shareholder)).json()["id"]
     _act(team, team.president, movement, "validate")
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     opened = _post(
         team,
         team.founder,

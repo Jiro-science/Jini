@@ -47,8 +47,11 @@ def test_full_circuit_until_effective(
 
     # Délai écoulé : le worker le rend effectif et demande l'ancrage (RG-32).
     period = objection_period(settings.capital_objection_days)
-    assert make_effective(app_engine, team.clock.now + period - timedelta(seconds=1), period) == 0
-    assert make_effective(app_engine, team.clock.now + period, period) == 1
+    assert (
+        make_effective(app_engine, team.clock.now + period.initial - timedelta(seconds=1), period)
+        == 0
+    )
+    assert make_effective(app_engine, team.clock.now + period.initial, period) == 1
     view = _view(team, team.president).json()
     assert view["total_shares"] == 100
     [line] = view["positions"]
@@ -86,7 +89,7 @@ def test_opposition_suspends_and_needs_a_reason(
     assert _line(team, team.founder, movement)["objection_until"] is None
     _act(team, team.president, movement, "validate")
     until = _line(team, team.founder, movement)["objection_until"]
-    limit = team.clock.now + objection_period(settings.capital_objection_days)
+    limit = team.clock.now + objection_period(settings.capital_objection_days).initial
     assert datetime.fromisoformat(until) == limit
     assert (
         _act(team, team.finance, movement, "oppose", "Je ne suis pas fondateur").status_code == 403
@@ -99,7 +102,7 @@ def test_opposition_suspends_and_needs_a_reason(
         assert line["refusal"]["reason"] == "Prix contestable"
         assert line["objection_until"] is None
     period = objection_period(settings.capital_objection_days)
-    assert make_effective(app_engine, team.clock.now + 2 * period, period) == 0
+    assert make_effective(app_engine, team.clock.now + 2 * period.initial, period) == 0
 
 
 def test_rejection_needs_a_reason_and_is_final(team: Team, app_engine: Engine) -> None:
@@ -170,7 +173,7 @@ def test_external_shareholder_sees_distribution_and_own_lines_only(
     for shareholder in (associate, other):
         movement = _propose(team, _subscription(shareholder)).json()["id"]
         _act(team, team.president, movement, "validate")
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
 
     view = _view(team, team.associate).json()
     assert view["detail"] is False and view["total_shares"] == 200
@@ -206,7 +209,7 @@ def test_rg02_external_shareholder_needs_an_effective_share(
     _act(team, team.president, movement, "validate")
     assert _view(team, team.associate).status_code == 403  # validé, pas encore effectif
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     assert _view(team, team.associate).status_code == 200
 
 
@@ -226,7 +229,7 @@ def test_transfer_cannot_exceed_the_sellers_effective_shares(
     movement = _propose(team, _subscription(seller)).json()["id"]
     _act(team, team.president, movement, "validate")
     period = objection_period(settings.capital_objection_days)
-    make_effective(app_engine, team.clock.now + period, period)
+    make_effective(app_engine, team.clock.now + period.initial, period)
     assert _propose(team, transfer).status_code == 201
 
 

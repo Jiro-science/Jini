@@ -29,7 +29,7 @@ def _settle(team: Team, engine: Engine, settings: Any, movements: list[str]) -> 
     for movement in movements:
         assert _act(team, team.president, movement, "validate").status_code == 200
     period = objection_period(settings.capital_objection_days)
-    team.clock.now += period
+    team.clock.now += period.initial
     make_effective(engine, team.clock.now, period)
     team.clients.clear()  # une semaine plus tard, les sessions sont fermées
 

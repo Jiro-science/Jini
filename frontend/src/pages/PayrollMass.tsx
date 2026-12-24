@@ -4,7 +4,8 @@ import { ApiError, fetchPayrollMass, NotSignedInError, type PayrollMass } from '
 import Help from '../components/Help'
 import PageHeader from '../components/PageHeader'
 import { MonthPicker } from '../components/Period'
-import { formatMonth, formatXaf, isoToday } from '../format'
+import { formatMonth, formatXaf, isoToday, monthAfter } from '../format'
+import { COMPANY_START } from '../months'
 import SignedOut from '../components/SignedOut'
 
 // Masse salariale (porteur, 22/12/2026) : la direction, la finance et les fondateurs. Le total
@@ -42,7 +43,15 @@ export default function PayrollMassPage() {
         title="Masse salariale"
         help={<Help section="masse-salariale" />}
         lead="Les salaires de base du mois, au total et par pôle."
-        action={<MonthPicker value={period} onChange={setPeriod} testId="mass-month" />}
+        action={
+          <MonthPicker
+            value={period}
+            onChange={setPeriod}
+            min={COMPANY_START.slice(0, 7)}
+            max={monthAfter(isoToday().slice(0, 7), 12)}
+            testId="mass-month"
+          />
+        }
       />
       {state.type === 'loading' && <p role="status">Chargement…</p>}
       {state.type === 'signed-out' && <SignedOut />}

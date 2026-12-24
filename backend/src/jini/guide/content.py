@@ -399,6 +399,10 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Un mois fermé ne change plus. Une correction se note dans le mois en cours.",
             "Une correction à la baisse ne dépasse jamais ce qui reste de la recette.",
+            (
+                "Une correction garde la catégorie. Mauvaise catégorie ? Corrigez la recette "
+                "jusqu'à zéro, puis saisissez-la dans la bonne."
+            ),
         ),
     ),
     Section(
@@ -621,7 +625,13 @@ GUIDE: tuple[Section, ...] = (
         ),
         theme="capital",
         summary=("Un fondateur a quelques jours pour bloquer un mouvement validé."),
-        tips=("Le mouvement est suspendu jusqu'à une décision.",),
+        tips=(
+            "Le mouvement est suspendu jusqu'à une décision.",
+            (
+                "Si la décision lève l'opposition, un nouveau délai s'ouvre : les fondateurs sont "
+                "prévenus et peuvent encore s'opposer."
+            ),
+        ),
     ),
     Section(
         "cession",

@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     # Délai d'opposition des fondateurs sur un mouvement de capital validé (SPEC §5.2, D29 :
     # 7 jours, réglable par le Président, §7.2).
     capital_objection_days: int = Field(default=7, ge=1, le=60)
+    # Nouveau délai quand une décision lève une opposition (porteur, 24/12/2026, ADR-0057).
+    capital_lift_objection_days: int = Field(default=3, ge=1, le=60)
     # Seuil de double validation des dépenses en XAF (SPEC §7.2, ADR-0031) : au-dessus, seconde
     # validation. Vide = seconde validation pour toutes les dépenses.
     expense_double_validation_xaf: Decimal | None = Field(default=Decimal(1_000_000), ge=0)
