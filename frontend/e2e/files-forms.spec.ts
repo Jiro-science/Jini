@@ -207,3 +207,12 @@ test('a template is a Word document only', async ({ page }) => {
   await page.getByTestId('template-new').click()
   await ways(page, 'template-file', ['document'])
 })
+
+test('the link that opens a new expense works once', async ({ page }) => {
+  await expense(page)
+  await expect(page.getByTestId('expense-files')).toBeAttached()
+  await expect(page).toHaveURL(/\/expenses$/)
+  await page.reload()
+  await expect(page.getByTestId('expense-new')).toBeVisible()
+  await expect(page.getByTestId('expense-files')).toHaveCount(0)
+})

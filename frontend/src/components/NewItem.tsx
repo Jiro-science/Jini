@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import Dialog from './Dialog'
 import Icon from './Icon'
@@ -30,6 +30,11 @@ export default function NewItem({
   children: Form
 }) {
   const [open, setOpen] = useState(initiallyOpen)
+  // L'ancre qui l'a ouvert a servi : recharger la page ou y revenir ne le rouvre pas.
+  useEffect(() => {
+    if (initiallyOpen && location.hash)
+      history.replaceState(history.state, '', location.pathname + location.search)
+  }, [initiallyOpen])
   return (
     <>
       <button
