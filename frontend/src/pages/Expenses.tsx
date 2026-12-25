@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 
 import {
   ApiError,
@@ -18,6 +18,17 @@ import ExpenseSelection from '../components/ExpenseSelection'
 import { useKeptState } from '../navigation'
 import ExpenseStatus from '../components/ExpenseStatus'
 import ExpenseSheet from '../components/ExpenseSheet'
+import RequestForm from '../components/requests/RequestForm'
+import Requests from '../components/requests/Requests'
+import {
+  fetchExpenseRequests,
+  requestFailure,
+  requestInAddress,
+  requestNeedsMe,
+  requestsInAddress,
+  submitRequest,
+  type RequestItem,
+} from '../expenseRequests'
 import FileDrop from '../components/FileDrop'
 import DayLine from '../components/DayLine'
 import MonthLine from '../components/MonthLine'
@@ -68,7 +79,8 @@ function needsMe(e: ExpenseItem): boolean {
     e.can_decide ||
     e.can_settle ||
     e.corrections.some((c) => c.can_decide) ||
-    (e.mine && e.files === 0 && e.status !== 'rejected' && e.status !== 'cancelled')
+    // Une avance de frais se justifie depuis sa demande, après l'achat.
+    (e.mine && e.files === 0 && !e.advance && e.status !== 'rejected' && e.status !== 'cancelled')
   )
 }
 
@@ -88,9 +100,12 @@ type State =
 export default function Expenses() {
   const [state, setState] = useState<State>({ type: 'loading' })
   const [failure, setFailure] = useState<string | null>(null)
+  const [requests, setRequests] = useState<RequestItem[] | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
+    // Sans les demandes, les dépenses restent utilisables.
+    show(() => fetchExpenseRequests(controller.signal), setRequests).catch(() => undefined)
     show(
       () => fetchExpenses(controller.signal),
       (view) => setState({ type: 'ready', view }),
@@ -108,14 +123,26 @@ export default function Expenses() {
     return () => controller.abort()
   }, [])
 
-  async function run(action: () => Promise<unknown>): Promise<boolean> {
+  async function reload() {
+    const [view, asked] = await Promise.all([
+      fetchExpenses(),
+      fetchExpenseRequests().catch(() => null),
+    ])
+    setState({ type: 'ready', view })
+    if (asked) setRequests(asked)
+  }
+
+  async function attempt(
+    action: () => Promise<unknown>,
+    why: (error: unknown) => string,
+  ): Promise<boolean> {
     setFailure(null)
     try {
       await action()
-      setState({ type: 'ready', view: await fetchExpenses() })
+      await reload()
       return true
     } catch (error) {
-      setFailure(expenseFailure(error))
+      setFailure(why(error))
       return false
     }
   }
@@ -128,7 +155,16 @@ export default function Expenses() {
       {state.type === 'forbidden' && <p role="alert">Les dépenses ne vous sont pas ouvertes.</p>}
       {state.type === 'summary' && <Summary summary={state.summary} />}
       {state.type === 'error' && <p role="alert">Une erreur est survenue.</p>}
-      {state.type === 'ready' && <Ready view={state.view} run={run} failure={failure} />}
+      {state.type === 'ready' && (
+        <Ready
+          view={state.view}
+          requests={requests}
+          run={(action) => attempt(action, expenseFailure)}
+          ask={(action) => attempt(action, requestFailure)}
+          reload={reload}
+          failure={failure}
+        />
+      )}
     </main>
   )
 }
@@ -136,9 +172,31 @@ export default function Expenses() {
 type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
 // Ordre de lecture : saisir, ce qui attend la personne, puis l'historique.
-function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: string | null }) {
+function Ready({
+  view,
+  requests,
+  run,
+  ask,
+  reload,
+  failure,
+}: {
+  view: ExpenseView
+  /** `null` : pas encore lues, ou indisponibles. */
+  requests: RequestItem[] | null
+  run: Run
+  ask: Run
+  reload: () => Promise<void>
+  failure: string | null
+}) {
   const canSubmit = view.departments.length > 0 && view.categories.length > 0
   const [openId, setOpenId] = useState(idInAddress)
+  const [askedId, setAskedId] = useState(requestInAddress)
+  const [tab, setTab] = useKeptState<'expenses' | 'requests'>(
+    'tab',
+    requestsInAddress() ? 'requests' : 'expenses',
+  )
+  const [asking, setAsking] = useState(() => window.location.hash === '#demander')
+  const waitingRequests = requests?.filter(requestNeedsMe).length ?? 0
   const opened = view.expenses.find((e) => e.id === openId)
   const [search, setSearch] = useKeptState('search', '')
   const [shown, setShown] = useKeptState('shown', PAGE_SIZE)
@@ -167,23 +225,36 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
       <PageHeader
         title="Dépenses"
         help={<Help section="depenses" />}
-        lead={waitingLead(waiting.length)}
+        lead={waitingLead(waiting.length + waitingRequests)}
         action={
           canSubmit && (
             <NewItem
               label="Nouvelle dépense"
               testId="expense-new"
               failure={failure}
-              initiallyOpen={window.location.hash === '#nouvelle'}
+              initiallyOpen={['#nouvelle', '#demander'].includes(window.location.hash)}
             >
-              {(closing) => (
-                <SubmitForm
-                  view={view}
-                  onSubmit={closing((body: Record<string, unknown>) =>
-                    run(() => submitExpense(body)),
-                  )}
-                />
-              )}
+              {(closing) =>
+                asking ? (
+                  <RequestForm
+                    view={view}
+                    head={<PaidOrAsk asking={asking} onChange={setAsking} />}
+                    onSubmit={closing(async (body: Record<string, unknown>) => {
+                      const sent = await ask(() => submitRequest(body))
+                      if (sent) setTab('requests')
+                      return sent
+                    })}
+                  />
+                ) : (
+                  <SubmitForm
+                    view={view}
+                    head={<PaidOrAsk asking={asking} onChange={setAsking} />}
+                    onSubmit={closing((body: Record<string, unknown>) =>
+                      run(() => submitExpense(body)),
+                    )}
+                  />
+                )
+              }
             </NewItem>
           )
         }
@@ -193,84 +264,124 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
           {failure}
         </p>
       )}
-      <Figures expenses={view.expenses} filter={filter} onFilter={choose} />
-      <Chips expenses={view.expenses} filter={filter} onFilter={choose} />
-      {view.departments.length > 0 && view.categories.length === 0 && (
-        <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
-      )}
-      {view.expenses.length === 0 && <p>Aucune dépense pour l'instant.</p>}
-      {filter === 'all' && waiting.length > 0 && (
-        <section className="panel">
-          <h2>À traiter</h2>
-          <ExpenseSelection expenses={waiting} picked={picked} onPick={setPicked} run={run} />
-          <ExpenseRows
-            expenses={waiting}
-            onOpen={setOpenId}
-            testId="expenses-waiting"
-            waiting
-            pick={{ picked, onPick: setPicked }}
-          />
-        </section>
-      )}
-      {view.expenses.length > 0 && (
-        <PeriodChoice
-          month={month}
-          onChange={(next) => {
-            setMonth(next)
-            setShown(PAGE_SIZE)
-          }}
-          start={isoToday().slice(0, 7)}
-          max={isoToday().slice(0, 7)}
-          testId="expense-period"
-        />
-      )}
-      {filter === 'all' && <Trend rows={spent} month={month} />}
-      {past.length === 0 && (filter !== 'all' || month) && (
-        <p data-testid="expense-none">
-          {month ? `Aucune dépense en ${monthName(month)}.` : 'Plus rien dans cette liste.'}
-        </p>
-      )}
-      {past.length > 0 && (
-        <section className="panel">
-          <div className="section-head">
-            <h2>
-              {filter === 'all' ? 'Historique' : FILTERS[filter].label}
-              {month ? ` ${of(formatMonth(month).toLowerCase())}` : ', tous les mois'}
-            </h2>
-            {past.length > SHORT_LIST && (
+      {requests && (
+        <div className="segmented wide expense-tabs" role="radiogroup" aria-label="Que voir ?">
+          {(
+            [
+              ['expenses', 'Dépenses', 0],
+              ['requests', 'Demandes', waitingRequests],
+            ] as const
+          ).map(([key, label, count]) => (
+            <label key={key}>
               <input
-                type="search"
-                placeholder="Motif, personne, catégorie…"
-                aria-label="Rechercher une dépense"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value)
-                  setShown(PAGE_SIZE)
-                }}
-                data-testid="expense-search"
+                type="radio"
+                name="expense-tab"
+                checked={tab === key}
+                onChange={() => setTab(key)}
+                data-testid={`tab-${key}`}
               />
-            )}
-          </div>
-          {found.length === 0 && <p>Aucune dépense ne correspond à « {search} ».</p>}
-          {filter === 'decide' && (
-            <ExpenseSelection expenses={found} picked={picked} onPick={setPicked} run={run} />
+              {label}
+              {count > 0 && <small data-testid="requests-count">{count}</small>}
+            </label>
+          ))}
+        </div>
+      )}
+      {requests && tab === 'requests' ? (
+        <Requests
+          requests={requests}
+          canSubmit={canSubmit}
+          run={ask}
+          failure={failure}
+          openId={askedId}
+          onOpen={setAskedId}
+          onOpenExpense={(id) => {
+            setAskedId(null)
+            setOpenId(id)
+          }}
+          onChanged={() => void reload().catch(() => undefined)}
+        />
+      ) : (
+        <>
+          <Figures expenses={view.expenses} filter={filter} onFilter={choose} />
+          <Chips expenses={view.expenses} filter={filter} onFilter={choose} />
+          {view.departments.length > 0 && view.categories.length === 0 && (
+            <p>Aucune catégorie de dépense : la finance doit en créer une d'abord.</p>
           )}
-          <ExpenseRows
-            expenses={found.slice(0, shown)}
-            onOpen={setOpenId}
-            testId="expenses"
-            pick={filter === 'decide' ? { picked, onPick: setPicked } : undefined}
-          />
-          {found.length > shown && (
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setShown(shown + PAGE_SIZE)}
-            >
-              Afficher la suite ({found.length - shown})
-            </button>
+          {view.expenses.length === 0 && <p>Aucune dépense pour l'instant.</p>}
+          {filter === 'all' && waiting.length > 0 && (
+            <section className="panel">
+              <h2>À traiter</h2>
+              <ExpenseSelection expenses={waiting} picked={picked} onPick={setPicked} run={run} />
+              <ExpenseRows
+                expenses={waiting}
+                onOpen={setOpenId}
+                testId="expenses-waiting"
+                waiting
+                pick={{ picked, onPick: setPicked }}
+              />
+            </section>
           )}
-        </section>
+          {view.expenses.length > 0 && (
+            <PeriodChoice
+              month={month}
+              onChange={(next) => {
+                setMonth(next)
+                setShown(PAGE_SIZE)
+              }}
+              start={isoToday().slice(0, 7)}
+              max={isoToday().slice(0, 7)}
+              testId="expense-period"
+            />
+          )}
+          {filter === 'all' && <Trend rows={spent} month={month} />}
+          {past.length === 0 && (filter !== 'all' || month) && (
+            <p data-testid="expense-none">
+              {month ? `Aucune dépense en ${monthName(month)}.` : 'Plus rien dans cette liste.'}
+            </p>
+          )}
+          {past.length > 0 && (
+            <section className="panel">
+              <div className="section-head">
+                <h2>
+                  {filter === 'all' ? 'Historique' : FILTERS[filter].label}
+                  {month ? ` ${of(formatMonth(month).toLowerCase())}` : ', tous les mois'}
+                </h2>
+                {past.length > SHORT_LIST && (
+                  <input
+                    type="search"
+                    placeholder="Motif, personne, catégorie…"
+                    aria-label="Rechercher une dépense"
+                    value={search}
+                    onChange={(event) => {
+                      setSearch(event.target.value)
+                      setShown(PAGE_SIZE)
+                    }}
+                    data-testid="expense-search"
+                  />
+                )}
+              </div>
+              {found.length === 0 && <p>Aucune dépense ne correspond à « {search} ».</p>}
+              {filter === 'decide' && (
+                <ExpenseSelection expenses={found} picked={picked} onPick={setPicked} run={run} />
+              )}
+              <ExpenseRows
+                expenses={found.slice(0, shown)}
+                onOpen={setOpenId}
+                testId="expenses"
+                pick={filter === 'decide' ? { picked, onPick: setPicked } : undefined}
+              />
+              {found.length > shown && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => setShown(shown + PAGE_SIZE)}
+                >
+                  Afficher la suite ({found.length - shown})
+                </button>
+              )}
+            </section>
+          )}
+        </>
       )}
       {opened && (
         <ExpenseSheet
@@ -279,6 +390,15 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
           run={run}
           failure={failure}
           onClose={() => setOpenId(null)}
+          onRequest={
+            requests?.some((r) => r.id === opened.request_id)
+              ? () => {
+                  setOpenId(null)
+                  setTab('requests')
+                  setAskedId(opened.request_id ?? null)
+                }
+              : undefined
+          }
           payout={
             opened.can_settle && opened.paid_by === 'employee' && <Reimbursement id={opened.id} />
           }
@@ -299,11 +419,28 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
   )
 }
 
+/** Déjà payé : une dépense à valider. Pas encore : une demande d'accord. */
+function PaidOrAsk({ asking, onChange }: { asking: boolean; onChange: (asking: boolean) => void }) {
+  return (
+    <Choice
+      legend="Où en êtes-vous ?"
+      name="paid-or-ask"
+      value={asking ? 'ask' : 'paid'}
+      onChange={(value) => onChange(value === 'ask')}
+      options={[
+        { value: 'paid', label: "J'ai déjà payé" },
+        { value: 'ask', label: 'Demander une dépense' },
+      ]}
+      testId="paid-or-ask"
+    />
+  )
+}
+
 function waitingLead(count: number): string {
   if (count === 0) return "Rien n'attend votre réponse."
   return count === 1
-    ? 'Une dépense attend un geste de votre part.'
-    : `${count} dépenses attendent un geste de votre part.`
+    ? 'Une dépense ou une demande attend un geste de votre part.'
+    : `${count} dépenses ou demandes attendent un geste de votre part.`
 }
 
 // Les états d'une dépense : chaque carte du haut et chaque bouton de tri montre la même liste.
@@ -516,9 +653,11 @@ function Reimbursement({ id }: { id: string }) {
 
 function SubmitForm({
   view,
+  head,
   onSubmit,
 }: {
   view: ExpenseView
+  head: ReactNode
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
   const initial = () => ({
@@ -579,6 +718,7 @@ function SubmitForm({
             title: 'Reçu et montant',
             content: (
               <>
+                {head}
                 <AmountField
                   label="Montant payé"
                   name="amount"

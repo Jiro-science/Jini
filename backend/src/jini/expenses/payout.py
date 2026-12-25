@@ -210,7 +210,9 @@ def read_for_expense(
     expense = db.scalar(select(Expense).where(Expense.id == expense_id))
     if expense is None or expense.paid_by != "employee":
         raise _refused(404, "expense_not_found", "Note de frais introuvable.")
-    if expense.author_id == session.user_id:
+    # Avance ou remboursement pour un collègue : c'est lui qu'on paie.
+    paid_person = expense.beneficiary_id or expense.author_id
+    if session.user_id in (expense.author_id, paid_person):
         # Jamais pour soi-même : on ne se rembourse pas (même règle que le paiement).
         raise _refused(403, "payout_own_expense", "Remboursement de sa propre dépense refusé.")
     # Minimisation (audit F6) : le RIB ne s'ouvre que pour une note de frais que cette personne
@@ -222,7 +224,7 @@ def read_for_expense(
     settled = payment.kind if payment else None
     if not expense_policy.may_settle(session.user_id, current, circuit, limit, settled).allowed:
         raise _refused(409, "payout_not_payable", "Cette note de frais n'est pas à payer.")
-    row = current_of(db, expense.author_id)
+    row = current_of(db, paid_person)
     if row is None:
         raise _refused(404, "payout_missing", "Aucun moyen de remboursement saisi.")
     record_event(

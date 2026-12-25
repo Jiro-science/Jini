@@ -190,7 +190,7 @@ export function unavailable(error: unknown): { type: 'signed-out' | 'forbidden' 
   return { type: error instanceof ApiError && error.status === 403 ? 'forbidden' : 'error' }
 }
 
-async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
+export async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   const known = recalled(path)
   if (known) return known.body
   if (isAhead()) {
@@ -255,7 +255,11 @@ async function refusal(response: Response): Promise<Error> {
 // la même demande, refaite avant la réponse, attend la première.
 const sending = new Map<string, Promise<unknown>>()
 
-function sendJson(method: 'POST' | 'PATCH' | 'PUT', path: string, body: unknown): Promise<unknown> {
+export function sendJson(
+  method: 'POST' | 'PATCH' | 'PUT',
+  path: string,
+  body: unknown,
+): Promise<unknown> {
   const key = `${method} ${path} ${JSON.stringify(body)}`
   const same = sending.get(key)
   if (same) return same
@@ -514,7 +518,7 @@ export async function fileLink(id: string): Promise<string> {
 }
 
 // Justificatifs d'une fiche (dépense, bien), pour qui voit la fiche.
-export type ReceiptModule = 'expenses' | 'assets' | 'capital/movements'
+export type ReceiptModule = 'expenses' | 'expense-requests' | 'assets' | 'capital/movements'
 
 export async function fetchReceipts(
   module: ReceiptModule,
@@ -938,6 +942,13 @@ export type ExpenseItem = {
     can_decide: boolean
   }[]
   can_correct: boolean
+  /** Au-delà du budget du mois : le Président valide aussi. */
+  over_budget?: boolean
+  /** Versement d'une demande de dépense, déjà accordé par elle. */
+  request_id?: string | null
+  /** Avance de frais : elle se justifie depuis sa demande, après l'achat. */
+  advance?: boolean
+  means?: string | null
 }
 
 export type ExpenseView = {
@@ -974,10 +985,16 @@ export async function approveExpenses(ids: string[]): Promise<Selection> {
   return (await sendJson('POST', '/api/expenses/approvals', { expense_ids: ids })) as Selection
 }
 
-export async function payExpense(id: string, paidOn: string, reference?: string): Promise<void> {
+export async function payExpense(
+  id: string,
+  paidOn: string,
+  reference?: string,
+  means?: string,
+): Promise<void> {
   await sendJson('POST', `/api/expenses/${encodeURIComponent(id)}/pay`, {
     paid_on: paidOn,
     reference: reference || null,
+    ...(means && { means }),
   })
 }
 
@@ -1187,6 +1204,8 @@ export type BudgetLine = {
   department: string
   budget_xaf: string | null
   spent_xaf: string
+  /** Accordé mais pas encore payé. */
+  engaged_xaf?: string
   level: 'none' | 'ok' | 'warning' | 'over'
   days: { day: string; amount_xaf: string }[]
 }

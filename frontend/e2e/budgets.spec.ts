@@ -13,7 +13,8 @@ const LINES = [
     department_id: 'd-1',
     department: 'Opérations',
     budget_xaf: '100000',
-    spent_xaf: '90000',
+    spent_xaf: '60000',
+    engaged_xaf: '30000',
     level: 'warning',
     days: [{ day: '2026-11-04', amount_xaf: '90000' }],
   },
@@ -22,6 +23,7 @@ const LINES = [
     department: 'Technique',
     budget_xaf: null,
     spent_xaf: '0',
+    engaged_xaf: '0',
     level: 'none',
     days: [],
   },
@@ -46,6 +48,8 @@ test('finance compares budgets with approved spending and sets one', async ({ pa
   await expect(page.getByTestId('budget-line')).toHaveCount(2)
   await expect(page.getByTestId('budget-line').first()).toHaveAttribute('data-level', 'warning')
   await expect(page.getByTestId('budget-line').first()).toContainText('90 %')
+  // Reste : le budget moins le dépensé et l'engagé.
+  await expect(page.getByTestId('budget-line').first()).toContainText(/10\s000/)
   await page.getByTestId('budget-new').click()
   const form = page.getByTestId('budget-form')
   await choose(form, 'department', 'd-2')

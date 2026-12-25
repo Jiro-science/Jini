@@ -239,6 +239,26 @@ GUIDE: tuple[Section, ...] = (
         ),
     ),
     Section(
+        "depenses-demander",
+        P.EXPENSES_SUBMIT,
+        "Demander une dépense",
+        "/expenses#demander",
+        (
+            "Ouvrez « Nouvelle dépense », puis « Demander une dépense ».",
+            "Dites quoi, combien, pourquoi et pour quand.",
+            "Choisissez qui paie : l'entreprise, vous après avoir reçu l'argent, ou vous d'abord.",
+            "Envoyez. L'avancement se suit dans « Dépenses », puis « Demandes ».",
+        ),
+        theme="work",
+        summary=("L'accord d'abord, l'achat ensuite. L'argent peut vous être donné avant."),
+        tips=(
+            "Argent reçu avant ? Envoyez vos reçus après l'achat, puis rendez le reste.",
+            "Le prix a monté ? Demandez un surplus depuis la même demande.",
+            "Tant que rien n'est payé, vous pouvez l'annuler en disant pourquoi.",
+            "Un accord qui ne sert pas finit par expirer ; vous êtes prévenu une semaine avant.",
+        ),
+    ),
+    Section(
         "justificatifs",
         P.FILES_UPLOAD,
         "Retrouver un fichier que j'ai envoyé",
@@ -394,6 +414,24 @@ GUIDE: tuple[Section, ...] = (
         ),
     ),
     Section(
+        "depenses-demandes",
+        P.EXPENSES_PAY,
+        "Payer une demande de dépense",
+        "/expenses#demandes",
+        (
+            "Ouvrez la demande accordée, dans « Dépenses », puis « Demandes ».",
+            "Nouveau bénéficiaire ? Relisez ses coordonnées et vérifiez-les d'abord.",
+            "Notez chaque paiement : montant, date et moyen.",
+            "Quand tout est payé et justifié, clôturez : ce qui reste est libéré.",
+        ),
+        theme="money",
+        summary=("Un acompte, un solde ou plusieurs achats, sur le même accord."),
+        tips=(
+            "Un bénéficiaire que vous avez saisi se vérifie par quelqu'un d'autre.",
+            "Le prix dépasse un peu l'accord ? Dites pourquoi. Beaucoup : demandez un surplus.",
+        ),
+    ),
+    Section(
         "depenses-synthese",
         P.EXPENSES_SUMMARY,
         "Voir ce que l'entreprise dépense",
@@ -433,6 +471,7 @@ GUIDE: tuple[Section, ...] = (
         (
             "Ouvrez « Budgets des pôles ».",
             "Regardez la barre de chaque pôle : elle montre ce qui est utilisé.",
+            "« Engagé » est accordé, pas encore payé ; « Reste » en tient compte.",
             "Choisissez un pôle pour ne suivre que lui, sur un mois ou sur tous.",
         ),
         theme="money",

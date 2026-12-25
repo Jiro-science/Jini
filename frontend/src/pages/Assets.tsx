@@ -9,6 +9,7 @@ import {
   type AssetItem,
   type AssetView,
 } from '../api'
+import { fetchExpenseRequests, type RequestItem } from '../expenseRequests'
 import { ASSET_LABELS } from '../labels'
 import AssetSheet from '../components/AssetSheet'
 import {
@@ -41,6 +42,8 @@ function message(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === 'asset_state_refused')
       return 'Changement impossible : pourquoi obligatoire (hors service, vendu) ; vendu est définitif.'
+    if (error.code === 'expense_request_linked') return 'Cet achat a déjà sa fiche.'
+    if (error.code === 'expense_request_open') return "Clôturez d'abord la demande de dépense."
     if (error.code === 'asset_in_future') return 'La date est dans le futur : corrigez-la.'
     if (error.code === 'department_refused')
       return 'Vous ne saisissez une dépense que pour votre pôle.'
@@ -61,6 +64,9 @@ export default function Assets() {
   const [failure, setFailure] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const opened = state.type === 'ready' && state.view.assets.find((a) => a.id === openId)
+  // Achat d'une demande de dépense clôturée (« #achat-… ») : la fiche s'ouvre déjà remplie.
+  const [boughtId] = useState(() => /^#achat-([0-9a-f-]{36})$/.exec(window.location.hash)?.[1])
+  const [bought, setBought] = useState<RequestItem | null | undefined>(boughtId ? undefined : null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -73,6 +79,16 @@ export default function Assets() {
     })
     return () => controller.abort()
   }, [])
+
+  useEffect(() => {
+    if (!boughtId) return
+    const controller = new AbortController()
+    fetchExpenseRequests(controller.signal).then(
+      (all) => setBought(all.find((r) => r.id === boughtId && r.can_make_asset) ?? null),
+      () => !controller.signal.aborted && setBought(null),
+    )
+    return () => controller.abort()
+  }, [boughtId])
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     setFailure(null)
@@ -94,14 +110,24 @@ export default function Assets() {
         lead="Ce que l’entreprise possède, et où."
         action={
           state.type === 'ready' &&
-          state.view.can_declare && (
-            <NewItem label="Nouveau bien" testId="asset-new" failure={failure}>
+          state.view.can_declare &&
+          bought !== undefined && (
+            <NewItem
+              label="Nouveau bien"
+              testId="asset-new"
+              failure={failure}
+              initiallyOpen={bought !== null}
+            >
               {(closing) => (
                 <DeclareForm
                   view={state.view}
-                  onSubmit={closing((body: Record<string, unknown>) =>
-                    run(() => declareAsset(body)),
-                  )}
+                  bought={bought}
+                  onSubmit={closing(async (body: Record<string, unknown>) => {
+                    const made = await run(() => declareAsset(body))
+                    // La suivante est une fiche vide.
+                    if (made) setBought(null)
+                    return made
+                  })}
                 />
               )}
             </NewItem>
@@ -217,21 +243,24 @@ function Owned({ assets }: { assets: AssetItem[] }) {
 
 function DeclareForm({
   view,
+  bought,
   onSubmit,
 }: {
   view: AssetView
+  /** Déjà payé par une demande : ni prix ni dépense à ressaisir. */
+  bought: RequestItem | null
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
   const [today] = useState(isoToday)
   const initial = () => ({
-    name: '',
-    category: '',
-    department_id: view.departments[0]?.id ?? '',
+    name: bought?.description ?? '',
+    category: bought?.category ?? '',
+    department_id: bought?.department_id ?? view.departments[0]?.id ?? '',
     origin: 'purchase',
-    acquired_on: today,
-    rationale: '',
+    acquired_on: bought?.payments.find((p) => p.status === 'paid')?.spent_on ?? today,
+    rationale: bought?.rationale ?? '',
     state: 'new',
-    assignee_id: '',
+    assignee_id: bought?.beneficiary_id ?? '',
     amount: '',
     expense_category_id: view.expense_categories[0]?.id ?? '',
     paid_by: 'company',
@@ -263,7 +292,8 @@ function DeclareForm({
       state: form.state,
       assignee_id: form.assignee_id || null,
     }
-    if (form.origin === 'purchase') {
+    if (bought) body.request_id = bought.id
+    else if (form.origin === 'purchase') {
       body.amount = form.amount.replace(/\s/g, '').replace(',', '.')
       body.expense_category_id = form.expense_category_id
       body.paid_by = form.paid_by
@@ -282,27 +312,34 @@ function DeclareForm({
   return (
     <form className="form" onSubmit={submit} data-testid="asset-declare">
       <h2>Nouveau bien</h2>
-      <Choice
-        legend="D'où vient-il ?"
-        name="origin"
-        cards
-        value={form.origin}
-        onChange={set('origin')}
-        options={[
-          { value: 'purchase', label: 'Un achat', help: 'Crée aussi la dépense, à valider.' },
-          { value: 'donation', label: 'Un don', help: 'Vous estimez sa valeur.' },
-          ...(view.in_kind_movements.length > 0
-            ? [
-                {
-                  value: 'in_kind_contribution',
-                  label: 'Un apport en nature',
-                  help: "Lié à un mouvement d'apport.",
-                },
-              ]
-            : []),
-        ]}
-      />
-      {form.origin === 'purchase' && (
+      {bought ? (
+        <p className="notice" data-testid="asset-bought">
+          Acheté {formatXaf(bought.paid_xaf)} par la demande « {bought.description} ». Ses
+          justificatifs suivent la fiche.
+        </p>
+      ) : (
+        <Choice
+          legend="D'où vient-il ?"
+          name="origin"
+          cards
+          value={form.origin}
+          onChange={set('origin')}
+          options={[
+            { value: 'purchase', label: 'Un achat', help: 'Crée aussi la dépense, à valider.' },
+            { value: 'donation', label: 'Un don', help: 'Vous estimez sa valeur.' },
+            ...(view.in_kind_movements.length > 0
+              ? [
+                  {
+                    value: 'in_kind_contribution',
+                    label: 'Un apport en nature',
+                    help: "Lié à un mouvement d'apport.",
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {!bought && form.origin === 'purchase' && (
         <AmountField
           label="Prix d'achat"
           name="amount"
@@ -383,7 +420,7 @@ function DeclareForm({
         value={form.acquired_on}
         onChange={set('acquired_on')}
       />
-      {form.origin === 'purchase' && (
+      {!bought && form.origin === 'purchase' && (
         <ShortChoice
           legend="Catégorie de la dépense"
           name="expense_category_id"
@@ -392,17 +429,19 @@ function DeclareForm({
           options={view.expense_categories.map((c) => ({ value: c.id, label: c.name }))}
         />
       )}
-      <ShortChoice
-        legend="Pôle"
-        name="department_id"
-        value={form.department_id}
-        onChange={set('department_id')}
-        options={[
-          ...(form.origin === 'purchase' ? [] : [{ value: '', label: 'Aucun' }]),
-          ...view.departments.map((d) => ({ value: d.id, label: d.name })),
-        ]}
-      />
-      <Optional label="Attribuer à quelqu'un" testId="asset-assign">
+      {!bought && (
+        <ShortChoice
+          legend="Pôle"
+          name="department_id"
+          value={form.department_id}
+          onChange={set('department_id')}
+          options={[
+            ...(form.origin === 'purchase' ? [] : [{ value: '', label: 'Aucun' }]),
+            ...view.departments.map((d) => ({ value: d.id, label: d.name })),
+          ]}
+        />
+      )}
+      <Optional label="Attribuer à quelqu'un" testId="asset-assign" open={form.assignee_id !== ''}>
         <label>
           Attribué à
           <select
@@ -421,9 +460,11 @@ function DeclareForm({
       </Optional>
       <FormFoot
         outcome={
-          form.origin === 'purchase'
-            ? "Le bien sera « En attente » jusqu'à l'approbation de sa dépense."
-            : 'Le bien apparaîtra dans le patrimoine avec son origine.'
+          bought
+            ? 'Sa dépense est déjà faite : elle ne sera pas comptée deux fois.'
+            : form.origin === 'purchase'
+              ? "Le bien sera « En attente » jusqu'à l'approbation de sa dépense."
+              : 'Le bien apparaîtra dans le patrimoine avec son origine.'
         }
         submit="Enregistrer le bien"
         busy={sending}

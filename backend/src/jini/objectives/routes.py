@@ -232,6 +232,11 @@ def _visible(db: Session, viewer: policy.Viewer) -> list[Objective]:
     return [r for r in rows if policy.may_see(viewer, _as_policy(r, departments[r.id]))]
 
 
+def visible_objectives(db: Session, session: CurrentSession, at: datetime) -> list[Objective]:
+    """Objectifs que cette personne voit, pour y lier autre chose."""
+    return _visible(db, _viewer(db, session, at))
+
+
 @router.get("/objectives", response_model=ObjectiveView)
 def objectives(
     request: Request,

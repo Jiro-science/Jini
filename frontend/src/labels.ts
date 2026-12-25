@@ -155,6 +155,14 @@ export const SETTING_GROUPS: {
         ],
       },
       { title: 'Associés extérieurs', keys: ['expense_shareholder_detail_xaf'] },
+      {
+        title: 'Demandes de dépense',
+        keys: [
+          'expense_request_margin_percent',
+          'expense_request_deposit_max_percent',
+          'expense_request_expiry_days',
+        ],
+      },
     ],
     settings: {
       expense_double_validation_xaf: [
@@ -169,6 +177,18 @@ export const SETTING_GROUPS: {
       expense_shareholder_detail_xaf: [
         'Détail des dépenses visible',
         'À partir de ce montant ; en dessous, les totaux.',
+      ],
+      expense_request_margin_percent: [
+        'Marge au-dessus du montant accordé',
+        'Au-delà, il faut un nouvel accord.',
+      ],
+      expense_request_deposit_max_percent: [
+        "Acompte le plus haut d'une demande",
+        'Première part d’un paiement en plusieurs fois.',
+      ],
+      expense_request_expiry_days: [
+        "Durée d'une demande accordée",
+        'Sans paiement, elle expire ensuite. 0 : jamais.',
       ],
       payment_requires_receipt: [
         'Exiger un justificatif pour payer',
@@ -317,6 +337,7 @@ export function settingValue(kind: string, value: string | null): string {
   if (value === null) return 'À définir'
   if (kind === 'xaf') return formatXaf(value)
   if (kind === 'days') return `${value} jours`
+  if (kind === 'percent') return `${value} %`
   if (kind === 'megabytes') return `${value} Mo`
   if (kind === 'yes_no') return value === '1' ? 'Oui' : 'Non'
   if (kind === 'months') return `${value} mois`

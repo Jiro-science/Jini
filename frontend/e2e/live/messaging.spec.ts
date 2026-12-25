@@ -1,37 +1,17 @@
 // Messagerie (SPEC §6.L, #191), sans rien simuler : deux personnes du jeu de démonstration, deux
 // navigateurs, le vrai temps réel à travers Caddy. Les droits et le périmètre sont vérifiés par
 // test_messaging.py ; ici, ce que les deux personnes voient.
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { openActions } from '../messaging.ts'
-import { signInAtZitadel } from '../zitadel.ts'
+import { person } from './people.ts'
 
 test.describe.configure({ mode: 'serial' })
 
-const STATE = new URL('../.state/', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1')
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 )
-
-async function person(browser: Browser, user: string): Promise<Page> {
-  const file = `${STATE}live-${user}.json`
-  // La session du projet précédent (ordinateur) sert encore au suivant (téléphone).
-  const context = await browser.newContext({ storageState: file }).catch(() => browser.newContext())
-  const page = await context.newPage()
-  await page.goto('/messagerie')
-  await expect(
-    page.getByTestId('messaging').or(page.getByTestId('messaging-signed-out')),
-  ).toBeVisible()
-  if (await page.getByTestId('messaging-signed-out').isVisible()) {
-    await page.goto('/api/auth/login')
-    await signInAtZitadel(page, user)
-    await context.storageState({ path: file })
-    await page.goto('/messagerie')
-  }
-  await expect(page.getByTestId('messaging')).toBeVisible()
-  return page
-}
 
 const inConversation = (page: Page) => page.getByTestId('thread')
 const last = (page: Page) => page.getByTestId('message').last()

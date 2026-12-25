@@ -437,6 +437,7 @@ const UNITS: Record<string, string | undefined> = {
   months: 'mois',
   minutes: 'minutes',
   megabytes: 'Mo',
+  percent: '%',
   count: 'essais',
 }
 const COUNTED: Record<string, string | undefined> = {

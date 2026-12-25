@@ -1415,6 +1415,19 @@ def settle_in_the_past(
         trace("paid", s.ids["finance"], when)
 
 
+def missing_requests(s: Seeder) -> bool:
+    """Demandes de dépense (#249), aussi sur une démonstration remplie avant elles."""
+    from jini.demo.requests import add_requests
+    from jini.expense_requests.models import ExpenseRequest
+
+    with Session(s.engine) as db:
+        if db.scalar(select(ExpenseRequest.id).limit(1)) is not None:
+            return False
+        departments = {d.name: d.id for d in db.scalars(select(Department))}
+    add_requests(s, departments)
+    return True
+
+
 def already_seeded(db: Session) -> bool:
     return db.scalar(select(Department.id).where(Department.name == "Opérations")) is not None
 
@@ -1455,9 +1468,10 @@ def seed(
                 # Fonctions rattachées à un pôle, maintenant qu'ils existent.
                 jini_people(db, subjects, departments)
             seed_data(seeder, departments)
+            missing_requests(seeder)
         elif only_revenues:
             seeder.step("Recettes mensuelles", lambda: add_revenues(seeder, DEMO_REVENUES))
-        else:
+        elif not missing_requests(seeder):
             logger.info("Jeu de démonstration déjà présent : comptes vérifiés, rien d'autre")
     finally:
         seeder.close()

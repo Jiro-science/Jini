@@ -65,6 +65,7 @@
     --surface: #151e2b;
     --surface-douce: #1c2736;
     --ligne: #293647;
+    --piste: #33425a;
     --bord-champ: #72829a;
     --texte: #edf2f8;
     --discret: #a9b6c6;
@@ -631,7 +632,7 @@ a:hover {
   }
 
   .rail a,
-  .rail-end button {
+  .rail-end button:not(.button, .nav-link) {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -648,7 +649,7 @@ a:hover {
   }
 
   .rail a:hover,
-  .rail-end button:hover {
+  .rail-end button:not(.button, .nav-link):hover {
     background: var(--surface-douce);
     color: var(--texte);
   }
@@ -665,7 +666,7 @@ a:hover {
     margin: 0;
   }
 
-  .rail-end button {
+  .rail-end button:not(.button, .nav-link) {
     width: 100%;
     border: 0;
     background: none;

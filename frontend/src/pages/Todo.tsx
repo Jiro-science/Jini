@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import DecideExpense from '../components/DecideExpense'
 import Icon, { type IconName } from '../components/Icon'
+import { requestPath } from '../expenseRequests'
 import { formatDay } from '../format'
 import type { Todo as TodoData, TodoTask } from '../api'
 
@@ -76,6 +77,69 @@ const LABELS: Record<
     icon: 'clock',
     tone: 'attente',
   },
+  expense_request_validate: {
+    one: 'Une demande de dépense attend votre validation',
+    many: (n) => `${n} demandes de dépense attendent votre validation`,
+    action: 'Examiner',
+    icon: 'clock',
+    tone: 'attente',
+  },
+  expense_advance_pay: {
+    one: 'Une avance de frais est à verser',
+    many: (n) => `${n} avances de frais sont à verser`,
+    action: 'Verser',
+    icon: 'expenses',
+    tone: 'attente',
+  },
+  expense_request_pay: {
+    one: 'Une demande accordée est à payer',
+    many: (n) => `${n} demandes accordées sont à payer`,
+    action: 'Payer',
+    icon: 'expenses',
+    tone: 'info',
+  },
+  expense_advance_justify: {
+    one: 'Votre avance de frais est à justifier',
+    many: (n) => `${n} avances de frais sont à justifier`,
+    action: 'Justifier',
+    icon: 'clip',
+    tone: 'attente',
+  },
+  expense_advance_return: {
+    one: "Le reste d'une avance est à récupérer",
+    many: (n) => `${n} restes d'avance sont à récupérer`,
+    action: 'Voir',
+    icon: 'expenses',
+    tone: 'info',
+  },
+  expense_advance_complete: {
+    one: "Une avance n'a pas suffi : elle est à compléter",
+    many: (n) => `${n} avances sont à compléter`,
+    action: 'Compléter',
+    icon: 'expenses',
+    tone: 'info',
+  },
+  expense_request_close: {
+    one: 'Une demande de dépense est prête à clôturer',
+    many: (n) => `${n} demandes de dépense sont prêtes à clôturer`,
+    action: 'Clôturer',
+    icon: 'check',
+    tone: 'info',
+  },
+  expense_request_expiring: {
+    one: 'Votre demande de dépense expire bientôt',
+    many: (n) => `${n} demandes de dépense expirent bientôt`,
+    action: 'Voir',
+    icon: 'clock',
+    tone: 'ko',
+  },
+  payee_verify: {
+    one: "Un bénéficiaire est à vérifier avant d'être payé",
+    many: (n) => `${n} bénéficiaires sont à vérifier avant d'être payés`,
+    action: 'Vérifier',
+    icon: 'check',
+    tone: 'attente',
+  },
   expense_pay: {
     one: 'Une dépense approuvée attend son paiement',
     many: (n) => `${n} dépenses approuvées attendent leur paiement`,
@@ -134,13 +198,34 @@ const DATE = new Intl.DateTimeFormat('fr-FR', {
   minute: '2-digit',
 })
 // Échéances fixées au jour : l'heure n'apprendrait rien.
-const BY_DAY = new Set(['capital_payment', 'signature', 'vault_reading'])
+const BY_DAY = new Set([
+  'capital_payment',
+  'signature',
+  'vault_reading',
+  'expense_advance_pay',
+  'expense_request_pay',
+  'expense_request_expiring',
+])
 const AT_ONCE = 4
 
 type Decided = { task: TodoTask; outcome: string; at: number }
 const SOON_MS = 3 * 24 * 3600 * 1000
 
-type TaskGroup = { kind: string; path: string; count: number; due_at: string | null }
+type TaskGroup = {
+  kind: string
+  path: string
+  id: string | null
+  count: number
+  due_at: string | null
+}
+
+/** Où mène une ligne : la fiche s'il n'y en a qu'une, sinon la bonne liste. */
+function target({ kind, path, id, count }: TaskGroup): string {
+  if (kind === 'expense_validate') return `${path}#decide`
+  if (/^expense_(request|advance)_/.test(kind))
+    return requestPath(count === 1 && id ? id : undefined)
+  return kind === 'payee_verify' ? requestPath() : path
+}
 
 function groupTasks(tasks: TodoTask[]): TaskGroup[] {
   const groups = new Map<string, TaskGroup>()
@@ -148,7 +233,8 @@ function groupTasks(tasks: TodoTask[]): TaskGroup[] {
     const key = `${task.kind} ${task.path}`
     const group = groups.get(key)
     if (!group) {
-      groups.set(key, { kind: task.kind, path: task.path, count: 1, due_at: task.due_at })
+      const { kind, path, resource_id: id, due_at } = task
+      groups.set(key, { kind, path, id, count: 1, due_at })
       continue
     }
     group.count += 1
@@ -197,7 +283,7 @@ export default function TodoList({ todo }: { todo: TodoData }) {
               data-kind={group.kind}
               data-count={group.count}
             >
-              <a href={group.kind === 'expense_validate' ? `${group.path}#decide` : group.path}>
+              <a href={target(group)}>
                 <span className={`tile ${label?.tone ?? 'info'}`}>
                   <Icon name={label?.icon ?? 'check'} />
                 </span>

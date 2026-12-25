@@ -9,13 +9,13 @@ du capital.
 """
 
 import uuid
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from jini.bootstrap.status import review_pending_for
@@ -31,8 +31,13 @@ from jini.capital.service import (
 )
 from jini.commitments.service import outdated_expenses
 from jini.commitments.service import states as commitment_states
+from jini.company_settings.service import current as current_settings
 from jini.dates import local_day
 from jini.db.session import db_session
+from jini.expense_requests.models import ExpenseRequest, ExpenseRequestFile
+from jini.expense_requests.service import alive as alive_requests
+from jini.expense_requests.service import payees
+from jini.expense_requests.service import states as request_states
 from jini.expenses.models import (
     Expense,
     ExpenseCorrection,
@@ -55,6 +60,7 @@ from jini.identity.permissions import (
 )
 from jini.identity.sessions import CurrentSession, now
 from jini.organisation.models import Department, PersonProfile
+from jini.policies import expense_requests as request_policy
 from jini.policies.capital import MovementStatus, may_oppose, may_validate, objection_until
 from jini.policies.expense_corrections import may_decide as may_decide_correction
 from jini.policies.expenses import may_decide as may_decide_expense
@@ -88,7 +94,7 @@ class Task(BaseModel):
     path: str
     resource_id: uuid.UUID | None
     due_at: datetime | None
-    # Dépense à valider seulement ; les autres familles s'ouvrent d'abord (RG-22).
+    # Dépense ou demande à valider seulement ; les autres familles s'ouvrent d'abord (RG-22).
     expense: ExpenseBrief | None = None
 
 
@@ -188,7 +194,9 @@ def todo(
                         due_at=None,
                     )
                 )
-    tasks += _expense_tasks(db, me, instant, request.app.state.settings)
+    settings = current_settings(request, db)
+    tasks += _expense_tasks(db, me, instant, settings)
+    tasks += _request_tasks(db, me, instant, settings)
     # Engagements (§6.D) : « Toujours utile ? » en attente du référent.
     commitments = commitment_states(db)
     for state in commitments:
@@ -318,7 +326,9 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
     events = expense_events_of(db, [row.id for row in rows])
     limit = expense_threshold(settings)
     settled = exists().where(ExpensePayment.expense_id == Expense.id)
-    to_pay = list(db.scalars(select(Expense).where(~closed, approvals >= 1, ~settled)))
+    # Le versement d'une demande est déjà accordé par elle (RG-63).
+    granted = or_(approvals >= 1, Expense.request_id.is_not(None))
+    to_pay = list(db.scalars(select(Expense).where(~closed, granted, ~settled)))
     circuits = circuits_for(db, {r.department_id for r in [*rows, *to_pay]}, at)
     mine = [
         row
@@ -369,12 +379,120 @@ def _expense_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
             for c in corrections[row.id]
         )
     ]
-    missing = db.scalars(select(Expense.id).where(Expense.author_id == me, ~closed, ~has_file))
+    # Une avance de frais se justifie depuis sa demande, après l'achat.
+    missing = db.scalars(
+        select(Expense.id).where(
+            Expense.author_id == me, ~closed, ~has_file, Expense.purchase_on.is_(None)
+        )
+    )
     tasks += [
         Task(kind="expense_receipt_missing", path="/expenses", resource_id=expense_id, due_at=None)
         for expense_id in missing
     ]
     return tasks
+
+
+def _request_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -> list[Task]:
+    """Demandes de dépense (ADR-0066) : à valider, avance à verser ou à justifier, solde à
+    encaisser, demande à clôturer ou qui expire ; bénéficiaires à vérifier (finance)."""
+    today = local_day(at)
+    tasks: list[Task] = []
+    to_validate: list[ExpenseRequest] = []
+
+    def add(kind: str, resource_id: uuid.UUID, due_on: date | None = None) -> None:
+        due_at = datetime.combine(due_on, time(23, 59), tzinfo=UTC) if due_on else None
+        tasks.append(Task(kind=kind, path="/expenses", resource_id=resource_id, due_at=due_at))
+
+    for state in request_states(db, alive_requests(db), at, settings).values():
+        row = state.row
+        if may_decide_expense(me, state.decision, state.circuit, state.limit).allowed:
+            to_validate.append(row)
+            continue
+        if row.surplus_of_id is not None:
+            continue
+        current = state.policy
+        status = request_policy.status(current, today)
+        if status not in request_policy.OPEN:
+            continue
+        concerned = me in (row.author_id, row.beneficiary_id)
+        if me in state.payers:
+            if (due := state.pay_by(today)) is not None:
+                advance = row.funding == "advance"
+                add("expense_advance_pay" if advance else "expense_request_pay", row.id, due)
+            elif current.to_return_xaf > 0:
+                add("expense_advance_return", row.id)
+            elif current.missing_xaf > 0:
+                add("expense_advance_complete", row.id)
+            elif (
+                current.used_xaf >= current.granted_xaf or current.justified_xaf is not None
+            ) and request_policy.may_close(me, state.payers, current, None, today).allowed:
+                add("expense_request_close", row.id)
+        bought = current.justified_xaf is None and row.wanted_on <= today
+        if concerned and bought and request_policy.may_justify(current, today).allowed:
+            add("expense_advance_justify", row.id)
+        if (
+            row.author_id == me
+            and current.until is not None
+            and not current.live
+            and (current.until - today).days <= request_policy.EXPIRY_NOTICE_DAYS
+        ):
+            add("expense_request_expiring", row.id, current.until)
+    briefs = _request_briefs(db, to_validate)
+    tasks = [
+        Task(
+            kind="expense_request_validate",
+            path="/expenses",
+            resource_id=row.id,
+            due_at=None,
+            expense=briefs[row.id],
+        )
+        for row in to_validate
+    ] + tasks
+    finance = holders(db, at).finance
+    if me in finance:
+        tasks += [
+            Task(kind="payee_verify", path="/expenses", resource_id=payee_id, due_at=None)
+            for payee_id, payee in payees(db).items()
+            if request_policy.may_verify(me, payee.rule, finance).allowed
+        ]
+    return tasks
+
+
+def _request_briefs(db: Session, rows: list[ExpenseRequest]) -> dict[uuid.UUID, ExpenseBrief]:
+    if not rows:
+        return {}
+    names = {
+        uid: f"{given} {family}"
+        for uid, given, family in db.execute(
+            select(
+                PersonProfile.user_id, PersonProfile.given_name, PersonProfile.family_name
+            ).where(PersonProfile.user_id.in_({r.author_id for r in rows}))
+        )
+    }
+    departments = {
+        d.id: d.name
+        for d in db.scalars(
+            select(Department).where(Department.id.in_({r.department_id for r in rows}))
+        )
+    }
+    files = {
+        request_id: count
+        for request_id, count in db.execute(
+            select(ExpenseRequestFile.request_id, func.count())
+            .where(ExpenseRequestFile.request_id.in_([r.id for r in rows]))
+            .group_by(ExpenseRequestFile.request_id)
+        )
+    }
+    return {
+        r.id: ExpenseBrief(
+            description=r.description,
+            author=names.get(r.author_id, ""),
+            department=departments.get(r.department_id, ""),
+            amount_xaf=r.amount_xaf,
+            files=files.get(r.id, 0),
+        )
+        for r in rows
+    }
 
 
 def _total_shares(db: Session) -> int:

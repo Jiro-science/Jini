@@ -40,7 +40,7 @@ export function Choice({
   // Le nom sert aussi de groupe : deux formulaires ouverts ne partagent pas leurs boutons.
   return (
     <fieldset
-      className={cards ? 'choice cards' : 'choice'}
+      className={cards ? `choice cards ${name}` : 'choice'}
       disabled={disabled}
       data-testid={testId}
     >
@@ -142,7 +142,10 @@ export function AmountField({
   hint?: ReactNode
 }) {
   const [own, setOwn] = useState(() => groupDigits(defaultValue))
-  const shown = value ?? own
+  // Un montant prérempli se lit groupé ; pendant la frappe, rien ne bouge sous le curseur.
+  const [typing, setTyping] = useState(false)
+  const raw = value ?? own
+  const shown = typing ? raw : groupDigits(raw)
   const set = (next: string) => {
     setOwn(next)
     onChange?.(next)
@@ -171,8 +174,14 @@ export function AmountField({
             value={shown}
             readOnly={readOnly}
             size={Math.max(shown.length, 1)}
-            onChange={(event) => set(event.target.value)}
-            onBlur={() => !readOnly && set(groupDigits(shown))}
+            onChange={(event) => {
+              setTyping(true)
+              set(event.target.value)
+            }}
+            onBlur={() => {
+              setTyping(false)
+              if (!readOnly) set(groupDigits(shown))
+            }}
             {...(first && { 'data-first': true })}
           />
           <span aria-hidden="true">{unit ?? currency}</span>
