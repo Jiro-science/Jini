@@ -358,7 +358,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - **Dépenses à venir** : échéance et pourquoi.
 
 **Demandes de dépense** (porteur, 25/12/2026, #249, ADR-0066)
-- Parcours : demande → accord → réservation → paiement(s) → justificatifs → clôture. « Nouvelle dépense » propose « J'ai déjà payé » ou « Demander une dépense ».
+- Parcours : demande → accord → réservation → paiement(s) → justificatifs → clôture. « Nouvelle dépense » demande d'abord, seul à l'écran, « J'ai déjà payé » ou « Demander une dépense » ; une demande dit ensuite, sans réponse proposée, si c'est un bien qui ira au patrimoine ou une dépense courante.
 - Champs : description, montant estimé, devise, pôle, catégorie, pourquoi, date souhaitée, bénéficiaire (soi, un collègue, une société ou une personne extérieure), devis facultatif, lien facultatif avec un objectif, un programme ou une phase, lien avec quelqu'un de l'entreprise. Le budget restant et l'effet de la demande s'affichent aussitôt.
 - **Qui paie** (`company`, `advance`, `refund`) : l'entreprise directement (proposé d'abord) ; une avance de frais ; la personne, remboursée ensuite.
 - **Échéancier** accordé avec la demande ; plusieurs achats possibles ; deux pôles → deux demandes liées, chacune dans son circuit.

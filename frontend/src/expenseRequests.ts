@@ -249,6 +249,7 @@ export function requestNeedsMe(r: RequestItem): boolean {
     r.can_decide ||
     r.can_return ||
     r.can_justify ||
+    r.can_make_asset ||
     (r.can_pay && (r.pay_by !== null || Number(r.missing_xaf) > 0)) ||
     (r.can_close && r.status === 'to_justify')
   )

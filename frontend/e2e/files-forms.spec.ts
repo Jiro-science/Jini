@@ -21,8 +21,8 @@ async function open(page: Page, path: string, permissions: string[], answers: ob
   await page.goto(path)
 }
 
-const expense = (page: Page) =>
-  open(page, '/expenses#nouvelle', ['expenses.submit'], {
+async function expense(page: Page) {
+  await open(page, '/expenses#nouvelle', ['expenses.submit'], {
     expenses: {
       expenses: [],
       categories: [{ id: 'c-1', name: 'Transport' }],
@@ -30,6 +30,8 @@ const expense = (page: Page) =>
       can_manage_categories: false,
     },
   })
+  await page.getByTestId('start-paid').click()
+}
 
 async function shot(page: Page, name: string) {
   if (!process.env.JINI_SCREENSHOTS) return
