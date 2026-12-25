@@ -402,10 +402,10 @@ function Entry({
           <span className="conversation-typing" data-testid="conversation-typing">
             <TypingDots />
             {line.kind === 'direct'
-              ? "Est en train d'écrire"
+              ? 'Écrit…'
               : typing.length === 1
-                ? `${nameOf(typing[0] ?? '')} écrit`
-                : `${typing.length} personnes écrivent`}
+                ? `${nameOf(typing[0] ?? '')} écrit…`
+                : `${typing.length} personnes écrivent…`}
           </span>
         ) : (
           excerpt && (

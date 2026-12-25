@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
 from jini.budgets.service import budgets_of
+from jini.capital.amounts import whole_xaf
 from jini.capital.models import Shareholder
 from jini.capital.notify import notify
 from jini.dates import COMPANY_START, EntryDate, local_day
@@ -456,6 +457,7 @@ def set_contract(
         raise _refused(422, "contract_dates", "La fin vient après l'embauche.")
     if body.department_id is not None and db.get(Department, body.department_id) is None:
         raise _refused(404, "department_not_found", "Pôle introuvable.")
+    whole_xaf(body.base_salary_xaf)
     row = EmploymentContract(**body.model_dump(), created_by=session.user_id, created_at=at)
     db.add(row)
     db.flush()
@@ -471,7 +473,7 @@ def add_item(request: Request, body: ItemIn, session: ManagerWrite, db: DB) -> I
         period=_period(body.period, at),
         user_id=body.user_id,
         kind=body.kind,
-        quantity=body.quantity,
+        quantity=whole_xaf(body.quantity) if body.kind in ("bonus", "advance") else body.quantity,
         rationale=body.rationale.strip(),
         created_by=session.user_id,
         created_at=at,

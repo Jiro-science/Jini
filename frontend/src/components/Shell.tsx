@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { signOut, type Account, type Todo } from '../api'
 import { capacityLabel, functionLabel } from '../labels'
 import { GROUPS, MENU, PARTS, visibleEntries, type MenuEntry } from '../menu'
-import { backPage } from '../messaging/display'
 import { find } from '../search'
 import Avatar from './Avatar'
 import Dialog from './Dialog'
@@ -161,22 +160,11 @@ function Bell({ todo }: { todo: Todo | null }) {
 
 /** Sa photo ou ses initiales : un clic ouvre le petit menu de son compte. */
 function Me({ path, account }: { path: string; account: Account }) {
-  const [leaving, setLeaving] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const { leave, leaving, failed } = useLeave()
   const personal = visibleEntries(account).filter((e) => e.group === 'personal' && !e.aside)
   const order = ['/account', '/fiches-de-paie', '/guide']
   const name = [account.given_name, account.family_name].filter(Boolean).join(' ')
   const roles = roleOf(account)
-
-  async function leave() {
-    setLeaving(true)
-    try {
-      window.location.assign(await signOut())
-    } catch {
-      setLeaving(false)
-      setFailed(true)
-    }
-  }
 
   return (
     <Popover
@@ -452,6 +440,7 @@ function Rail({
   entries: MenuEntry[]
   counts: Record<string, number>
 }) {
+  const { leave, leaving, failed } = useLeave()
   const link = (href: string, icon: IconName, label: string) => (
     <a
       key={href}
@@ -477,10 +466,15 @@ function Rail({
       ))}
       <div className="rail-end">
         {link('/account', 'account', 'Mon compte')}
-        <a href={backPage()} title="Quitter la messagerie" data-testid="rail-leave">
+        <button
+          type="button"
+          disabled={leaving}
+          onClick={() => void leave()}
+          data-testid="rail-leave"
+        >
           <Subject name="leave" hue="account" />
-          Quitter<span className="sr-only"> la messagerie</span>
-        </a>
+          {failed ? 'Réessayer' : 'Se déconnecter'}
+        </button>
       </div>
     </nav>
   )
@@ -542,4 +536,19 @@ function onePerPath(entries: MenuEntry[]): MenuEntry[] {
 function roleOf(account: Account): string | null {
   const roles = [...account.functions.map(functionLabel), ...account.capacities.map(capacityLabel)]
   return roles.length > 0 ? roles.join(', ') : null
+}
+
+function useLeave() {
+  const [leaving, setLeaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function leave() {
+    setLeaving(true)
+    try {
+      window.location.assign(await signOut())
+    } catch {
+      setLeaving(false)
+      setFailed(true)
+    }
+  }
+  return { leave, leaving, failed }
 }

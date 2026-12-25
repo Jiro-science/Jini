@@ -2,8 +2,7 @@ import { useCallback, useState } from 'react'
 
 import { useLive } from './live'
 
-// « Est en train d'écrire », à deux ou en groupe : le serveur n'annonce rien pour un canal. Rien
-// n'est enregistré ; sans nouvelle frappe, l'indication s'efface d'elle-même.
+// « … écrit », à deux, en groupe ou dans un canal. Rien n'est enregistré ; sans nouvelle frappe, l'indication s'efface d'elle-même.
 
 const SHOWN = 6000
 

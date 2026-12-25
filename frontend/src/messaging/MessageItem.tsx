@@ -66,6 +66,13 @@ function Files({ files }: { files: Attachment[] }) {
   )
 }
 
+export type Tick = 'sent' | 'arrived' | 'read'
+const TICKS = {
+  sent: { icon: 'sent', label: 'Envoyé' },
+  arrived: { icon: 'seen', label: 'Arrivé' },
+  read: { icon: 'seen', label: 'Lu' },
+} as const
+
 const QUICK = REACTIONS.slice(0, 3)
 
 export default function MessageItem({
@@ -76,7 +83,7 @@ export default function MessageItem({
   first,
   fresh,
   named,
-  seen,
+  tick,
   nameOf,
   canAct,
   highlighted,
@@ -97,8 +104,8 @@ export default function MessageItem({
   fresh: boolean
   /** Groupe ou canal : le nom de l'auteur en tête de chaque série. */
   named: boolean
-  /** Qui a lu ce message, s'il est de moi ; null : on ne le dit pas ici (canal). */
-  seen: string[] | null
+  /** Où en est ce message, s'il est de moi : envoyé, arrivé chez tous, lu par tous. */
+  tick: Tick | null
   nameOf: (id: string) => string
   canAct: boolean
   highlighted: boolean
@@ -247,15 +254,15 @@ export default function MessageItem({
           ) : (
             time
           )}
-          {mine && !banner && !message.deleted && seen && (
+          {mine && !banner && !message.deleted && tick && (
             <span
               className="message-seen"
-              data-seen={seen.length > 0}
-              title={seen.length > 0 ? `Vu par ${seen.map(nameOf).join(', ')}` : 'Envoyé'}
+              data-tick={tick}
+              title={TICKS[tick].label}
               data-testid="message-seen"
             >
-              <Icon name={seen.length > 0 ? 'seen' : 'sent'} />
-              <span className="sr-only">{seen.length > 0 ? 'Vu' : 'Envoyé'}</span>
+              <Icon name={TICKS[tick].icon} />
+              <span className="sr-only">{TICKS[tick].label}</span>
             </span>
           )}
         </p>

@@ -26,6 +26,7 @@ export const OVERVIEW = {
   rule_departments: [],
   read_receipts: true,
   preferences: {
+    show_typing: true,
     enter_sends: true,
     density: 'airy',
     opening: 'last_read',
@@ -97,6 +98,7 @@ export async function signIn(page: Page, overview: object) {
 export const DETAIL = {
   participants: [ME, OTHER],
   can_write: true,
+  can_delete: true,
   why_not: null as string | null,
   can_change: true,
   can_pin: true,
@@ -109,7 +111,6 @@ export const DETAIL = {
   can_remove_banner: false,
   department_id: null,
   tabs: [] as string[],
-  read_until: [] as unknown[],
   shared: null,
 }
 

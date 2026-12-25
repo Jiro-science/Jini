@@ -240,6 +240,10 @@ export const SETTING_GROUPS: {
     title: 'Documents et patrimoine',
     parts: [
       { title: 'Documents et fichiers', keys: ['vault_expiry_alert_days', 'file_max_mb'] },
+      {
+        title: 'Messagerie',
+        keys: ['messaging_teams_created', 'messaging_channels_created'],
+      },
       { title: 'Patrimoine', keys: ['asset_managers'] },
     ],
     settings: {
@@ -248,6 +252,14 @@ export const SETTING_GROUPS: {
         'Nombre de jours avant la date de fin.',
       ],
       file_max_mb: ["Taille maximale d'un fichier", 'Pour tous les fichiers envoyés dans Jini.'],
+      messaging_teams_created: [
+        'Équipes créées par personne',
+        'En 30 jours, équipes fermées comprises.',
+      ],
+      messaging_channels_created: [
+        'Canaux créés par personne',
+        'En 30 jours, canaux fermés compris.',
+      ],
       asset_managers: ['Qui gère les biens', 'Qui enregistre, attribue et change leur état.'],
     },
   },

@@ -273,6 +273,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Fermer, fermé ; masquer un canal | `close`, `closed` ; `hide`, `hidden` |
 | Activité ; bandeau | `activity` ; `banner` |
 | Présence, « Vu », « est en train d'écrire » | `presence`, `read_receipt`, `typing` |
+| Coche : envoyé, arrivé, lu par tous ; « Vu par » | `tick` : `sent`, `arrived`, `read` ; `message_reads` |
 | Statut personnalisé | `custom_status` |
 | Transférer, message enregistré | `forward`, `saved_message` |
 | Important, urgent | `important`, `urgent` |

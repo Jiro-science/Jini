@@ -105,6 +105,11 @@ SILENCE_DEVICES_OF_DEPARTED = text(
     "WHERE active AND EXISTS ("
     "SELECT 1 FROM jini.users u WHERE u.id = p.user_id AND u.status <> 'active')"
 )
+# « Vu par » : l'heure de lecture s'efface après 30 jours, comme un message supprimé (ADR-0063).
+ERASE_READ_TIMES = text(
+    "UPDATE jini.message_reads SET read_at = NULL "
+    "WHERE read_at IS NOT NULL AND read_at < :erased_before"
+)
 PURGE_DEVICES = text(
     "DELETE FROM jini.push_subscriptions WHERE NOT active AND updated_at < :devices_before"
 )
@@ -156,6 +161,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         scheduled = connection.execute(ERASE_SCHEDULED, erasure).rowcount
         statuses = connection.execute(ERASE_STATUSES, erasure).rowcount
         reports = connection.execute(ERASE_REPORTS, erasure).rowcount
+        read_times = connection.execute(ERASE_READ_TIMES, erasure).rowcount
         devices = connection.execute(PURGE_DEVICES, erasure).rowcount
     summary = {
         "sessions": sessions,
@@ -168,6 +174,7 @@ def purge(purge_engine: Engine, settings: Settings, now: datetime) -> dict[str, 
         "message_statuses": statuses,
         "scheduled_messages": scheduled,
         "message_reports": reports,
+        "message_read_times": read_times,
         "push_subscriptions": devices,
     }
     logger.info(
@@ -199,6 +206,7 @@ def run_retention(
         "message_statuses_erased": purged["message_statuses"],
         "scheduled_messages_erased": purged["scheduled_messages"],
         "message_reports_erased": purged["message_reports"],
+        "message_read_times_erased": purged["message_read_times"],
         "push_subscriptions_deleted": purged["push_subscriptions"],
     }
     with Session(app_engine) as db, db.begin():

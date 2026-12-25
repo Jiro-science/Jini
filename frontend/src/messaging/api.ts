@@ -117,6 +117,7 @@ export type FormerMessage = {
 /** Façon d'écrire et de lire, propre à la personne, sur tous ses appareils. */
 export type ReadingPreferences = {
   /** Touche Entrée avec un vrai clavier ; au téléphone, elle va toujours à la ligne. */
+  show_typing: boolean
   enter_sends: boolean
   density: 'airy' | 'compact'
   /** Où se placer en ouvrant une conversation. */
@@ -196,6 +197,8 @@ export type Detail = {
   id: string
   participants: string[]
   can_write: boolean
+  /** Faux dans un canal fermé : il reste tel qu'il est. */
+  can_delete: boolean
   why_not: string | null
   can_change: boolean
   can_pin: boolean
@@ -213,10 +216,13 @@ export type Detail = {
   /** Canal d'un pôle : le pôle, et les onglets ouverts à la personne. */
   department_id: string | null
   tabs: Tab[]
-  read_until: { person_id: string; seq: number }[]
   /** Historique d'une conversation à deux, ouvert à ce groupe. */
   shared: { by: string; other: string; at: string } | null
 }
+/** Numéros du dernier message arrivé chez tous les autres, et lu par tous. */
+export type Receipts = { arrived: number; read: number }
+/** L'heure s'efface après 30 jours. */
+export type MessageReader = { person_id: string; read_at: string | null }
 export type Hit = {
   conversation_id: string
   message_id: string
@@ -391,6 +397,9 @@ export const changeState = (
 export const markAllRead = () => thenRecount(send('/read'))
 export const markRead = (id: string, seq: number) =>
   thenRecount(send(`/conversations/${id}/read`, { seq }, true))
+export const fetchReceipts = (id: string) => get<Receipts>(`/conversations/${id}/receipts`, true)
+export const fetchReaders = (message: string) =>
+  get<{ readers: MessageReader[] }>(`/messages/${message}/readers`).then((r) => r.readers)
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
 export const sendMessage = (
   id: string,

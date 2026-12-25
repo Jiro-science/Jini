@@ -24,6 +24,7 @@ from jini.messaging.models import (
     ConversationState,
     Message,
     MessageVersion,
+    MessagingPreference,
     Participant,
     Team,
     TeamExclusion,
@@ -576,6 +577,22 @@ def set_state(
     )
 
 
+def received(db: Session, people: set[uuid.UUID]) -> None:
+    """Connectés : tout ce qui est écrit jusqu'ici leur est arrivé (coches, ADR-0063)."""
+    last = select(func.coalesce(func.max(Message.seq), 0)).scalar_subquery()
+    # Toujours dans le même ordre : deux arrivées simultanées ne se bloquent pas l'une l'autre.
+    statement = insert(MessagingPreference).values(
+        [{"user_id": uid, "received_until": last} for uid in sorted(people)]
+    )
+    db.execute(
+        statement.on_conflict_do_update(
+            index_elements=[MessagingPreference.user_id],
+            set_={"received_until": statement.excluded.received_until},
+            where=MessagingPreference.received_until < statement.excluded.received_until,
+        )
+    )
+
+
 def states(
     db: Session, me: uuid.UUID, conversations: list[Seen]
 ) -> dict[uuid.UUID, ConversationState]:
@@ -625,7 +642,12 @@ def with_names(body: str, known: Mapping[uuid.UUID, str], unknown: str) -> str:
 
 def announce_person(db: Session, user_id: uuid.UUID) -> None:
     """Une nouveauté pour cette personne seule : sa page relit sa liste."""
-    payload = json.dumps({"kind": "later", "to": str(user_id)})
+    announce_to(db, "later", user_id)
+
+
+def announce_to(db: Session, kind: str, user_id: uuid.UUID, **ids: str) -> None:
+    """À cette personne seule : l'appelant a déjà vérifié ses droits."""
+    payload = json.dumps({"kind": kind, "to": str(user_id), **ids})
     db.execute(
         text("SELECT pg_notify(:channel, :payload)"), {"channel": CHANNEL, "payload": payload}
     )

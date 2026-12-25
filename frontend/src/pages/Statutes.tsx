@@ -429,6 +429,7 @@ function ValueInput({
         label="Valeur"
         name="value"
         unit={UNITS[parameter.kind]}
+        price
         value={value}
         onChange={onChange}
       />

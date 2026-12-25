@@ -216,3 +216,14 @@ test('the link that opens a new expense works once', async ({ page }) => {
   await expect(page.getByTestId('expense-new')).toBeVisible()
   await expect(page.getByTestId('expense-files')).toHaveCount(0)
 })
+
+test('francs have no cents, euros do', async ({ page }) => {
+  await expense(page)
+  const amount = page.locator('input[name=amount]')
+  const valid = () => amount.evaluate((field: HTMLInputElement) => field.validity.valid)
+  await amount.fill('10,55')
+  expect(await valid()).toBe(false)
+  await expect(amount).toHaveAttribute('title', /centimes/)
+  await page.getByRole('radio', { name: 'EUR' }).check({ force: true })
+  expect(await valid()).toBe(true)
+})

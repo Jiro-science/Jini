@@ -160,7 +160,7 @@ export default function Preferences({
         />
       </div>
 
-      <h3>« Vu »</h3>
+      <h3>Ce que je montre</h3>
       <div className="card">
         <Toggle
           title="Montrer quand j'ai lu un message"
@@ -173,6 +173,13 @@ export default function Preferences({
             })
           }
           testId="receipts"
+        />
+        <Toggle
+          title="Montrer quand j'écris"
+          help="Désactivé, vous ne voyez plus non plus quand les autres écrivent."
+          on={prefs.show_typing}
+          onChange={(on) => change({ show_typing: on })}
+          testId="preference-typing"
         />
       </div>
 

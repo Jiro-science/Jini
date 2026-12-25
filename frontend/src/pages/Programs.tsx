@@ -328,6 +328,7 @@ function RoundForm({
       <AmountField
         label="Prix de l'action, pour tous"
         name="reference_price"
+        price
         value={form.reference_price}
         onChange={set('reference_price')}
       />
