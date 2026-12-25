@@ -27,6 +27,7 @@ test('an advance goes from the request to the closing', async ({ browser }, info
   await form.locator('input[name=amount]').fill('20 000')
   await expect(employee.getByTestId('request-room')).toBeVisible()
   await form.locator('input[name=description]').fill(title)
+  await choose(form, 'nature', 'current')
   await form.locator('input[name=rationale]').fill('Rencontrer les chauffeurs')
   const today = new Date().toISOString().slice(0, 10)
   await form.locator('input[name=wanted_on]').fill(today)

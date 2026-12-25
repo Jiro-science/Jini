@@ -123,6 +123,20 @@ test('names are never cut inside a word with six departments', async ({ page }) 
   expect(
     await page.getByTestId('org-chart').evaluate((e) => e.scrollWidth - e.clientWidth),
   ).toBeLessThanOrEqual(0)
+  // Toujours un arbre : des pôles à gauche et à droite du tronc, sur téléphone comme sur PC.
+  const spread = await page.getByTestId('org-chart').evaluate((chart) => {
+    const box = chart.getBoundingClientRect()
+    const middle = box.left + box.width / 2
+    const centers = [...chart.querySelectorAll('[data-testid=org-department]')].map((pole) => {
+      const { left, width } = pole.getBoundingClientRect()
+      return left + width / 2 - middle
+    })
+    return {
+      left: centers.filter((x) => x < -20).length,
+      right: centers.filter((x) => x > 20).length,
+    }
+  })
+  expect(spread).toEqual({ left: 3, right: 3 })
   await photo(page, 'organigramme')
 })
 

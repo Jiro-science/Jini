@@ -187,13 +187,28 @@ test('an employee asks for an expense and sees what is left of the budget', asyn
   const calls = await mock(page, [[], [REQUEST]])
   await page.goto('/expenses')
   await page.getByTestId('expense-new').click()
-  await choose(page, 'paid-or-ask', 'ask')
+  // Le choix d'abord, seul à l'écran ; il se change ensuite sans fermer.
+  await expect(page.getByRole('dialog').locator('input')).toHaveCount(0)
+  await page.getByTestId('start-paid').click()
+  await expect(page.getByTestId('expense-submit')).toBeVisible()
+  await page.getByTestId('start-change').click()
+  await page.getByTestId('start-ask').click()
+  await expect(page.getByTestId('start-chosen')).toHaveAttribute('data-start', 'ask')
   const form = page.getByTestId('request-submit')
   await form.locator('input[name=amount]').fill('100 000')
   await expect(page.getByTestId('request-room')).toContainText('50')
   await form.locator('input[name=amount]').fill('200 000')
   await expect(page.getByTestId('request-room')).toHaveAttribute('data-over', 'true')
   await form.locator('input[name=description]').fill('Mission à Port-Gentil')
+  // Bien ou dépense courante : rien de choisi d'avance, et l'on ne passe pas sans répondre.
+  await expect(form.locator('input[name=nature]:checked')).toHaveCount(0)
+  expect(
+    await form
+      .locator('input[name=nature]')
+      .first()
+      .evaluate((field: HTMLInputElement) => field.validity.valueMissing),
+  ).toBe(true)
+  await choose(form, 'nature', 'asset')
   await form.locator('input[name=rationale]').fill('Ouvrir la station')
   await form.locator('input[name=wanted_on]').fill('2026-11-20')
   await nextStep(page)
@@ -215,6 +230,7 @@ test('an employee asks for an expense and sees what is left of the budget', asyn
   expect(calls[0]?.body).toMatchObject({
     amount: '200000',
     funding: 'advance',
+    durable: true,
     beneficiary_id: 'u-2',
     payee_id: null,
     wanted_on: '2026-11-20',
@@ -232,6 +248,7 @@ test('a new payee is created without leaving the request', async ({ page }) => {
   const form = page.getByTestId('request-submit')
   await form.locator('input[name=amount]').fill('100 000')
   await form.locator('input[name=description]').fill('Deux ordinateurs')
+  await choose(form, 'nature', 'current')
   await form.locator('input[name=rationale]').fill('Remplacer les postes')
   await form.locator('input[name=wanted_on]').fill('2026-11-20')
   await nextStep(page)
@@ -250,7 +267,11 @@ test('a new payee is created without leaving the request', async ({ page }) => {
   await page.getByTestId('request-save').click()
   await expect.poll(() => calls.length).toBe(2)
   expect(calls[0]?.body).toMatchObject({ name: 'Sofratel', kind: 'company' })
-  expect(calls[1]?.body).toMatchObject({ description: 'Deux ordinateurs', payee_id: 'p-1' })
+  expect(calls[1]?.body).toMatchObject({
+    description: 'Deux ordinateurs',
+    durable: false,
+    payee_id: 'p-1',
+  })
 })
 
 test('the head approves, or refuses with a reason', async ({ page }) => {

@@ -226,15 +226,12 @@ export default function RequestSheet({
         </p>
       )}
       {r.can_make_asset && (
-        <p>
-          <a
-            className="button secondary"
-            href={`/patrimoine#achat-${r.id}`}
-            data-testid="request-asset"
-          >
-            Créer sa fiche de patrimoine
+        <div className="notice info">
+          <p>Ce bien n'est pas encore au patrimoine.</p>
+          <a className="button" href={`/patrimoine#achat-${r.id}`} data-testid="request-asset">
+            L'ajouter au patrimoine
           </a>
-        </p>
+        </div>
       )}
       <Receipts
         module="expense-requests"

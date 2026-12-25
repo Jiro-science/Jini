@@ -337,6 +337,70 @@
   font-weight: 650;
 }
 
+/* Premier écran d'un formulaire : deux grandes réponses, impossibles à manquer. */
+.start-choices {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.start-choices button:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: 6rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--bord-champ);
+  border-radius: var(--rayon-champ);
+  background: var(--surface);
+  color: var(--texte);
+  text-align: left;
+}
+
+.start-choices button:not(.button, .nav-link):hover {
+  border-color: var(--primaire);
+  background: color-mix(in srgb, var(--primaire-doux) 55%, var(--surface));
+}
+
+.start-choices button > span:not(.subject) {
+  flex: 1;
+  min-width: 0;
+}
+
+.start-choices strong,
+.start-choices small {
+  display: block;
+}
+
+.start-choices strong {
+  font-size: 1.15rem;
+}
+
+.start-choices small {
+  margin-top: 0.2rem;
+  color: var(--discret);
+  font-weight: 400;
+}
+
+/* Le choix fait, rappelé au-dessus du montant. */
+.start-chosen {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0;
+}
+
+.form .start-chosen .button {
+  flex: none;
+  width: auto;
+}
+
+.start-chosen strong {
+  flex: 1;
+  color: var(--texte);
+}
+
 .recent-day,
 .optional,
 .step {
@@ -413,7 +477,18 @@
   box-shadow: 0 6px 16px color-mix(in srgb, var(--primaire) 22%, transparent);
 }
 
-.form-grid > :is(.form-foot, .choice, .hero, .add-link, .optional, .step, .stepped, .recent-day) {
+.form-grid
+  > :is(
+    .form-foot,
+    .start-chosen,
+    .choice,
+    .hero,
+    .add-link,
+    .optional,
+    .step,
+    .stepped,
+    .recent-day
+  ) {
   grid-column: 1 / -1;
 }
 
@@ -421,7 +496,7 @@
   grid-template-columns: inherit;
 }
 
-.form-grid .step > :is(.wide, .choice, .hero, .add-link, .optional, .recent-day) {
+.form-grid .step > :is(.wide, .start-chosen, .choice, .hero, .add-link, .optional, .recent-day) {
   grid-column: 1 / -1;
 }
 

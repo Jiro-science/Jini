@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import {
   ApiError,
@@ -45,6 +45,7 @@ import { PeriodChoice } from '../components/Period'
 import Steps, { Recap } from '../components/Steps'
 import { AllMonths, OneMonth } from '../components/Totals'
 import Help from '../components/Help'
+import Icon, { Subject } from '../components/Icon'
 import NewItem from '../components/NewItem'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
@@ -61,6 +62,7 @@ import {
   of,
 } from '../format'
 import { monthsOf, type Amount } from '../months'
+import { focusField } from '../components/usePhone'
 import SignedOut from '../components/SignedOut'
 import { show } from '../memory'
 import Waiting from '../components/Waiting'
@@ -195,7 +197,6 @@ function Ready({
     'tab',
     requestsInAddress() ? 'requests' : 'expenses',
   )
-  const [asking, setAsking] = useState(() => window.location.hash === '#demander')
   const waitingRequests = requests?.filter(requestNeedsMe).length ?? 0
   const opened = view.expenses.find((e) => e.id === openId)
   const [search, setSearch] = useKeptState('search', '')
@@ -234,27 +235,31 @@ function Ready({
               failure={failure}
               initiallyOpen={['#nouvelle', '#demander'].includes(window.location.hash)}
             >
-              {(closing) =>
-                asking ? (
-                  <RequestForm
-                    view={view}
-                    head={<PaidOrAsk asking={asking} onChange={setAsking} />}
-                    onSubmit={closing(async (body: Record<string, unknown>) => {
-                      const sent = await ask(() => submitRequest(body))
-                      if (sent) setTab('requests')
-                      return sent
-                    })}
-                  />
-                ) : (
-                  <SubmitForm
-                    view={view}
-                    head={<PaidOrAsk asking={asking} onChange={setAsking} />}
-                    onSubmit={closing((body: Record<string, unknown>) =>
-                      run(() => submitExpense(body)),
-                    )}
-                  />
-                )
-              }
+              {(closing) => (
+                <PaidOrAsk>
+                  {(start, head) =>
+                    start === 'ask' ? (
+                      <RequestForm
+                        view={view}
+                        head={head}
+                        onSubmit={closing(async (body: Record<string, unknown>) => {
+                          const sent = await ask(() => submitRequest(body))
+                          if (sent) setTab('requests')
+                          return sent
+                        })}
+                      />
+                    ) : (
+                      <SubmitForm
+                        view={view}
+                        head={head}
+                        onSubmit={closing((body: Record<string, unknown>) =>
+                          run(() => submitExpense(body)),
+                        )}
+                      />
+                    )
+                  }
+                </PaidOrAsk>
+              )}
             </NewItem>
           )
         }
@@ -419,20 +424,87 @@ function Ready({
   )
 }
 
-/** Déjà payé : une dépense à valider. Pas encore : une demande d'accord. */
-function PaidOrAsk({ asking, onChange }: { asking: boolean; onChange: (asking: boolean) => void }) {
+type Start = 'paid' | 'ask'
+const STARTS = [
+  {
+    key: 'paid',
+    icon: 'expenses',
+    hue: 'expenses',
+    label: "J'ai déjà payé",
+    chosen: "L'achat est déjà fait",
+    help: "L'achat est fait : envoyez le reçu.",
+  },
+  {
+    key: 'ask',
+    icon: 'send',
+    hue: 'finances',
+    label: 'Demander une dépense',
+    chosen: "Rien n'est encore payé",
+    help: "Rien n'est encore payé : demandez l'accord d'abord.",
+  },
+] as const
+
+/** Premier écran de « Nouvelle dépense » : déjà payé, ou demander l'accord. Le formulaire ne
+ * s'affiche qu'une fois ce choix fait ; le rappel en haut permet d'en changer. */
+function PaidOrAsk({ children }: { children: (start: Start, head: ReactNode) => ReactNode }) {
+  const [start, setStart] = useState<Start | null>(() =>
+    window.location.hash === '#demander' ? 'ask' : null,
+  )
+  const box = useRef<HTMLDivElement>(null)
+  // Le bouton cliqué disparaît : le curseur passe au montant, ou revient au choix.
+  const moved = useRef(false)
+  useEffect(() => {
+    if (moved.current) focusField(box.current?.querySelector<HTMLElement>('[data-first]'))
+  }, [start])
+  const go = (next: Start | null) => {
+    moved.current = true
+    setStart(next)
+    box.current?.closest('dialog')?.scrollTo({ top: 0 })
+  }
+  const chosen = STARTS.find((s) => s.key === start)
   return (
-    <Choice
-      legend="Où en êtes-vous ?"
-      name="paid-or-ask"
-      value={asking ? 'ask' : 'paid'}
-      onChange={(value) => onChange(value === 'ask')}
-      options={[
-        { value: 'paid', label: "J'ai déjà payé" },
-        { value: 'ask', label: 'Demander une dépense' },
-      ]}
-      testId="paid-or-ask"
-    />
+    <div ref={box}>
+      {chosen ? (
+        children(
+          chosen.key,
+          <p className="start-chosen" data-testid="start-chosen" data-start={chosen.key}>
+            <Subject name={chosen.icon} hue={chosen.hue} />
+            <strong>{chosen.chosen}</strong>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => go(null)}
+              data-testid="start-change"
+            >
+              Changer
+            </button>
+          </p>,
+        )
+      ) : (
+        <div className="form">
+          <h2>Nouvelle dépense</h2>
+          <p>Avez-vous déjà payé ?</p>
+          <div className="start-choices">
+            {STARTS.map((s, i) => (
+              <button
+                key={s.key}
+                data-first={i === 0 || undefined}
+                type="button"
+                onClick={() => go(s.key)}
+                data-testid={`start-${s.key}`}
+              >
+                <Subject name={s.icon} hue={s.hue} />
+                <span>
+                  <strong>{s.label}</strong>
+                  <small>{s.help}</small>
+                </span>
+                <Icon name="chevron" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -710,7 +782,7 @@ function SubmitForm({
   )
   return (
     <form className="form" onSubmit={submit} data-testid="expense-submit">
-      <h2>Nouvelle dépense</h2>
+      <h2>Dépense déjà payée</h2>
       {view.departments.length === 1 && <p>Pôle {department}</p>}
       <Steps
         steps={[

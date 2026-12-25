@@ -30,7 +30,7 @@ export default function RequestForm({
   onSubmit,
 }: {
   view: ExpenseView
-  /** Le choix « J'ai déjà payé » / « Demander », en haut du formulaire. */
+  /** Le choix fait au premier écran, rappelé en haut du formulaire. */
   head: ReactNode
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>
 }) {
@@ -55,7 +55,8 @@ export default function RequestForm({
     periodicity: '',
     share_department: '',
     share_amount: '',
-    durable: false,
+    // Sans réponse d'avance : la question ne se passe pas sans être lue.
+    nature: '',
   }))
   const [parts, setParts] = useState<Part[] | null>(null)
   const [files, setFiles] = useState<File[]>([])
@@ -111,7 +112,7 @@ export default function RequestForm({
         program_id: form.program_id || null,
         phase_id: form.phase_id || null,
         periodicity: form.periodicity || null,
-        durable: form.durable,
+        durable: form.nature === 'asset',
         installments: splits
           ? parts.map((p) => ({ due_on: p.due_on, percent: Number(p.value) }))
           : [],
@@ -160,6 +161,26 @@ export default function RequestForm({
           onChange={(e) => set('description')(e.target.value)}
         />
       </label>
+      <Choice
+        legend="Que demandez-vous ?"
+        name="nature"
+        cards
+        value={form.nature}
+        onChange={set('nature')}
+        options={[
+          {
+            value: 'asset',
+            label: 'Un bien qui reste',
+            help: 'Ordinateur, véhicule, meuble… Il ira au patrimoine.',
+          },
+          {
+            value: 'current',
+            label: 'Une dépense courante',
+            help: 'Transport, repas, fournitures, service…',
+          },
+        ]}
+        testId="request-nature"
+      />
       <Why
         placeholder="Ex. : remplacer les postes en panne"
         value={form.rationale}
@@ -207,15 +228,6 @@ export default function RequestForm({
           </p>
         )}
       </Optional>
-      <label className="check">
-        <input
-          type="checkbox"
-          name="durable"
-          checked={form.durable}
-          onChange={(e) => setForm({ ...form, durable: e.target.checked })}
-        />
-        C'est un bien durable (matériel, véhicule, mobilier…)
-      </label>
     </>
   )
 
@@ -382,7 +394,7 @@ export default function RequestForm({
   return (
     <>
       <form className="form" onSubmit={(event) => void submit(event)} data-testid="request-submit">
-        <h2>Nouvelle dépense</h2>
+        <h2>Demander une dépense</h2>
         {unsent && (
           <p role="alert" className="notice">
             Devis refusé : PDF, photo, Word ou Excel, 20 Mo au plus.
@@ -403,6 +415,7 @@ export default function RequestForm({
                   .join(' · ')}
                 facts={[
                   ['Description', form.description],
+                  ['Patrimoine', form.nature === 'asset' && 'Oui, ce bien y sera ajouté'],
                   ['Pourquoi', form.rationale],
                   ['Pour quand', form.wanted_on && formatDay(form.wanted_on)],
                   ['Pour qui', receiver],

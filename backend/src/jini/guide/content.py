@@ -218,7 +218,7 @@ GUIDE: tuple[Section, ...] = (
         "Enregistrer une dépense",
         "/expenses",
         (
-            "Ouvrez « Dépenses », puis « Nouvelle dépense ».",
+            "Ouvrez « Dépenses », puis « Nouvelle dépense », et choisissez « J'ai déjà payé ».",
             "Indiquez le montant et prenez le reçu en photo.",
             "Dites pour quoi, pourquoi et quand vous avez dépensé.",
             "Vérifiez, puis enregistrez. Vous suivez ensuite la réponse dans la même page.",
@@ -245,7 +245,7 @@ GUIDE: tuple[Section, ...] = (
         "/expenses#demander",
         (
             "Ouvrez « Nouvelle dépense », puis « Demander une dépense ».",
-            "Dites quoi, combien, pourquoi et pour quand.",
+            "Dites quoi, combien, pourquoi et pour quand, et si c'est un bien qui reste.",
             "Choisissez qui paie : l'entreprise, vous après avoir reçu l'argent, ou vous d'abord.",
             "Envoyez. L'avancement se suit dans « Dépenses », puis « Demandes ».",
         ),
