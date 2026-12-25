@@ -26,6 +26,11 @@ employés ne peuvent pas avancer l'argent de l'entreprise.
    changement. Le changement exige une authentification récente et prévient finance et Président.
 6. **« Avance de frais »** n'est pas l'avance sur salaire (§6.J) : aucune retenue automatique.
 
+7. **Deux questions qu'on ne peut pas manquer** (porteur, 25/12/2026, après essai sur téléphone) :
+   « J'ai déjà payé » ou « Demander une dépense » occupe seul le premier écran ; « un bien qui reste »
+   ou « une dépense courante » est obligatoire, sans réponse proposée. Une fois l'achat clôturé,
+   « L'ajouter au patrimoine » compte parmi ce qui attend la personne.
+
 ## Choix faits sans le porteur, à confirmer
 
 - Le dépassement du budget est **figé à la saisie** et compte les demandes encore en attente : le

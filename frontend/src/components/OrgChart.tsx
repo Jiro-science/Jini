@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, CSSProperties } from 'react'
 
 import type { Department, Person } from '../api'
 import { functionLabel } from '../labels'
@@ -21,11 +21,26 @@ function holding(people: Person[], fn: string): Seat[] {
     .map((person) => ({ person, fn }))
 }
 
+// Largeur d'une branche : en dessous, un nom se couperait au milieu d'un mot.
+const BRANCH = 148
+
+/** Les pôles rangée par rangée. Sur plusieurs rangées, un nombre pair de colonnes : le tronc
+ * descend au milieu, entre deux pôles, et s'ouvre à gauche et à droite. */
+function inRows<T>(items: T[], width: number): { rows: T[][]; columns: number } {
+  const most = Math.max(2, Math.floor(width / BRANCH))
+  if (items.length <= most) return { rows: [items], columns: Math.max(1, items.length) }
+  const even = most - (most % 2)
+  const perRow = Math.ceil(items.length / Math.ceil(items.length / even))
+  const columns = perRow + (perRow % 2)
+  const rows: T[][] = []
+  for (let at = 0; at < items.length; at += columns) rows.push(items.slice(at, at + columns))
+  return { rows, columns }
+}
+
 /**
- * Organigramme : le Président en haut, le directeur général en dessous s'il y en a un, puis une
- * branche par pôle (et la finance), du responsable jusqu'à chaque membre. Sur téléphone, les
- * branches descendent les unes sous les autres, comme dès qu'il n'y a plus la place de les mettre côte à
- * côte. Une seule teinte par ligne.
+ * Organigramme : le Président en haut, le directeur général en dessous s'il y en a un, puis les
+ * pôles (et la finance) qui s'ouvrent à gauche et à droite, chacun du responsable jusqu'à chaque
+ * membre. Toujours un arbre : quand la place manque, les pôles passent sur plusieurs rangées.
  */
 export default function OrgChart({
   people,
@@ -44,7 +59,7 @@ export default function OrgChart({
     ({ person }) =>
       !person.functions.some((f) => f.function === 'finance' && active.has(f.department_id ?? '')),
   )
-  const branches: Branch[] = departments
+  const poles: Branch[] = departments
     .filter((d) => d.active)
     .map((d) => {
       const seats = people
@@ -63,10 +78,13 @@ export default function OrgChart({
       }
     })
 
-  // 12,5 rem par branche : en dessous, un nom se couperait.
-  const wide = width >= 760 && width >= (branches.length + (finance.length > 0 ? 1 : 0)) * 200
+  const branches =
+    finance.length > 0
+      ? [{ id: 'finance', code: '', name: 'Finance', head: finance, members: [] }, ...poles]
+      : poles
+  const { rows, columns } = inRows(branches, width)
   return (
-    <div ref={ref} className={wide ? 'org wide' : 'org tall'} data-testid="org-chart">
+    <div ref={ref} className="org" data-testid="org-chart">
       {levels.length === 0 && <p>Aucune fonction de direction en cours.</p>}
       {levels.map((level) => (
         <div key={level[0]?.fn} className="org-level">
@@ -80,22 +98,24 @@ export default function OrgChart({
           ))}
         </div>
       ))}
-      <ul className="org-branches">
-        {finance.length > 0 && (
-          <li>
-            <h3>Finance</h3>
-            <Seats seats={finance} first />
-          </li>
-        )}
-        {branches.map((b) => (
-          <li key={b.id} data-testid="org-department" data-code={b.code}>
-            <h3>{b.name}</h3>
-            <Seats seats={b.head} first />
-            <Seats seats={b.members} />
-            {b.head.length + b.members.length === 0 && <p className="org-empty">Personne encore</p>}
-          </li>
-        ))}
-      </ul>
+      {rows.map((row) => (
+        <ul
+          key={row[0]?.id}
+          className="org-branches"
+          style={{ '--colonnes': columns } as CSSProperties}
+        >
+          {row.map((b) => (
+            <li key={b.id} data-testid="org-department" data-code={b.code}>
+              <h3>{b.name}</h3>
+              <Seats seats={b.head} first />
+              <Seats seats={b.members} />
+              {b.head.length + b.members.length === 0 && (
+                <p className="org-empty">Personne encore</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ))}
     </div>
   )
 }
