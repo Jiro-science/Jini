@@ -4,7 +4,18 @@
 
 import { call } from './busy'
 import { confirmIdentity } from './identity'
-import { forget, keep, memoryAge, recalled } from './memory'
+import {
+  collect,
+  expect,
+  expected,
+  forget,
+  isAhead,
+  keep,
+  known as knownAlready,
+  memoryAge,
+  peek,
+  recalled,
+} from './memory'
 import { leaveAccount } from './session'
 
 export type Account = {
@@ -182,8 +193,27 @@ export function unavailable(error: unknown): { type: 'signed-out' | 'forbidden' 
 async function getJson(path: string, signal?: AbortSignal): Promise<unknown> {
   const known = recalled(path)
   if (known) return known.body
+  if (isAhead()) {
+    if (!knownAlready(path)) expect(path, read(path, undefined, PASSIVE))
+    return peek(path) ?? expected(path)
+  }
+  const already = collect(path)
+  if (already) {
+    // Ce qui a échoué d'avance se redemande : la page reçoit la vraie réponse.
+    const body = await already.catch(() => read(path, signal))
+    signal?.throwIfAborted()
+    return body
+  }
+  return read(path, signal)
+}
+
+async function read(
+  path: string,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<unknown> {
   const asked = memoryAge()
-  const response = await call(path, { signal, credentials: 'same-origin' })
+  const response = await call(path, { signal, credentials: 'same-origin', headers })
   if (response.status === 401) {
     forget()
     throw new NotSignedInError()

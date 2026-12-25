@@ -16,6 +16,7 @@ import Icon from '../components/Icon'
 import { AUTOMATIC, inputFor } from '../signatureFields'
 import type { ReadyDocument } from '../readyDocument'
 import { spotStyle } from './drawing'
+import '../signing.css'
 
 // Le lecteur de PDF est lourd : chargé seulement ici.
 const PdfPages = lazy(() => import('./PdfPages'))

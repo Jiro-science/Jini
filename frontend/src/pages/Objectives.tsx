@@ -378,18 +378,24 @@ function Item({
   editable: boolean
   run: (action: () => Promise<unknown>) => Promise<boolean>
 }) {
-  const final = item.status === 'achieved' || item.status === 'abandoned'
+  // Cochée tout de suite ; si le serveur refuse, elle revient et la raison s'affiche.
+  const [ticked, setTicked] = useState(false)
+  const status = ticked ? 'achieved' : item.status
+  const final = status === 'achieved' || status === 'abandoned'
   return (
     <li data-testid="objective-item">
       <span>{item.title}</span>
-      <span className={`pill ${TONE[item.status] ?? ''}`}>{OBJECTIVE_LABELS[item.status]}</span>
+      <span className={`pill ${TONE[status] ?? ''}`}>{OBJECTIVE_LABELS[status]}</span>
       {editable && !final && (
         <button
           type="button"
           data-testid="objective-item-done"
-          onClick={() =>
-            void run(() => changeObjectiveItemStatus(item.id, { status: 'achieved', reason: null }))
-          }
+          onClick={() => {
+            setTicked(true)
+            void run(() =>
+              changeObjectiveItemStatus(item.id, { status: 'achieved', reason: null }),
+            ).then(() => setTicked(false))
+          }}
         >
           Atteinte
         </button>

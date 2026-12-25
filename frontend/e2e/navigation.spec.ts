@@ -63,6 +63,25 @@ test('what was read shows at once, then is updated', async ({ page }) => {
   await expect(page.getByTestId('file')).toHaveCount(2)
 })
 
+test('a page half known is not shown half empty', async ({ page }) => {
+  await signIn(page, OVERVIEW)
+  const { held, release } = (() => {
+    let release = () => {}
+    return { held: new Promise<void>((resolve) => (release = resolve)), release: () => release() }
+  })()
+  await page.route('**/api/signatures', (route) =>
+    route.fulfill({ json: { sent: [], to_sign: [], can_send: true } }),
+  )
+  await page.route('**/api/directory', async (route) => {
+    await held
+    await route.fulfill({ json: { people: [] } })
+  })
+  await page.goto('/signatures')
+  await expect(page.getByRole('status', { name: 'Chargement', exact: true })).toBeVisible()
+  release()
+  await expect(page.locator('.page-skeleton')).toHaveCount(0)
+})
+
 test('a first reading shows the shape of the page', async ({ page }) => {
   let answer = () => {}
   const held = new Promise<void>((resolve) => (answer = resolve))

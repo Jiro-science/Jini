@@ -40,6 +40,8 @@ function uploadFailure(error: unknown): string {
   return "Le fichier n'est pas parti. Réessayez."
 }
 
+type Leaving = Draft & { files: Attachment[]; priority: Priority }
+
 /** Barre d'écriture : au repos, une bulle et un bouton rond ; en écrivant, les outils au-dessus. */
 export default function Composer({
   conversation,
@@ -65,7 +67,7 @@ export default function Composer({
   editing: Message | null
   onCancel: () => void
   /** Faux si le message n'est pas parti : il revient dans le champ. */
-  onSend: (body: string, files: string[], priority: Priority) => Promise<boolean>
+  onSend: (body: string, files: Attachment[], priority: Priority) => Promise<boolean>
   onTyping: () => void
   onSchedule: (body: string, priority: Priority, at: Date) => Promise<unknown>
   placeholder?: string
@@ -93,6 +95,9 @@ export default function Composer({
   const editor = useRef<EditorHandle>(null)
   const form = useRef<HTMLFormElement>(null)
   const typedAt = useRef(0)
+  // Messages en train de partir, et ceux qui ne sont pas partis.
+  const outbox = useRef(0)
+  const returned = useRef<Leaving[]>([])
   // Le champ, ou un de ses outils, est utilisé.
   const [active, setActive] = useState(false)
   const resting = useRef<number | undefined>(undefined)
@@ -148,26 +153,29 @@ export default function Composer({
 
   const extra = text.length - MAX_LENGTH
   const ready =
-    !sending && uploading === 0 && extra <= 0 && (text.trim() !== '' || files.length > 0)
+    !(editing && sending) &&
+    uploading === 0 &&
+    extra <= 0 &&
+    (text.trim() !== '' || files.length > 0)
 
   async function submit() {
     if (!ready) return
-    setSending(true)
+    if (editing) setSending(true)
+    outbox.current += 1
     const sent = { text, files, priority, called: called.current }
-    const going = onSend(
-      encodeMentions(text, called.current, calls),
-      files.map((f) => f.id),
-      priority,
-    )
+    const going = onSend(encodeMentions(text, called.current, calls), files, priority)
     // Vidé dès l'envoi : ce qu'on écrit pendant qu'il part est le message suivant.
     if (!editing) empty()
     const ok = await going
     setSending(false)
-    if (!ok && !editing) giveBack(sent)
+    outbox.current -= 1
+    if (!ok && !editing) returned.current.push(sent)
+    // Plusieurs messages pas partis reviennent ensemble, dans l'ordre où ils ont été écrits.
+    if (outbox.current === 0) for (const one of returned.current.splice(0).reverse()) giveBack(one)
   }
 
   /** Pas parti : rien n'est perdu, ni ce message, ni ce qui a été écrit depuis. */
-  function giveBack(sent: Draft & { files: Attachment[]; priority: Priority }) {
+  function giveBack(sent: Leaving) {
     if (!editor.current) {
       // La conversation a été quittée entre-temps : il attend dans son brouillon.
       const since = drafts.get(conversation)

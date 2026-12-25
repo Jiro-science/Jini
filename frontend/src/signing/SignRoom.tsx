@@ -7,6 +7,7 @@ import { formatDay } from '../format'
 import { filled, inputFor, inputHint, isAutomatic, missing } from '../signatureFields'
 import { PAD, spotStyle, toPath } from './drawing'
 import SignaturePad from './SignaturePad'
+import '../signing.css'
 
 // Le lecteur de PDF est lourd : chargé seulement ici.
 const PdfPages = lazy(() => import('./PdfPages'))
