@@ -10,6 +10,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -67,6 +68,17 @@ class Expense(Base):
     paid_by: Mapped[str] = mapped_column(String(16))
     author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), index=True)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Fait dépasser le budget du mois de son pôle, constaté à la saisie (RG-61).
+    over_budget: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Versement d'une demande de dépense accordée (RG-63) ; l'accord vient d'elle.
+    request_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jini.expense_requests.id"), index=True
+    )
+    # Repris de la demande : le collègue bénéficiaire, et la personne liée au bénéficiaire.
+    beneficiary_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    conflict_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(User.id))
+    # Avance de frais : date prévue de l'achat, d'où partent les rappels de justificatif.
+    purchase_on: Mapped[date | None] = mapped_column(Date)
 
 
 class ExpenseFile(Base):
@@ -130,6 +142,9 @@ class ExpensePayment(Base):
         CheckConstraint("kind <> 'paid' OR paid_on IS NOT NULL", name="paid_on_required"),
         CheckConstraint("kind <> 'cancelled' OR char_length(reason) >= 3", name="reason_required"),
         CheckConstraint("char_length(reference) <= 100", name="reference_length"),
+        CheckConstraint(
+            "means IN ('transfer', 'mobile_money', 'card', 'cash')", name="means_known"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -139,18 +154,25 @@ class ExpensePayment(Base):
     kind: Mapped[str] = mapped_column(String(16))
     paid_on: Mapped[date | None] = mapped_column(Date)
     reference: Mapped[str | None] = mapped_column(String(100))
+    # Virement, mobile money, carte de l'entreprise ou espèces ; vide : non précisé.
+    means: Mapped[str | None] = mapped_column(String(16))
     reason: Mapped[str | None] = mapped_column(Text)
     actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class ExpenseCorrection(Base):
-    """Correction d'une dépense payée (ADR-0055) : la différence, jamais la dépense elle-même."""
+    """Correction d'une dépense payée (ADR-0055) : la différence, jamais la dépense elle-même.
+
+    Avec `returned_on`, c'est le reste d'une avance de frais, rendu par l'employé et constaté par la
+    finance (RG-67) : l'argent est là, aucune décision n'est attendue."""
 
     __tablename__ = "expense_corrections"
     __table_args__ = (
         CheckConstraint("difference_xaf <> 0", name="difference_not_zero"),
         CheckConstraint("char_length(rationale) BETWEEN 3 AND 500", name="rationale_length"),
+        CheckConstraint("returned_on IS NULL OR difference_xaf < 0", name="return_lowers"),
+        CheckConstraint("char_length(reference) <= 100", name="reference_length"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -161,6 +183,8 @@ class ExpenseCorrection(Base):
     rationale: Mapped[str] = mapped_column(Text)
     proposed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
     proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    returned_on: Mapped[date | None] = mapped_column(Date)
+    reference: Mapped[str | None] = mapped_column(String(100))
 
 
 class ExpenseCorrectionDecision(Base):

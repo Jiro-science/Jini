@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, record_event
 from jini.budgets.models import DepartmentBudget
 from jini.budgets.service import first_day, history, lines
+from jini.company_settings.service import current as current_settings
 from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
 from jini.expenses.service import CHAIN, departments_of, heads_of
@@ -42,6 +43,7 @@ class BudgetLineOut(BaseModel):
     department: str
     budget_xaf: Decimal | None
     spent_xaf: Decimal
+    engaged_xaf: Decimal
     level: str
     days: list[DayOut]
 
@@ -108,7 +110,7 @@ def view(
     permissions, own = _own(db, request, session)
     found = [
         line
-        for line in lines(db, chosen, instant, request.app.state.settings)
+        for line in lines(db, chosen, instant, current_settings(request, db))
         if own is None or line.department_id in own
     ]
     return BudgetView(
@@ -119,6 +121,7 @@ def view(
                 department=line.department,
                 budget_xaf=line.budget_xaf,
                 spent_xaf=line.spent_xaf,
+                engaged_xaf=line.engaged_xaf,
                 level=line.level.value,
                 days=[DayOut(day=d, amount_xaf=a) for d, a in sorted(line.days.items())],
             )
@@ -137,7 +140,7 @@ def past(
     """Tous les mois, du premier budget saisi au mois en cours, dans le même périmètre."""
     instant = now(request)
     _, own = _own(db, request, session)
-    found = history(db, first_day(local_day(instant)), instant, request.app.state.settings)
+    found = history(db, first_day(local_day(instant)), instant, current_settings(request, db))
     return HistoryView(
         lines=[
             PastOut(

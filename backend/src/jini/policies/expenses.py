@@ -1,6 +1,6 @@
 """Circuit des dépenses (SPEC §5.3, D23, RG-04) : qui valide en premier, qui en second.
 
-| Situation | Premier valideur | Second valideur (au-dessus du seuil) |
+| Situation | Premier valideur | Second valideur (seuil ou budget du mois dépassé) |
 | Cas normal | Responsable du pôle | Président |
 | L'auteur est le responsable du pôle, ou le pôle n'en a pas | Un membre de la finance | Président |
 | Le Président est l'auteur ou a déjà validé | (lignes ci-dessus) | Un membre de la finance |
@@ -8,6 +8,13 @@
 - Les deux valideurs sont toujours deux personnes différentes, toutes deux différentes de
   l'auteur ; personne d'éligible → blocage et alerte, jamais de validation automatique.
 - Aucun fondateur dans le circuit (en tant que fondateur).
+- **Budget dépassé** (RG-61, porteur 25/12/2026) : la seconde validation est aussi exigée, même sous
+  le seuil, dès que la dépense fait dépasser le budget du mois de son pôle. Sans budget fixé, la
+  règle est sans effet.
+- **Conflit d'intérêts** (RG-62) : une personne à qui la dépense profite, elle-même ou un proche, ne
+  valide pas et ne paie pas ; ordre de remplacement : responsable du pôle, finance, Président.
+- **Accord hérité** (RG-63) : le versement d'une demande de dépense accordée n'a pas de second
+  circuit.
 - Refus : motif obligatoire (RG-11).
 - Seuil de double validation : 1 000 000 XAF (ADR-0031) ; réglage vide (None) : toute
   dépense exige la seconde validation (choix prudent, journal #83).
@@ -20,7 +27,7 @@ Interface pure ; tests/test_policies_expenses.py en est la spécification (D24).
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -85,26 +92,46 @@ class Expense:
     rejected: bool = False
     # Annulée par son auteur (RG-52).
     cancelled: bool = False
+    # Fait dépasser le budget du mois de son pôle, constaté à la saisie (RG-61).
+    over_budget: bool = False
+    # Personnes en conflit d'intérêts, ou à qui la dépense profite (RG-62).
+    excluded: frozenset[uuid.UUID] = frozenset()
+    # Versement d'une demande déjà accordée (RG-63).
+    granted: bool = False
 
     @property
     def closed(self) -> bool:
         """Plus rien à attendre : ni validation, ni justificatif, ni paiement."""
         return self.rejected or self.cancelled
 
+    @property
+    def involved(self) -> frozenset[uuid.UUID]:
+        """Ne valident pas et ne paient pas."""
+        return self.excluded | {self.author}
+
 
 def needs_second(expense: Expense, threshold: Decimal | None) -> bool:
-    return threshold is None or expense.amount_xaf > threshold
+    return expense.over_budget or threshold is None or expense.amount_xaf > threshold
+
+
+def rules_of(expense: Expense, circuit: Circuit) -> circuits.Rules:
+    """En cas de conflit d'intérêts, le Président remplace la finance à la première étape."""
+    rules = circuit.effective_rules()
+    first, *others = rules.steps
+    if not expense.excluded or "president" in first.pools:
+        return rules
+    return replace(rules, steps=(replace(first, pools=(*first.pools, "president")), *others))
 
 
 def first_validators(expense: Expense, circuit: Circuit) -> frozenset[uuid.UUID]:
-    rules = circuit.effective_rules()
-    return circuits.eligible(rules.steps[0], circuit.holders(), frozenset({expense.author}), rules)
+    rules = rules_of(expense, circuit)
+    return circuits.eligible(rules.steps[0], circuit.holders(), expense.involved, rules)
 
 
 def second_validators(expense: Expense, circuit: Circuit) -> frozenset[uuid.UUID]:
     """Valideurs de l'étape suivante (circuit par défaut : la seconde validation)."""
-    rules = circuit.effective_rules()
-    involved = frozenset({expense.author, *expense.approvals})
+    rules = rules_of(expense, circuit)
+    involved = expense.involved | frozenset(expense.approvals)
     step = rules.steps[1] if len(rules.steps) > 1 else rules.steps[0]
     return circuits.eligible(step, circuit.holders(), involved, rules) - involved
 
@@ -113,12 +140,12 @@ def expected(
     expense: Expense, circuit: Circuit, threshold: Decimal | None
 ) -> frozenset[uuid.UUID] | None:
     """Valideurs attendus maintenant ; None si plus rien n'est attendu."""
-    if expense.closed:
+    if expense.closed or expense.granted:
         return None
     state = circuits.progress(
-        circuit.effective_rules(),
+        rules_of(expense, circuit),
         circuit.holders(),
-        frozenset({expense.author}),
+        expense.involved,
         expense.approvals,
         needs_second(expense, threshold),
     )
@@ -158,7 +185,7 @@ def may_decide_together(
     """Valider avec d'autres, d'un seul geste (ADR-0062) : la même règle, et jamais une dépense
     qui demande une seconde validation : celle-là se lit une par une."""
     if needs_second(expense, threshold):
-        return block("Au-dessus du seuil de double validation : à valider seule")
+        return block("Deux validations demandées (seuil ou budget dépassé) : à valider seule")
     return may_decide(actor, expense, circuit, threshold)
 
 
@@ -194,7 +221,7 @@ class PaymentStatus(StrEnum):
 
 
 def payers(expense: Expense, circuit: Circuit) -> frozenset[uuid.UUID]:
-    return circuit.finance - {expense.author}
+    return circuit.finance - expense.involved
 
 
 def payment_status(

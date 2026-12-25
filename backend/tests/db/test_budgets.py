@@ -84,6 +84,9 @@ def test_spending_counts_approved_expenses_and_alerts_once(
     assert alert_budgets(app_engine, sender, team.clock.now, settings) == 0  # une fois par niveau
     more = office.submit(team.employee, amount="20000", spent_on=spent_on).json()["id"]
     office.act(office.head, more, "approve")
+    # Au-delà du budget, le Président valide aussi (RG-61).
+    assert _line(office, team.finance)["level"] == "warning"
+    office.act(team.president, more, "approve")
     assert _line(office, team.finance)["level"] == "over"
     assert alert_budgets(app_engine, sender, team.clock.now, settings) == 1
     assert all("90" not in m.text for m in sender.sent)  # aucun montant dans le mail

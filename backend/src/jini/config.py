@@ -112,6 +112,11 @@ class Settings(BaseSettings):
     # l'auteur d'abord, puis l'auteur et le valideur.
     expense_receipt_author_days: int = Field(default=3, ge=1, le=60)
     expense_receipt_validator_days: int = Field(default=7, ge=1, le=90)
+    # Demandes de dépense (ADR-0066) : marge entre l'accordé et le réel, expiration sans paiement
+    # (0 = jamais), part maximale d'un acompte.
+    expense_request_margin_percent: int = Field(default=10, ge=0, le=50)
+    expense_request_expiry_days: int = Field(default=90, ge=0, le=730)
+    expense_request_deposit_max_percent: int = Field(default=50, ge=1, le=100)
     # Engagements récurrents (§6.D) : la dépense d'une échéance est créée tant de jours avant
     # (choix prudent en attendant le porteur, journal #83).
     commitment_lead_days: int = Field(default=15, ge=1, le=90)

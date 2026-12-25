@@ -27,6 +27,8 @@ from jini.config import Settings, get_settings
 from jini.decisions.routes import router as decisions_router
 from jini.dividends.routes import router as dividends_router
 from jini.documents.routes import router as templates_router
+from jini.expense_requests.payees import router as expense_payees_router
+from jini.expense_requests.routes import router as expense_requests_router
 from jini.expenses.payout import router as payout_router
 from jini.expenses.routes import router as expenses_router
 from jini.factor_resets.routes import router as factor_resets_router
@@ -143,6 +145,8 @@ def create_app(
     app.include_router(todo_router, prefix=API_PREFIX)
     app.include_router(decisions_router, prefix=API_PREFIX)
     app.include_router(expenses_router, prefix=API_PREFIX)
+    app.include_router(expense_requests_router, prefix=API_PREFIX)
+    app.include_router(expense_payees_router, prefix=API_PREFIX)
     app.include_router(payout_router, prefix=API_PREFIX)
     app.include_router(commitments_router, prefix=API_PREFIX)
     app.include_router(budgets_router, prefix=API_PREFIX)
