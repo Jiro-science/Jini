@@ -76,7 +76,7 @@ export function readPage(path: string): Promise<unknown> {
 const PAUSE = 70
 
 /** Connexion comptée ou très lente : rien d'avance. */
-function sparing(): boolean {
+export function sparing(): boolean {
   const { connection } = navigator as {
     connection?: { saveData?: boolean; effectiveType?: string }
   }

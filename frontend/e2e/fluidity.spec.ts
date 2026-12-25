@@ -204,6 +204,22 @@ test('stopping on a link prepares its page, without keeping the session alive', 
   await expect.poll(() => asked).toEqual(['1'])
 })
 
+test('nothing is prepared for someone who saves data', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'pas de souris')
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true } }),
+  )
+  await signInWithMenu(page)
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  await page.goto('/messagerie')
+  await expect(page.getByTestId('messaging')).toBeVisible()
+  await page.locator('a[href="/expenses"]:visible').first().hover()
+  // Plus que l'attente avant la préparation au repos.
+  await page.waitForTimeout(2500)
+  expect(asked.filter((path) => /^\/(api\/expenses|assets\/Expenses-)/.test(path))).toEqual([])
+})
+
 test('nothing of the API is stored on the device', async ({ page }) => {
   await open(page, [line(FIRST)])
   await page.getByTestId('conversation').first().click()
