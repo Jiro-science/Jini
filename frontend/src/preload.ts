@@ -29,6 +29,7 @@ import {
   fetchTodo,
   fetchVault,
 } from './api'
+import { fetchExpenseRequests } from './expenseRequests'
 import { isoToday } from './format'
 import { readAhead } from './memory'
 import { fetchOverview, knownOverview } from './messaging/api'
@@ -50,7 +51,7 @@ const DATA: Readonly<Record<string, () => Promise<unknown>[]>> = {
   '/directory': () => [fetchDirectory(), fetchDepartments()],
   '/dividendes': () => [fetchDividends()],
   '/engagements': () => [fetchCommitments()],
-  '/expenses': () => [fetchExpenses()],
+  '/expenses': () => [fetchExpenses(), fetchExpenseRequests()],
   '/fiches-de-paie': () => [fetchMyPayslips()],
   '/guide': () => [fetchGuide()],
   '/masse-salariale': () => [fetchPayrollMass(month())],

@@ -67,6 +67,33 @@ def test_more_rows_do_not_cost_more_queries(
         )
         approver, csrf = team.as_(office.head)
         approver.post(f"/api/expenses/{spent}/approve", headers=csrf)
+        payee = post(
+            team.finance,
+            "/expense-payees",
+            name=f"Essai {n}",
+            kind="company",
+            payout={"kind": "bank", "holder": "Essai", "rib": f"GA2140003000012345678{n:02}"},
+        )
+        requester, csrf = team.as_(team.finance)
+        asked = requester.post(
+            "/api/expense-requests",
+            json={
+                "department_id": ids["department"],
+                "category_id": ids["category"],
+                "description": f"Essai {n}",
+                "amount": "1000",
+                "wanted_on": "2027-12-01",
+                "funding": "company",
+                "payee_id": payee,
+                **why,
+            },
+            headers=csrf,
+        )
+        assert asked.status_code == 201, asked.text
+        approver, csrf = team.as_(office.head)
+        request = asked.json()["requests"][0]["id"]
+        granted = approver.post(f"/api/expense-requests/{request}/approve", headers=csrf, json={})
+        assert granted.status_code == 200, granted.text
         post(team.finance, "/decisions", **{**DECISION, "title": f"Essai {n}"})
         post(team.finance, "/objectives", title=f"Essai {n}", **why)
         post(

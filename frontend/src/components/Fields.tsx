@@ -40,7 +40,7 @@ export function Choice({
   // Le nom sert aussi de groupe : deux formulaires ouverts ne partagent pas leurs boutons.
   return (
     <fieldset
-      className={cards ? 'choice cards' : 'choice'}
+      className={cards ? `choice cards ${name}` : 'choice'}
       disabled={disabled}
       data-testid={testId}
     >

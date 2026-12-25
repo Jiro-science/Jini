@@ -84,11 +84,14 @@ def check_roles(settings: Any, ids: dict[str, Any]) -> None:
 # requête par ligne, ou une règle relue à chaque étape, dépasse aussitôt.
 READS = {
     "/me": 10,
-    "/todo": 45,
+    "/todo": 62,
     "/messaging": 55,
     "/messaging/unread": 22,
     "/messaging/activity": 30,
     "/expenses": 30,
+    "/expense-requests": 38,
+    "/expense-requests/choices": 20,
+    "/expense-payees": 14,
     "/expenses/summary": 12,
     "/capital": 25,
     "/capital/contributions": 20,

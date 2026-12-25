@@ -1,7 +1,8 @@
 import { useState } from 'react'
 
 import { isoToday } from '../format'
-import { FormFoot, Optional, RecentDay } from './Fields'
+import { MEANS } from '../expenseRequests'
+import { Choice, FormFoot, Optional, RecentDay } from './Fields'
 import ReasonForm from './ReasonForm'
 
 /** Finance : marquer payée, ou annuler le paiement avec un pourquoi. */
@@ -9,12 +10,13 @@ export default function Settle({
   onPay,
   onCancel,
 }: {
-  onPay: (paidOn: string, reference: string) => Promise<boolean>
+  onPay: (paidOn: string, reference: string, means: string) => Promise<boolean>
   onCancel: (reason: string) => Promise<boolean>
 }) {
   const [mode, setMode] = useState<'idle' | 'pay' | 'cancel'>('idle')
   const [paidOn, setPaidOn] = useState(isoToday)
   const [reference, setReference] = useState('')
+  const [means, setMeans] = useState('')
   if (mode === 'cancel')
     return (
       <ReasonForm
@@ -32,7 +34,7 @@ export default function Settle({
         className="form"
         onSubmit={(event) => {
           event.preventDefault()
-          void onPay(paidOn, reference.trim()).then((ok) => ok && setMode('idle'))
+          void onPay(paidOn, reference.trim(), means).then((ok) => ok && setMode('idle'))
         }}
       >
         <RecentDay
@@ -41,6 +43,14 @@ export default function Settle({
           value={paidOn}
           onChange={setPaidOn}
           max={isoToday()}
+        />
+        <Choice
+          legend="Par (facultatif)"
+          name="means"
+          required={false}
+          value={means}
+          onChange={setMeans}
+          options={Object.entries(MEANS).map(([value, label]) => ({ value, label }))}
         />
         <Optional
           label="Ajouter la référence du virement ou du reçu"
