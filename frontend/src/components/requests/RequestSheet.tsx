@@ -339,7 +339,7 @@ function Timeline({
       ),
       notes: [
         p.means && MEANS[p.means],
-        p.paid_on && `le ${formatDay(p.paid_on)}`,
+        p.paid_on && formatDay(p.paid_on) !== formatDay(p.at) && `le ${formatDay(p.paid_on)}`,
         p.files === 0 && r.funding !== 'advance' && p.status !== 'cancelled' && 'sans justificatif',
       ],
     })),

@@ -97,6 +97,19 @@ _Avoid_ : compte courant (seul)
 Dépense qui revient ou a une échéance : loyer, abonnement, assurance, salaires.
 _Avoid_ : abonnement (comme terme générique)
 
+**Demande de dépense** :
+Accord demandé avant d'acheter ; une fois accordée, chaque versement devient une dépense liée.
+
+**Avance de frais** :
+Argent versé à un employé avant un achat ou une mission, à justifier ensuite.
+_Avoid_ : avance (seul ; l'avance sur salaire relève de la paie)
+
+**Engagé** :
+Montant accordé et pas encore versé : il réduit le reste du budget.
+
+**Bénéficiaire extérieur** :
+Société ou personne sans compte Jini, payée par l'entreprise.
+
 **Rapprochement** :
 Association d'une ligne du relevé bancaire à une dépense ou une recette justifiée.
 
@@ -246,6 +259,12 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Consultation écrite | `written_resolution` |
 | Dépense, recette | `expense`, `revenue` |
 | Correction d'une dépense payée | `expense_correction` |
+| Demande de dépense | `expense_request` |
+| Avance de frais (versée avant l'achat) ; jamais « avance » seule, qui désigne l'avance sur salaire | `advance` |
+| Bénéficiaire extérieur | `external_payee` |
+| Échéancier, versement prévu | `installments`, `installment` |
+| Surplus d'une demande | `surplus` |
+| Engagé (accordé, pas encore versé) | `engaged` |
 | Annuler sa dépense (auteur) | `withdraw` |
 | Distribution corrigée ; elle en corrige une autre | `corrected` ; `corrects_id` |
 | Note de frais | `expense_claim` |
@@ -287,6 +306,7 @@ Règle (CLAUDE.md) : **le code est en anglais** (modules, classes, fonctions, va
 | Mouvement de capital | souscription → `subscription` ; libération → `capital_payment` ; cession → `share_transfer` ; apport en numéraire → `cash_contribution` ; apport en nature → `in_kind_contribution` ; correction → `correction` |
 | Cession (étapes) | intention → `intent` ; inaliénabilité → `lock_up` ; agrément → `approval_clause` ; préemption → `pre_emption_right` ; expertise → `expert_valuation` ; sortie conjointe → `tag_along` ; acquéreur désigné → `buyer_designated` ; documents générés → `documents_generated` ; signé → `signed` ; proposé au registre → `register_proposed` ; en opposition → `in_objection` ; inscrit → `registered` ; formalités → `formalities` ; terminé → `completed` ; annulé → `cancelled` |
 | Dépense (validation) | brouillon → `draft` ; soumise → `submitted` ; validée → `approved` ; refusée → `rejected` ; bloquée → `blocked` ; annulée par l'auteur → `cancelled` |
+| Demande de dépense | à valider → `submitted` ; à valider par le Président → `partially_approved` ; accordée → `approved` ; en cours de paiement → `paying` ; à justifier → `to_justify` ; clôturée → `closed` ; refusée → `rejected` ; annulée → `cancelled` ; expirée → `expired` ; bloquée → `blocked` |
 | Dépense (paiement) | à payer → `to_pay` ; payée → `paid` ; en retard → `overdue` ; annulée → `cancelled` |
 | Paie (élément du mois) | prime → `bonus` ; heures supplémentaires → `overtime` ; absence → `absence` ; congé → `leave` ; avance → `advance` |
 | Contrat d'une personne | CDI → `permanent` ; CDD → `fixed_term` ; stage → `internship` ; autre → `other` |
