@@ -79,6 +79,35 @@ test('a message shows before the server answers, then is confirmed', async ({ pa
   await expect(bubble).toHaveCount(1)
 })
 
+test('a message sent while the conversation is read again stays', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'une seule colonne : la liste se quitte')
+  await open(page, [line(FIRST), line(FIRST + 1)])
+  const rows = page.getByTestId('conversation')
+  await rows.first().click()
+  await expect(page.getByTestId('message')).toHaveCount(1)
+  await rows.nth(1).click()
+  await expect(page.getByTestId('thread')).toHaveAccessibleName(`Conversation ${FIRST + 1}`)
+  // La relecture, partie avant l'envoi, ne connaît pas ce message.
+  const { held, release } = gate()
+  await page.route(`**/conversations/${talk(FIRST)}/messages**`, async (route) => {
+    if (route.request().method() === 'POST')
+      return route.fulfill({ json: message('m-2', 2, 'Très vite', { author_id: ME }) })
+    await held
+    return route.fulfill({
+      json: { messages: [message('m-1', 1, 'Bonjour')], has_older: false, has_newer: false },
+    })
+  })
+  await rows.first().click()
+  await page.getByTestId('message-field').click()
+  await page.keyboard.type('Très vite')
+  await page.getByTestId('message-send').click()
+  const mine = page.getByTestId('message').filter({ hasText: 'Très vite' })
+  await expect(mine.locator('[data-tick="sent"]')).toBeVisible()
+  release()
+  await page.waitForTimeout(300)
+  await expect(mine).toHaveCount(1)
+})
+
 test('messages that did not leave come back together, in order', async ({ page }) => {
   const { held, release } = gate()
   await open(page)
