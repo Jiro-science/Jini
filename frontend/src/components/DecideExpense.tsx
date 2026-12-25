@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { decideExpense, fetchReceipts, type TodoTask } from '../api'
+import { actOnRequest, requestFailure, requestPath } from '../expenseRequests'
 import { expenseFailure } from '../expenseState'
 import { formatXaf } from '../format'
 import { cardPath } from '../messaging/share'
@@ -28,17 +29,19 @@ export default function DecideExpense({
 
   const { expense: e, resource_id: id } = task
   if (!e || !id) return null
+  const asked = task.kind === 'expense_request_validate'
 
   async function decide(action: 'approve' | 'reject', reason?: string): Promise<boolean> {
     if (!id) return false
     setBusy(true)
     setFailure(null)
     try {
-      await decideExpense(id, action, reason)
+      if (asked) await actOnRequest(id, action, reason === undefined ? {} : { reason })
+      else await decideExpense(id, action, reason)
       onDecided(action === 'approve' ? 'Validée' : 'Refusée')
       return true
     } catch (error) {
-      setFailure(expenseFailure(error))
+      setFailure(asked ? requestFailure(error) : expenseFailure(error))
       return false
     } finally {
       setBusy(false)
@@ -46,12 +49,15 @@ export default function DecideExpense({
   }
 
   return (
-    <li className="decide" data-testid="todo-task" data-kind="expense_validate" data-count={1}>
-      <a href={cardPath('expense', id)} data-testid="decide-open">
+    <li className="decide" data-testid="todo-task" data-kind={task.kind} data-count={1}>
+      <a href={asked ? requestPath(id) : cardPath('expense', id)} data-testid="decide-open">
         <span className="tile attente">
           <Icon name="clock" />
         </span>
-        <span className="row-title">{e.description}</span>
+        <span className="row-title">
+          {asked && 'Demande : '}
+          {e.description}
+        </span>
         <span className="due">{[e.author, e.department].filter(Boolean).join(', ')}</span>
         <strong className="amount">{formatXaf(e.amount_xaf)}</strong>
       </a>
@@ -75,7 +81,7 @@ export default function DecideExpense({
         />
       ) : (
         <div className="decide-actions">
-          <ReceiptPeek id={id} count={e.files} />
+          <ReceiptPeek id={id} count={e.files} asked={asked} />
           <button
             type="button"
             className="button secondary"
@@ -101,15 +107,17 @@ export default function DecideExpense({
 }
 
 /** Le justificatif d'un toucher : ouvert aussitôt s'il est seul, sinon la liste. */
-function ReceiptPeek({ id, count }: { id: string; count: number }) {
+function ReceiptPeek({ id, count, asked }: { id: string; count: number; asked: boolean }) {
+  const module = asked ? 'expense-requests' : 'expenses'
   const [listing, setListing] = useState(false)
-  const receipt = useReceipt('expenses', id)
-  if (count === 0) return <span className="missing">Sans justificatif</span>
+  const receipt = useReceipt(module, id)
+  if (count === 0)
+    return <span className="missing">{asked ? 'Sans devis' : 'Sans justificatif'}</span>
 
   async function look() {
     if (count > 1) return setListing(true)
     try {
-      const [only] = await fetchReceipts('expenses', id)
+      const [only] = await fetchReceipts(module, id)
       if (only) await receipt.open(only)
     } catch {
       receipt.fail()
@@ -124,13 +132,14 @@ function ReceiptPeek({ id, count }: { id: string; count: number }) {
         onClick={() => void look()}
         data-testid="decide-receipt"
       >
-        <Icon name="clip" /> {count > 1 ? `${count} justificatifs` : 'Justificatif'}
+        <Icon name="clip" />{' '}
+        {asked ? 'Devis' : count > 1 ? `${count} justificatifs` : 'Justificatif'}
       </button>
       {receipt.failed && <span role="alert">Justificatif indisponible.</span>}
       {receipt.viewer}
       {listing && (
         <Dialog label="Justificatifs" onClose={() => setListing(false)}>
-          <Receipts module="expenses" id={id} count={count} />
+          <Receipts module={module} id={id} count={count} />
         </Dialog>
       )}
     </>

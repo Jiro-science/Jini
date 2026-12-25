@@ -53,11 +53,13 @@ type Row = {
   name: string
   budget: number | null
   spent: number
+  /** Accordé, pas encore payé ; seulement pour un mois choisi. */
+  engaged: number
   level: BudgetLine['level']
 }
 
-function share(row: { budget: number | null; spent: number }): number | null {
-  return row.budget ? (row.spent / row.budget) * 100 : null
+function share(row: Row): number | null {
+  return row.budget ? ((row.spent + row.engaged) / row.budget) * 100 : null
 }
 
 /** Du plus consommé au moins consommé ; sans budget à la fin. */
@@ -76,6 +78,7 @@ function allMonths(past: PastBudget[]): Row[] {
       name: p.department,
       budget: null,
       spent: 0,
+      engaged: 0,
       level: 'none' as const,
     }
     if (p.budget_xaf !== null) {
@@ -223,6 +226,7 @@ function Consumption({
           name: l.department,
           budget: l.budget_xaf === null ? null : Number(l.budget_xaf),
           spent: Number(l.spent_xaf),
+          engaged: Number(l.engaged_xaf ?? 0),
           level: l.level,
         }))
       : allMonths(past ?? []),
@@ -235,6 +239,9 @@ function Consumption({
   const ids = new Set(inside.map((r) => r.id))
   const budget = inside.reduce((sum, r) => sum + (r.budget ?? 0), 0)
   const spent = inside.reduce((sum, r) => sum + r.spent, 0)
+  // Promis par une demande accordée, pas encore payé : déjà retiré de ce qui reste.
+  const engaged = inside.reduce((sum, r) => sum + r.engaged, 0)
+  const left = budget - spent - engaged
   const months = [...new Set((past ?? []).map((p) => p.month.slice(0, 7)))]
   const span = months.length === 1 ? '1 mois' : `${months.length} mois`
   const used = budget > 0 ? `${Math.round((spent / budget) * 100)} % du budget` : undefined
@@ -280,12 +287,15 @@ function Consumption({
                   ? picked.name
                   : `${budgeted.length} pôle${budgeted.length > 1 ? 's' : ''} sur ${rows.length} ${budgeted.length > 1 ? 'ont' : 'a'} un budget`,
               },
-              { label: 'Déjà consommé', value: formatXaf(spent), note: used },
-              spent > budget
-                ? { label: 'Dépassement', value: formatXaf(spent - budget) }
+              { label: 'Dépensé', value: formatXaf(spent), note: used },
+              ...(engaged > 0
+                ? [{ label: 'Engagé', value: formatXaf(engaged), note: 'accordé, pas encore payé' }]
+                : []),
+              left < 0
+                ? { label: 'Dépassement', value: formatXaf(-left) }
                 : {
                     label: 'Reste',
-                    value: formatXaf(budget - spent),
+                    value: formatXaf(left),
                     note: month
                       ? `jusqu'au ${formatDay(`${month}-${daysIn(month)}`)}`
                       : 'non dépensés sur la période',
@@ -340,7 +350,9 @@ function Consumption({
             <tr>
               <th>Pôle</th>
               <th className="number">Budget{month ? '' : `, ${span}`}</th>
-              <th className="number">Réel (approuvé)</th>
+              <th className="number">Dépensé</th>
+              {month && <th className="number">Engagé</th>}
+              {month && <th className="number">Reste</th>}
               <th className="bar-column">Consommé</th>
               <th>État</th>
             </tr>
@@ -354,8 +366,22 @@ function Consumption({
                 data-mine={row.id === picked?.id}
               >
                 <td>{row.name}</td>
-                <td className="number">{row.budget === null ? '—' : formatXaf(row.budget)}</td>
-                <td className="number">{formatXaf(row.spent)}</td>
+                <td className="number" data-label="Budget">
+                  {row.budget === null ? '—' : formatXaf(row.budget)}
+                </td>
+                <td className="number" data-label="Dépensé">
+                  {formatXaf(row.spent)}
+                </td>
+                {month && (
+                  <td className="number" data-label="Engagé">
+                    {formatXaf(row.engaged)}
+                  </td>
+                )}
+                {month && (
+                  <td className="number" data-label="Reste">
+                    {row.budget === null ? '—' : formatXaf(row.budget - row.spent - row.engaged)}
+                  </td>
+                )}
                 <td className="bar-column">
                   {row.budget ? (
                     <Meter

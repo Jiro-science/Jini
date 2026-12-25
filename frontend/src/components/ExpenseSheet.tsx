@@ -9,6 +9,7 @@ import {
   withdrawExpense,
   type ExpenseItem,
 } from '../api'
+import { MEANS, type Means } from '../expenseRequests'
 import { expenseState } from '../expenseState'
 import { formatDay, formatOriginal, formatXaf } from '../format'
 import ShareButton from '../messaging/ShareButton'
@@ -26,12 +27,15 @@ export default function ExpenseSheet({
   run,
   failure,
   onClose,
+  onRequest,
   payout,
 }: {
   expense: ExpenseItem
   run: Run
   failure: string | null
   onClose: () => void
+  /** Versement d'une demande : y aller. */
+  onRequest?: () => void
   // Moyen de remboursement de l'auteur (finance seule).
   payout: ReactNode
 }) {
@@ -54,6 +58,8 @@ export default function ExpenseSheet({
     ['Suite', state.detail ?? null],
     ['Motif du refus', e.rejection_reason],
     ['Payée le', e.paid_on ? formatDay(e.paid_on) : null],
+    ['Moyen', e.means ? (MEANS[e.means as Means] ?? null) : null],
+    ['Budget', e.over_budget ? 'Au-delà du budget du mois : le Président valide aussi' : null],
     ['Annulée car', e.cancel_reason],
   ]
 
@@ -88,6 +94,16 @@ export default function ExpenseSheet({
               </div>
             )}
           </dl>
+          {onRequest && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={onRequest}
+              data-testid="expense-request"
+            >
+              Voir la demande de dépense
+            </button>
+          )}
           <CorrectionHistory expense={e} />
           <Receipts
             module="expenses"
@@ -154,7 +170,9 @@ export default function ExpenseSheet({
             )}
             {e.can_settle && (
               <Settle
-                onPay={(paidOn, reference) => run(() => payExpense(e.id, paidOn, reference))}
+                onPay={(paidOn, reference, means) =>
+                  run(() => payExpense(e.id, paidOn, reference, means))
+                }
                 onCancel={(why) => run(() => cancelExpense(e.id, why))}
               />
             )}
