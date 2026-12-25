@@ -1432,7 +1432,7 @@ def seed(
         elif only_revenues:
             seeder.step("Recettes mensuelles", lambda: add_revenues(seeder, DEMO_REVENUES))
         elif not missing_requests(seeder):
-            logger.info("Jeu de démonstration déjà présent : comptes vérifiés, rien d'autre")
+            logger.info("Jeu de démonstration déjà présent : comptes vérifiés, rien d'autre")
     finally:
         seeder.close()
         engine.dispose()

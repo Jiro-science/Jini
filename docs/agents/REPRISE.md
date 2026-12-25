@@ -12,6 +12,7 @@ Ce document suffit pour reprendre Jini en autonomie. Il complète `CLAUDE.md` (r
 > 4 ter. **Simplification du quotidien** (#243, [`SIMPLIFICATION.md`](SIMPLIFICATION.md), ADR-0062, sans migration) : **faite** (`signin.ts`, `identity.ts`, `Reconnect.tsx`, `SessionEnd.tsx`, `DecideExpense.tsx`, `ExpenseSelection.tsx`, `Accounts.tsx`, `KeptTeams.tsx` ; `people/support_routes.py`, `messaging/admin_routes.py`).
 > 4 quater. **Réponses du porteur, canaux comme un groupe WhatsApp, fluidité** (#247, ADR-0063 et ADR-0064, migration 0061) : **fait** (`messaging/receipts.py`, `db/reading.py` ; `preload.ts`, `pages.ts`, `start.tsx`, `messaging/steady.ts` ; budget `frontend/perf`, lancé par `npm run build && npm run perf`). Un nouvel écran se déclare dans `pages.ts`, et ses lectures dans `preload.ts`. Suite : connexion sur tous les appareils de confiance, PR à part.
 > 4 quinquies. **Un appareil de plus** (ADR-0065) : « Ajouter un appareil » dans « Mon compte » (`AddDevice.tsx`), aide sur la page de connexion ; Zitadel enregistre toujours. En attente du porteur : le lien à code unique, qui demanderait `ORG_OWNER` au compte de service.
+> 4 sexies. **Demandes de dépense** (#249, ADR-0066, migration 0062) : **fait** (`expense_requests/`, `policies/expense_requests.py`, `demo/requests.py` ; `expenseRequests.ts`, `components/requests/`). Un versement est une dépense avec `request_id` ; les statuts se calculent.
 > 5. Python 3.15 (PR #109, avec #42) : peut attendre.
 >
 > **Décisions du porteur à respecter** :

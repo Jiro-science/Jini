@@ -8,7 +8,7 @@
 > - **[RECOMMANDÉ]** : choix technique proposé, ajustable si une meilleure solution est justifiée dans une PR.
 > - **[À DÉFINIR]** : information manquante. **Ne jamais inventer** : poser la question avant d'implémenter.
 >
-> Dernière mise à jour : 24 décembre 2026 (§6.L : discussion en bulles, canaux simples, bandeaux, trombone, ADR-0060).
+> Dernière mise à jour : 25 décembre 2026 (§6.C : demandes de dépense, ADR-0066).
 
 ---
 
@@ -100,6 +100,8 @@ Une personne cumule des **qualités** (liées au capital) et des **fonctions** (
 | **Responsable de pôle** | Dépenses et budget **de son pôle**, objectifs visibles | Valider ou refuser (avec motif) les dépenses de son pôle, sauf les siennes |
 | **Employé** | **Ses propres** dépenses, ses fiches de paie, objectifs visibles selon confidentialité, ses documents et actions | Saisir ses dépenses et notes de frais, signer, réaliser ses actions assignées, signaler une anomalie sur ce qu'il voit |
 | **Administrateur technique** | État technique des comptes (dernière connexion, passkeys, invitation en attente), nom et membres des équipes communes manuelles, quatre réglages techniques (taille des fichiers, durée d'un lien d'inscription, équipes et canaux créés par personne) | Inscrire un employé sans pouvoir, changer le pôle d'un employé qu'il a inscrit, renvoyer une invitation jamais utilisée ; créer, renommer, fermer les équipes communes manuelles, tenir leurs membres et propriétaires **sans lire leurs messages ni s'y ajouter** ; changer ses quatre réglages ; Président et fondateurs prévenus (ADR-0062) ; aucun rôle dans les pouvoirs et qualités (ADR-0017) ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
+
+**Demandes de dépense** (#249, ADR-0066) : les mêmes personnes que pour une dépense ; en plus, la personne pour qui la demande est faite. **Coordonnées d'un bénéficiaire extérieur** : la finance seule, chaque lecture auditée ; les autres voient son nom et s'il est vérifié.
 
 ### 3.3 Salaires [VALIDÉ]
 - **Jamais nominatifs** dans les vues partagées.
@@ -255,6 +257,8 @@ Un seul circuit pour **tous** les mouvements : import initial, souscription, lib
 - Refus : **motif obligatoire**.
 - **Annulation par l'auteur**, avec un pourquoi, tant que la validation n'est pas finie (RG-52). Ensuite, la finance seule annule, avant le paiement.
 - Seuil de double validation : réglage courant, 1 000 000 XAF (ADR-0031).
+- **Budget du mois dépassé** : le Président valide aussi, même sous le seuil, pour une demande comme pour une dépense déjà payée (RG-61, porteur, 25/12/2026, ADR-0066).
+- **Demande de dépense** : même circuit, avant l'achat. Une personne liée au bénéficiaire ne décide pas ; le circuit passe au suivant (RG-62). Les versements d'une demande accordée ne se valident pas une seconde fois (RG-63).
 - **Correction après clôture** : même circuit que l'objet corrigé. Dépense : la finance propose, le Président valide. Capital : circuit 5.2. Une dépense **déjà payée** au mauvais montant se corrige de la même façon, mois clos ou non : une écriture liée porte la différence et son pourquoi, et ne compte qu'une fois validée, dans le mois de la dépense ou, s'il est clos, dans le premier mois ouvert (porteur, 23/12/2026, ADR-0055).
 
 ### 5.4 Pouvoirs et qualités (D33, D52, ADR-0017)
@@ -352,6 +356,17 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 - Circuit : section 5.3, puis paiement et rapprochement par la finance.
 - Statuts de validation : `draft`, `submitted`, `approved`, `rejected`, `blocked`. Statuts de paiement : `to_pay`, `paid`, `overdue`, `cancelled`.
 - **Dépenses à venir** : échéance et pourquoi.
+
+**Demandes de dépense** (porteur, 25/12/2026, #249, ADR-0066)
+- Parcours : demande → accord → réservation → paiement(s) → justificatifs → clôture. « Nouvelle dépense » propose « J'ai déjà payé » ou « Demander une dépense ».
+- Champs : description, montant estimé, devise, pôle, catégorie, pourquoi, date souhaitée, bénéficiaire (soi, un collègue, une société ou une personne extérieure), devis facultatif, lien facultatif avec un objectif, un programme ou une phase, lien avec quelqu'un de l'entreprise. Le budget restant et l'effet de la demande s'affichent aussitôt.
+- **Qui paie** (`company`, `advance`, `refund`) : l'entreprise directement (proposé d'abord) ; une avance de frais ; la personne, remboursée ensuite.
+- **Échéancier** accordé avec la demande ; plusieurs achats possibles ; deux pôles → deux demandes liées, chacune dans son circuit.
+- Statuts, calculés : `submitted`, `partially_approved`, `approved`, `paying`, `to_justify`, `closed`, `rejected`, `cancelled`, `expired`, `blocked`.
+- **Budget** : Dépensé, Engagé, Reste. L'engagé quitte le budget au versement, à la clôture, à l'annulation ou à l'expiration.
+- **Avance de frais** : versée avant la date souhaitée, sinon alerte la veille au demandeur et à la finance ; justifiée ensuite (rappels J+3 et J+7 après l'achat) ; le reste est rendu, le manque complété. Jamais justifiée, elle reste visible de la finance et des fondateurs. Aucune retenue sur salaire.
+- **Clôture** au montant réel. Achat durable → fiche de patrimoine préremplie, sans seconde dépense. Dépense qui revient → engagement récurrent créé à l'accord.
+- **Bénéficiaires extérieurs** : nom, société ou personne, coordonnées (banque ou mobile money), à vérifier avant le premier paiement et après chaque changement ; archivés, jamais supprimés (RG-65).
 
 **Règles automatiques**
 - Seuil de double validation : 1 000 000 XAF (ADR-0031).
@@ -629,6 +644,9 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Intérêts d'un prêt : validation du Président | **Oui** (porteur, 18/11/2026 ; réglable) |
 | Nouveau délai d'opposition après une levée (§5.2) | **3 jours**, 1 jour au moins ; fondateurs notifiés de tout changement (porteur, 24/12/2026, ADR-0057, ADR-0058) |
 | Délai de clôture | Fin du mois M+1 |
+| Demandes de dépense : marge au-dessus du montant accordé | **10 %** (`expense_request_margin_percent` ; porteur, 25/12/2026, ADR-0066) |
+| Demandes de dépense : expiration sans paiement | **90 jours**, 0 = jamais (`expense_request_expiry_days` ; porteur, 25/12/2026) |
+| Demandes de dépense : acompte maximal | **50 %** (`expense_request_deposit_max_percent` ; porteur, 25/12/2026) |
 | Taille maximale des fichiers | **20 Mo** (porteur, 15 novembre 2026) |
 | Durée de validité de la ré-authentification | 15 minutes (porteur, 24/12/2026, ADR-0062) |
 | Fin de session après inactivité | 2 heures pour un rôle sensible (fondateur, Président, finance, administrateur technique), 8 heures pour les autres ; prévenu 2 minutes avant (porteur, 24/12/2026, ADR-0062) |
@@ -660,6 +678,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 - **Transverse** : `audit_events` (chaîné), `integrity_anchors` (chaîne, séquence, empreinte, date, destination), `files` (clé R2, nom d'origine, MIME vérifié, taille, SHA-256, confidentialité), `reports` et `report_messages`, `notifications`, `settings` et `articles_parameters` (valeurs versionnées, décision liée).
 - **Capital** : `decisions`, `investment_programs`, `program_phases`, `funding_rounds`, `reference_prices`, `share_classes`, `capital_events` (chaîné : proposition, validation, opposition, suspension, effet, vérification par l'associé), `share_transfers` (workflow de cession), `shareholder_loans`, `loan_repayments`, `dividend_distributions`, `dividend_lines`.
 - **Finances** : `expense_categories`, `expenses`, `approval_events` (chaîné), `revenues`, `bank_imports`, `bank_transactions`, `bank_reconciliations`, `budgets`, `budget_positions`, `recurring_commitments`, `commitment_amounts`, `period_closes`.
+- **Demandes de dépense** (migration 0062) : `expense_requests`, `expense_request_events` (chaîné avec les dépenses), `expense_request_installments`, `expense_request_files` ; `external_payees`, `external_payee_methods` (une ligne par changement), `external_payee_events`. Toutes en ajout seul. Un versement est une ligne d'`expenses` avec `request_id`.
 - **Patrimoine, documents, objectifs, partenaires** : `assets`, `asset_state_history`, `company_documents`, `objectives`, `objective_departments`, `objective_items`, `document_templates` (type, version, fichier, statut), `signature_requests`, `signers`, `signature_events` (chaîné), `signature_evidence`, `document_actions`, `partners`.
 - **Paie** : `employment_contracts`, `payroll_periods`, `payroll_items`, `payroll_imports`, `payslips` (rectifie_payslip_id, template_version_id, accusé de réception nullable).
 - **Consultations** (module K) : à définir au lot concerné.
@@ -730,6 +749,14 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-58 | Un montant en XAF est entier : les centimes sont refusés à la saisie, jamais arrondis. En EUR, ils sont permis. Le prix d'une action peut en avoir. | ADR-0063, porteur (25/12/2026) |
 | RG-59 | Dans un canal, une équipe ou un pôle fermé, aucun message ne se modifie ni ne se supprime. | ADR-0063, porteur (25/12/2026) |
 | RG-60 | En cas de litige, seul le message concerné et quelques messages autour se consultent, sur décision écrite, avec une trace au journal d'audit, la personne prévenue. | ADR-0063, porteur (25/12/2026), à valider par un juriste |
+| RG-61 | Une dépense ou une demande qui dépasse le budget du mois de son pôle demande aussi l'accord du Président, même sous le seuil. Sans budget fixé, la règle ne joue pas. | ADR-0066, porteur (25/12/2026) |
+| RG-62 | La personne liée au bénéficiaire d'une demande, ou à qui l'argent est destiné, ne la valide pas et ne la paie pas ; personne d'autre → blocage et alerte. | ADR-0066, porteur (25/12/2026) |
+| RG-63 | Un versement hérite de l'accord de sa demande : il ne se valide pas une seconde fois, et n'existe jamais sans elle. | ADR-0066, porteur (25/12/2026) |
+| RG-64 | Les versements d'une demande ne dépassent jamais le montant accordé plus la marge. Au-dessus du montant accordé, un pourquoi ; au-delà de la marge, un surplus repasse par le circuit, jugé sur le total. | ADR-0066, porteur (25/12/2026) |
+| RG-65 | Les coordonnées d'un bénéficiaire extérieur sont vérifiées par la finance, jamais par qui les a saisies, avant le premier paiement et après chaque changement. | ADR-0066, porteur (25/12/2026) |
+| RG-66 | Un échéancier est accordé avec la demande et ne change plus ; l'acompte ne dépasse pas la part réglée par le Président ; le total fait exactement le montant. | ADR-0066, porteur (25/12/2026) |
+| RG-67 | Le demandeur annule tant que rien n'est payé ; ensuite, la finance clôture au montant réel et ce qui reste est libéré. | ADR-0066, porteur (25/12/2026) |
+| RG-68 | Une demande accordée et jamais payée expire après le délai réglé, jamais avant sa date souhaitée ; un valideur la prolonge avec un pourquoi. | ADR-0066, porteur (25/12/2026) |
 
 ---
 
@@ -931,6 +958,8 @@ Une fonctionnalité est terminée quand :
 ## 15. Points ouverts
 
 - **Messagerie** (§6.L), avant la mise en service : durée de conservation des messages, et des signalements clos (un an), au regard de la loi 001/2011 ; information des employés ; accès en cas de litige (règle du porteur, RG-60, **à faire valider par un juriste**).
+- **Avance de frais jamais justifiée** (§6.C, ADR-0066) : peut-on la retenir sur le salaire, et à quelles conditions ? **Question de droit du travail** ; Jini ne retient rien.
+- **Prestataire personne physique** : obligations fiscales et sociales de l'entreprise (retenue à la source, déclaration) à confirmer avec le comptable ; Jini ne calcule rien.
 - **Droits de vote** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `general_manager`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.
