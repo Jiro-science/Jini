@@ -40,6 +40,8 @@ const report = at >= 0 ? args[at + 1] : undefined
 const folder = args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'dist'
 
 type Audit = { numericValue?: number }
+// Le type du navigateur n'existe pas ici quand l'image se construit sans les tests.
+type Script = { name: string; encodedBodySize: number }
 type Result = {
   categories: Record<string, { score: number | null }>
   audits: Record<string, Audit>
@@ -61,7 +63,8 @@ function lighthouse(url: string, output: string): Promise<Result> {
       '--throttling.cpuSlowdownMultiplier=4',
       `--throttling.rttMs=${NETWORK.rtt}`,
       `--throttling.throughputKbps=${NETWORK.kbps}`,
-      '--chrome-flags=--headless=new',
+      // Sans bac à sable, comme Playwright : la CI l'interdit, et la page est la nôtre, en local.
+      '--chrome-flags=--headless=new --no-sandbox',
     ]
     // Node lance npm lui-même : aucun interpréteur de commandes, même sous Windows.
     const child = spawn(process.execPath, command, {
@@ -104,7 +107,7 @@ async function scriptsOf(url: string): Promise<number> {
   await page.locator('main:not(:has(.page-skeleton))').first().waitFor()
   await page.waitForTimeout(2500)
   const bytes = await page.evaluate(() =>
-    (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    (performance.getEntriesByType('resource') as unknown as Script[])
       .filter((r) => new URL(r.name).pathname.endsWith('.js'))
       .reduce((sum, r) => sum + r.encodedBodySize, 0),
   )
