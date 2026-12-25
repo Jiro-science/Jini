@@ -30,20 +30,47 @@
 
 .org {
   --trait: var(--bord-action);
+  --case: 6.5rem;
+  --descente: 1.25rem;
+}
+
+.org-zoom {
+  display: block;
+  margin: 0 auto 0.75rem;
+}
+
+/* Agrandie, la pyramide glisse dans son cadre : la page ne s'élargit jamais. */
+.org-frame {
+  overflow: auto hidden;
   padding: 0.5rem 0;
 }
 
-.org-person {
+.org-size {
   position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.org-tree {
+  display: flow-root;
+  width: max-content;
+  text-align: center;
+  transform-origin: 0 0;
+}
+
+/* Une personne : le portrait, puis le nom et la fonction en dessous. */
+.org-person {
   display: flex;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  width: var(--case);
+  flex-direction: column;
   align-items: center;
-  gap: 0.8rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--ligne);
-  border-radius: 0.8rem;
-  background: var(--surface);
+  gap: 0.35rem;
+  padding: 0.25rem 0.15rem;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .org-person > span:not(.portrait) {
@@ -65,61 +92,74 @@
   font-weight: 400;
 }
 
+.org-person small {
+  font-size: 0.75rem;
+}
+
+.org-person.large {
+  width: 12rem;
+  font-size: 1.05rem;
+}
+
+.org-person.large small {
+  font-size: 0.9rem;
+}
+
 .org-person.large .portrait {
   width: 4.25rem;
   height: 4.25rem;
   font-size: 1.3rem;
 }
 
-.org-level {
+.org-level,
+.org-heads {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 1rem;
+}
+
+.org-heads {
+  margin-top: 0.35rem;
 }
 
 /* Le trait qui descend d'un niveau au suivant. */
-.org-level::after {
+.org-level + .org-level::before,
+.org-branches::before,
+.org-list::before {
   content: '';
-  flex: 0 0 100%;
-  height: 1.75rem;
-  margin-top: -1rem;
-  background: linear-gradient(var(--trait), var(--trait)) center / 2px 100% no-repeat;
+  position: absolute;
+  top: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: var(--descente);
+  background: var(--trait);
 }
 
-/* Une rangée de pôles, sous un trait horizontal qui part du tronc, au milieu. */
+.org-level + .org-level {
+  position: relative;
+  padding-top: var(--descente);
+}
+
+/* Un niveau, sur une seule ligne, sous un trait horizontal. */
 .org-branches {
   position: relative;
   display: flex;
   justify-content: center;
   margin: 0;
-  padding: 0;
+  padding: var(--descente) 0 0;
   list-style: none;
-}
-
-/* Le tronc continue entre les deux pôles du milieu, jusqu'à la rangée suivante. */
-.org-branches:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 calc(50% - 1px);
-  width: 2px;
-  background: var(--trait);
 }
 
 .org-branches > li {
   position: relative;
-  flex: 0 1 calc(100% / var(--colonnes));
-  min-width: 0;
-  max-width: 17rem;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
   margin: 0;
-  padding: 1.75rem 0.45rem 0;
+  padding: var(--descente) 0.15rem 0;
 }
 
-.org-branches:not(:last-child) > li {
-  padding-bottom: 1.75rem;
-}
-
-/* Le trait horizontal, d'un pôle à l'autre, puis la descente vers le nom du pôle. */
+/* Le trait horizontal, du premier au dernier, puis la descente vers chacun. */
 .org-branches > li::before {
   --gauche: 0;
   --droite: 0;
@@ -140,52 +180,129 @@
   --droite: calc(50% - 1px);
 }
 
-.org-branches > li::after,
-.org-branches .org-person::before {
+.org-branches > li::after {
   content: '';
   position: absolute;
   top: 0;
   left: calc(50% - 1px);
   width: 2px;
-  height: 1.75rem;
+  height: var(--descente);
   background: var(--trait);
 }
 
 .org-branches h3 {
+  box-sizing: border-box;
+  width: var(--case);
   margin: 0;
-  padding: 0.45rem 0.6rem;
-  border-radius: 1.2rem;
+  padding: 0.35rem 0.3rem;
+  border-radius: 1rem;
   background: var(--primaire-doux);
   color: var(--primaire-fonce);
-  font-size: 1rem;
+  font-size: 0.85rem;
+  line-height: 1.25;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
-/* Le portrait au-dessus du nom : la carte reste étroite sans couper un mot. */
-.org-branches .org-person {
-  flex-direction: column;
-  gap: 0.45rem;
-  margin-top: 1.1rem;
-  padding: 0.75rem 0.4rem;
-  text-align: center;
+/* Une grande équipe : en liste, chacun relié au même trait. */
+.org-list {
+  position: relative;
+  margin: 0;
+  padding: calc(2 * var(--descente)) 0 0;
+  list-style: none;
 }
 
-.org-branches .org-person::before {
-  top: calc(-1.1rem - 1px);
-  height: 1.1rem;
+.org-list::after {
+  content: '';
+  position: absolute;
+  top: var(--descente);
+  right: calc(50% - 1px);
+  left: 0;
+  height: 2px;
+  background: var(--trait);
 }
 
-.org-branches .portrait {
+.org-list > li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0.35rem 0.9rem;
+}
+
+.org-list > li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--trait);
+}
+
+.org-list > li:first-child::before {
+  top: calc(-1 * var(--descente));
+}
+
+.org-list > li:last-child::before {
+  bottom: auto;
+  height: 1.5rem;
+}
+
+.org-list > li::after {
+  content: '';
+  position: absolute;
+  top: 1.5rem;
+  left: 0;
+  width: 0.8rem;
+  height: 2px;
+  background: var(--trait);
+}
+
+.org-list .org-person {
+  width: 9rem;
+  flex-direction: row;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.org-branches .portrait,
+.org-list .portrait {
   width: 2.5rem;
   height: 2.5rem;
   font-size: 0.9rem;
 }
 
 .org-empty {
-  margin: 0.8rem 0 0;
+  margin: 0.35rem 0 0;
   color: var(--discret);
+  font-size: 0.85rem;
   text-align: center;
+}
+
+@media (width >= 60rem) {
+  .org {
+    --case: 8.25rem;
+    --descente: 1.5rem;
+  }
+
+  .org-person,
+  .org-branches h3,
+  .org-empty {
+    font-size: 0.95rem;
+  }
+
+  .org-person small {
+    font-size: 0.85rem;
+  }
+
+  .org-list .org-person {
+    width: 11.5rem;
+  }
+
+  .org-branches .portrait {
+    width: 3.25rem;
+    height: 3.25rem;
+    font-size: 1.05rem;
+  }
 }
 
 .directory-head {

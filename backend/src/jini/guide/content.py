@@ -210,7 +210,10 @@ GUIDE: tuple[Section, ...] = (
         ),
         theme="start",
         summary=("L'organigramme montre qui fait quoi, de la direction jusqu'à chaque personne."),
-        tips=("La photo est facultative.",),
+        tips=(
+            "Sur téléphone, touchez « Agrandir » pour lire l'organigramme en le faisant glisser.",
+            "La photo est facultative.",
+        ),
     ),
     Section(
         "depenses",
