@@ -71,7 +71,19 @@ async function fillAndSubmit(page: Page, field: string, value: string) {
   await submit.click()
 }
 
+// Un compte neuf lit d'abord la bienvenue, qui couvre la page.
+async function readWelcome(page: Page) {
+  const welcome = page.getByTestId('welcome')
+  await expect(welcome).toBeVisible()
+  const done = page.getByTestId('welcome-done')
+  while (!(await done.isVisible())) await page.getByTestId('welcome-next').click()
+  await done.click()
+  await expect(welcome).toHaveCount(0)
+}
+
 test('user signs in with a passkey', async ({ page }) => {
+  // Deux connexions et deux enregistrements chez Zitadel.
+  test.setTimeout(60_000)
   const [cdp, authenticatorId] = await virtualAuthenticator(page)
 
   await page.goto('/account')
@@ -103,6 +115,9 @@ test('user signs in with a passkey', async ({ page }) => {
   // Un second appareil (ADR-0065), qui ne connaît pas la première passkey, puis ouvre Jini seul.
   // Pile neuve seulement : une pile conservée gagnerait une passkey à chaque lancement.
   if (!process.env.CI) return
+  const guide = await page.request.get('/api/guide')
+  const { notice } = (await guide.json()) as { notice: { acknowledged: boolean } }
+  if (!notice.acknowledged) await readWelcome(page)
   await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId })
   const second = await newDevice(cdp)
   await page.getByTestId('add-device-button').click()
@@ -110,15 +125,16 @@ test('user signs in with a passkey', async ({ page }) => {
   const setup = await page.getByTestId('passkey-setup-link').getAttribute('href')
   // Dans cet onglet : l'authentificateur virtuel n'existe pas dans un autre.
   await page.goto(setup ?? '')
-  await page.getByTestId('submit-button').click()
+  await page.locator('button[type=submit]').click()
   await expect(page.getByTestId('device-added')).toBeVisible()
   expect(
     (await cdp.send('WebAuthn.getCredentials', { authenticatorId: second })).credentials,
   ).toHaveLength(1)
 
   await page.getByTestId('sign-out-button').click()
+  await page.waitForURL('/')
   await page.context().clearCookies()
-  await page.goto('/sign-in')
+  await page.goto('/account')
   await page.getByTestId('sign-in-link').click()
   await fillAndSubmit(page, 'loginName', USERNAME)
   await expect(page.getByTestId('home')).toBeVisible()
