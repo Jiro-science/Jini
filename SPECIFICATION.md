@@ -296,7 +296,7 @@ Chaque module applique les règles transverses (section 4) et les circuits (sect
 
 ### A. Socle commun [VALIDÉ]
 - Connexion via **Zitadel** (section 10.2) : double authentification obligatoire ; **une passkey imposée aux rôles sensibles** (une suffit, plusieurs sont possibles, ADR-0050), TOTP accepté pour les autres ; pas de SMS ; codes de secours reportés tant que la page de connexion de Zitadel ne permet pas de les saisir (ADR-0023).
-- **Passkey proposée en premier à tout le monde** (activation et connexion), une passkey exigée des rôles sensibles, d'autres passkeys sur ses autres appareils au choix de chacun, en secours (ADR-0050), TOTP pour les comptes non sensibles qui ont un mot de passe ; recommandation d'utiliser la passkey de son téléphone (QR code) plutôt qu'un ordinateur commun ; réinitialisation tracée si une personne perd tous ses facteurs (ADR-0014).
+- **Passkey proposée en premier à tout le monde** (activation et connexion), une passkey exigée des rôles sensibles, d'autres passkeys sur ses autres appareils au choix de chacun, en secours (ADR-0050), par « Ajouter un appareil » dans « Mon compte » : téléphone par QR code, appareil utilisé, ou autre ordinateur ouvert avec le téléphone (ADR-0065), TOTP pour les comptes non sensibles qui ont un mot de passe ; recommandation d'utiliser la passkey de son téléphone (QR code) plutôt qu'un ordinateur commun ; réinitialisation tracée si une personne perd tous ses facteurs (ADR-0014).
 - Initialisation, invitations, lien d'inscription à durée limitée (section 3.4).
 - Annuaire et organigramme (personnes, pôles, rôles).
 - « À faire pour moi », tableau de bord par rôle, notifications (sections 4.8, 4.10).

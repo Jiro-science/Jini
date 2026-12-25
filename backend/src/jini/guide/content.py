@@ -179,9 +179,9 @@ GUIDE: tuple[Section, ...] = (
         "Me connecter plus facilement",
         "/account",
         (
-            "Ouvrez « Mon compte », puis « Ajouter une passkey ».",
-            "Suivez l'écran. Si un QR code s'affiche, scannez-le avec votre téléphone.",
-            "Revenez dans Jini et cliquez sur « C'est fait : vérifier ».",
+            "Ouvrez « Mon compte », puis « Ajouter un appareil ».",
+            "Choisissez l'appareil à ajouter et suivez les étapes à l'écran.",
+            "Pour un téléphone, scannez avec lui le QR code affiché par l'ordinateur.",
         ),
         tour=("Votre compte : vos rôles, vos passkeys et votre dernière connexion."),
         theme="start",
@@ -192,6 +192,8 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "N'enregistrez jamais de passkey sur un ordinateur partagé.",
             "Une passkey suffit. Ajoutez-en une par appareil pour ne jamais rester dehors.",
+            "Votre passkey est dans votre compte Google ou iCloud ? Protégez bien ce compte.",
+            "Le QR code ne marche pas ? Allumez le Bluetooth des deux appareils.",
             "Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite "
             "l'administrateur technique.",
         ),
