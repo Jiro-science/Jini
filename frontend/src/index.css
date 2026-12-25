@@ -2752,10 +2752,7 @@ figure.charts {
   *,
   *::before,
   *::after,
-  *::backdrop,
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+  *::backdrop {
     animation: none !important;
     transition: none !important;
   }

@@ -146,6 +146,7 @@ export function useAddress(prepare: (path: string) => Promise<unknown>): Address
         if (shown.current === next) startTransition(() => setAddress(next))
       }
       document.documentElement.dataset.going = ''
+      document.documentElement.dataset.moved = ''
       const limit = new Promise((resolve) => window.setTimeout(resolve, PATIENCE))
       void Promise.race([prepare(next.path), limit]).then(show)
     }

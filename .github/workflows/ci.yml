@@ -258,6 +258,11 @@ jobs:
         if: success() || failure()
         working-directory: frontend
         run: npm run test:e2e
+      # Taille du JavaScript, Lighthouse au format téléphone : une page qui s'alourdit se voit ici.
+      - name: Budget de performance (#247)
+        if: success() || failure()
+        working-directory: frontend
+        run: npm run build && npm run perf
       - name: Jeu de démonstration (vrais comptes Zitadel, vraie conversion Word)
         if: success() || failure()
         run: docker compose --env-file .env.example --profile demo run --rm demo-seed

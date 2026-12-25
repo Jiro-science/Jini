@@ -193,6 +193,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
   - Président : trésorerie, validations en attente, budgets des pôles, alertes, avancement des objectifs, signalements ouverts.
   - Finance : paiements à faire, rapprochements, mouvements de capital à proposer ou valider, paie du mois.
 - Vue simple par défaut, détail en un clic. Interface en **français**, montants en XAF avec séparateurs de milliers.
+- **Fluidité** (#247, ADR-0064) : une page se prépare quand on s'apprête à l'ouvrir, et l'ancienne reste affichée jusqu'à elle. Un geste sans conséquence (message, réaction, vote, épingle, lecture, étape cochée) se voit aussitôt et revient s'il est refusé, sans rien perdre ; **jamais** une validation, un paiement, le capital, une signature ou un réglage. Rien de ce que Jini a lu n'est écrit sur l'appareil. Au téléphone : moins de 200 Ko de code par page et 95 sur 100 au moins à Lighthouse, vérifiés par la CI.
 
 ### 4.9 Mode d'emploi par rôle [VALIDÉ]
 - **Un seul guide**, découpé par fonctionnalité ; chaque section est associée à une **permission** ; l'application n'affiche que les sections correspondant aux droits, sans doublon pour les rôles cumulés.

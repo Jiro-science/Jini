@@ -12,6 +12,7 @@
     "format:check": "prettier --check .",
     "preview": "vite preview",
     "test:e2e": "playwright test",
+    "perf": "node perf/budget.ts",
     "test:e2e:live": "playwright test --config playwright.live.config.ts"
   },
   "dependencies": {
