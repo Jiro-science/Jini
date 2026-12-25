@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState, ViewTransition } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   CHANGE_EVENT,
@@ -109,9 +109,7 @@ export default function App() {
       <Reconnect />
       {account && <SessionEnd />}
       <Suspense fallback={<Pending />}>
-        <ViewTransition key={`${path}${search} ${turn}`} default="none" enter="page" exit="page">
-          <Page path={path} account={account} todo={todo} />
-        </ViewTransition>
+        <Page key={`${path}${search} ${turn}`} path={path} account={account} todo={todo} />
       </Suspense>
     </Shell>
   )

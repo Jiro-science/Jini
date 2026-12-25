@@ -606,35 +606,15 @@ button.key-figure,
   }
 }
 
-/* D'une page à l'autre : un fondu court, là où le navigateur le permet. */
-/* On peut déjà toucher la page qui arrive. */
-::view-transition {
-  pointer-events: none;
-}
-
-::view-transition-group(*),
-::view-transition-image-pair(*) {
-  animation: none;
-}
-
-::view-transition-old(.page) {
-  animation: page-out 90ms ease-out both;
-}
-
-::view-transition-new(.page) {
-  animation: page-in 160ms ease-out both;
-}
-
-@keyframes page-out {
-  to {
-    opacity: 0;
-  }
+/* D'une page à l'autre : un fondu court. Pas de View Transitions : le navigateur y photographie
+   l'écran avant chaque page, 80 ms de perdues sur un téléphone lent. */
+[data-moved] #contenu > main {
+  animation: page-in 160ms ease-out;
 }
 
 @keyframes page-in {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    opacity: 0.3;
   }
 }
 

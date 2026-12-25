@@ -182,13 +182,14 @@ export default function Messaging({
     [people],
   )
 
-  const markSeen = useCallback((id: string) => {
+  /** Lue, ou toutes si `null` : le nombre s'efface sans attendre le serveur. */
+  const markSeen = useCallback((id: string | null) => {
     setOverview(
       (before) =>
         before && {
           ...before,
           conversations: before.conversations.map((c) =>
-            c.id === id && (c.unread > 0 || c.marked_unread)
+            (id === null || c.id === id) && (c.unread > 0 || c.marked_unread)
               ? { ...c, unread: 0, mentions: 0, marked_unread: false }
               : c,
           ),
@@ -280,11 +281,16 @@ export default function Messaging({
       key: 'read',
       label: 'Tout marquer comme lu',
       mark: <Icon name="check" />,
-      onChoose: () =>
+      onChoose: () => {
+        markSeen(null)
         void markAllRead().then(
           () => load(false),
-          () => setProblem('error'),
-        ),
+          () => {
+            // Pas enregistré : les nombres reviennent, avec un avis.
+            void load(false).then(() => setProblem('error'))
+          },
+        )
+      },
     },
     ...(section === 'talks'
       ? [

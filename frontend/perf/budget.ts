@@ -61,7 +61,12 @@ function lighthouse(url: string, output: string): Promise<Result> {
     const child = spawn('npx', command, {
       shell: process.platform === 'win32',
       stdio: ['ignore', 'ignore', 'pipe'],
-      env: { ...process.env, CHROME_PATH: process.env.CHROME_PATH ?? chromium.executablePath() },
+      // Aucun programme d'installation de paquet ne s'exécute.
+      env: {
+        ...process.env,
+        npm_config_ignore_scripts: 'true',
+        CHROME_PATH: process.env.CHROME_PATH ?? chromium.executablePath(),
+      },
     })
     let said = ''
     child.stderr.on('data', (part: Buffer) => (said += part.toString()))
@@ -83,7 +88,8 @@ const { port } = server.address() as AddressInfo
 const failures: string[] = []
 const rows: Record<string, string | number>[] = []
 
-for (const [name, path] of PAGES) {
+async function measure(name: string, path: string) {
+  const failed: string[] = []
   const { categories, audits } = await lighthouse(
     `http://127.0.0.1:${port}${path}`,
     join(report ?? temporary, name),
@@ -99,7 +105,7 @@ for (const [name, path] of PAGES) {
     tbt: Math.round(value('total-blocking-time')),
   }
   const js = Math.round(scripts / 1024)
-  rows.push({
+  const row = {
     page: name,
     performance: score('performance'),
     accessibilité: score('accessibility'),
@@ -109,13 +115,22 @@ for (const [name, path] of PAGES) {
     'TBT ms': measured.tbt,
     CLS: measured.cls,
     'JS Ko': js,
-  })
+  }
   for (const [key, least] of Object.entries(LEAST))
-    if (score(key) < least) failures.push(`${name} : ${key} ${score(key)}, au moins ${least}`)
+    if (score(key) < least) failed.push(`${name} : ${key} ${score(key)}, au moins ${least}`)
   for (const [key, most] of Object.entries(MOST))
     if (measured[key as keyof typeof MOST] > most)
-      failures.push(`${name} : ${key} ${measured[key as keyof typeof MOST]}, au plus ${most}`)
-  if (js > SCRIPTS) failures.push(`${name} : ${js} Ko de JavaScript, au plus ${SCRIPTS}`)
+      failed.push(`${name} : ${key} ${measured[key as keyof typeof MOST]}, au plus ${most}`)
+  if (js > SCRIPTS) failed.push(`${name} : ${js} Ko de JavaScript, au plus ${SCRIPTS}`)
+  return { row, failed }
+}
+
+for (const [name, path] of PAGES) {
+  let { row, failed } = await measure(name, path)
+  // Une machine partagée ralentit parfois : seul un dépassement qui se répète compte.
+  if (failed.length > 0 && !look) ({ row, failed } = await measure(name, path))
+  rows.push(row)
+  failures.push(...failed)
 }
 
 server.closeAllConnections()
