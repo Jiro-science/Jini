@@ -123,21 +123,100 @@ test('names are never cut inside a word with six departments', async ({ page }) 
   expect(
     await page.getByTestId('org-chart').evaluate((e) => e.scrollWidth - e.clientWidth),
   ).toBeLessThanOrEqual(0)
-  // Toujours un arbre : des pôles à gauche et à droite du tronc, sur téléphone comme sur PC.
-  const spread = await page.getByTestId('org-chart').evaluate((chart) => {
+  // Une pyramide : tous les pôles sur la même ligne, autant à gauche qu'à droite du sommet.
+  const poles = await page.getByTestId('org-chart').evaluate((chart) => {
     const box = chart.getBoundingClientRect()
     const middle = box.left + box.width / 2
-    const centers = [...chart.querySelectorAll('[data-testid=org-department]')].map((pole) => {
-      const { left, width } = pole.getBoundingClientRect()
-      return left + width / 2 - middle
-    })
+    const all = [...chart.querySelectorAll('[data-testid=org-department]')].map((pole) =>
+      pole.getBoundingClientRect(),
+    )
+    const centers = all.map(({ left, width }) => left + width / 2 - middle)
     return {
-      left: centers.filter((x) => x < -20).length,
-      right: centers.filter((x) => x > 20).length,
+      lines: new Set(all.map(({ top }) => Math.round(top))).size,
+      left: centers.filter((x) => x < -5).length,
+      right: centers.filter((x) => x > 5).length,
     }
   })
-  expect(spread).toEqual({ left: 3, right: 3 })
+  expect(poles).toEqual({ lines: 1, left: 3, right: 3 })
+  // Rien de coupé en bas : la dernière carte tient dans le cadre.
+  const below = await page.getByTestId('org-chart').evaluate((chart) => {
+    const bottom = (e: Element) => e.getBoundingClientRect().bottom
+    return Math.max(...[...chart.querySelectorAll('.org-person')].map(bottom)) - bottom(chart)
+  })
+  expect(below).toBeLessThanOrEqual(0)
   await photo(page, 'organigramme')
+})
+
+test('the chart is a pyramid: direction, then every department, then its team', async ({
+  page,
+}) => {
+  await signIn(page, ['directory.read'])
+  const poles = ['Commercial', 'Direction', 'Finance', 'Opérations', 'Pôle vide', 'Technique']
+  const person = (family_name: string, fn: string, pole: number | null) => ({
+    user_id: `${family_name}-${fn}`,
+    given_name: 'Rachelle',
+    family_name,
+    functions: [{ function: fn, department_id: pole === null ? null : `d-${pole}` }],
+  })
+  await page.route('**/api/departments', (route) =>
+    json(route, {
+      departments: poles.map((name, n) => ({ id: `d-${n}`, code: `d${n}`, name, active: true })),
+    }),
+  )
+  await page.route('**/api/directory', (route) =>
+    json(route, {
+      people: [
+        person('Mintsa Ella', 'president', null),
+        person('Ondo Mezui', 'general_manager', null),
+        person('Mouele', 'employee', 0),
+        person('Mbadinga', 'hr', 1),
+        person('Moussavou', 'finance', 2),
+        person('Abogo Nzé', 'department_head', 3),
+        person('Koumba', 'employee', 3),
+        person('Ndong', 'employee', 3),
+        person('Boussougou', 'tech_admin', 5),
+        ...['Un', 'Deux', 'Trois', 'Quatre'].map((name) => person(name, 'employee', 5)),
+      ],
+    }),
+  )
+  await page.goto('/directory')
+  const chart = page.getByTestId('org-chart')
+  const card = async (name: string) => {
+    const box = await chart.locator('.org-person', { hasText: name }).boundingBox()
+    if (!box) throw new Error(name)
+    return { x: box.x + box.width / 2, top: box.y, bottom: box.y + box.height }
+  }
+  const [top, second, head, one, two] = [
+    await card('Mintsa Ella'),
+    await card('Ondo Mezui'),
+    await card('Abogo Nzé'),
+    await card('Koumba'),
+    await card('Ndong'),
+  ]
+  // Chaque niveau sous le précédent, l'équipe ouverte à gauche et à droite de son responsable.
+  expect(second.top).toBeGreaterThanOrEqual(top.bottom)
+  expect(head.top).toBeGreaterThan(second.bottom)
+  expect(one.top).toBeGreaterThan(head.bottom)
+  expect(two.top).toBeCloseTo(one.top, 0)
+  expect(one.x).toBeLessThan(head.x)
+  expect(two.x).toBeGreaterThan(head.x)
+  const overflow = () => chart.evaluate((e) => e.scrollWidth - e.clientWidth)
+  expect(await overflow()).toBeLessThanOrEqual(0)
+  await photo(page, 'organigramme-pyramide')
+  // Sur téléphone : entière d'abord, puis à taille normale, en glissant dans son cadre.
+  const zoom = page.getByTestId('org-zoom')
+  if ((page.viewportSize()?.width ?? 0) < 600) {
+    await zoom.click()
+    await expect(zoom).toHaveAttribute('aria-pressed', 'true')
+    expect(await overflow()).toBeGreaterThan(0)
+    expect(await chart.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
+    await photo(page, 'organigramme-agrandi')
+    await zoom.click()
+    expect(await overflow()).toBeLessThanOrEqual(0)
+  }
 })
 
 test('the menu keeps its place while the rights are loading', async ({ page }) => {

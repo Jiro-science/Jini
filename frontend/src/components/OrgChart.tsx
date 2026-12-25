@@ -1,9 +1,8 @@
-import type { ComponentProps, CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 
 import type { Department, Person } from '../api'
 import { functionLabel } from '../labels'
 import Avatar from './Avatar'
-import { useWidth } from './useWidth'
 
 type Seat = { person: Person; fn: string }
 type Branch = { id: string; code: string; name: string; head: Seat[]; members: Seat[] }
@@ -21,26 +20,50 @@ function holding(people: Person[], fn: string): Seat[] {
     .map((person) => ({ person, fn }))
 }
 
-// Largeur d'une branche : en dessous, un nom se couperait au milieu d'un mot.
-const BRANCH = 148
+// Jusqu'à trois membres : côte à côte sous leur pôle. Au-delà, une liste sous le pôle : la pyramide
+// reste assez étroite pour être lue.
+const SIDE_BY_SIDE = 3
+// En dessous, plus rien n'est lisible : on fait glisser plutôt que de réduire encore.
+const SMALLEST = 0.4
 
-/** Les pôles rangée par rangée. Sur plusieurs rangées, un nombre pair de colonnes : le tronc
- * descend au milieu, entre deux pôles, et s'ouvre à gauche et à droite. */
-function inRows<T>(items: T[], width: number): { rows: T[][]; columns: number } {
-  const most = Math.max(2, Math.floor(width / BRANCH))
-  if (items.length <= most) return { rows: [items], columns: Math.max(1, items.length) }
-  const even = most - (most % 2)
-  const perRow = Math.ceil(items.length / Math.ceil(items.length / even))
-  const columns = perRow + (perRow % 2)
-  const rows: T[][] = []
-  for (let at = 0; at < items.length; at += columns) rows.push(items.slice(at, at + columns))
-  return { rows, columns }
+/** Taille réelle de la pyramide et échelle qui la fait tenir entière dans le cadre. */
+function useFit(large: boolean) {
+  const frame = useRef<HTMLDivElement>(null)
+  const tree = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 0, height: 0, fit: 1 })
+  useLayoutEffect(() => {
+    const outer = frame.current
+    const inner = tree.current
+    if (!outer || !inner) return
+    const measure = () => {
+      const { offsetWidth: width, offsetHeight: height } = inner
+      if (width === 0 || outer.clientWidth === 0) return
+      const fit = Math.max(SMALLEST, Math.min(1, outer.clientWidth / width))
+      setSize((old) =>
+        old.width === width && old.height === height && old.fit === fit
+          ? old
+          : { width, height, fit },
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(outer)
+    observer.observe(inner)
+    return () => observer.disconnect()
+  }, [])
+  const scale = large ? 1 : size.fit
+  // Agrandie, elle s'ouvre sur le sommet, au milieu.
+  useLayoutEffect(() => {
+    const box = frame.current
+    if (box) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2
+  }, [scale, size.width])
+  return { frame, tree, scale, ...size }
 }
 
 /**
- * Organigramme : le Président en haut, le directeur général en dessous s'il y en a un, puis les
- * pôles (et la finance) qui s'ouvrent à gauche et à droite, chacun du responsable jusqu'à chaque
- * membre. Toujours un arbre : quand la place manque, les pôles passent sur plusieurs rangées.
+ * Organigramme en pyramide : le Président en haut, le directeur général en dessous s'il y en a un,
+ * puis tous les pôles (et la finance) sur une seule ligne, et sous chacun ses membres. Sur un écran
+ * étroit, la pyramide se montre entière, en plus petit ; « Agrandir » la rend à sa taille.
  */
 export default function OrgChart({
   people,
@@ -49,7 +72,8 @@ export default function OrgChart({
   people: Person[]
   departments: Department[]
 }) {
-  const { ref, width } = useWidth<HTMLDivElement>(900)
+  const [large, setLarge] = useState(false)
+  const { frame, tree, scale, width, height, fit } = useFit(large)
   const levels = [holding(people, 'president'), holding(people, 'general_manager')].filter(
     (level) => level.length > 0,
   )
@@ -82,52 +106,87 @@ export default function OrgChart({
     finance.length > 0
       ? [{ id: 'finance', code: '', name: 'Finance', head: finance, members: [] }, ...poles]
       : poles
-  const { rows, columns } = inRows(branches, width)
   return (
-    <div ref={ref} className="org" data-testid="org-chart">
-      {levels.length === 0 && <p>Aucune fonction de direction en cours.</p>}
-      {levels.map((level) => (
-        <div key={level[0]?.fn} className="org-level">
-          {level.map((seat) => (
-            <PersonCard
-              key={seat.person.user_id}
-              seat={seat}
-              large
-              tint={seat.fn === 'president' ? 'yellow' : 'blue'}
-            />
-          ))}
-        </div>
-      ))}
-      {rows.map((row) => (
-        <ul
-          key={row[0]?.id}
-          className="org-branches"
-          style={{ '--colonnes': columns } as CSSProperties}
+    <div className="org">
+      {fit < 0.9 && (
+        <button
+          type="button"
+          className="button secondary org-zoom"
+          aria-pressed={large}
+          data-testid="org-zoom"
+          onClick={() => setLarge(!large)}
         >
-          {row.map((b) => (
-            <li key={b.id} data-testid="org-department" data-code={b.code}>
-              <h3>{b.name}</h3>
-              <Seats seats={b.head} first />
-              <Seats seats={b.members} />
-              {b.head.length + b.members.length === 0 && (
-                <p className="org-empty">Personne encore</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      ))}
+          {large ? 'Voir en entier' : 'Agrandir'}
+        </button>
+      )}
+      <div
+        ref={frame}
+        className="org-frame"
+        data-testid="org-chart"
+        role="region"
+        aria-label="Organigramme"
+        tabIndex={0}
+      >
+        <div
+          className="org-size"
+          style={
+            width > 0
+              ? { width: Math.floor(width * scale), height: Math.ceil(height * scale) }
+              : undefined
+          }
+        >
+          <div ref={tree} className="org-tree" style={{ transform: `scale(${scale})` }}>
+            {levels.length === 0 && <p>Aucune fonction de direction en cours.</p>}
+            {levels.map((level) => (
+              <div key={level[0]?.fn} className="org-level">
+                {level.map((seat) => (
+                  <PersonCard
+                    key={seat.person.user_id}
+                    seat={seat}
+                    large
+                    tint={seat.fn === 'president' ? 'yellow' : 'blue'}
+                  />
+                ))}
+              </div>
+            ))}
+            {branches.length > 0 && (
+              <ul className="org-branches">
+                {branches.map((b) => (
+                  <li key={b.id} data-testid="org-department" data-code={b.code}>
+                    <h3>{b.name}</h3>
+                    {b.head.length > 0 && (
+                      <div className="org-heads">
+                        {b.head.map((seat) => (
+                          <PersonCard key={seat.person.user_id} seat={seat} tint="green" />
+                        ))}
+                      </div>
+                    )}
+                    <Members seats={b.members} />
+                    {b.head.length + b.members.length === 0 && (
+                      <p className="org-empty">Personne encore</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
 
-function Seats({ seats, first = false }: { seats: Seat[]; first?: boolean }) {
-  return seats.map((seat, index) => (
-    <PersonCard
-      key={`${seat.person.user_id}-${seat.fn}`}
-      seat={seat}
-      tint={index === 0 && first ? 'green' : 'neutral'}
-    />
-  ))
+function Members({ seats }: { seats: Seat[] }) {
+  if (seats.length === 0) return null
+  return (
+    <ul className={seats.length > SIDE_BY_SIDE ? 'org-list' : 'org-branches'}>
+      {seats.map((seat) => (
+        <li key={`${seat.person.user_id}-${seat.fn}`}>
+          <PersonCard seat={seat} tint="neutral" />
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function PersonCard({
