@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 
 import { NotSignedInError, type Account } from '../api'
 import Help from '../components/Help'
@@ -41,8 +41,10 @@ import Talks from '../messaging/Talks'
 import { TeamChannels, TeamGrid } from '../messaging/Teams'
 import TeamSettings from '../messaging/TeamSettings'
 import Thread from '../messaging/Thread'
+import { share } from '../messaging/steady'
 import { useTyping } from '../messaging/typing'
 import Waiting from '../components/Waiting'
+import '../bubbles.css'
 
 // Messagerie (SPEC §6.L) : la liste à gauche, la conversation à droite ; au téléphone, l'une puis
 // l'autre. La conversation ouverte est dans l'ancre de l'adresse, jamais envoyée au serveur ; dans
@@ -55,6 +57,15 @@ const SECTIONS: Record<Section, string> = {
   teams: 'Équipes',
   activity: 'Activité',
 }
+
+const byId = (contacts: readonly Contact[] | undefined): ReadonlyMap<string, Contact> =>
+  new Map(contacts?.map((p): [string, Contact] => [p.id, p]))
+const sameItems = (
+  contacts: readonly Contact[] | undefined,
+  people: ReadonlyMap<string, Contact>,
+): boolean =>
+  (contacts?.length ?? 0) === people.size &&
+  (contacts?.every((p) => people.get(p.id) === p) ?? true)
 
 export default function Messaging({
   account,
@@ -86,7 +97,15 @@ export default function Messaging({
     return fetchOverview(passive).then(
       (found) => {
         receivePreferences(found.preferences, mark)
-        setOverview(found)
+        setOverview((before) =>
+          before
+            ? {
+                ...found,
+                people: share(before.people, found.people),
+                conversations: share(before.conversations, found.conversations),
+              }
+            : found,
+        )
         setProblem(null)
       },
       (error: unknown) => {
@@ -143,10 +162,10 @@ export default function Messaging({
 
   const typingIn = useTyping(overview !== null, overview?.me)
 
-  const people = useMemo(
-    () => new Map(overview?.people.map((p): [string, Contact] => [p.id, p])),
-    [overview],
-  )
+  // La même tant que personne n'a changé : les bulles ne se redessinent pas à chaque nouveauté.
+  const contacts = overview?.people
+  const [people, setPeople] = useState(() => byId(contacts))
+  if (!sameItems(contacts, people)) setPeople(byId(contacts))
   const team = overview?.teams.find((t) => t.id === teamId)
   // Les tuiles prennent toute la largeur : la conversation ne s'affiche pas à côté, donc ne se lit
   // pas à l'insu de la personne.
@@ -162,6 +181,21 @@ export default function Messaging({
     },
     [people],
   )
+
+  /** Lue, ou toutes si `null` : le nombre s'efface sans attendre le serveur. */
+  const markSeen = useCallback((id: string | null) => {
+    setOverview(
+      (before) =>
+        before && {
+          ...before,
+          conversations: before.conversations.map((c) =>
+            (id === null || c.id === id) && (c.unread > 0 || c.marked_unread)
+              ? { ...c, unread: 0, mentions: 0, marked_unread: false }
+              : c,
+          ),
+        },
+    )
+  }, [])
 
   function choose(id: string | null, message: string | null = null) {
     // Une entrée d'historique par conversation : « Retour » du téléphone revient à la liste.
@@ -247,11 +281,16 @@ export default function Messaging({
       key: 'read',
       label: 'Tout marquer comme lu',
       mark: <Icon name="check" />,
-      onChoose: () =>
+      onChoose: () => {
+        markSeen(null)
         void markAllRead().then(
           () => load(false),
-          () => setProblem('error'),
-        ),
+          () => {
+            // Pas enregistré : les nombres reviennent, avec un avis.
+            void load(false).then(() => setProblem('error'))
+          },
+        )
+      },
     },
     ...(section === 'talks'
       ? [
@@ -477,6 +516,7 @@ export default function Messaging({
             onOpen={openNew}
             onBack={() => choose(null)}
             onChanged={refresh}
+            onRead={markSeen}
           />
         ) : (
           <div className="thread-none">

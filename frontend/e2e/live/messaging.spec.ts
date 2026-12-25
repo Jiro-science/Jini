@@ -107,8 +107,15 @@ test('two people talk, live', async ({ browser }, info) => {
   await expect(last(other).locator('img')).toHaveCount(0)
   await expect(last(other).locator('a')).toHaveAttribute('href', 'https://jini.test/a')
   await expect(last(other).locator('a')).toHaveAttribute('rel', /noopener/)
-  // Lu par l'autre : « Vu » chez l'auteur.
-  await expect(one.getByTestId('seen')).toBeVisible()
+  // Lu par une personne sur deux : « Vu par » le dit, les coches attendent la seconde.
+  await expect(async () => {
+    await openActions(last(one))
+    await one.getByTestId('message-readers').click()
+    await expect(one.getByTestId('reader')).toContainText('Nadège', { timeout: 1_000 })
+  }).toPass()
+  await expect(one.getByTestId('reader')).toHaveCount(1)
+  await one.getByTestId('dialog-close').click()
+  await expect(last(one).getByTestId('message-seen')).not.toHaveAttribute('data-tick', 'read')
 
   // « Est en train d'écrire », puis une mention.
   await other.getByTestId('message-field').pressSequentially('Oui @Yann')
@@ -196,6 +203,8 @@ test('a reported message reaches the president, without the conversation', async
 
   await other.getByTestId('conversation').filter({ hasText: 'Yannick Koumba' }).first().click()
   await expect(last(other)).toContainText(text)
+  // À deux, lu : les coches prennent leur couleur chez l'auteur, sans rien recharger.
+  await expect(last(one).getByTestId('message-seen')).toHaveAttribute('data-tick', 'read')
   await openActions(last(other))
   await other.getByTestId('message-report').click()
   await other.locator('input[name=report-reason]').fill('Insulte')

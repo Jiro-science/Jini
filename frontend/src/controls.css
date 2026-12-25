@@ -571,11 +571,50 @@ button.key-figure,
     transform var(--vite);
 }
 
+/* Le doigt a bien touché : le retour se voit tout de suite, avant toute réponse. */
 @media (hover: none) {
   .button:active,
   .chip:active,
   button.key-figure:active {
     transform: scale(0.97);
+  }
+}
+
+:is(a, button, summary):active:not(:disabled) {
+  opacity: 0.72;
+  transition: opacity 0s;
+}
+
+/* La page demandée se prépare : un trait en haut, seulement si cela dure. */
+[data-going]::before {
+  position: fixed;
+  z-index: 100;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--marque);
+  content: '';
+  transform-origin: left;
+  animation: going 600ms 120ms ease-out both;
+}
+
+@keyframes going {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.9);
+  }
+}
+
+/* D'une page à l'autre : un fondu court. Pas de View Transitions : le navigateur y photographie
+   l'écran avant chaque page, 80 ms de perdues sur un téléphone lent. */
+[data-moved] #contenu > main {
+  animation: page-in 160ms ease-out;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0.3;
   }
 }
 

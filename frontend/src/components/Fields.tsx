@@ -113,6 +113,7 @@ export function AmountField({
   required = true,
   first = true,
   integer = false,
+  price = false,
   negative = false,
   readOnly = false,
   unit,
@@ -128,8 +129,10 @@ export function AmountField({
   onCurrency?: (currency: string) => void
   required?: boolean
   first?: boolean
-  /** Sans centimes (XAF). */
+  /** Un nombre entier, même quand ce n'est pas de l'argent. */
   integer?: boolean
+  /** Le prix d'une action, le seul montant en XAF qui peut avoir des centimes. */
+  price?: boolean
   /** Une correction peut diminuer. */
   negative?: boolean
   /** Calculé par Jini : se lit, ne se saisit pas. */
@@ -145,6 +148,8 @@ export function AmountField({
     onChange?.(next)
   }
   const group = useId()
+  const francs = !unit && !price && currency === 'XAF'
+  const whole = integer || francs
   return (
     <div className="hero amount-field">
       <label>
@@ -154,10 +159,14 @@ export function AmountField({
             name={name}
             required={required}
             // Le clavier à chiffres d'un téléphone n'a pas toujours le signe moins.
-            inputMode={negative ? 'text' : integer ? 'numeric' : 'decimal'}
+            inputMode={negative ? 'text' : whole ? 'numeric' : 'decimal'}
             autoComplete="off"
-            pattern={`${negative ? '-?' : ''}[0-9 ]+${integer ? '' : '([.,][0-9]{1,2})?'}`}
-            title="Un nombre, par exemple 25 000"
+            pattern={`${negative ? '-?' : ''}[0-9 ]+${whole ? '' : '([.,][0-9]{1,2})?'}`}
+            title={
+              francs
+                ? "Un montant entier, par exemple 25 000 : le franc CFA n'a pas de centimes"
+                : 'Un nombre, par exemple 25 000'
+            }
             placeholder="0"
             value={shown}
             readOnly={readOnly}

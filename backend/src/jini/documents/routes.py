@@ -27,6 +27,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
@@ -126,7 +127,12 @@ def latest(db: Session, code: str) -> TemplateVersion | None:
 
 def content(request: Request, db: Session, code: str) -> tuple[bytes, TemplateVersion | None]:
     """DOCX en vigueur d'un modèle et sa version (None : modèle de départ)."""
-    row = latest(db, code)
+    return _content_of(request, db, code, latest(db, code))
+
+
+def _content_of(
+    request: Request, db: Session, code: str, row: TemplateVersion | None
+) -> tuple[bytes, TemplateVersion | None]:
     if row is not None:
         return read_stored(request, db.get_one(StoredFile, row.file_id)), row
     if code not in BY_CODE:
@@ -141,7 +147,13 @@ def to_pdf(request: Request, docx: bytes, provisional: bool) -> bytes:
 
 
 def _template_out(request: Request, db: Session, code: str) -> TemplateOut:
-    data, row = content(request, db, code)
+    return _described(request, db, code, latest(db, code))
+
+
+def _described(
+    request: Request, db: Session, code: str, version: TemplateVersion | None
+) -> TemplateOut:
+    data, row = _content_of(request, db, code, version)
     fields, payslip = engine.read_fields(data)
     builtin = BY_CODE.get(code)
     return TemplateOut(
@@ -202,14 +214,22 @@ def templates(
     db: DB,
 ) -> TemplateList:
     at = now(request)
-    added = db.scalars(select(TemplateVersion.code).distinct().order_by(TemplateVersion.code))
+    # La dernière version de chaque modèle, en une seule requête.
+    versions = {
+        row.code: row
+        for row in db.scalars(
+            select(TemplateVersion)
+            .ext(distinct_on(TemplateVersion.code))
+            .order_by(TemplateVersion.code, TemplateVersion.seq.desc())
+        )
+    }
     codes = [b.code for b in BUILTINS]
-    codes += [c for c in added if c not in BY_CODE]
+    codes += [c for c in versions if c not in BY_CODE]
     rights = effective_permissions(
         roles_of(db, session.user_id, at), session.amr, session.passkey_count
     )
     return TemplateList(
-        templates=[_template_out(request, db, c) for c in codes],
+        templates=[_described(request, db, c, versions.get(c)) for c in codes],
         can_validate=Permission.TEMPLATES_VALIDATE in rights,
         company=current(request, db).company_name,
         representative=_representative(db, at),

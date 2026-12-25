@@ -13,10 +13,10 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from jini.company_settings.models import SettingChange
 from jini.identity.roles import Function
 from jini.messaging import ownership, service
 from jini.messaging.access import act_limit
-from jini.policies import messaging as policy
 
 from .capital_support import Team
 from .test_files import store as store
@@ -227,10 +227,21 @@ def test_changing_a_message_and_answering_it_do_not_block_each_other(
 
 
 def test_creations_are_bounded_even_after_closing(
-    chat: Chat, team: Team, monkeypatch: pytest.MonkeyPatch
+    chat: Chat, team: Team, app_engine: Engine
 ) -> None:
-    monkeypatch.setattr(policy, "TEAMS_CREATED", 2)
-    monkeypatch.setattr(policy, "CHANNELS_CREATED", 1)
+    # Le nombre se règle dans Jini, sans redémarrage.
+    by = uuid.UUID(chat.id(team.president))
+    with Session(app_engine) as db, db.begin():
+        for key, value in (("messaging_teams_created", "2"), ("messaging_channels_created", "1")):
+            db.add(
+                SettingChange(
+                    key=key,
+                    value=value,
+                    rationale="Essai",
+                    changed_by=by,
+                    changed_at=team.clock(),
+                )
+            )
     first = _create(chat, team.employee)
     second = _create(chat, team.employee)
     chat.post(team.employee, f"/teams/{second['id']}/closed", {"closed": True})
@@ -266,8 +277,14 @@ def test_a_poll_of_a_closed_team_does_not_change(chat: Chat, team: Team) -> None
     chat.post(team.employee, f"/teams/{mine['id']}/closed", {"closed": True})
     closing = chat.post(team.finance, f"/messages/{poll['id']}/close-poll")
     assert closing.status_code == 403
-    # Effacer ses propres mots reste permis.
-    assert chat.post(team.finance, f"/messages/{sent['id']}/delete").status_code == 200
+    # Le canal reste tel qu'il est : ni correction ni suppression (RG-59).
+    path = f"/messages/{sent['id']}"
+    assert chat.post(team.finance, f"{path}/edit", {"body": "Après"}).status_code == 403
+    assert chat.post(team.finance, f"{path}/delete").status_code == 403
+    seen = chat.get(team.finance, f"/conversations/{mine['general']}").json()
+    assert (seen["can_write"], seen["can_delete"]) == (False, False)
+    chat.post(team.employee, f"/teams/{mine['id']}/closed", {"closed": False})
+    assert chat.post(team.finance, f"{path}/delete").status_code == 200
 
 
 # --- Contrôlé sans rien trouver, gardé ---

@@ -15,6 +15,7 @@ import {
   type ExpenseView,
 } from '../api'
 import ExpenseSelection from '../components/ExpenseSelection'
+import { useKeptState } from '../navigation'
 import ExpenseStatus from '../components/ExpenseStatus'
 import ExpenseSheet from '../components/ExpenseSheet'
 import FileDrop from '../components/FileDrop'
@@ -139,10 +140,10 @@ function Ready({ view, run, failure }: { view: ExpenseView; run: Run; failure: s
   const canSubmit = view.departments.length > 0 && view.categories.length > 0
   const [openId, setOpenId] = useState(idInAddress)
   const opened = view.expenses.find((e) => e.id === openId)
-  const [search, setSearch] = useState('')
-  const [shown, setShown] = useState(PAGE_SIZE)
-  const [filter, setFilter] = useState<Filter>(fromAddress)
-  const [month, setMonth] = useState<string | null>(null)
+  const [search, setSearch] = useKeptState('search', '')
+  const [shown, setShown] = useKeptState('shown', PAGE_SIZE)
+  const [filter, setFilter] = useKeptState<Filter>('filter', fromAddress())
+  const [month, setMonth] = useKeptState<string | null>('month', null)
   const [picked, setPicked] = useState<string[]>([])
   const waiting = view.expenses.filter(needsMe)
   // Sans tri : ce qui attend la personne à part, puis l'historique. Avec : une seule liste.

@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useState, type ReactNode } from 'react'
 
 import Icon from '../components/Icon'
 import SearchBox from '../components/SearchBox'
 import { matches } from '../search'
 import {
   openDirect,
+  prepareOpening,
   searchMessages,
   type Contact,
   type Hit,
@@ -19,6 +20,7 @@ import { excerptOf } from './mentions'
 import { fullName, statusOf } from './names'
 import { Face, PersonFace, PersonName } from './people'
 import { foldSections, usePreferences } from './prefs'
+import { useGrowing, useSteady } from './steady'
 import TypingDots from './TypingDots'
 
 type Found = { hits: Hit[]; complete: boolean } | 'failed'
@@ -117,9 +119,11 @@ export default function Talks({
         })
       : []
 
-  const list = (items: Line[]) => (
+  const open = useSteady((id: string) => onChoose(id))
+  const [shown, mark] = useGrowing(lines.length)
+  const list = (items: Line[], first = items.length) => (
     <ul>
-      {items.map((item) => (
+      {items.slice(0, first).map((item) => (
         <li key={item.id}>
           <Entry
             line={item}
@@ -127,13 +131,15 @@ export default function Talks({
             current={item.id === chosen}
             person={people.get(item.person_id ?? '')}
             online={online.has(item.person_id ?? '')}
-            typing={typingIn(item.id)}
+            typing={typingLabel(item, typingIn(item.id), nameOf)}
             me={overview.me}
             nameOf={nameOf}
-            onClick={() => onChoose(item.id)}
+            onOpen={open}
           />
         </li>
       ))}
+      {/* Une nouvelle marque à chaque tranche : tenu tout en bas, on reçoit quand même la suite. */}
+      {first < items.length && <li key={`more-${first}`} ref={mark} className="more-below" />}
     </ul>
   )
 
@@ -209,7 +215,7 @@ export default function Talks({
           lines.length > 0 && (
             <section>
               <h2>Discussions</h2>
-              {list(lines)}
+              {list(lines, shown)}
             </section>
           )
         ) : (
@@ -228,7 +234,7 @@ export default function Talks({
             )}
             {others.length > 0 && (
               <Fold id="talks" title="Conversations">
-                {list(others)}
+                {list(others, shown)}
               </Fold>
             )}
           </>
@@ -337,7 +343,22 @@ export function Unread({ line }: { line: Line }) {
   )
 }
 
-function Entry({
+function typingLabel(line: Line, typing: string[], nameOf: (id: string) => string): string {
+  if (typing.length === 0) return ''
+  if (line.kind === 'direct') return 'Écrit…'
+  return typing.length === 1
+    ? `${nameOf(typing[0] ?? '')} écrit…`
+    : `${typing.length} personnes écrivent…`
+}
+
+// La souris s'arrête sur une conversation : ses messages arrivent avant le clic.
+let resting: number | undefined
+function pause(id: string | null): void {
+  window.clearTimeout(resting)
+  if (id) resting = window.setTimeout(prepareOpening, 90, id)
+}
+
+const Entry = memo(function Entry({
   line,
   title,
   current,
@@ -346,17 +367,18 @@ function Entry({
   typing,
   me,
   nameOf,
-  onClick,
+  onOpen,
 }: {
   line: Line
   title: string
   current: boolean
   person: Contact | undefined
   online: boolean
-  typing: string[]
+  /** « … écrit » ; vide si personne n'écrit. */
+  typing: string
   me: string
   nameOf: (id: string) => string
-  onClick: () => void
+  onOpen: (id: string) => void
 }) {
   const last = line.last
   const { show_excerpt: excerpt, show_time: time } = usePreferences()
@@ -383,7 +405,10 @@ function Entry({
       type="button"
       className={waiting ? 'conversation waiting' : 'conversation'}
       aria-current={current ? 'true' : undefined}
-      onClick={onClick}
+      onClick={() => onOpen(line.id)}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && pause(line.id)}
+      onPointerLeave={() => pause(null)}
+      onPointerDown={() => prepareOpening(line.id)}
       data-testid="conversation"
     >
       {line.kind === 'direct' ? (
@@ -398,14 +423,10 @@ function Entry({
           {title}
           {status && <small className="person-status">{status}</small>}
         </strong>
-        {typing.length > 0 ? (
+        {typing ? (
           <span className="conversation-typing" data-testid="conversation-typing">
             <TypingDots />
-            {line.kind === 'direct'
-              ? "Est en train d'écrire"
-              : typing.length === 1
-                ? `${nameOf(typing[0] ?? '')} écrit`
-                : `${typing.length} personnes écrivent`}
+            {typing}
           </span>
         ) : (
           excerpt && (
@@ -423,4 +444,4 @@ function Entry({
       </span>
     </button>
   )
-}
+})

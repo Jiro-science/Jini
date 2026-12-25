@@ -13,10 +13,22 @@ class Currency(StrEnum):
 
 
 class AmountTooSmallError(ValueError):
-    """Montant saisi qui vaut zéro franc une fois arrondi : 0,4 XAF, par exemple."""
+    """Montant saisi qui vaut zéro franc une fois converti ; en euros seulement, jamais en XAF."""
+
+
+class CentimesError(ValueError):
+    """Montant en XAF avec des centimes : 10,55 XAF. Le franc CFA n'en a pas (RG-58)."""
+
+
+def whole_xaf(amount: Decimal) -> Decimal:
+    if amount != amount.to_integral_value():
+        raise CentimesError
+    return amount
 
 
 def to_xaf(amount: Decimal, currency: Currency) -> Decimal:
+    if currency is Currency.XAF:
+        whole_xaf(amount)
     rate = EUR_TO_XAF if currency is Currency.EUR else Decimal(1)
     rounded = (amount * rate).quantize(Decimal(1), rounding=ROUND_HALF_UP)
     if rounded == 0 and amount != 0:

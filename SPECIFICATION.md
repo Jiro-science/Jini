@@ -99,7 +99,7 @@ Une personne cumule des **qualités** (liées au capital) et des **fonctions** (
 | **Finance** | Dépenses, recettes, relevés, budgets, postes et rémunérations, fiches contrat et fiches de paie, registre du capital et justificatifs, RIB des employés (D47) | Proposer et valider les mouvements de capital (D21, D22) ; inscrire les décisions du registre, confirmées ensuite par le Président (ADR-0017) ; valider des dépenses en recours (D23) ; payer, marquer payé, importer le relevé, rapprocher, saisir les recettes ; préparer la paie ; traiter les signalements sur les dépenses (D39) ; proposer les corrections après clôture (D32) |
 | **Responsable de pôle** | Dépenses et budget **de son pôle**, objectifs visibles | Valider ou refuser (avec motif) les dépenses de son pôle, sauf les siennes |
 | **Employé** | **Ses propres** dépenses, ses fiches de paie, objectifs visibles selon confidentialité, ses documents et actions | Saisir ses dépenses et notes de frais, signer, réaliser ses actions assignées, signaler une anomalie sur ce qu'il voit |
-| **Administrateur technique** | État technique des comptes (dernière connexion, passkeys, invitation en attente), nom et membres des équipes communes manuelles, deux réglages techniques (taille des fichiers, durée d'un lien d'inscription) | Inscrire un employé sans pouvoir, changer le pôle d'un employé qu'il a inscrit, renvoyer une invitation jamais utilisée ; créer, renommer, fermer les équipes communes manuelles, tenir leurs membres et propriétaires **sans lire leurs messages ni s'y ajouter** ; changer ses deux réglages ; Président et fondateurs prévenus (ADR-0062) ; aucun rôle dans les pouvoirs et qualités (ADR-0017) ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
+| **Administrateur technique** | État technique des comptes (dernière connexion, passkeys, invitation en attente), nom et membres des équipes communes manuelles, quatre réglages techniques (taille des fichiers, durée d'un lien d'inscription, équipes et canaux créés par personne) | Inscrire un employé sans pouvoir, changer le pôle d'un employé qu'il a inscrit, renvoyer une invitation jamais utilisée ; créer, renommer, fermer les équipes communes manuelles, tenir leurs membres et propriétaires **sans lire leurs messages ni s'y ajouter** ; changer ses quatre réglages ; Président et fondateurs prévenus (ADR-0062) ; aucun rôle dans les pouvoirs et qualités (ADR-0017) ; **aucun accès automatique aux données métier** ; **ne peut jamais s'attribuer une fonction métier ni un pouvoir de validation** (D33) |
 
 ### 3.3 Salaires [VALIDÉ]
 - **Jamais nominatifs** dans les vues partagées.
@@ -193,6 +193,7 @@ Principe : **l'utilisateur ne saisit que ce qui varie ou ce que lui seul peut sa
   - Président : trésorerie, validations en attente, budgets des pôles, alertes, avancement des objectifs, signalements ouverts.
   - Finance : paiements à faire, rapprochements, mouvements de capital à proposer ou valider, paie du mois.
 - Vue simple par défaut, détail en un clic. Interface en **français**, montants en XAF avec séparateurs de milliers.
+- **Fluidité** (#247, ADR-0064) : une page se prépare quand on s'apprête à l'ouvrir, et l'ancienne reste affichée jusqu'à elle. Un geste sans conséquence (message, réaction, vote, épingle, lecture, étape cochée) se voit aussitôt et revient s'il est refusé, sans rien perdre ; **jamais** une validation, un paiement, le capital, une signature ou un réglage. Rien de ce que Jini a lu n'est écrit sur l'appareil. Au téléphone : moins de 170 Ko de code par page et 95 sur 100 au moins à Lighthouse, vérifiés par la CI.
 
 ### 4.9 Mode d'emploi par rôle [VALIDÉ]
 - **Un seul guide**, découpé par fonctionnalité ; chaque section est associée à une **permission** ; l'application n'affiche que les sections correspondant aux droits, sans doublon pour les rôles cumulés.
@@ -294,7 +295,7 @@ Les fondateurs sont notifiés des signalements visant la finance ou le Présiden
 Chaque module applique les règles transverses (section 4) et les circuits (section 5). Chaque module commence par une **analyse des menaces** (D6) et indique, pour chaque nouvelle donnée personnelle, sa finalité, qui y accède et sa durée de conservation (D51).
 
 ### A. Socle commun [VALIDÉ]
-- Connexion via **Zitadel** (section 10.2) : double authentification obligatoire ; **passkeys imposées aux rôles sensibles** (au moins deux), TOTP accepté pour les autres ; pas de SMS ; codes de secours reportés tant que la page de connexion de Zitadel ne permet pas de les saisir (ADR-0023).
+- Connexion via **Zitadel** (section 10.2) : double authentification obligatoire ; **une passkey imposée aux rôles sensibles** (une suffit, plusieurs sont possibles, ADR-0050), TOTP accepté pour les autres ; pas de SMS ; codes de secours reportés tant que la page de connexion de Zitadel ne permet pas de les saisir (ADR-0023).
 - **Passkey proposée en premier à tout le monde** (activation et connexion), une passkey exigée des rôles sensibles, d'autres passkeys sur ses autres appareils au choix de chacun, en secours (ADR-0050), TOTP pour les comptes non sensibles qui ont un mot de passe ; recommandation d'utiliser la passkey de son téléphone (QR code) plutôt qu'un ordinateur commun ; réinitialisation tracée si une personne perd tous ses facteurs (ADR-0014).
 - Initialisation, invitations, lien d'inscription à durée limitée (section 3.4).
 - Annuaire et organigramme (personnes, pôles, rôles).
@@ -525,7 +526,7 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 **Messages**
 - Texte mis en forme (gras, italique, listes, liens), images avec aperçu, fichiers (§4.7), mentions, recherche, messages non lus. Vocaux : plus tard.
 - **Mentions de tous** : @tous dans un groupe ; @canal (qui lit le canal) et @équipe (membres de l'équipe qui lisent ce canal, sauf dans un canal privé). Réservées aux propriétaires dans Toute l'entreprise et les équipes de pôle ; réglables par les propriétaires d'une équipe commune.
-- **Discussion en bulles**, la même à deux, en groupe et dans un canal : mes messages à droite en vert, ceux des autres à gauche en blanc, le nom sur le premier d'une série (jamais à deux). Une coche quand le message est envoyé, deux quand il est lu, à deux ou en groupe seulement.
+- **Discussion en bulles**, la même à deux, en groupe et dans un canal : mes messages à droite en vert, ceux des autres à gauche en blanc, le nom sur le premier d'une série (jamais à deux). Sur mes messages, à deux, en groupe et dans un canal : une coche quand il est envoyé, deux grises quand il est arrivé chez tous, deux de couleur quand **tous** l'ont lu ; dans le menu du message, « Vu par », pour son auteur seulement : qui, et quand, l'heure s'effaçant après 30 jours (porteur, 25/12/2026, ADR-0063).
 - **Canal simple** : une discussion comme une autre, sans réponses repliées ni sujets avec titre. Répondre cite le message. Les anciennes réponses et les anciens titres restent lisibles, à leur date.
 - **Bandeau** : information générale en haut d'un canal ou d'un groupe, 280 caractères au plus.
   - Qui le publie : dans un canal, ses propriétaires et ceux de l'équipe (la direction pour Toute l'entreprise et les équipes de pôle) ; dans un groupe, tout membre. Jamais dans une conversation à deux.
@@ -542,11 +543,13 @@ Les droits s'additionnent (RG-01) : la qualité d'associé extérieur n'enlève 
 - **Priorité** écrite en toutes lettres : Normal, Important ou Urgent, visible avant l'envoi.
 - **Sondage** : résultats toujours visibles, une réponse par personne, à changer ou à retirer jusqu'à la fermeture. Seules apparaissent et comptent les personnes qui lisent encore la conversation.
 - **Carte** d'une dépense, d'un document ou d'un objectif : elle ne donne **aucun droit**, le détail n'apparaît qu'à qui le voit déjà (RG-40).
-- L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours.
-- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … est en train d'écrire », jamais enregistré, à deux ou en groupe seulement, pas dans les canaux des équipes (porteur, 23/12/2026).
+- L'auteur corrige son message (« modifié ») ou le supprime (« message supprimé ») : caché tout de suite, contenu effacé après 30 jours. **Dans un canal, une équipe ou un pôle fermé, ni l'un ni l'autre** : il reste tel qu'il est (RG-59).
+- « Vu », désactivable par chacun ; « En ligne », **sans aucun historique** ; « … écrit », jamais enregistré, à deux, en groupe et dans les canaux (porteur, 25/12/2026, remplace la règle du 23/12), désactivable aussi. Les deux réglages sont réciproques : qui ne montre pas ses lectures n'est nommé nulle part, n'est pas attendu pour les coches, et ne voit pas celles des autres.
 - **Préférences** personnelles, gardées dans le compte et valables sur tous les appareils : touche Entrée, densité, ouverture au dernier message lu ou au plus récent, aperçu et heure dans la liste. Au téléphone, Entrée va toujours à la ligne et le bouton envoie ; sur ordinateur, elle envoie, sauf autre choix (porteur, 23/12/2026).
 - Notifications sur l'appareil (§4.10), réglées par conversation : tout, mentions et réponses (défaut d'un canal), ou rien. Chacun peut masquer un canal pour soi, épingler une conversation en haut ou la marquer comme non lue.
 - Conservation sans limite par défaut, durée réglable plus tard par le Président (§7.2).
+- **En cas de litige** (porteur, 25/12/2026, à faire valider par un juriste, §15) : accès au seul message concerné et à quelques messages autour, jamais à toute la conversation ; il faut une décision écrite, l'accès est inscrit au journal d'audit et la personne est prévenue (RG-60). Procédure, pas encore un écran.
+- **Créations** : nombre d'équipes et de canaux par personne en 30 jours, fermés compris, réglé par l'administrateur technique (§7.2).
 
 **Affichages** : plein écran (menu réduit à des icônes), panneau à côté d'une page de Jini, ou fenêtre à part ; le choix est retenu sur l'appareil. Un seul affichage au téléphone.
 
@@ -630,6 +633,8 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | Durée de validité de la ré-authentification | 15 minutes (porteur, 24/12/2026, ADR-0062) |
 | Fin de session après inactivité | 2 heures pour un rôle sensible (fondateur, Président, finance, administrateur technique), 8 heures pour les autres ; prévenu 2 minutes avant (porteur, 24/12/2026, ADR-0062) |
 | Durée maximale d'une session | 12 heures après la connexion (validé le 9 novembre 2026) |
+| Équipes créées par personne en 30 jours (§6.L) | **20** (réglage technique ; porteur, 25/12/2026) |
+| Canaux créés par personne en 30 jours (§6.L) | **100** (réglage technique ; porteur, 25/12/2026) |
 | Conservation des messages (§6.L) | Sans limite par défaut ; durée réglable plus tard (porteur, 22/12/2026, ADR-0053) |
 | Durée de validité d'un lien d'inscription | **[À DÉFINIR]** |
 | Durées de conservation | Section 11.3 |
@@ -722,6 +727,9 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 | RG-55 | Un bandeau est publié dans un canal par ses propriétaires, dans un groupe par tout membre, jamais dans une conversation à deux. Un seul à la fois ; le remplacer ou le retirer ne supprime rien. | ADR-0060, porteur (24/12/2026) |
 | RG-56 | Une dépense se valide ou se refuse depuis « À faire pour moi » ; les autres familles s'ouvrent d'abord. | ADR-0062, porteur (24/12/2026) |
 | RG-57 | Plusieurs dépenses se valident d'un seul geste, seulement sous le seuil de double validation ; chacune passe par sa règle et garde sa propre trace ; un refus n'arrête pas les autres. | ADR-0062, porteur (24/12/2026) |
+| RG-58 | Un montant en XAF est entier : les centimes sont refusés à la saisie, jamais arrondis. En EUR, ils sont permis. Le prix d'une action peut en avoir. | ADR-0063, porteur (25/12/2026) |
+| RG-59 | Dans un canal, une équipe ou un pôle fermé, aucun message ne se modifie ni ne se supprime. | ADR-0063, porteur (25/12/2026) |
+| RG-60 | En cas de litige, seul le message concerné et quelques messages autour se consultent, sur décision écrite, avec une trace au journal d'audit, la personne prévenue. | ADR-0063, porteur (25/12/2026), à valider par un juriste |
 
 ---
 
@@ -744,7 +752,7 @@ Modifiables par le Président **dans Jini** (page « Réglages »), avec pourquo
 - **Web** : Authorization Code + PKCE ; le backend agit en **BFF** : il échange le code, garde les jetons côté serveur, pose un cookie de session `HttpOnly`, `Secure`, `SameSite=Lax`. Aucun jeton dans le navigateur. Même origine ; protection CSRF.
 - **Mobile** (phase 2) : Authorization Code + PKCE natif, jetons dans le stockage sécurisé du téléphone ; l'API valide signature, émetteur, audience, expiration ; même dépendance `requires` et mêmes permissions que le site, dont la protection CSRF reste exigée pour toute connexion par cookie (ADR-0053).
 - Lien : `sub` Zitadel → `users.idp_subject`.
-- **Passkeys imposées aux rôles sensibles** (au moins deux par personne) : l'application lit `amr` à chaque connexion et refuse sinon ; valeurs exactes de `amr` à vérifier au lot 1 ; un test le prouve.
+- **Une passkey imposée aux rôles sensibles** (une suffit, plusieurs sont possibles, ADR-0050) : l'application lit `amr` à chaque connexion et refuse sinon ; valeurs exactes de `amr` à vérifier au lot 1 ; un test le prouve.
 - **Passkey proposée en premier à tous** (ADR-0014). Récupération : une passkey sur un autre appareil, au choix de chacun et recommandée (ADR-0050 ; un compte sensible n'en doit qu'une pour ouvrir ses droits) (« Mon compte », mail d'invitation) ; TOTP pour un compte non sensible qui a un mot de passe (le TOTP est un second facteur et ne remplace pas une passkey perdue) ; codes de secours reportés (ADR-0023, #75). Perte de tous les facteurs : **toutes ses sessions fermées avant** (Jini et Zitadel), réinitialisation dans Zitadel, inscrite au journal d'audit (ancrée pour un rôle sensible), puis **mail à la personne et à tous les fondateurs** (modèle typé, ADR-0008) ; **le Président ou un fondateur** vérifie lui-même l'identité en face à face ou en visio, puis débloque la personne en une fois ; jamais la personne elle-même ; l'administrateur technique n'y a pas de rôle ; l'ancien mot de passe est rendu inutilisable, la personne en choisit un nouveau avec le lien du mail (porteur, 22/12/2026, ADR-0052, module `policies`). Un mot de passe faux ne verrouille jamais un compte (déni de service) : les tentatives sont freinées devant la page de connexion ; les codes de second facteur restent limités à 5 essais.
 - Exploitation : conteneur dédié, base dédiée (utilisateur distinct), version figée, configuration versionnée dans le dépôt, alertes de sécurité du projet suivies, mises à jour testées sur le staging ; console d'administration derrière **Cloudflare Access** ; restauration testée au lot 1. Si Zitadel tombe, plus personne ne se connecte : surveillé comme la base.
 
@@ -922,7 +930,7 @@ Une fonctionnalité est terminée quand :
 
 ## 15. Points ouverts
 
-- **Messagerie** (§6.L), avant la mise en service : durée de conservation des messages, et des signalements clos (un an), au regard de la loi 001/2011 ; information des employés et accès de l'employeur en cas de litige.
+- **Messagerie** (§6.L), avant la mise en service : durée de conservation des messages, et des signalements clos (un an), au regard de la loi 001/2011 ; information des employés ; accès en cas de litige (règle du porteur, RG-60, **à faire valider par un juriste**).
 - **Droits de vote** : hors du cœur de Jini, à reprendre avec les nouveaux statuts (porteur, 18/11/2026).
 - **Refonte des statuts et du pacte** : 4 fondateurs, majorité d'agrément (divergence actuelle), valeurs de la section 7.1, statut de Fondateur principal, droits du `general_manager`, autorisation de la consultation électronique.
 - **Liste des fondateurs** à répartir entre initialisation et inscription par lien.

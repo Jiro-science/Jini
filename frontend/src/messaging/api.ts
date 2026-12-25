@@ -117,6 +117,7 @@ export type FormerMessage = {
 /** Façon d'écrire et de lire, propre à la personne, sur tous ses appareils. */
 export type ReadingPreferences = {
   /** Touche Entrée avec un vrai clavier ; au téléphone, elle va toujours à la ligne. */
+  show_typing: boolean
   enter_sends: boolean
   density: 'airy' | 'compact'
   /** Où se placer en ouvrant une conversation. */
@@ -196,6 +197,8 @@ export type Detail = {
   id: string
   participants: string[]
   can_write: boolean
+  /** Faux dans un canal fermé : il reste tel qu'il est. */
+  can_delete: boolean
   why_not: string | null
   can_change: boolean
   can_pin: boolean
@@ -213,10 +216,13 @@ export type Detail = {
   /** Canal d'un pôle : le pôle, et les onglets ouverts à la personne. */
   department_id: string | null
   tabs: Tab[]
-  read_until: { person_id: string; seq: number }[]
   /** Historique d'une conversation à deux, ouvert à ce groupe. */
   shared: { by: string; other: string; at: string } | null
 }
+/** Numéros du dernier message arrivé chez tous les autres, et lu par tous. */
+export type Receipts = { arrived: number; read: number }
+/** L'heure s'efface après 30 jours. */
+export type MessageReader = { person_id: string; read_at: string | null }
 export type Hit = {
   conversation_id: string
   message_id: string
@@ -333,6 +339,25 @@ export const fetchMessages = (
   return get<MessagePage>(`/conversations/${id}/messages?${query.toString()}`, passive)
 }
 
+// Une conversation déjà vue, ou sur laquelle la souris s'arrête, s'ouvre aussitôt : ses derniers
+// messages sont en mémoire vive (`memory.ts`), et relus à l'ouverture.
+type Opening = { page?: MessagePage; detail?: Detail }
+const openingPath = (id: string) => `${BASE}/conversations/${id}#opening`
+export const knownOpening = (id: string): Opening => (peek(openingPath(id)) ?? {}) as Opening
+export function keepOpening(id: string, found: Opening, asked = memoryAge()): void {
+  keep(openingPath(id), { ...knownOpening(id), ...found }, asked)
+}
+const preparing = new Set<string>()
+export function prepareOpening(id: string): void {
+  if (preparing.has(id) || knownOpening(id).page) return
+  preparing.add(id)
+  const asked = memoryAge()
+  void Promise.all([fetchMessages(id, {}, true), fetchDetail(id, true)])
+    .then(([page, detail]) => keepOpening(id, { page, detail }, asked))
+    .catch(() => undefined)
+    .finally(() => preparing.delete(id))
+}
+
 export const openDirect = (person: string) => send<Ref>('/direct', { person_id: person })
 export const createGroup = (name: string, people: string[]) =>
   send<Ref>('/groups', { name: name.trim() || null, people })
@@ -391,6 +416,9 @@ export const changeState = (
 export const markAllRead = () => thenRecount(send('/read'))
 export const markRead = (id: string, seq: number) =>
   thenRecount(send(`/conversations/${id}/read`, { seq }, true))
+export const fetchReceipts = (id: string) => get<Receipts>(`/conversations/${id}/receipts`, true)
+export const fetchReaders = (message: string) =>
+  get<{ readers: MessageReader[] }>(`/messages/${message}/readers`).then((r) => r.readers)
 export const sayTyping = (id: string) => send(`/conversations/${id}/typing`)
 export const sendMessage = (
   id: string,

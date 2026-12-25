@@ -293,12 +293,14 @@ test('the technical administrator sees only the technical settings', async ({ pa
       settings: [
         setting('file_max_mb', 'megabytes', '20'),
         setting('signup_link_days', 'days', '7'),
+        setting('messaging_teams_created', 'count', '20'),
+        setting('messaging_channels_created', 'count', '100'),
       ],
       history: [],
     }),
   )
   await page.goto('/reglages')
-  await expect(page.getByTestId('setting')).toHaveCount(2)
+  await expect(page.getByTestId('setting')).toHaveCount(4)
   await expect(page.getByTestId('settings-advanced')).toBeHidden()
   await noOverflow(page)
   await shot(page, 'reglages-techniques')

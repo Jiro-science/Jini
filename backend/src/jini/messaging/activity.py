@@ -17,7 +17,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, literal, or_, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased
 
@@ -142,8 +142,27 @@ def items(
     def latest(where: ColumnElement[bool]) -> Iterable[Message]:
         return db.scalars(select(Message).where(where).order_by(Message.seq.desc()).limit(SHOWN))
 
+    # Les derniers de chaque raison, en deux requêtes au lieu d'une par raison.
+    newest = union_all(
+        *(
+            select(
+                select(Message.id, Message.seq, literal(kind).label("kind"))
+                .where(recent, reasons[kind])
+                .order_by(Message.seq.desc())
+                .limit(SHOWN)
+                .subquery()
+            )
+            for kind in ORDER[:-1]
+        )
+    )
+    picked: dict[str, list[tuple[int, uuid.UUID]]] = {}
+    for message_id, seq, reason in db.execute(newest):
+        picked.setdefault(reason, []).append((seq, message_id))
+    wanted = {message_id for chosen in picked.values() for _, message_id in chosen}
+    rows = {m.id: m for m in db.scalars(select(Message).where(Message.id.in_(wanted)))}
     for kind in ORDER[:-1]:
-        for row in latest(and_(recent, reasons[kind])):
+        for _, message_id in sorted(picked.get(kind, ()), reverse=True):
+            row = rows[message_id]
             loud = kind in ("mention", "reply") or row.conversation_id not in quiet
             if row.id not in taken and shown(row) and loud:
                 taken.add(row.id)

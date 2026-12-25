@@ -129,7 +129,8 @@ GUIDE: tuple[Section, ...] = (
             "ordinateur, vous pouvez aussi glisser un fichier dans la conversation.",
             "Une information pour tous ? Trombone, puis « Bandeau » : elle reste en haut jusqu'au "
             "prochain bandeau. Dans un canal, seuls ses propriétaires en publient.",
-            "Une coche : votre message est envoyé. Deux coches : il est lu.",
+            "Une coche : votre message est envoyé. Deux grises : il est arrivé chez tous. Deux "
+            "de couleur : tout le monde l'a lu. Son menu dit qui l'a vu, et quand.",
             "Un sondage (trombone) demande un avis rapide : une réponse par personne, visible de "
             "tous. Jusqu'à sa fermeture, touchez un autre choix pour en changer, ou le même pour "
             "retirer votre vote. Seules comptent les personnes qui lisent encore la "
@@ -190,7 +191,7 @@ GUIDE: tuple[Section, ...] = (
         ),
         tips=(
             "N'enregistrez jamais de passkey sur un ordinateur partagé.",
-            "Fondateurs, Président et finance en ont besoin de deux, sur deux appareils.",
+            "Une passkey suffit. Ajoutez-en une par appareil pour ne jamais rester dehors.",
             "Une connexion que vous ne reconnaissez pas ? Prévenez tout de suite "
             "l'administrateur technique.",
         ),

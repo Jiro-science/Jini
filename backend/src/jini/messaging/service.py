@@ -16,6 +16,7 @@ from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from jini.db import reading
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import Permission, Roles, permissions_for, roles_of_many
 from jini.identity.roles import Capacity, Function
@@ -24,6 +25,7 @@ from jini.messaging.models import (
     ConversationState,
     Message,
     MessageVersion,
+    MessagingPreference,
     Participant,
     Team,
     TeamExclusion,
@@ -136,8 +138,17 @@ def everyone(db: Session, at: datetime) -> dict[uuid.UUID, policy.Person]:
 def ensure_teams(db: Session, at: datetime) -> None:
     """L'équipe de l'entreprise et celle de chaque pôle, avec leur canal « Général » : créées à
     la première visite, puis à chaque nouveau pôle."""
-    known = set(db.scalars(select(Team.department_id).where(Team.kind == "department")))
-    company = db.scalar(select(Team.id).where(Team.kind == "company"))
+    known: set[uuid.UUID | None] = set()
+    company = None
+    for team_id, kind, department in db.execute(
+        select(Team.id, Team.kind, Team.department_id).where(
+            Team.kind.in_(("company", "department"))
+        )
+    ):
+        if kind == "company":
+            company = team_id
+        else:
+            known.add(department)
     missing = [d for d in db.scalars(select(Department.id)) if d not in known]
     if company is not None and not missing:
         return
@@ -173,6 +184,8 @@ def teams(
     db: Session, ids: Collection[uuid.UUID] | None = None
 ) -> dict[uuid.UUID, tuple[policy.Team, str]]:
     """Chaque équipe vue par la règle, et son nom affiché. `ids` : celles-là seulement."""
+    if ids is not None and not ids:
+        return {}
     departments = {d.id: d for d in db.scalars(select(Department))}
     members: dict[uuid.UUID, set[uuid.UUID]] = {}
     owners: dict[uuid.UUID, set[uuid.UUID]] = {}
@@ -222,6 +235,10 @@ def teams(
 
 def teams_of(db: Session, me: policy.Person) -> dict[uuid.UUID, tuple[policy.Team, str]]:
     """Celles qui peuvent concerner la personne : le coût ne dépend pas des équipes des autres."""
+    return dict(reading.once(db, ("teams", me.id), lambda: _teams_of(db, me)))
+
+
+def _teams_of(db: Session, me: policy.Person) -> dict[uuid.UUID, tuple[policy.Team, str]]:
     mine = select(TeamMember.team_id).where(
         TeamMember.user_id == me.id, TeamMember.removed_at.is_(None)
     )
@@ -340,6 +357,10 @@ def former_passages(db: Session, me: policy.Person, at: datetime) -> list[Partic
     """Groupes quittés depuis 30 jours au plus, de son fait ou non."""
     if not me.member:
         return []
+    return list(reading.once(db, ("passages", me.id), lambda: _former_passages(db, me, at), at))
+
+
+def _former_passages(db: Session, me: policy.Person, at: datetime) -> list[Participant]:
     return list(
         db.scalars(
             select(Participant)
@@ -576,6 +597,22 @@ def set_state(
     )
 
 
+def received(db: Session, people: set[uuid.UUID]) -> None:
+    """Connectés : tout ce qui est écrit jusqu'ici leur est arrivé (coches, ADR-0063)."""
+    last = select(func.coalesce(func.max(Message.seq), 0)).scalar_subquery()
+    # Toujours dans le même ordre : deux arrivées simultanées ne se bloquent pas l'une l'autre.
+    statement = insert(MessagingPreference).values(
+        [{"user_id": uid, "received_until": last} for uid in sorted(people)]
+    )
+    db.execute(
+        statement.on_conflict_do_update(
+            index_elements=[MessagingPreference.user_id],
+            set_={"received_until": statement.excluded.received_until},
+            where=MessagingPreference.received_until < statement.excluded.received_until,
+        )
+    )
+
+
 def states(
     db: Session, me: uuid.UUID, conversations: list[Seen]
 ) -> dict[uuid.UUID, ConversationState]:
@@ -587,8 +624,25 @@ def states(
     found = {s.conversation_id: s for s in db.scalars(query)}
     missing = [i for i in ids if i not in found]
     if missing:
-        for conversation_id in missing:
-            set_state(db, conversation_id, me, read_until=last_seq(db, conversation_id))
+        # En une fois : la première ouverture peut en découvrir des centaines.
+        last = {
+            conversation_id: seq
+            for conversation_id, seq in db.execute(
+                select(Message.conversation_id, func.max(Message.seq))
+                .where(Message.conversation_id.in_(missing))
+                .group_by(Message.conversation_id)
+            )
+        }
+        db.execute(
+            insert(ConversationState)
+            .values(
+                [
+                    {"conversation_id": i, "user_id": me, "read_until": last.get(i, 0)}
+                    for i in sorted(missing)
+                ]
+            )
+            .on_conflict_do_nothing()
+        )
         found = {s.conversation_id: s for s in db.scalars(query)}
     return found
 
@@ -625,7 +679,12 @@ def with_names(body: str, known: Mapping[uuid.UUID, str], unknown: str) -> str:
 
 def announce_person(db: Session, user_id: uuid.UUID) -> None:
     """Une nouveauté pour cette personne seule : sa page relit sa liste."""
-    payload = json.dumps({"kind": "later", "to": str(user_id)})
+    announce_to(db, "later", user_id)
+
+
+def announce_to(db: Session, kind: str, user_id: uuid.UUID, **ids: str) -> None:
+    """À cette personne seule : l'appelant a déjà vérifié ses droits."""
+    payload = json.dumps({"kind": kind, "to": str(user_id), **ids})
     db.execute(
         text("SELECT pg_notify(:channel, :payload)"), {"channel": CHANNEL, "payload": payload}
     )

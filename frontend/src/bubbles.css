@@ -162,7 +162,7 @@
   animation: pop var(--doux);
 }
 
-.message-seen[data-seen='true'] {
+.message-seen[data-tick='read'] {
   color: var(--primaire);
 }
 
@@ -234,7 +234,7 @@
   color: color-mix(in srgb, var(--texte) 25%, var(--discret));
 }
 
-.mien .message-seen[data-seen='true'] {
+.mien .message-seen[data-tick='read'] {
   color: var(--primaire-fonce);
 }
 
@@ -454,13 +454,6 @@
   .message-tools:focus-within {
     opacity: 1;
   }
-}
-
-.thread-seen {
-  margin: 0.25rem 0.2rem 0;
-  color: var(--discret);
-  font-size: 0.82rem;
-  text-align: right;
 }
 
 /* Barre d'écriture : au repos, une bulle et un bouton rond. */
@@ -816,4 +809,22 @@
   from {
     visibility: hidden;
   }
+}
+
+.readers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.readers li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+
+.readers time {
+  color: var(--discret);
+  font-size: 0.85rem;
 }

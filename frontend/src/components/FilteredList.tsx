@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { counted } from '../filters'
+import { useKeptState } from '../navigation'
 import { matches } from '../matches'
 import Filters from './Filters'
 import { MoreButton } from './ListTools'
@@ -37,9 +38,9 @@ export default function FilteredList<T>({
   className?: string
   children: (row: T) => ReactNode
 }) {
-  const [search, setSearch] = useState('')
-  const [only, setOnly] = useState('all')
-  const [shown, setShown] = useState(PAGE)
+  const [search, setSearch] = useKeptState(`${testId}-search`, '')
+  const [only, setOnly] = useKeptState(`${testId}-only`, 'all')
+  const [shown, setShown] = useKeptState(`${testId}-shown`, PAGE)
   // Le filtre choisi peut disparaître après un changement : on revient à tout.
   const kind = kinds.find((k) => k.key === only)
   const found = rows.filter((r) => (!kind || kind.keeps(r)) && matches(text(r), search))

@@ -50,6 +50,7 @@ async function open(page: Page, choices: object = {}, refused = false) {
       json: {
         participants: [ME, OTHER],
         can_write: true,
+        can_delete: true,
         why_not: null,
         can_change: false,
         can_pin: true,
@@ -62,7 +63,6 @@ async function open(page: Page, choices: object = {}, refused = false) {
         can_remove_banner: false,
         department_id: null,
         tabs: [],
-        read_until: [],
         shared: null,
       },
     }),

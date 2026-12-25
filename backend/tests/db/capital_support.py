@@ -36,6 +36,7 @@ MESSAGING_TABLES = (
     "message_attachments",
     "message_versions",
     "messages",
+    "message_reads",
     "conversation_states",
     "conversation_participants",
     "conversations",

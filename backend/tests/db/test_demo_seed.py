@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.exc import DBAPIError
 
 from jini.demo import seed
@@ -78,6 +78,62 @@ def check_roles(settings: Any, ids: dict[str, Any]) -> None:
         engine.dispose()
 
 
+# Requêtes SQL au plus pour ouvrir chaque page (#247). Le jeu a plusieurs lignes partout : une
+# requête par ligne, ou une règle relue à chaque étape, dépasse aussitôt.
+READS = {
+    "/me": 10,
+    "/todo": 45,
+    "/messaging": 55,
+    "/messaging/unread": 22,
+    "/messaging/activity": 30,
+    "/expenses": 30,
+    "/expenses/summary": 12,
+    "/capital": 25,
+    "/capital/contributions": 20,
+    "/objectives": 20,
+    "/decisions": 20,
+    "/commitments": 20,
+    "/assets": 32,
+    "/vault": 20,
+    "/partners": 20,
+    "/revenues": 12,
+    "/loans": 20,
+    "/signatures": 16,
+    "/directory": 12,
+    "/dividends": 26,
+    "/statutes": 22,
+    "/templates": 12,
+}
+
+
+def check_reads(settings: Any, ids: dict[str, Any]) -> None:
+    engine = create_engine(settings.app_database_url())
+    seeder = seed.Seeder(engine, settings, "")
+    seeder.ids = ids
+    counted: list[str] = []
+
+    def count(_c: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        counted.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        too_many = {}
+        for username in ("president", "finance", "salarie"):
+            api = seeder.as_(username)
+            # La première ouverture crée ce qui manque (équipes, réglages de lecture).
+            api.http.get("/api/messaging")
+            for path, most in READS.items():
+                counted.clear()
+                assert api.http.get(f"/api{path}").status_code in (200, 403), path
+                if len(counted) > most:
+                    too_many[username, path] = len(counted)
+        assert too_many == {}
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)
+        seeder.close()
+        engine.dispose()
+
+
 @pytest.mark.usefixtures("leave_no_trace", "store")
 def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch: Any) -> None:
     # Les sessions du jeu s'ouvrent à l'heure réelle : celle de l'API doit avancer aussi.
@@ -101,5 +157,6 @@ def test_every_step_of_the_demo_data_goes_through(application: Any, monkeypatch:
     assert result.failed == []
     assert len(result.done) >= 14
     check_roles(settings, result.ids)
+    check_reads(settings, result.ids)
     # Une seconde exécution ne recrée rien.
     assert seed.seed(subjects, settings, "").done == []

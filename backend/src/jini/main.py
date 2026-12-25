@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from jini.assets.routes import router as assets_router
 from jini.bootstrap.routes import router as bootstrap_router
 from jini.budgets.routes import router as budgets_router
-from jini.capital.amounts import AmountTooSmallError
+from jini.capital.amounts import AmountTooSmallError, CentimesError
 from jini.capital.contributions import router as contributions_router
 from jini.capital.export_routes import router as export_router
 from jini.capital.import_routes import router as import_router
@@ -39,6 +39,7 @@ from jini.http.request import (
     RequestHandling,
     already_done_handler,
     amount_too_small_handler,
+    centimes_handler,
     refuse_nul,
     validation_error_handler,
 )
@@ -59,6 +60,7 @@ from jini.messaging.former import router as messaging_former_router
 from jini.messaging.later_routes import router as messaging_later_router
 from jini.messaging.poll_routes import router as message_polls_router
 from jini.messaging.profile_routes import router as message_profile_router
+from jini.messaging.receipts import router as message_receipts_router
 from jini.messaging.reports import router as message_reports_router
 from jini.messaging.routes import router as messaging_router
 from jini.messaging.team_routes import router as message_teams_router
@@ -168,6 +170,7 @@ def create_app(
     app.include_router(signup_router, prefix=API_PREFIX)
     app.include_router(support_router, prefix=API_PREFIX)
     app.include_router(messaging_router, prefix=API_PREFIX)
+    app.include_router(message_receipts_router, prefix=API_PREFIX)
     app.include_router(message_teams_router, prefix=API_PREFIX)
     app.include_router(message_admin_router, prefix=API_PREFIX)
     app.include_router(message_activity_router, prefix=API_PREFIX)
@@ -180,6 +183,7 @@ def create_app(
     app.include_router(message_reports_router, prefix=API_PREFIX)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(AmountTooSmallError, amount_too_small_handler)
+    app.add_exception_handler(CentimesError, centimes_handler)
     app.add_exception_handler(IntegrityError, already_done_handler)
     # Le dernier middleware ajouté s'exécute en premier. De l'extérieur vers l'intérieur :
     # en-têtes de sécurité (sur toute réponse, erreurs comprises) → identifiant de requête et

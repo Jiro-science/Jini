@@ -474,14 +474,14 @@ test('what is typed while a message leaves is the next message', async ({ page }
   await expect(field(page)).toHaveText('')
   await field(page).click()
   await page.keyboard.type('Deuxième')
-  // Un seul envoi à la fois : l'ordre des messages est gardé.
-  await expect(page.getByTestId('message-send')).toBeDisabled()
+  // Il part aussitôt, mais après le premier : l'ordre des messages est gardé.
+  await page.getByTestId('message-send').click()
+  await expect(field(page)).toHaveText('')
+  await expect(page.locator('[data-tick="sending"]')).toHaveCount(2)
+  expect(sent).toHaveLength(0)
   leave()
-  await expect.poll(() => bodyOf(sent)).toBe('Premier')
-  await expect(page.getByTestId('message-send')).toBeEnabled()
-  await expect(field(page)).toHaveText('Deuxième')
-  await send(page, sent)
-  expect(bodyOf(sent)).toBe('Deuxième')
+  await expect.poll(() => sent.map((s) => s.body.body)).toEqual(['Premier', 'Deuxième'])
+  await expect(page.locator('[data-tick="sending"]')).toHaveCount(0)
 })
 
 test('a message that did not leave comes back, before what was typed since', async ({ page }) => {

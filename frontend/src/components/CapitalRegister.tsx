@@ -11,6 +11,7 @@ import {
   type CapitalView,
 } from '../api'
 import { formatDay, formatMoment, formatOriginal, formatXaf } from '../format'
+import { useKeptState } from '../navigation'
 import { circuitTone, MOVEMENT_STATUS, MOVEMENT_TYPES } from '../labels'
 import CircuitActions from './CircuitActions'
 import DeedButton from './DeedButton'
@@ -87,7 +88,7 @@ export function Movements({
   const [search, setSearch] = useState('')
   const [only, setOnly] = useState('all')
   const [sort, setSort] = useState('recent')
-  const [shown, setShown] = useState(PAGE)
+  const [shown, setShown] = useKeptState('shown', PAGE)
   const names = new Map(view.positions.map((p) => [p.shareholder_id, p.name]))
   const open = view.movements.find((m) => m.id === openId)
   if (view.movements.length === 0) return <p>Aucun mouvement.</p>

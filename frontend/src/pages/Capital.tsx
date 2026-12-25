@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import {
   fetchPrograms,
@@ -28,8 +28,6 @@ import {
 import { Overview, Phases, Shareholders, Watch, type Stages } from '../components/CapitalDashboard'
 import { Movements, Reports } from '../components/CapitalRegister'
 import RegisterExport from '../components/RegisterExport'
-import TransferForm from '../components/TransferForm'
-import WorkbookPreview from '../components/WorkbookPreview'
 import { AmountField, Choice, DateField, FormFoot, Optional, Why } from '../components/Fields'
 import NewItem, { MoreActions } from '../components/NewItem'
 import Help from '../components/Help'
@@ -41,6 +39,10 @@ import { MOVEMENT_TYPES } from '../labels'
 import SignedOut from '../components/SignedOut'
 import { show } from '../memory'
 import Waiting from '../components/Waiting'
+
+// Seulement quand on cède des actions ou qu'on importe un classeur.
+const TransferForm = lazy(() => import('../components/TransferForm'))
+const WorkbookPreview = lazy(() => import('../components/WorkbookPreview'))
 
 // Capital (#84, SPEC §5.2, §6.B) : répartition calculée sur les mouvements effectifs, registre
 // des mouvements et leur circuit (proposition par la finance, validation par le Président,
@@ -165,18 +167,19 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      fetchCapital(controller.signal),
-      fetchAccount(controller.signal),
-      fetchCapitalReports(),
-    ])
-      .then(([view, account, reports]) =>
+    show(
+      () =>
+        Promise.all([
+          fetchCapital(controller.signal),
+          fetchAccount(controller.signal),
+          fetchCapitalReports(),
+        ]),
+      ([view, account, reports]) =>
         setState({ type: 'ready', view, permissions: account.permissions, reports }),
-      )
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(unavailable(error))
-      })
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(unavailable(error))
+    })
     return () => controller.abort()
   }, [])
 
@@ -287,11 +290,13 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
               <>
                 <NewItem label="Céder des actions" testId="transfer-new" secondary>
                   {() => (
-                    <TransferForm
-                      positions={view.positions}
-                      canWrite={canWrite}
-                      onDone={() => void load()}
-                    />
+                    <Suspense fallback={<Waiting />}>
+                      <TransferForm
+                        positions={view.positions}
+                        canWrite={canWrite}
+                        onDone={() => void load()}
+                      />
+                    </Suspense>
                   )}
                 </NewItem>
                 <NewItem label="Nouveau mouvement" testId="movement-new" failure={failure}>
@@ -726,17 +731,19 @@ function ImportForm({ onDone, onError }: { onDone: () => void; onError: (m: stri
         </>
       )}
       {workbook && (
-        <WorkbookPreview
-          key={workbook.fileId}
-          fileId={workbook.fileId}
-          initial={workbook.data}
-          onDone={(text) => {
-            setWorkbook(null)
-            setResult(text)
-            onDone()
-          }}
-          onError={onError}
-        />
+        <Suspense fallback={<Waiting />}>
+          <WorkbookPreview
+            key={workbook.fileId}
+            fileId={workbook.fileId}
+            initial={workbook.data}
+            onDone={(text) => {
+              setWorkbook(null)
+              setResult(text)
+              onDone()
+            }}
+            onError={onError}
+          />
+        </Suspense>
       )}
       {result && <p data-testid="import-result">{result}</p>}
     </section>

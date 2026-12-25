@@ -120,62 +120,72 @@ function Dashboard({ account, todo }: { account: Account | null | undefined; tod
           <a href="/account">Ajoutez-la dans « Mon compte »</a>.
         </p>
       )}
-      <Figures report={report} expenses={expenses} />
-      <div className="columns">
-        <section className="panel">
-          <h2>À faire pour moi</h2>
-          <TodoList todo={todo} />
-        </section>
-        {report && report.series.length > 1 && (
-          <section className="panel">
-            <div className="section-head">
-              <h2>Recettes et dépenses</h2>
-              <a href="/rapport-mensuel">Détail</a>
-            </div>
-            <FlowChart series={report.series.slice(-MONTHS)} />
-          </section>
-        )}
-      </div>
-      <div className="columns wide-left">
-        {expenses && expenses.length > 0 && <RecentExpenses expenses={expenses} />}
-        {total_shares > 0 && (
-          <section className="panel share">
-            <h2>{my_shares > 0 ? 'Votre part du capital' : 'Capital'}</h2>
-            <Shares mine={my_shares} total={total_shares} />
-            <a href="/capital">Voir la répartition</a>
-          </section>
-        )}
-      </div>
-      <ApiState />
+      {/* D'un seul coup : un bloc arrivé en retard ferait sauter ce qu'on est en train de lire. */}
+      {report === undefined || expenses === undefined ? (
+        <Waiting />
+      ) : (
+        <>
+          <Figures report={report} expenses={expenses} />
+          <div className="columns">
+            <section className="panel">
+              <h2>À faire pour moi</h2>
+              <TodoList todo={todo} />
+            </section>
+            {report && report.series.length > 1 && (
+              <section className="panel">
+                <div className="section-head">
+                  <h2>Recettes et dépenses</h2>
+                  <a href="/rapport-mensuel">Détail</a>
+                </div>
+                <FlowChart series={report.series.slice(-MONTHS)} />
+              </section>
+            )}
+          </div>
+          <div className="columns wide-left">
+            {expenses && expenses.length > 0 && <RecentExpenses expenses={expenses} />}
+            {total_shares > 0 && (
+              <section className="panel share">
+                <h2>{my_shares > 0 ? 'Votre part du capital' : 'Capital'}</h2>
+                <Shares mine={my_shares} total={total_shares} />
+                <a href="/capital">Voir la répartition</a>
+              </section>
+            )}
+          </div>
+          <ApiState />
+        </>
+      )}
     </main>
   )
 }
 
 // En cas d'échec, les chiffres ne s'affichent pas : la page concernée dira pourquoi.
-function useReport(allowed: boolean, today: Date): MonthlyReport | null {
-  const [report, setReport] = useState<MonthlyReport | null>(null)
+// `undefined` : pas encore lu.
+function useReport(allowed: boolean, today: Date): MonthlyReport | null | undefined {
+  const [report, setReport] = useState<MonthlyReport | null>()
   useEffect(() => {
     if (!allowed) return
     const controller = new AbortController()
     const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`
-    show(() => fetchMonthlyReport(month, controller.signal), setReport).catch(() => undefined)
+    show(() => fetchMonthlyReport(month, controller.signal), setReport).catch(
+      () => controller.signal.aborted || setReport(null),
+    )
     return () => controller.abort()
   }, [allowed, today])
-  return report
+  return allowed ? report : null
 }
 
-function useExpenses(allowed: boolean): ExpenseItem[] | null {
-  const [expenses, setExpenses] = useState<ExpenseItem[] | null>(null)
+function useExpenses(allowed: boolean): ExpenseItem[] | null | undefined {
+  const [expenses, setExpenses] = useState<ExpenseItem[] | null>()
   useEffect(() => {
     if (!allowed) return
     const controller = new AbortController()
     show(
       () => fetchExpenses(controller.signal),
       (view) => setExpenses(view.expenses),
-    ).catch(() => undefined)
+    ).catch(() => controller.signal.aborted || setExpenses(null))
     return () => controller.abort()
   }, [allowed])
-  return expenses
+  return allowed ? expenses : null
 }
 
 function total(expenses: ExpenseItem[]): string {

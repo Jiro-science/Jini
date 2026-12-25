@@ -630,7 +630,8 @@ a:hover {
     border-top: 1px solid var(--ligne);
   }
 
-  .rail a {
+  .rail a,
+  .rail-end button {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -646,7 +647,8 @@ a:hover {
     text-decoration: none;
   }
 
-  .rail a:hover {
+  .rail a:hover,
+  .rail-end button:hover {
     background: var(--surface-douce);
     color: var(--texte);
   }
@@ -661,6 +663,14 @@ a:hover {
     top: 0.2rem;
     left: calc(50% + 0.35rem);
     margin: 0;
+  }
+
+  .rail-end button {
+    width: 100%;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
   }
 
   .rail-end {

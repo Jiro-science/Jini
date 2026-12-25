@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from jini.capital.amounts import AmountTooSmallError
+from jini.capital.amounts import AmountTooSmallError, CentimesError
 from jini.http.asgi import replace_headers, send_json
 
 logger = logging.getLogger("jini.request")
@@ -163,6 +163,17 @@ async def amount_too_small_handler(_request: Request, exc: Exception) -> JSONRes
     if not isinstance(exc, AmountTooSmallError):
         raise exc
     detail = {"code": "amount_invalid", "message": "Le montant vaut moins d'un franc."}
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+async def centimes_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """422 pour un montant en XAF avec des centimes, quelle que soit la page (RG-58)."""
+    if not isinstance(exc, CentimesError):
+        raise exc
+    detail = {
+        "code": "amount_centimes",
+        "message": "Le franc CFA n'a pas de centimes : écrivez un montant entier.",
+    }
     return JSONResponse(status_code=422, content={"detail": detail})
 
 

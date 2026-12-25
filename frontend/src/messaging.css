@@ -63,6 +63,12 @@
   margin: 0.25rem 0.6rem;
 }
 
+/* Hors de l'écran, une ligne ne coûte rien au défilement. */
+.conversations-list li:has(> .conversation) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4rem;
+}
+
 .conversation:not(.button, .nav-link) {
   display: flex;
   align-items: center;

@@ -1,6 +1,7 @@
 import { useState, type PointerEvent } from 'react'
 
 import { ample, encode, PAD, toPath, type Point } from './drawing'
+import '../signing.css'
 
 /** Dessiner sa signature au doigt, au stylet ou à la souris. */
 export default function SignaturePad({ onDone }: { onDone: (drawing: string) => void }) {
