@@ -30,7 +30,7 @@ attendait la réponse du serveur, et le serveur relisait les mêmes règles plus
    jusqu'à la fin de cette demande, jamais à la suivante. Une demande qui écrit relit toujours la base,
    et toute écriture oublie ce qui était gardé : une validation ne s'appuie jamais sur un droit ancien.
    Un cache partagé entre demandes a été écarté : un droit retiré doit cesser aussitôt.
-7. **Un budget permanent** (`frontend/perf`, passage complet de la CI) : 200 Ko de JavaScript au plus
+7. **Un budget permanent** (`frontend/perf`, passage complet de la CI) : 170 Ko de JavaScript au plus
    par page, Lighthouse téléphone à 95 au moins. Lighthouse est appelé à une version fixe, sans entrer
    dans les dépendances ni dans le code livré. Côté serveur, `test_demo_seed.py` borne le nombre de
    requêtes SQL de chaque page.
@@ -41,12 +41,12 @@ Lighthouse au format téléphone (processeur quatre fois plus lent, 4G rapide, d
 
 | Page | Performance | Affichage principal (LCP) | Décalage (CLS) | JavaScript |
 |---|---|---|---|---|
-| Accueil | 79 → 100 | 0,4 → 0,9 s | 0,49 → 0,006 | 194 → 182 Ko |
-| Messagerie | 99 → 99 | 1,3 → 1,1 s | 0,006 → 0,007 | 234 → 182 Ko |
-| Dépenses | 99 → 99 | 1,2 → 0,9 s | 0,006 → 0,006 | 224 → 182 Ko |
-| Capital | 99 → 99 | 1,2 → 1,0 s | 0,006 → 0,006 | 249 → 199 Ko |
+| Accueil | 79 → 100 | 0,4 → 0,9 s | 0,49 → 0,006 | 334 → 118 Ko |
+| Messagerie | 99 → 99 | 1,3 → 1,1 s | 0,006 → 0,007 | 334 → 156 Ko |
+| Dépenses | 99 → 99 | 1,2 → 0,9 s | 0,006 → 0,006 | 334 → 124 Ko |
+| Capital | 99 → 99 | 1,2 → 1,0 s | 0,006 → 0,006 | 334 → 126 Ko |
 
-Accessibilité et bonnes pratiques : 100 partout. Le LCP de l'accueil augmente parce que la page attend ses chiffres au lieu de sauter sous les yeux. JavaScript avant : au bout de quelques secondes, tout Jini était téléchargé (334 Ko).
+Accessibilité et bonnes pratiques : 100 partout. Le LCP de l'accueil augmente parce que la page attend ses chiffres au lieu de sauter sous les yeux. JavaScript : ce qu'il faut pour afficher la page. Avant, tout Jini se téléchargeait à chaque ouverture ; maintenant, trois pages courantes se préparent ensuite, au repos, sauf pour qui économise ses données.
 
 Changement de page, processeur quatre fois plus lent : réaction au clic (INP) 104 à 176 ms avant, 80 ms après. Page déjà ouverte : 65 à 150 ms, comme avant (38 à 195). **Première ouverture de Dépenses : 330 à 430 ms, pas mieux qu'avant (260 à 305), au-dessus des 300 ms visés** : c'est le premier dessin de la liste, sur un processeur ralenti.
 

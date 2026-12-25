@@ -1,8 +1,8 @@
 // Budget de performance (#247) : `npm run perf` après `npm run build`. Lighthouse au format
 // téléphone (processeur quatre fois plus lent, « Fast 4G ») et taille du JavaScript par page.
-// Lighthouse est appelé par `npx`, à une version fixe : ni dépendance de Jini, ni code livré.
+// Lighthouse est appelé par npm, à une version fixe : ni dépendance de Jini, ni code livré.
 //
-//   node perf/budget.ts [dossier construit] [--report dossier] [--look]
+//   npm run perf -- [dossier construit] [--report dossier] [--look]
 //
 // `--look` montre les mesures sans jamais échouer (pour comparer une ancienne version).
 import { spawn } from 'node:child_process'
@@ -16,6 +16,8 @@ import { chromium } from '@playwright/test'
 import { serve } from './server.ts'
 
 const LIGHTHOUSE = 'lighthouse@13.9.0'
+const npm = process.env.npm_execpath ?? ''
+if (!npm.endsWith('.js')) throw new Error('À lancer par « npm run perf ».')
 const PAGES = [
   ['accueil', '/'],
   ['messagerie', '/messagerie'],
@@ -25,8 +27,9 @@ const PAGES = [
 
 const LEAST = { performance: 95, accessibility: 95, 'best-practices': 95 }
 const MOST = { lcp: 2000, cls: 0.05, tbt: 200 }
-/** Ko de JavaScript compressé à l'ouverture d'une page. */
-const SCRIPTS = 200
+/** Ko de JavaScript compressé qu'il faut pour afficher une page, sans celles que Jini prépare ensuite,
+ * au repos : leur moment dépend de la vitesse de la machine. */
+const SCRIPTS = 170
 
 const args = process.argv.slice(2)
 /** « Fast 4G » des outils de Chrome ; `--slow` : le réseau par défaut de Lighthouse. */
@@ -34,20 +37,22 @@ const NETWORK = args.includes('--slow') ? { rtt: 150, kbps: 1638 } : { rtt: 60, 
 const look = args.includes('--look')
 const at = args.indexOf('--report')
 const report = at >= 0 ? args[at + 1] : undefined
-const folder = args.find((a, i) => !a.startsWith('--') && i !== at + 1) ?? 'dist'
+const folder = args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'dist'
 
 type Audit = { numericValue?: number }
-type Item = { resourceType?: string; transferSize?: number }
 type Result = {
   categories: Record<string, { score: number | null }>
-  audits: Record<string, Audit & { details?: { items?: Item[] } }>
+  audits: Record<string, Audit>
 }
 
 function lighthouse(url: string, output: string): Promise<Result> {
   return new Promise((resolve, reject) => {
     const command = [
+      npm,
+      'exec',
       '--yes',
       LIGHTHOUSE,
+      '--',
       url,
       '--quiet',
       '--output=json,html',
@@ -58,8 +63,8 @@ function lighthouse(url: string, output: string): Promise<Result> {
       `--throttling.throughputKbps=${NETWORK.kbps}`,
       '--chrome-flags=--headless=new',
     ]
-    const child = spawn('npx', command, {
-      shell: process.platform === 'win32',
+    // Node lance npm lui-même : aucun interpréteur de commandes, même sous Windows.
+    const child = spawn(process.execPath, command, {
       stdio: ['ignore', 'ignore', 'pipe'],
       // Aucun programme d'installation de paquet ne s'exécute.
       env: {
@@ -86,7 +91,26 @@ if (report) mkdirSync(report, { recursive: true })
 const server = await serve(folder, 0)
 const { port } = server.address() as AddressInfo
 const failures: string[] = []
+const browser = await chromium.launch()
 const rows: Record<string, string | number>[] = []
+
+/** Ouvre la page comme une personne qui économise ses données : rien ne se prépare d'avance. */
+async function scriptsOf(url: string): Promise<number> {
+  const page = await browser.newPage()
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true } }),
+  )
+  await page.goto(url)
+  await page.locator('main:not(:has(.page-skeleton))').first().waitFor()
+  await page.waitForTimeout(2500)
+  const bytes = await page.evaluate(() =>
+    (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter((r) => new URL(r.name).pathname.endsWith('.js'))
+      .reduce((sum, r) => sum + r.encodedBodySize, 0),
+  )
+  await page.close()
+  return Math.round(bytes / 1024)
+}
 
 async function measure(name: string, path: string) {
   const failed: string[] = []
@@ -96,15 +120,12 @@ async function measure(name: string, path: string) {
   )
   const score = (key: string) => Math.round((categories[key]?.score ?? 0) * 100)
   const value = (key: string) => audits[key]?.numericValue ?? 0
-  const scripts = (audits['network-requests']?.details?.items ?? [])
-    .filter((item) => item.resourceType === 'Script')
-    .reduce((sum, item) => sum + (item.transferSize ?? 0), 0)
   const measured = {
     lcp: Math.round(value('largest-contentful-paint')),
     cls: Number(value('cumulative-layout-shift').toFixed(3)),
     tbt: Math.round(value('total-blocking-time')),
   }
-  const js = Math.round(scripts / 1024)
+  const js = await scriptsOf(`http://127.0.0.1:${port}${path}`)
   const row = {
     page: name,
     performance: score('performance'),
@@ -133,6 +154,7 @@ for (const [name, path] of PAGES) {
   failures.push(...failed)
 }
 
+await browser.close()
 server.closeAllConnections()
 server.close()
 try {

@@ -1,5 +1,7 @@
 import { lazy, type ComponentType } from 'react'
 
+import { sparing } from './preload'
+
 // Chaque page arrive à part, quand on l'ouvre ou qu'on s'apprête à l'ouvrir (`preload.ts`).
 const CODE = new Map<string, () => Promise<unknown>>()
 function page<P>(load: () => Promise<{ default: ComponentType<P> }>, ...paths: string[]) {
@@ -52,7 +54,7 @@ export function readyCode(path: string): void {
 const USUAL = ['/', '/messagerie', '/expenses']
 export function prepareUsual(paths = USUAL): void {
   const [next, ...others] = paths
-  if (!next) return
+  if (!next || sparing()) return
   const load = () =>
     void CODE.get(next)?.().then(
       () => prepareUsual(others),
