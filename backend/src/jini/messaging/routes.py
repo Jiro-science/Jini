@@ -45,6 +45,7 @@ from jini.messaging import (
     ownership,
     polls,
     push,
+    receipts,
     service,
     tabs,
 )
@@ -318,11 +319,6 @@ class MessagePage(BaseModel):
     has_newer: bool
 
 
-class ReadUntil(BaseModel):
-    person_id: uuid.UUID
-    seq: int
-
-
 class SharedOut(BaseModel):
     """Historique d'une conversation à deux, ouvert à ce groupe par l'une des deux personnes."""
 
@@ -335,6 +331,7 @@ class ConversationOut(BaseModel):
     id: uuid.UUID
     participants: list[uuid.UUID]
     can_write: bool
+    can_delete: bool
     why_not: str | None
     can_change: bool
     can_pin: bool
@@ -353,7 +350,6 @@ class ConversationOut(BaseModel):
     department_id: uuid.UUID | None
     tabs: list[tabs.Tab]
     # « Vu » : vide si la personne l'a désactivé pour elle-même (réciproque), et dans un canal.
-    read_until: list[ReadUntil]
     # Vide aussi pour qui est arrivé sans l'historique.
     shared: SharedOut | None
 
@@ -458,6 +454,7 @@ class PreferencesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     read_receipts: bool | None = None
+    show_typing: bool | None = None
     enter_sends: bool | None = None
     density: Literal["airy", "compact"] | None = None
     opening: Literal["last_read", "newest"] | None = None
@@ -467,6 +464,7 @@ class PreferencesIn(BaseModel):
 
 
 class PreferencesOut(BaseModel):
+    show_typing: bool = True
     enter_sends: bool = True
     density: Literal["airy", "compact"] = "airy"
     opening: Literal["last_read", "newest"] = "last_read"
@@ -1156,28 +1154,13 @@ def detail(
             Message.seq > seen.hidden_until,
         )
     )
-    read_until: list[ReadUntil] = []
-    if not channel and _receipts_on(db, me.id):
-        silent = set(
-            db.scalars(
-                select(MessagingPreference.user_id).where(~MessagingPreference.read_receipts)
-            )
-        )
-        read_until = [
-            ReadUntil(person_id=s.user_id, seq=s.read_until)
-            for s in db.scalars(
-                select(ConversationState).where(
-                    ConversationState.conversation_id == seen.row.id,
-                    ConversationState.user_id.in_(participants - silent - {me.id}),
-                )
-            )
-        ]
     department = seen.rule.team.department if seen.rule.team else None
     source = former.shared_source(db, me, seen)
     return ConversationOut(
         id=seen.row.id,
         participants=sorted(participants),
         can_write=write.allowed,
+        can_delete=policy.may_delete(seen.rule).allowed,
         why_not=None if write.allowed else write.reason,
         can_change=policy.may_change_participants(me, seen.rule).allowed,
         can_pin=policy.may_pin(me, seen.rule).allowed,
@@ -1194,7 +1177,6 @@ def detail(
         and policy.may_remove_banner(me, seen.rule, author=banner.author_id).allowed,
         department_id=department,
         tabs=tabs.tabs_of(db, session, department, at),
-        read_until=read_until,
         shared=SharedOut(
             by=seen.row.created_by,
             other=service.direct_other(source, seen.row.created_by),
@@ -1228,31 +1210,26 @@ def change_state(
 def mark_read(
     request: Request, conversation_id: uuid.UUID, data: ReadIn, session: Writer, db: DB
 ) -> Done:
-    me = service.person(db, session.user_id, now(request))
+    at = now(request)
+    me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
-    until = min(data.seq, service.last_seq(db, seen.row.id))
-    service.set_state(db, seen.row.id, me.id, read_until=until, unread=False)
-    if not seen.rule.is_channel and _receipts_on(db, me.id):
-        service.announce(db, "read", seen.row.id, by=me.id)
+    receipts.mark(db, seen.row, me.id, min(data.seq, service.last_seq(db, seen.row.id)), at)
     return Done()
 
 
 @router.post("/read", response_model=Done)
 def mark_all_read(request: Request, session: Writer, db: DB) -> Done:
     """« Tout marquer comme lu » : mes conversations, rien d'autre."""
-    me = service.person(db, session.user_id, now(request))
+    at = now(request)
+    me = service.person(db, session.user_id, at)
     seen = service.visible_conversations(db, me)
     states = service.states(db, me.id, seen)
     ids = [s.row.id for s in seen]
     unread, _ = _unread(db, me.id, ids)
-    receipts = _receipts_on(db, me.id)
     for one in seen:
         if one.row.id not in unread and not states[one.row.id].unread:
             continue
-        until = service.last_seq(db, one.row.id)
-        service.set_state(db, one.row.id, me.id, read_until=until, unread=False)
-        if receipts and not one.rule.is_channel:
-            service.announce(db, "read", one.row.id, by=me.id)
+        receipts.mark(db, one.row, me.id, service.last_seq(db, one.row.id), at)
     return Done()
 
 
@@ -1262,13 +1239,13 @@ def mark_all_read(request: Request, session: Writer, db: DB) -> Done:
     dependencies=[per_person(typing_limit)],
 )
 def typing(request: Request, conversation_id: uuid.UUID, session: Writer, db: DB) -> Done:
-    """« … est en train d'écrire » : un événement, rien en base. À deux ou en groupe
-    seulement : dans un canal, il dérangerait toute l'équipe (porteur, 23/12/2026)."""
+    """« … est en train d'écrire » : un événement, rien en base, partout où l'on écrit
+    (porteur, 25/12/2026). Qui l'a coupé ne le dit pas."""
     at = now(request)
     me = service.person(db, session.user_id, at)
     seen = conversation(db, me, conversation_id)
     seen = writable(db, me, seen, at)
-    if not seen.rule.is_channel:
+    if _preferences(db, me.id).show_typing:
         service.announce(db, "typing", seen.row.id, by=me.id)
     return Done()
 
@@ -1481,6 +1458,7 @@ def delete(request: Request, message_id: uuid.UUID, session: Writer, db: DB) -> 
     me = service.person(db, session.user_id, at)
     act_limit.hit(str(me.id))
     row, seen = _own_message(db, me, message_id, at)
+    check(policy.may_delete(seen.rule))
     row.deleted_at = at
     row.pinned_at = row.pinned_by = None
     row.banner = row.banner and "past"
@@ -1717,11 +1695,13 @@ def search(request: Request, data: SearchIn, session: Writer, db: DB) -> SearchO
 
 @router.post("/preferences", response_model=Done)
 def preferences(data: PreferencesIn, session: Writer, db: DB) -> Done:
-    """Les siennes, sur tous ses appareils. « Vu » est réciproque : qui le désactive ne voit plus
-    celui des autres."""
+    """Les siennes, sur tous ses appareils. « Vu » et « écrit… » sont réciproques : qui les
+    désactive ne voit plus ceux des autres."""
     changes = data.model_dump(exclude_none=True)
     if not changes:
         return Done()
+    if data.read_receipts and not _receipts_on(db, session.user_id):
+        receipts.resume(db, session.user_id)
     db.execute(
         insert(MessagingPreference)
         .values(user_id=session.user_id, **changes)
@@ -1810,9 +1790,14 @@ async def stream(request: Request, session: Reader) -> EventStreamResponse:
     if opened is None:
         raise HTTPException(status_code=429, detail="Trop de fenêtres ouvertes.")
 
+    def arrived() -> None:
+        with Session(engine_for(request.app.state.settings, request.app.state)) as db, db.begin():
+            service.received(db, {session.user_id})
+
     async def events() -> AsyncIterator[str]:
         try:
             yield "retry: 3000\n\n"
+            await run_in_threadpool(arrived)
             checked = time.monotonic()
             while True:
                 try:

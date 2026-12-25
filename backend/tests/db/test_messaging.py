@@ -403,13 +403,14 @@ def test_read_receipts_are_reciprocal(chat: Chat, team: Team) -> None:
     sent = chat.say(team.employee, conversation, "Vu ?")
     chat.post(team.finance, f"/conversations/{conversation}/read", {"seq": sent["seq"]})
 
-    def receipts(sub: str) -> list[int]:
-        detail = chat.get(sub, f"/conversations/{conversation}").json()
-        return [r["seq"] for r in detail["read_until"]]
+    def read(sub: str) -> int:
+        found = chat.get(sub, f"/conversations/{conversation}/receipts").json()["read"]
+        assert isinstance(found, int)
+        return found
 
-    assert receipts(team.employee) == [sent["seq"]]
+    assert read(team.employee) == sent["seq"]
     chat.post(team.finance, "/preferences", {"read_receipts": False})
-    assert receipts(team.employee) == [] and receipts(team.finance) == []
+    assert read(team.employee) == 0 and read(team.finance) == 0
 
 
 def test_only_the_author_edits_and_deletes(chat: Chat, team: Team) -> None:

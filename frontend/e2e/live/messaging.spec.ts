@@ -107,8 +107,8 @@ test('two people talk, live', async ({ browser }, info) => {
   await expect(last(other).locator('img')).toHaveCount(0)
   await expect(last(other).locator('a')).toHaveAttribute('href', 'https://jini.test/a')
   await expect(last(other).locator('a')).toHaveAttribute('rel', /noopener/)
-  // Lu par l'autre : « Vu » chez l'auteur.
-  await expect(one.getByTestId('seen')).toBeVisible()
+  // Lu par l'autre : coches de couleur chez l'auteur.
+  await expect(last(one).getByTestId('message-seen')).toHaveAttribute('data-tick', 'read')
 
   // « Est en train d'écrire », puis une mention.
   await other.getByTestId('message-field').pressSequentially('Oui @Yann')

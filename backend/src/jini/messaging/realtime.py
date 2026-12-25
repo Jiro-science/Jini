@@ -127,16 +127,19 @@ class Hub:
             return
         with Session(self._engine) as db:
             allowed = service.readers(db, uuid.UUID(event["conversation"]), self._clock(), online)
-            if event["kind"] == "read":
-                # « Vu » réciproque : qui l'a coupé ne reçoit pas les lectures des autres.
+            if event["kind"] == "typing":
+                # Réciproque : qui ne dit pas qu'il écrit ne le voit pas des autres.
                 allowed -= set(
                     db.scalars(
                         select(MessagingPreference.user_id).where(
                             MessagingPreference.user_id.in_(allowed),
-                            MessagingPreference.read_receipts.is_(False),
+                            MessagingPreference.show_typing.is_(False),
                         )
                     )
                 )
+            elif event["kind"] == "message" and allowed:
+                service.received(db, allowed)
+                db.commit()
         # Personne retirée : prévenue elle-même, sans rien d'autre que « relisez votre liste ».
         if removed := event.pop("removed", None):
             self._send({uuid.UUID(removed)}, RESYNC)

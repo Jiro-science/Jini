@@ -280,19 +280,24 @@ def test_the_state_of_an_account_says_nothing_else(
 # --- Réglages techniques ---
 
 
-def test_he_changes_the_two_technical_settings_and_the_overseers_know(
+CHANGED = {
+    "file_max_mb": "25",
+    "signup_link_days": "10",
+    "messaging_teams_created": "30",
+    "messaging_channels_created": "150",
+}
+
+
+def test_he_changes_the_technical_settings_and_the_overseers_know(
     team: Team, admin: str, mails: MemorySender
 ) -> None:
     client, _ = team.as_(admin)
     why = {"rationale": "Photos plus lourdes"}
-    for key, value in (("file_max_mb", "25"), ("signup_link_days", "10")):
+    for key, value in CHANGED.items():
         body = {"key": key, "value": value, **why}
         assert _post(team, admin, "/api/settings/technical", body).status_code == 200
     view = client.get("/api/settings/technical").json()
-    assert {s["key"]: s["value"] for s in view["settings"]} == {
-        "file_max_mb": "25",
-        "signup_link_days": "10",
-    }
+    assert {s["key"]: s["value"] for s in view["settings"]} == CHANGED
     assert _told(mails, NotificationTitle.TECHNICAL_SETTING_CHANGED) == {
         "president@example.test",
         "founder@example.test",

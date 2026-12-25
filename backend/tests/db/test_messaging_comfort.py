@@ -442,6 +442,7 @@ def test_the_technical_administrator_gains_nothing_from_a_card(
 
 def test_reading_preferences_follow_the_person_only(chat: Chat, team: Team) -> None:
     usual = {
+        "show_typing": True,
         "enter_sends": True,
         "density": "airy",
         "opening": "last_read",

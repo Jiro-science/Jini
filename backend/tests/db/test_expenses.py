@@ -909,10 +909,14 @@ def test_no_payment_without_a_receipt_when_the_rule_is_on(office: Office, applic
     assert _pay(office, team.finance, expense).status_code == 200  # règle désactivée
 
 
-def test_an_amount_below_one_franc_or_an_absurd_date_is_refused(office: Office) -> None:
-    refused = office.submit(office.team.employee, amount="0.4")
-    assert refused.status_code == 422
-    assert _code(refused) == "amount_invalid"
+def test_centimes_in_francs_or_an_absurd_date_are_refused(office: Office) -> None:
+    """Le franc CFA n'a pas de centimes (RG-58) ; l'euro, si."""
+    for amount in ("0.4", "10.55", "1000000.01"):
+        refused = office.submit(office.team.employee, amount=amount)
+        assert (refused.status_code, _code(refused)) == (422, "amount_centimes")
+    assert office.submit(office.team.employee, amount="10.00").status_code == 201
+    euros = office.submit(office.team.employee, amount="10.55", currency="EUR")
+    assert euros.status_code == 201 and euros.json()["amount_xaf"] == "6920"
     assert office.submit(office.team.employee, spent_on="1900-01-01").status_code == 422
 
 

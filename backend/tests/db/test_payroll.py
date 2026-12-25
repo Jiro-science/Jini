@@ -110,6 +110,14 @@ def test_payroll_from_the_contract_to_the_payslip(
             shown = _call(team, team.finance, "GET", f"{read}?period={month}")
             assert shown.status_code == 422 and _code(shown) == "period_out_of_range"
     assert _call(team, team.finance, "GET", "/api/payroll?period=2025-01").status_code == 200
+    cents = {**item, "quantity": "10.55", "rationale": "Prime de lancement"}
+    refused = _call(team, team.finance, "POST", path, cents)
+    assert refused.status_code == 422 and _code(refused) == "amount_centimes"
+    half_day = {**cents, "kind": "leave", "quantity": "0.5"}
+    leave = _call(team, team.finance, "POST", path, half_day)
+    assert leave.status_code == 201
+    undo = f"{path}/{leave.json()['id']}/cancel"
+    assert _call(team, team.finance, "POST", undo, {"rationale": "Essai"}).status_code == 200
     for _ in range(2):
         added = _call(team, team.finance, "POST", path, {**item, "rationale": "Prime de lancement"})
         assert added.status_code == 201, added.text

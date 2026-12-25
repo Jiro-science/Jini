@@ -48,6 +48,9 @@ CATALOG: tuple[Setting, ...] = (
     Setting("capital_lift_objection_days", SettingKind.DAYS, 1, 60),
     Setting("capital_report_window_days", SettingKind.DAYS, 1, 365),
     Setting("file_max_mb", SettingKind.MEGABYTES, 1, 100),
+    # Messagerie (§6.L) : créations par personne en 30 jours, fermées comprises.
+    Setting("messaging_teams_created", SettingKind.COUNT, 1, 200),
+    Setting("messaging_channels_created", SettingKind.COUNT, 1, 1000),
     # Méthode d'intérêts d'un prêt : validation du Président exigée (porteur, 18/11/2026).
     Setting("loan_interest_needs_president", SettingKind.YES_NO, 0, 1),
     # Clôture calendaire (§4.5) : « fin du mois M+1 » par défaut.
@@ -82,7 +85,14 @@ CATALOG: tuple[Setting, ...] = (
 BY_KEY = {setting.key: setting for setting in CATALOG}
 # Les seuls que l'administrateur technique change (ADR-0062) : aucun n'ouvre un droit ni ne touche
 # à l'argent. Tous les autres restent au Président.
-TECHNICAL: frozenset[str] = frozenset({"file_max_mb", "signup_link_days"})
+TECHNICAL: frozenset[str] = frozenset(
+    {
+        "file_max_mb",
+        "signup_link_days",
+        "messaging_teams_created",
+        "messaging_channels_created",
+    }
+)
 _INTEGER = re.compile(r"^\d{1,16}$")
 _EMAIL = re.compile(
     r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$"

@@ -99,10 +99,19 @@ const BANNER = message(
   },
 )
 
-type Options = { kind?: 'direct' | 'group' | 'channel'; detail?: object; messages?: object[] }
+type Options = {
+  kind?: 'direct' | 'group' | 'channel'
+  detail?: object
+  messages?: object[]
+  receipts?: object
+  readers?: object[]
+}
 type Sent = { path: string; body: Record<string, unknown> }
 
-async function open(page: Page, { kind = 'channel', detail = {}, messages }: Options = {}) {
+async function open(
+  page: Page,
+  { kind = 'channel', detail = {}, messages, receipts, readers = [] }: Options = {},
+) {
   const sent: Sent[] = []
   let shown = { ...DETAIL, ...detail } as typeof DETAIL
   const all = messages ?? MESSAGES
@@ -138,6 +147,7 @@ async function open(page: Page, { kind = 'channel', detail = {}, messages }: Opt
   await page.route('**/api/messaging/messages/**', (route) => {
     const path = new URL(route.request().url()).pathname.split('/messages/')[1] ?? ''
     sent.push({ path, body: (route.request().postDataJSON() ?? {}) as Record<string, unknown> })
+    if (path.endsWith('/readers')) return route.fulfill({ json: { readers } })
     if (path.endsWith('banner/remove')) shown = { ...shown, banner: null }
     return route.fulfill({ json: { done: true } })
   })
@@ -147,6 +157,7 @@ async function open(page: Page, { kind = 'channel', detail = {}, messages }: Opt
   await page.route(`**/api/messaging/conversations/${TALK}/**`, (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.split(`${TALK}/`)[1] ?? ''
+    if (path === 'receipts') return route.fulfill({ json: receipts ?? { arrived: 0, read: 0 } })
     if (request.method() === 'GET')
       return route.fulfill({ json: { messages: all, has_older: false, has_newer: false } })
     const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
@@ -243,16 +254,26 @@ test('touching a quote shows the message it quotes', async ({ page }) => {
   await expect(row(page, 'm-1')).toBeInViewport()
 })
 
-test('one tick when sent, two when read, none in a channel', async ({ page }) => {
-  await open(page, { kind: 'direct', detail: { read_until: [{ person_id: OTHER, seq: 4 }] } })
-  await expect(row(page, 'm-4').getByTestId('message-seen')).toHaveText('Vu')
-  await expect(row(page, 'm-7').getByTestId('message-seen')).toHaveText('Envoyé')
-  await expect(row(page, 'm-5').getByTestId('message-seen')).toHaveCount(0)
-})
+for (const kind of ['channel', 'group', 'direct'] as const)
+  test(`ticks in a ${kind}: sent, arrived, read by all`, async ({ page }) => {
+    await open(page, { kind, receipts: { arrived: 4, read: 3 } })
+    const tick = (id: string) => row(page, id).getByTestId('message-seen')
+    await expect(tick('m-3')).toHaveAttribute('data-tick', 'read')
+    await expect(tick('m-4')).toHaveAttribute('data-tick', 'arrived')
+    await expect(tick('m-7')).toHaveAttribute('data-tick', 'sent')
+    await expect(tick('m-5')).toHaveCount(0)
+    const colour = (id: string) => tick(id).evaluate((e) => getComputedStyle(e).color)
+    expect(await colour('m-3')).not.toBe(await colour('m-4'))
+    expect(await colour('m-4')).toBe(await colour('m-7'))
+  })
 
-test('a channel does not say who has read', async ({ page }) => {
-  await open(page)
-  await expect(page.getByTestId('message-seen')).toHaveCount(0)
+test('the menu of my message in a channel says who has read it, and when', async ({ page }) => {
+  await open(page, { readers: [{ person_id: OTHER, read_at: ago(3) }] })
+  await openActions(row(page, 'm-7'))
+  await page.getByTestId('message-readers').click()
+  await expect(page.getByTestId('reader')).toHaveCount(1)
+  await expect(page.getByTestId('reader')).toContainText('Marc')
+  await expect(page.getByTestId('reader').locator('time')).toHaveAttribute('datetime', ago(3))
 })
 
 test('answering quotes the message, and can be cancelled', async ({ page, isMobile }) => {
@@ -420,8 +441,16 @@ test('a reserved document shows nothing of itself', async ({ page }) => {
   await expect(page.getByTestId('card')).toHaveCount(0)
 })
 
-test('a closed channel is read without a bar', async ({ page }) => {
-  await open(page, { detail: { can_write: false, why_not: 'Ce canal est fermé' } })
+test('a closed channel stays as it is', async ({ page }) => {
+  await open(page, {
+    detail: { can_write: false, can_delete: false, why_not: 'Ce canal est fermé' },
+    messages: [message('m-1', 1, 'À moi')],
+  })
+  await openActions(page.getByTestId('message'))
+  await expect(page.getByTestId('message-save')).toBeVisible()
+  await expect(page.getByTestId('message-edit')).toHaveCount(0)
+  await expect(page.getByTestId('message-delete')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('thread-closed')).toBeVisible()
   await expect(page.getByTestId('message-field')).toHaveCount(0)
 })
@@ -535,3 +564,23 @@ for (const scheme of ['light', 'dark'] as const)
     const [tall, usual] = [await unread.boundingBox(), await read.boundingBox()]
     expect(Math.abs((tall?.height ?? 0) - (usual?.height ?? 99))).toBeLessThan(4)
   })
+
+test('the messaging bar signs out', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Au téléphone, le menu du compte déconnecte.')
+  await signIn(page, OVERVIEW)
+  await page.route('**/api/auth/session', (route) => route.fulfill({ json: { csrf_token: 'x' } }))
+  let left = 0
+  await page.route('**/api/auth/logout', (route) => {
+    left += 1
+    return left === 1
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fulfill({ json: { logout_url: '/files' } })
+  })
+  await page.goto('/messagerie')
+  const leave = page.getByTestId('rail-leave')
+  await expect(leave).toHaveText('Se déconnecter')
+  await leave.click()
+  await expect(leave).toHaveText('Réessayer')
+  await leave.click()
+  await expect(page).toHaveURL(/\/files$/)
+})

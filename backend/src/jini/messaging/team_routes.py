@@ -22,6 +22,7 @@ from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from jini.audit.journal import Context
+from jini.company_settings.service import current
 from jini.files.models import StoredFile
 from jini.files.routes import read_stored
 from jini.files.types import MEDIA_TYPES, FileKind
@@ -237,7 +238,7 @@ def open_team(
     rule: tuple[str | None, list[uuid.UUID]] = (None, []),
 ) -> tuple[uuid.UUID, uuid.UUID]:
     """L'équipe, ses membres et son canal « Général ». Renvoie le canal, puis l'équipe."""
-    _room(db, me, at, Team, policy.TEAMS_CREATED)
+    _room(db, me, at, Team, current(request, db).messaging_teams_created)
     team = Team(
         kind="shared",
         name=data.name,
@@ -657,7 +658,7 @@ def create_channel(
         me,
         at,
         Conversation,
-        policy.CHANNELS_CREATED,
+        current(request, db).messaging_channels_created,
         Conversation.team_id.is_not(None),
         ~Conversation.general,
     )

@@ -6,6 +6,7 @@ import { savePreferences, type ReadingPreferences } from './api'
 // (porteur, 23/12/2026). Un choix s'applique tout de suite, puis part au serveur.
 
 let current: ReadingPreferences = {
+  show_typing: true,
   enter_sends: true,
   density: 'airy',
   opening: 'last_read',

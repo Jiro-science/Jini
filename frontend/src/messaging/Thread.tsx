@@ -1,4 +1,5 @@
 import { usePreferences } from './prefs'
+import { formatMoment } from '../format'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ApiError } from '../api'
@@ -11,6 +12,8 @@ import {
   deleteMessage,
   editMessage,
   fetchDetail,
+  fetchReaders,
+  fetchReceipts,
   fetchMessages,
   forwardMessage,
   markRead,
@@ -28,8 +31,10 @@ import {
   type Detail,
   type Line,
   type Message,
+  type MessageReader,
   type Overview,
   type Priority,
+  type Receipts,
   type ReactionCode,
 } from './api'
 import AddPeople from './AddPeople'
@@ -40,7 +45,7 @@ import Files from './Files'
 import { Budget, DepartmentVault, ToValidate } from './Tabs'
 import When from './When'
 import { useLive, useReread } from './live'
-import MessageItem from './MessageItem'
+import MessageItem, { type Tick } from './MessageItem'
 import { statusOf } from './names'
 import SendTo from './SendTo'
 import SharedHistory from './SharedHistory'
@@ -138,7 +143,7 @@ export default function Thread({
   const [reply, setReply] = useState<Message | null>(null)
   const [editing, setEditing] = useState<Message | null>(null)
   const [acting, setActing] = useState<Message | null>(null)
-  const [step, setStep] = useState<'menu' | 'delete' | 'report'>('menu')
+  const [step, setStep] = useState<'menu' | 'delete' | 'report' | 'readers'>('menu')
   const [forwarding, setForwarding] = useState<Message | null>(null)
   const [panel, setPanel] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -146,7 +151,7 @@ export default function Thread({
   const [joining, setJoining] = useState<'poll' | 'banner' | 'vault' | null>(null)
   const [reminding, setReminding] = useState<Message | null>(null)
   const [view, setView] = useState<View>('talk')
-  const { opening } = usePreferences()
+  const { opening, show_typing: showTyping } = usePreferences()
   const scroller = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
@@ -275,6 +280,16 @@ export default function Thread({
     })
   }
 
+  // Les coches de mes messages. Seulement s'il en reste une à changer : dans un grand canal, les
+  // nouveautés des autres ne font rien relire.
+  const [ticks, setTicks] = useState<Receipts>({ arrived: 0, read: 0 })
+  const keepTicks = useReread(() => fetchReceipts(line.id).then(setTicks))
+  const mine = messages?.findLast((m) => m.author_id === me && !m.deleted)?.seq ?? 0
+  const pending = mine > ticks.read
+  useEffect(() => {
+    if (mine) keepTicks()
+  }, [keepTicks, mine])
+
   const keepUp = useReread(catchUp)
   const keepDetail = useReread(() => fetchDetail(line.id, true).then(setDetail))
 
@@ -282,14 +297,18 @@ export default function Thread({
     if (event.kind === 'resync') {
       keepUp()
       keepDetail()
+      if (pending) keepTicks()
       return
     }
+    // Quelqu'un arrive : mes messages lui parviennent.
+    if (event.kind === 'presence' && mine > ticks.arrived) keepTicks()
     if (event.conversation !== line.id) return
     if (event.kind === 'message') keepUp()
     else if (event.kind === 'changed' && event.message) {
       reread(event.message).catch(() => undefined)
       keepDetail()
-    } else if (event.kind === 'read' || event.kind === 'conversation') keepDetail()
+    } else if (event.kind === 'read') keepTicks()
+    else if (event.kind === 'conversation') keepDetail()
   })
 
   async function page(where: 'before' | 'after') {
@@ -408,11 +427,8 @@ export default function Thread({
       : []),
   ]
 
-  /** Qui a lu ce message, d'après les accusés partagés ; un canal n'en montre pas. */
-  const seenBy = (message: Message) =>
-    posts || !detail
-      ? null
-      : detail.read_until.filter((r) => r.seq >= message.seq).map((r) => r.person_id)
+  const tickOf = (message: Message): Tick =>
+    message.seq <= ticks.read ? 'read' : message.seq <= ticks.arrived ? 'arrived' : 'sent'
 
   /** Les messages, chaque jour sous son titre. */
   const timeline = () =>
@@ -444,7 +460,7 @@ export default function Thread({
           me={me}
           first={first}
           named={line.kind !== 'direct'}
-          seen={message.author_id === me ? seenBy(message) : null}
+          tick={message.author_id === me ? tickOf(message) : null}
           fresh={new Date(message.at).getTime() > openedAt}
           nameOf={nameOf}
           canAct={canWrite}
@@ -656,9 +672,6 @@ export default function Thread({
               </button>
             )}
             <ol ref={list}>{timeline()}</ol>
-            {messages && !more.newer && line.kind === 'group' && (
-              <Receipt messages={messages} detail={detail} me={me} nameOf={nameOf} />
-            )}
             {more.newer && (
               <div className="thread-newer">
                 <button type="button" onClick={() => void page('after')}>
@@ -675,8 +688,8 @@ export default function Thread({
             {typing.length > 0 && <TypingDots />}
             {typing.length > 0 &&
               (typing.length === 1
-                ? `${nameOf(typing[0] ?? '')} est en train d'écrire`
-                : `${typing.length} personnes sont en train d'écrire`)}
+                ? `${nameOf(typing[0] ?? '')} écrit…`
+                : `${typing.length} personnes écrivent…`)}
           </p>
           {notice && (
             <p className="notice info" role="status">
@@ -721,9 +734,8 @@ export default function Thread({
                   ...(detail.can_banner ? (['banner'] as const) : []),
                 ]}
                 onJoin={setJoining}
-                // Dans un canal, toute l'équipe serait prévenue pour rien.
                 onTyping={() => {
-                  if (!posts) void sayTyping(line.id).catch(() => undefined)
+                  if (showTyping) void sayTyping(line.id).catch(() => undefined)
                 }}
               />
             ) : (
@@ -877,6 +889,14 @@ export default function Thread({
               )}
               {acting.author_id === me ? (
                 <>
+                  {!acting.banner && (
+                    <MenuButton
+                      icon="seen"
+                      label="Vu par"
+                      testId="message-readers"
+                      onClick={() => setStep('readers')}
+                    />
+                  )}
                   {canWrite && !acting.forwarded_author && !acting.poll && (
                     <MenuButton
                       icon="signatures"
@@ -889,12 +909,14 @@ export default function Thread({
                       }}
                     />
                   )}
-                  <MenuButton
-                    icon="close"
-                    label="Supprimer"
-                    testId="message-delete"
-                    onClick={() => setStep('delete')}
-                  />
+                  {detail?.can_delete && (
+                    <MenuButton
+                      icon="close"
+                      label="Supprimer"
+                      testId="message-delete"
+                      onClick={() => setStep('delete')}
+                    />
+                  )}
                 </>
               ) : (
                 <MenuButton
@@ -905,6 +927,9 @@ export default function Thread({
                 />
               )}
             </div>
+          )}
+          {step === 'readers' && (
+            <Readers message={acting} nameOf={nameOf} onBack={() => setStep('menu')} />
           )}
           {step === 'delete' && (
             <div className="form">
@@ -1083,25 +1108,46 @@ function MenuButton({
   )
 }
 
-/** « Vu par », sous le dernier message d'un groupe, s'il est de moi. */
-function Receipt({
-  messages,
-  detail,
-  me,
+/** « Vu par », dans le menu de mon message : qui, et quand. */
+function Readers({
+  message,
   nameOf,
+  onBack,
 }: {
-  messages: Message[]
-  detail: Detail | null
-  me: string
+  message: Message
   nameOf: (id: string) => string
+  onBack: () => void
 }) {
-  const last = messages.at(-1)
-  if (!detail || !last || last.author_id !== me || last.deleted) return null
-  const readers = detail.read_until.filter((r) => r.seq >= last.seq).map((r) => r.person_id)
-  if (readers.length === 0) return null
+  const [readers, setReaders] = useState<MessageReader[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    fetchReaders(message.id).then(setReaders, () => setFailed(true))
+  }, [message.id])
   return (
-    <p className="thread-seen" data-testid="seen">
-      Vu par {readers.map(nameOf).join(', ')}
-    </p>
+    <div className="form" data-testid="readers">
+      <h2>Vu par</h2>
+      {failed ? (
+        <p role="alert">Ce n'est pas passé. Réessayez dans un instant.</p>
+      ) : !readers ? (
+        <p className="discreet">Lecture…</p>
+      ) : readers.length === 0 ? (
+        <p className="discreet">Personne pour l'instant.</p>
+      ) : (
+        <ul className="readers">
+          {readers.map((r) => (
+            <li key={r.person_id} data-testid="reader">
+              <span>{nameOf(r.person_id)}</span>
+              {r.read_at && <time dateTime={r.read_at}>{formatMoment(r.read_at)}</time>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="discreet">Qui ne montre pas ses lectures n'apparaît pas ici.</p>
+      <div className="actions">
+        <button type="button" className="button secondary" onClick={onBack}>
+          Retour
+        </button>
+      </div>
+    </div>
   )
 }

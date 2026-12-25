@@ -379,6 +379,28 @@ class ConversationState(Base):
     unread: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
+class MessageRead(Base):
+    """Lecture d'une suite de messages, et quand (« Vu par », ADR-0063). L'heure s'efface après 30
+    jours. `shown` est faux pour ce qui a été lu pendant que la personne ne disait pas ses
+    lectures : compté dans les coches, jamais montré à son nom."""
+
+    __tablename__ = "message_reads"
+    __table_args__ = (
+        CheckConstraint("read_from < read_until", name="range"),
+        Index("ix_message_reads_reader", "conversation_id", "user_id", "read_until"),
+        Index("ix_message_reads_timed", "read_at", postgresql_where=text("read_at IS NOT NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(Conversation.id))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id))
+    # Messages d'un numéro plus grand que `read_from`, jusqu'à `read_until` compris.
+    read_from: Mapped[int] = mapped_column(BigInteger)
+    read_until: Mapped[int] = mapped_column(BigInteger)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shown: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
+
 class ThreadState(Base):
     """Jusqu'où une personne a lu un fil."""
 
@@ -502,6 +524,10 @@ class MessagingPreference(Base):
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(User.id), primary_key=True)
     read_receipts: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    show_typing: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Dernier message arrivé sur un de ses appareils : un numéro, jamais une heure (« En ligne »
+    # reste sans historique).
+    received_until: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     # Écrire et lire, à sa façon, sur tous ses appareils (porteur, 23/12/2026). « Entrée » ne vaut
     # qu'avec un vrai clavier : au téléphone, elle va toujours à la ligne.
     enter_sends: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))

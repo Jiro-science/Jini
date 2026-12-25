@@ -325,17 +325,41 @@ def test_f3_a_busy_stream_ends_with_its_session(
         application.state.messaging_hub.stop()
 
 
-def test_f4_without_receipts_the_stream_says_nothing(chat: Chat, team: Team, hub: Hub) -> None:
+def test_f4_without_receipts_the_stream_says_nothing(
+    chat: Chat, team: Team, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Une lecture ne s'annonce qu'aux auteurs de ce qui est lu, et jamais à qui a coupé « Vu »."""
     group = chat.group(team.employee, team.finance, team.president)
-    seq = chat.say(team.employee, group, "Bonjour")["seq"]
+    told: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        service, "announce_to", lambda _db, kind, person, **_: told.append((kind, str(person)))
+    )
+
+    def read(sub: str) -> None:
+        seq = chat.say(team.employee, group, "Bonjour")["seq"]
+        chat.post(sub, f"/conversations/{group}/read", {"seq": seq})
+
+    read(team.finance)
+    assert told == [("read", chat.id(team.employee))]
     chat.post(team.employee, "/preferences", {"read_receipts": False})
+    read(team.finance)
+    chat.post(team.employee, "/preferences", {"read_receipts": True})
+    chat.post(team.finance, "/preferences", {"read_receipts": False})
+    read(team.finance)
+    assert len(told) == 1
+
+
+def test_who_hides_their_typing_does_not_see_others(chat: Chat, team: Team, hub: Hub) -> None:
+    group = chat.group(team.employee, team.finance, team.president)
+    chat.post(team.employee, "/preferences", {"show_typing": False})
 
     async def scenario() -> None:
         loop = asyncio.get_running_loop()
         without = hub.open(uuid.UUID(chat.id(team.employee)), loop)
-        with_receipts = hub.open(uuid.UUID(chat.id(team.president)), loop)
-        assert without and with_receipts
-        payload = f'{{"kind": "read", "conversation": "{group}", "by": "{chat.id(team.finance)}"}}'
+        showing = hub.open(uuid.UUID(chat.id(team.president)), loop)
+        assert without and showing
+        by = chat.id(team.finance)
+        payload = f'{{"kind": "typing", "conversation": "{group}", "by": "{by}"}}'
         await asyncio.to_thread(hub.deliver, payload)
         await asyncio.sleep(0.2)
 
@@ -343,12 +367,14 @@ def test_f4_without_receipts_the_stream_says_nothing(chat: Chat, team: Team, hub
             events = []
             while not stream.events.empty():
                 events.append(stream.events.get_nowait())
-            return any('"read"' in e for e in events)
+            return any('"typing"' in e for e in events)
 
-        assert heard(with_receipts) and not heard(without)
+        assert heard(showing) and not heard(without)
 
-    assert seq > 0
-    asyncio.run(scenario())
+    try:
+        asyncio.run(scenario())
+    finally:
+        hub.stop()
 
 
 def test_f5_a_message_being_sent_stays_before_an_arrival(

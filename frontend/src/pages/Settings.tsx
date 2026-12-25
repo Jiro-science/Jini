@@ -439,6 +439,10 @@ const UNITS: Record<string, string | undefined> = {
   megabytes: 'Mo',
   count: 'essais',
 }
+const COUNTED: Record<string, string | undefined> = {
+  messaging_teams_created: 'équipes',
+  messaging_channels_created: 'canaux',
+}
 
 /** Quelques valeurs rondes autour de la valeur d'origine, dans les bornes permises. */
 function suggestions(setting: SettingItem): string[] {
@@ -582,7 +586,7 @@ function Change({
             label="Nouvelle valeur"
             name="value"
             integer
-            unit={kind === 'xaf' ? undefined : UNITS[kind]}
+            unit={kind === 'xaf' ? undefined : (COUNTED[setting.key] ?? UNITS[kind])}
             value={value}
             onChange={setValue}
           />

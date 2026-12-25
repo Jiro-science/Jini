@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     files_s3_access_key_id: str | None = None
     files_s3_secret_access_key: SecretStr | None = None
     file_max_mb: int = Field(default=20, ge=1, le=100)
+    # Équipes et canaux créés par personne en 30 jours, fermés compris (porteur, 25/12/2026).
+    messaging_teams_created: int = Field(default=20, ge=1, le=200)
+    messaging_channels_created: int = Field(default=100, ge=1, le=1000)
     file_link_seconds: int = Field(default=60, ge=10, le=600)
 
     # Délai d'opposition des fondateurs sur un mouvement de capital validé (SPEC §5.2, D29 :

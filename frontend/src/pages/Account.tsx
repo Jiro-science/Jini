@@ -144,7 +144,7 @@ export default function Account() {
             </div>
             <section className="panel account-leave">
               <div>
-                <h2>Quitter Jini</h2>
+                <h2>Déconnexion</h2>
                 <p>
                   Sans action de votre part, la session se ferme le{' '}
                   {formatDate(state.account.session_expires_at)}.
@@ -210,7 +210,7 @@ function Profile({ account, onChanged }: { account: AccountData; onChanged: () =
   )
 }
 
-// Ajout d'une passkey (ADR-0014, ADR-0023). Un rôle sensible en exige deux, sur deux appareils :
+// Ajout d'une passkey (ADR-0014, ADR-0023). Une suffit, plusieurs sont possibles (ADR-0050) :
 // ses accès restent en attente d'ici là. Aux autres comptes, Jini recommande une passkey, puis
 // une seconde en secours : sans elle, perdre son appareil impose un déblocage confirmé par deux
 // personnes (codes de secours reportés, #75). L'enregistrement se fait chez Zitadel, dans un

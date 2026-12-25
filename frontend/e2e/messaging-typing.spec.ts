@@ -1,5 +1,5 @@
 // « Est en train d'écrire » (SPEC §6.L), API et événements simulés : visible dans la discussion et
-// dans la liste, à deux ou en groupe, jamais envoyé depuis un canal. Le serveur : test_messaging_*.
+// dans la liste, à deux, en groupe ou dans un canal. Le serveur : test_messaging_*.
 import { expect, test, type Page } from '@playwright/test'
 
 import { ACCOUNT, ME, message, OTHER, OVERVIEW, signIn, TEAM } from './messaging.ts'
@@ -63,6 +63,7 @@ async function open(page: Page, id: string, onRead?: () => Promise<void>) {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/typing')) told.push(path)
     if (path.endsWith('/read')) await onRead?.()
+    if (path.endsWith('/receipts')) return route.fulfill({ json: { arrived: 0, read: 0 } })
     if (path.endsWith('/messages'))
       return route.fulfill({
         json: {
@@ -76,6 +77,7 @@ async function open(page: Page, id: string, onRead?: () => Promise<void>) {
       json: {
         participants: [ME, OTHER],
         can_write: true,
+        can_delete: true,
         why_not: null,
         can_change: true,
         can_pin: true,
@@ -88,7 +90,6 @@ async function open(page: Page, id: string, onRead?: () => Promise<void>) {
         can_remove_banner: false,
         department_id: null,
         tabs: [],
-        read_until: [],
         shared: null,
       },
     })
@@ -135,20 +136,50 @@ test('typing replaces the preview in the list, for the right discussion', async 
   await expect(page.getByTestId('conversation-typing')).toHaveCount(1)
 })
 
-test('writing tells the discussion, never a channel', async ({ page }) => {
-  const told = await open(page, GROUP)
-  await page.getByTestId('message-field').first().pressSequentially('Oui')
-  await expect.poll(() => told.length).toBe(1)
-  const silent = await open(page, CHANNEL)
+test('writing is told in a group and in a channel, once every few seconds', async ({ page }) => {
+  for (const id of [GROUP, CHANNEL]) {
+    const told = await open(page, id)
+    await page.reload()
+    await page.getByTestId('message-field').first().pressSequentially('Oui')
+    await expect.poll(() => told.length).toBe(1)
+    expect(told[0]).toContain(id)
+  }
+})
+
+test('in a channel, one person writing is named, several are counted', async ({ page }) => {
+  await open(page, CHANNEL)
+  const third = '00000000-0000-4000-8000-0000000000e9'
+  await deliver(page, { kind: 'typing', conversation: CHANNEL, by: OTHER })
+  await expect(page.getByTestId('typing')).toHaveText('Marc Ndong écrit…')
+  await deliver(page, { kind: 'typing', conversation: CHANNEL, by: third })
+  await expect(page.getByTestId('typing')).toHaveText('2 personnes écrivent…')
+})
+
+test('ticks follow the readings told by the server, without reloading', async ({ page }) => {
+  let read = 0
+  await open(page, CHANNEL)
+  await page.route('**/api/messaging/conversations/*/messages**', (route) =>
+    route.fulfill({
+      json: {
+        messages: [message('m-9', 9, 'De moi', { author_id: ME })],
+        has_older: false,
+        has_newer: false,
+      },
+    }),
+  )
+  await page.route('**/api/messaging/conversations/*/receipts', (route) =>
+    route.fulfill({ json: { arrived: 9, read } }),
+  )
   await page.reload()
-  await page.getByTestId('message-field').first().pressSequentially('Oui')
-  await page.waitForTimeout(500)
-  expect(silent).toEqual([])
-  expect(told).toHaveLength(1)
+  const tick = page.getByTestId('message-seen')
+  await expect(tick).toHaveAttribute('data-tick', 'arrived')
+  read = 9
+  await deliver(page, { kind: 'read', conversation: CHANNEL })
+  await expect(tick).toHaveAttribute('data-tick', 'read')
 })
 
 test('reading an open channel lowers the count in the menu', async ({ page }) => {
-  // Un canal ne dit à personne qui l'a lu : la page doit relire le nombre d'elle-même.
+  // Une lecture ne s'annonce qu'aux auteurs : la page doit relire le nombre d'elle-même.
   let waiting = 1
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))

@@ -49,10 +49,8 @@ NAMES_SHOWN = 3
 REACTIONS = ("like", "heart", "laugh", "surprise", "sad", "thanks", "done", "seen")
 
 
-# Créations par personne sur 30 jours, fermées comprises.
+# Créations par personne sur 30 jours, fermées comprises ; leur nombre est un réglage technique.
 CREATION_WINDOW = timedelta(days=30)
-TEAMS_CREATED = 20
-CHANNELS_CREATED = 100
 
 
 @dataclass(frozen=True)
@@ -245,6 +243,18 @@ def may_write(
         return block("Cette équipe est fermée : elle se lit seulement")
     if conversation.closed:
         return block("Ce canal est fermé : il se lit seulement")
+    return allow()
+
+
+def may_delete(conversation: Conversation) -> PolicyDecision:
+    """Fermé, un canal reste tel qu'il est : rien ne s'y modifie ni ne s'y supprime (RG-59).
+    Ailleurs, chacun supprime son message, même à qui il ne peut plus écrire."""
+    if conversation.team is not None and not conversation.team.active:
+        return block("Ce pôle est fermé : ses messages ne se suppriment plus")
+    if conversation.team is not None and conversation.team.closed:
+        return block("Cette équipe est fermée : ses messages ne se suppriment plus")
+    if conversation.closed:
+        return block("Ce canal est fermé : ses messages ne se suppriment plus")
     return allow()
 
 

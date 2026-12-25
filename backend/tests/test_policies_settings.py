@@ -19,6 +19,8 @@ from jini.policies.settings import CATALOG, consistent, normalize, typed
         ("commitment_lead_days", "0", None),
         ("commitment_lead_days", "91", None),
         ("file_max_mb", "101", None),
+        ("messaging_teams_created", "0", None),
+        ("messaging_channels_created", "1 000", "1000"),
         ("loan_interest_needs_president", "1", "1"),
         ("loan_interest_needs_president", "2", None),
         ("session_max_hours", "48", None),  # hors catalogue : reste dans la configuration
