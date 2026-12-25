@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 from jini.bootstrap.status import confirmed_runs
 from jini.capital.holdings import effective_shares_of
 from jini.config import Settings
+from jini.db import reading
 from jini.db.session import db_session
 from jini.identity.models import CapacityAssignment, FunctionAssignment, RoleRightChange
 from jini.identity.passkeys import REQUIRED_PASSKEYS
@@ -376,11 +377,14 @@ def role_rights(db: Session) -> tuple[tuple[str, frozenset[str], frozenset[str]]
     """Changements de droits en vigueur, nets par rôle (`policies.role_rights`)."""
     from jini.policies import role_rights as policy  # import tardif : la règle lit ce module
 
-    changes = [
-        policy.RightChange(r.role, r.permission, r.granted)
-        for r in db.scalars(select(RoleRightChange).order_by(RoleRightChange.seq))
-    ]
-    return tuple((role, a, d) for role, (a, d) in sorted(policy.net(changes).items()))
+    def load() -> tuple[tuple[str, frozenset[str], frozenset[str]], ...]:
+        changes = [
+            policy.RightChange(r.role, r.permission, r.granted)
+            for r in db.scalars(select(RoleRightChange).order_by(RoleRightChange.seq))
+        ]
+        return tuple((role, a, d) for role, (a, d) in sorted(policy.net(changes).items()))
+
+    return reading.once(db, "role_rights", load)
 
 
 def roles_of(db: Session, user_id: uuid.UUID, at: datetime) -> Roles:
@@ -395,6 +399,13 @@ def roles_of_many(
 
     Une fonction ou qualité créée par l'initialisation ne compte qu'une fois l'initialisation
     confirmée par le Président et un fondateur (ADR-0022)."""
+    asked = frozenset(user_ids)
+    return dict(reading.once(db, ("roles", asked), lambda: _roles_of_many(db, asked, at), at))
+
+
+def _roles_of_many(
+    db: Session, user_ids: Collection[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, Roles]:
     functions = db.execute(
         select(
             FunctionAssignment.user_id,

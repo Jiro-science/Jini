@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
 from jini.config import Settings
+from jini.db import reading
 from jini.db.session import engine_for
 from jini.files.routes import _store, clean_name, read_upload, upload_rate_limit
 from jini.files.types import MEDIA_TYPES, FileKind, detect
@@ -512,13 +513,17 @@ def _excerpt(text: str | None) -> str | None:
     return line if len(line) <= EXCERPT else line[: EXCERPT - 1] + "…"
 
 
+def _preference(db: Session, user_id: uuid.UUID) -> MessagingPreference | None:
+    return reading.once(db, ("preference", user_id), lambda: db.get(MessagingPreference, user_id))
+
+
 def _receipts_on(db: Session, user_id: uuid.UUID) -> bool:
-    found = db.get(MessagingPreference, user_id)
+    found = _preference(db, user_id)
     return found is None or found.read_receipts
 
 
 def _preferences(db: Session, user_id: uuid.UUID) -> PreferencesOut:
-    found = db.get(MessagingPreference, user_id)
+    found = _preference(db, user_id)
     if found is None:
         return PreferencesOut()
     return PreferencesOut.model_validate(found, from_attributes=True)
