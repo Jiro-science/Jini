@@ -50,10 +50,13 @@ test('a sensitive role is asked for a second passkey, then gets its rights', asy
   const notice = page.getByTestId('second-passkey-required')
   await expect(notice).toBeVisible()
   // Lien vers l'API (redirection côté serveur), dans un nouvel onglet.
+  await page.getByTestId('add-device-button').click()
+  await page.getByTestId('device-phone').click()
   const link = page.getByTestId('passkey-setup-link')
   await expect(link).toHaveAttribute('href', '/api/me/passkeys/setup')
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(page.getByTestId('nav-menu-departments')).toHaveCount(0)
+  await page.getByTestId('dialog-close').click()
 
   await page.getByTestId('passkey-refresh').click()
 
@@ -96,11 +99,13 @@ test('an account with one passkey is advised to add a backup one', async ({ page
   await page.goto('/account')
 
   await expect(page.getByTestId('backup-passkey-recommended')).toBeVisible()
-  await expect(page.getByTestId('passkey-setup-link')).toBeVisible()
+  await expect(page.getByTestId('add-device-button')).toBeVisible()
   await expect(page.getByTestId('second-passkey-required')).toHaveCount(0)
 })
 
-test('nothing is shown once the passkeys are there', async ({ page }) => {
+test('no more advice once the passkeys are there, but another device can be added', async ({
+  page,
+}) => {
   await mockAccount(page, account({ passkey_count: 2, second_passkey_required: false }))
 
   await page.goto('/account')
@@ -109,6 +114,52 @@ test('nothing is shown once the passkeys are there', async ({ page }) => {
   await expect(page.getByTestId('passkey-recommended')).toHaveCount(0)
   await expect(page.getByTestId('backup-passkey-recommended')).toHaveCount(0)
   await expect(page.getByTestId('second-passkey-required')).toHaveCount(0)
+  await page.getByTestId('add-device-button').click()
+  await page.getByTestId('device-this').click()
+  await expect(page.getByTestId('passkey-setup-link')).toBeVisible()
+})
+
+test('another computer is opened by the phone: nothing to register', async ({ page }) => {
+  await mockAccount(page, account({ passkey_count: 2, second_passkey_required: false }))
+  await page.goto('/account')
+  await page.getByTestId('add-device-button').click()
+  await page.getByTestId('device-computer').click()
+  await expect(page.getByTestId('device-steps')).toBeVisible()
+  await expect(page.getByTestId('passkey-setup-link')).toHaveCount(0)
+  await page.getByTestId('device-back').click()
+  await expect(page.getByTestId('device-phone')).toBeVisible()
+})
+
+test('back on the tab after adding a third device, Jini counts it and says so', async ({
+  page,
+}) => {
+  await mockAccount(page, account({ passkey_count: 2, second_passkey_required: false }))
+  let refreshed = 0
+  await page.route('**/api/me/passkeys/refresh', (route) => {
+    refreshed += 1
+    return json(route, 200, account({ passkey_count: 3, second_passkey_required: false }))
+  })
+  await page.route('**/api/me/passkeys/setup', (route) => route.fulfill({ body: 'Zitadel' }))
+  await page.goto('/account')
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  // Personne n'est parti ajouter un appareil : rien à relever.
+  await comeBack()
+  await page.getByTestId('add-device-button').click()
+  await page.getByTestId('device-phone').click()
+  expect(refreshed).toBe(0)
+  const opened = page.waitForEvent('popup')
+  await page.getByTestId('passkey-setup-link').click()
+  await (await opened).close()
+  await comeBack()
+  await expect(page.getByTestId('device-added')).toBeVisible()
+  await expect(page.getByTestId('add-device')).toHaveCount(0)
+})
+
+test('the sign-in page helps with a new device', async ({ page }) => {
+  await page.route('**/api/me', (route) => json(route, 401, { detail: 'x' }))
+  await page.goto('/sign-in')
+  await page.getByTestId('new-device').locator('summary').click()
+  await expect(page.getByTestId('new-device').locator('dl')).toBeVisible()
 })
 
 test('back from Zitadel after adding a passkey, Jini counts it by itself', async ({ page }) => {

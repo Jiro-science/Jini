@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react'
 import {
   fetchAccount,
   NotSignedInError,
-  PASSKEY_SETUP_URL,
   refreshPasskeys,
   signOut,
   type Account as AccountData,
 } from '../api'
+import AddDevice from '../components/AddDevice'
 import Avatar from '../components/Avatar'
 import PhotoForm from '../components/PhotoForm'
 import PayoutMethod from '../components/PayoutMethod'
@@ -78,7 +78,7 @@ export default function Account() {
             </div>
           )}
           {!state.account.passkey_required && state.account.second_passkey_required && (
-            <PasskeySetup
+            <Devices
               account={state.account}
               onRefreshed={(account) => setState({ type: 'signed-in', account })}
             />
@@ -103,7 +103,7 @@ export default function Account() {
               <h2>Connexion et sécurité</h2>
               <dl className="account-rows">
                 <div>
-                  <dt>Passkeys</dt>
+                  <dt>Passkeys (vos appareils)</dt>
                   <dd>{passkeys(state.account.passkey_count)}</dd>
                 </div>
                 <div>
@@ -120,7 +120,7 @@ export default function Account() {
                 </div>
               </dl>
               {!state.account.passkey_required && !state.account.second_passkey_required && (
-                <PasskeySetup
+                <Devices
                   account={state.account}
                   onRefreshed={(account) => setState({ type: 'signed-in', account })}
                 />
@@ -210,11 +210,10 @@ function Profile({ account, onChanged }: { account: AccountData; onChanged: () =
   )
 }
 
-// Ajout d'une passkey (ADR-0014, ADR-0023). Une suffit, plusieurs sont possibles (ADR-0050) :
-// ses accès restent en attente d'ici là. Aux autres comptes, Jini recommande une passkey, puis
-// une seconde en secours : sans elle, perdre son appareil impose un déblocage confirmé par deux
-// personnes (codes de secours reportés, #75). L'enregistrement se fait chez Zitadel, dans un
-// nouvel onglet ; la personne revient ensuite ici et demande à Jini de relever ses passkeys.
+// Mes appareils de confiance (ADR-0065) : une passkey par appareil, ou une passkey que Google ou
+// Apple partage entre les siens. Une suffit (ADR-0050) ; Jini recommande la première, puis une
+// seconde en secours : sans elle, perdre son appareil impose un déblocage (ADR-0052).
+// L'enregistrement se fait chez Zitadel, dans un nouvel onglet ; au retour, Jini relève le nombre.
 type Advice = 'required' | 'first' | 'backup'
 
 function adviceFor(account: AccountData): Advice | null {
@@ -230,11 +229,20 @@ const ADVICE_TEST_IDS: Record<Advice, string> = {
   backup: 'backup-passkey-recommended',
 }
 
+const ADVICE: Record<Advice, string> = {
+  required:
+    "Votre fonction exige une passkey, et Jini n'a pas encore pu la compter. Vos accès s'ouvriront dès qu'elle sera relevée.",
+  first:
+    "Ajoutez votre téléphone : vous vous connecterez d'un seul geste (empreinte, visage ou code), sans mot de passe ni code à recopier.",
+  backup:
+    'Ajoutez un second appareil, votre téléphone par exemple : vous ouvrirez Jini sur les deux, et la perte du premier ne vous bloquera pas.',
+}
+
 function passkeyJustAdded(): boolean {
   return new URLSearchParams(window.location.search).get('passkey') === 'added'
 }
 
-function PasskeySetup({
+function Devices({
   account,
   onRefreshed,
 }: {
@@ -242,23 +250,27 @@ function PasskeySetup({
   onRefreshed: (account: AccountData) => void
 }) {
   const advice = adviceFor(account)
-  // Retour de Zitadel après l'ajout : la vérification part d'emblée, sans état changé dans l'effet.
-  const [checking, setChecking] = useState(() => advice !== null && passkeyJustAdded())
+  const [adding, setAdding] = useState(false)
+  // Partie chez Zitadel : à son retour sur cet onglet, Jini relève ses passkeys tout seul.
+  const [left, setLeft] = useState(false)
+  const [checking, setChecking] = useState(passkeyJustAdded)
   const [failed, setFailed] = useState(false)
+  const [added, setAdded] = useState(false)
 
-  function check() {
-    setChecking(true)
-    setFailed(false)
-    void refresh()
-  }
+  const waiting = advice === 'required' || left
 
   async function refresh() {
     try {
       const refreshed = await refreshPasskeys()
       // Des accès viennent de s'ouvrir : le menu se relit avec eux.
       if (account.second_passkey_required && !refreshed.second_passkey_required)
-        window.location.reload()
-      else onRefreshed(refreshed)
+        return window.location.reload()
+      if ((refreshed.passkey_count ?? 0) > (account.passkey_count ?? 0)) {
+        setAdded(true)
+        setLeft(false)
+        setAdding(false)
+      }
+      onRefreshed(refreshed)
     } catch {
       setFailed(true)
     } finally {
@@ -266,79 +278,69 @@ function PasskeySetup({
     }
   }
 
-  // Retour depuis Zitadel après l'ajout (« Continuer » mène à /account?passkey=added), ou
-  // retour sur cet onglet après l'avoir fait dans un autre : Jini relève les passkeys tout seul.
-  const waiting = advice !== null
+  function check() {
+    setChecking(true)
+    setFailed(false)
+    void refresh()
+  }
+
+  // « Continuer » chez Zitadel mène à /account?passkey=added.
+  useEffect(() => {
+    if (!passkeyJustAdded()) return
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+    void refresh()
+    // Une seule fois, à l'arrivée.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     if (!waiting) return
-    if (passkeyJustAdded()) {
-      window.history.replaceState(null, '', window.location.pathname)
-      void refresh()
-    }
     const back = () => {
-      if (document.visibilityState === 'visible') void check()
+      if (document.visibilityState === 'visible') check()
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
-    // `check` change à chaque rendu ; seul le besoin d'une passkey compte ici.
+    // `check` change à chaque rendu ; seule l'attente compte ici.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting])
 
-  if (advice === null) return null
-
   return (
     <div
-      className="notice"
-      role={advice === 'required' ? 'alert' : 'status'}
-      data-testid={ADVICE_TEST_IDS[advice]}
+      className={advice ? 'notice' : undefined}
+      role={advice === 'required' ? 'alert' : undefined}
+      data-testid={advice ? ADVICE_TEST_IDS[advice] : undefined}
     >
-      {advice === 'required' && (
-        <p>
-          Votre fonction exige une passkey. Jini n'a pas encore pu la compter : vos accès
-          s'ouvriront dès qu'elle sera relevée. Après l'avoir ajoutée, choisissez « C'est fait :
-          vérifier ».
+      {added && (
+        <p role="status" data-testid="device-added">
+          Appareil ajouté. Vous pouvez maintenant l'utiliser pour ouvrir Jini.
         </p>
       )}
-      {advice === 'first' && (
-        <p>
-          Ajoutez une passkey : vous vous connecterez d'un seul geste (empreinte, visage ou code de
-          l'appareil), sans mot de passe ni code à recopier.
-        </p>
-      )}
-      {advice === 'backup' && (
-        <p>
-          Vous pouvez ajouter une passkey sur un autre appareil : si vous perdez le premier, vous
-          pourrez encore vous connecter.
-        </p>
-      )}
-      <p>
-        {advice === 'first' &&
-          "Préférez la passkey de votre téléphone : si l'ordinateur affiche un QR code, scannez-le avec votre téléphone. "}
-        N'enregistrez pas de passkey sur un ordinateur partagé.
-      </p>
-      <a
-        className="button"
-        href={PASSKEY_SETUP_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-testid="passkey-setup-link"
-      >
-        Ajouter une passkey
-      </a>{' '}
+      {advice && <p>{ADVICE[advice]}</p>}
       <button
         type="button"
-        className="button secondary"
-        onClick={() => void check()}
-        disabled={checking}
-        data-testid="passkey-refresh"
+        className={advice ? 'button' : 'button secondary'}
+        onClick={() => setAdding(true)}
+        data-testid="add-device-button"
       >
-        C'est fait : vérifier
-      </button>
+        Ajouter un appareil
+      </button>{' '}
+      {waiting && (
+        <button
+          type="button"
+          className="button secondary"
+          onClick={check}
+          disabled={checking}
+          data-testid="passkey-refresh"
+        >
+          C'est fait : vérifier
+        </button>
+      )}
       {failed && (
         <p role="alert" data-testid="passkey-refresh-error">
           Vérification impossible pour l'instant. Réessayez dans un instant.
         </p>
       )}
+      {adding && <AddDevice onLeave={() => setLeft(true)} onClose={() => setAdding(false)} />}
     </div>
   )
 }

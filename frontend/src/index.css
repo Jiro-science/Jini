@@ -883,6 +883,32 @@ small {
   width: 100%;
 }
 
+.new-device {
+  margin-top: 1.25rem;
+}
+
+.new-device summary {
+  min-height: 2.75rem;
+  color: var(--discret);
+  line-height: 2.75rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.new-device dl {
+  margin: 0;
+}
+
+.new-device dt {
+  margin-top: 0.6rem;
+  font-weight: 600;
+}
+
+.new-device dd {
+  margin: 0;
+  color: var(--discret);
+}
+
 .gate-body {
   margin-top: 1.25rem;
 }
@@ -3061,6 +3087,38 @@ figure.charts {
 .photo-pick:focus-within {
   outline: 3px solid var(--primaire);
   outline-offset: 2px;
+}
+
+.devices {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.devices .device:not(.button, .nav-link) {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--ligne);
+  background: var(--surface);
+  color: var(--texte);
+  text-align: left;
+}
+
+.devices .device:not(.button, .nav-link):hover {
+  border-color: var(--primaire);
+}
+
+.device strong,
+.device small {
+  display: block;
+}
+
+.device small {
+  color: var(--discret);
+  font-weight: 400;
 }
 
 .account-rows {
