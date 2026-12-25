@@ -39,6 +39,9 @@ employés ne peuvent pas avancer l'argent de l'entreprise.
 - L'expiration ne tombe jamais avant la date souhaitée ; on prolonge dans la dernière semaine, ou
   après l'expiration.
 - La finance peut clôturer une avance alors qu'il manque de l'argent à l'employé, avec un pourquoi.
+- La finance voit dans « À faire pour moi » toute demande accordée qui attend son paiement : dès
+  l'accord, une semaine avant chaque versement d'un échéancier, jamais pour un remboursement (il
+  attend l'achat).
 - Un échéancier ne se combine ni avec un partage entre pôles, ni avec un abonnement.
 - « Poste budgété » du ticket : la phase d'un programme, seul poste que Jini connaisse aujourd'hui.
 - La trésorerie prévisionnelle, reportée (#168), comptera l'engagé quand elle existera.

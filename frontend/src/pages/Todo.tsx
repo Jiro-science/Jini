@@ -91,6 +91,13 @@ const LABELS: Record<
     icon: 'expenses',
     tone: 'attente',
   },
+  expense_request_pay: {
+    one: 'Une demande accordée est à payer',
+    many: (n) => `${n} demandes accordées sont à payer`,
+    action: 'Payer',
+    icon: 'expenses',
+    tone: 'info',
+  },
   expense_advance_justify: {
     one: 'Votre avance de frais est à justifier',
     many: (n) => `${n} avances de frais sont à justifier`,
@@ -196,6 +203,7 @@ const BY_DAY = new Set([
   'signature',
   'vault_reading',
   'expense_advance_pay',
+  'expense_request_pay',
   'expense_request_expiring',
 ])
 const AT_ONCE = 4

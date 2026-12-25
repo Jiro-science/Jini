@@ -78,6 +78,8 @@ export type RequestItem = {
   surplus_of_id: string | null
   shared_with: string[]
   commitment_id: string | null
+  /** Pour la finance : quand verser la suite. */
+  pay_by: string | null
   can_decide: boolean
   can_withdraw: boolean
   can_add: boolean
@@ -247,7 +249,7 @@ export function requestNeedsMe(r: RequestItem): boolean {
     r.can_decide ||
     r.can_return ||
     r.can_justify ||
-    (r.can_pay && (r.funding === 'advance' || Number(r.missing_xaf) > 0)) ||
+    (r.can_pay && (r.pay_by !== null || Number(r.missing_xaf) > 0)) ||
     (r.can_close && r.status === 'to_justify')
   )
 }

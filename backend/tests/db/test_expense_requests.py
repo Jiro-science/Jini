@@ -156,6 +156,11 @@ def test_a_company_paid_on_invoice_ends_in_the_assets(desk: Desk, app_engine: En
     assert payee["status"] == "to_verify"
     request = desk.granted(payee_id=payee["id"], durable=True)
     assert desk.see(request)["left_xaf"] == "100000"
+    # Sans rappel, une demande accordée resterait oubliée de la finance.
+    assert "expense_request_pay" in desk.tasks(desk.finance)
+    assert "expense_request_pay" not in desk.tasks(desk.employee) | desk.tasks(desk.head)
+    assert desk.see(request)["pay_by"] is not None
+    assert desk.see(request, desk.employee)["pay_by"] is None
     invoice = _upload(desk.office, desk.employee)
     added = desk.act(
         desk.employee,
@@ -166,6 +171,7 @@ def test_a_company_paid_on_invoice_ends_in_the_assets(desk: Desk, app_engine: En
         file_ids=[invoice],
     )
     assert added.status_code == 201, added.text
+    assert "expense_request_pay" not in desk.tasks(desk.finance)
     expense = added.json()["payments"][0]
     assert (expense["status"], added.json()["status"]) == ("to_pay", "paying")
     pay = {"paid_on": desk.day(0), "reference": "VIR-1", "means": "transfer"}

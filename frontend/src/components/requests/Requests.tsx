@@ -47,7 +47,14 @@ export default function Requests({
       key={r.id}
       testId="request"
       title={r.surplus_of_id ? `Surplus : ${r.description}` : r.description}
-      note={[r.author, r.payee?.name ?? r.beneficiary].filter(Boolean).join(' · ')}
+      note={[
+        r.author,
+        r.payee?.name ?? r.beneficiary,
+        // Deux demandes liées portent le même nom : le pôle les distingue.
+        r.shared_with.length > 0 && r.department,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
       dateLabel="Pour le"
       date={formatDay(r.wanted_on)}
       status={{ ...REQUEST_STATUS[r.status], testId: 'request-status' }}

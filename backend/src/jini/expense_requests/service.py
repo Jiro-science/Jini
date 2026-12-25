@@ -107,6 +107,10 @@ class State:
             ),
         )
 
+    def pay_by(self, today: date) -> date | None:
+        plan = [i.due_on for i in self.installments]
+        return policy.pay_by(self.policy, self.row.wanted_on, plan, today)
+
     @property
     def payers(self) -> frozenset[uuid.UUID]:
         return expense_policy.payers(self.decision, self.circuit)
