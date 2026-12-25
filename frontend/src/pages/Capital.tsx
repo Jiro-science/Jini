@@ -165,18 +165,19 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([
-      fetchCapital(controller.signal),
-      fetchAccount(controller.signal),
-      fetchCapitalReports(),
-    ])
-      .then(([view, account, reports]) =>
+    show(
+      () =>
+        Promise.all([
+          fetchCapital(controller.signal),
+          fetchAccount(controller.signal),
+          fetchCapitalReports(),
+        ]),
+      ([view, account, reports]) =>
         setState({ type: 'ready', view, permissions: account.permissions, reports }),
-      )
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState(unavailable(error))
-      })
+    ).catch((error: unknown) => {
+      if (controller.signal.aborted) return
+      setState(unavailable(error))
+    })
     return () => controller.abort()
   }, [])
 

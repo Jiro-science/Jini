@@ -1,4 +1,5 @@
 import { usePreferences } from './prefs'
+import { useSteady } from './steady'
 import { formatMoment } from '../format'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
@@ -14,6 +15,8 @@ import {
   fetchDetail,
   fetchReaders,
   fetchReceipts,
+  keepOpening,
+  knownOpening,
   fetchMessages,
   forwardMessage,
   markRead,
@@ -27,6 +30,7 @@ import {
   sayTyping,
   sendMessage,
   votePoll,
+  type Attachment,
   type Contact,
   type Detail,
   type Line,
@@ -58,6 +62,9 @@ import { BannerForm, BannerLine } from './Banner'
 import FromVault from './FromVault'
 import TypingDots from './TypingDots'
 
+/** Messages gardés pour rouvrir la conversation sans attendre : une page du serveur. */
+const PAGE = 50
+
 type View = 'talk' | 'documents' | 'pinned' | 'budget' | 'expenses'
 const VIEWS: Record<View, string> = {
   talk: 'Discussion',
@@ -71,6 +78,52 @@ function merge(before: Message[], more: Message[]): Message[] {
   const all = new Map(before.map((m) => [m.id, m]))
   for (const m of more) all.set(m.id, m)
   return [...all.values()].sort((a, b) => a.seq - b.seq)
+}
+
+/** Un message en train de partir, tel qu'il paraîtra. */
+function draftOf(
+  me: string,
+  body: string,
+  files: Attachment[],
+  priority: Priority,
+  cited: Message | null,
+): Message {
+  return {
+    id: `sending-${crypto.randomUUID()}`,
+    seq: Infinity,
+    author_id: me,
+    title: null,
+    body: body.trim() || null,
+    deleted: false,
+    edited: false,
+    pinned: false,
+    banner: false,
+    at: new Date().toISOString(),
+    reply_to: cited && { id: cited.id, author_id: cited.author_id, excerpt: cited.body },
+    // Une image pas encore rattachée ne se montre pas : son nom suffit.
+    attachments: files.map((f) => ({ ...f, image: false })),
+    reactions: [],
+    priority,
+    card: null,
+    forwarded_author: null,
+    saved: false,
+    poll: null,
+  }
+}
+
+function reacted(
+  reactions: Message['reactions'],
+  reaction: ReactionCode,
+  me: string,
+  active: boolean,
+): Message['reactions'] {
+  const others = reactions
+    .map((r) => (r.reaction === reaction ? { ...r, people: r.people.filter((p) => p !== me) } : r))
+    .filter((r) => r.people.length > 0)
+  if (!active) return others
+  return others.some((r) => r.reaction === reaction)
+    ? others.map((r) => (r.reaction === reaction ? { ...r, people: [...r.people, me] } : r))
+    : [...others, { reaction, people: [me] }]
 }
 
 function why(error: unknown): string {
@@ -110,6 +163,7 @@ export default function Thread({
   onOpen,
   onBack,
   onChanged,
+  onRead,
 }: {
   line: Line
   overview: Overview
@@ -128,17 +182,26 @@ export default function Thread({
   onOpen: (conversation: string) => void
   onBack: () => void
   onChanged: () => void
+  /** Lue : le nombre s'efface sans attendre le serveur. */
+  onRead: (conversation: string) => void
 }) {
   const me = overview.me
   const posts = line.kind === 'channel'
-  const [messages, setMessages] = useState<Message[] | null>(null)
+  const { opening, show_typing: showTyping } = usePreferences()
+  // Déjà en mémoire (`keepOpening`) : elle s'ouvre sans attendre le serveur.
+  const [known] = useState(() => (target ? {} : knownOpening(line.id)))
+  const [messages, setMessages] = useState<Message[] | null>(known.page?.messages ?? null)
+  // Partis, pas encore enregistrés : déjà visibles, à la fin.
+  const [sending, setSending] = useState<Message[]>([])
   // Change quand il faut se placer sur un message déjà chargé.
   const [moved, setMoved] = useState(0)
-  const [more, setMore] = useState({ older: false, newer: false })
-  const [detail, setDetail] = useState<Detail | null>(null)
+  const [more, setMore] = useState({ older: known.page?.has_older ?? false, newer: false })
+  const [detail, setDetail] = useState<Detail | null>(known.detail ?? null)
   const [failure, setFailure] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [divider, setDivider] = useState<string | null>(null)
+  const [divider, setDivider] = useState(() =>
+    known.page ? firstUnread(known.page.messages, line.unread, me) : null,
+  )
   const [highlight, setHighlight] = useState<string | null>(null)
   const [reply, setReply] = useState<Message | null>(null)
   const [editing, setEditing] = useState<Message | null>(null)
@@ -151,16 +214,27 @@ export default function Thread({
   const [joining, setJoining] = useState<'poll' | 'banner' | 'vault' | null>(null)
   const [reminding, setReminding] = useState<Message | null>(null)
   const [view, setView] = useState<View>('talk')
-  const { opening, show_typing: showTyping } = usePreferences()
   const scroller = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   // Où se placer après l'affichage : en bas, sur un message, ou garder la place.
   const place = useRef<
     { kind: 'bottom' } | { kind: 'message'; id: string } | { kind: 'keep'; height: number } | null
-  >(null)
+  >(
+    known.page
+      ? divider && opening === 'last_read'
+        ? { kind: 'message', id: divider }
+        : { kind: 'bottom' }
+      : null,
+  )
   const nearBottom = useRef(true)
   const unreadAtOpening = useRef(line.unread)
+  const shownFirst = useRef(known.page?.messages ?? null)
   const loading = useRef(false)
+  // Envois en cours : leur nombre, leur ordre.
+  const leaving = useRef(0)
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  // La bulle qui montrait déjà un message pendant son envoi reste la même une fois enregistré.
+  const [drawnAs, setDrawnAs] = useState<ReadonlyMap<string, string>>(new Map())
   // Arrivé pendant qu'on lit : il glisse en place. Le reste s'affiche sans mouvement.
   const [openedAt] = useState(Date.now)
 
@@ -173,7 +247,10 @@ export default function Thread({
   const loadDetail = useCallback(
     (passive = false) =>
       fetchDetail(line.id, passive)
-        .then(setDetail)
+        .then((found) => {
+          setDetail(found)
+          keepOpening(line.id, { detail: found })
+        })
         .catch(() => undefined),
     [line.id],
   )
@@ -185,19 +262,24 @@ export default function Thread({
         (page) => {
           const since = id ? null : firstUnread(page.messages, unreadAtOpening.current, me)
           const goal = id ?? (opening === 'last_read' ? since : null)
-          place.current = goal ? { kind: 'message', id: goal } : { kind: 'bottom' }
+          // Ouverte depuis la mémoire : on n'y bouge plus, sauf pour montrer ce qui est nouveau.
+          const already = shownFirst.current && !id
+          if (!already || (goal && !shownFirst.current?.some((m) => m.id === goal)))
+            place.current = goal ? { kind: 'message', id: goal } : { kind: 'bottom' }
+          else if (nearBottom.current && !goal) place.current = { kind: 'bottom' }
+          shownFirst.current = null
           setHighlight(id)
           setMessages(page.messages)
           setMore({ older: page.has_older, newer: page.has_newer })
           if (!id) setDivider(since)
           setFailure(null)
         },
-        (error: unknown) =>
-          setFailure(
-            error instanceof ApiError && error.status === 404
-              ? "Ce message n'est plus disponible."
-              : why(error),
-          ),
+        (error: unknown) => {
+          const gone = error instanceof ApiError && error.status === 404
+          // Plus accessible : ce qui restait en mémoire disparaît de l'écran.
+          if (gone) setMessages(null)
+          setFailure(gone ? "Ce message n'est plus disponible." : why(error))
+        },
       ),
     [load, me, opening],
   )
@@ -218,8 +300,13 @@ export default function Thread({
     if (!readUpTo || view !== 'talk' || document.hidden || readUpTo <= read.current) return
     if (area && !atEnd(area)) return
     read.current = readUpTo
-    void markRead(line.id, readUpTo).then(onChanged, () => undefined)
-  }, [line.id, onChanged, readUpTo, view])
+    onRead(line.id)
+    void markRead(line.id, readUpTo).then(onChanged, () => {
+      // Pas enregistré : le nombre revient, et la lecture se redira.
+      read.current = 0
+      onChanged()
+    })
+  }, [line.id, onChanged, onRead, readUpTo, view])
   useEffect(() => {
     sayRead()
     document.addEventListener('visibilitychange', sayRead)
@@ -249,6 +336,19 @@ export default function Thread({
     return () => watch.disconnect()
   }, [view])
 
+  // Pour la prochaine ouverture : la fin de la discussion, telle qu'on la quitte.
+  useEffect(() => {
+    if (!messages || more.newer) return
+    const last = messages.slice(-PAGE)
+    keepOpening(line.id, {
+      page: {
+        messages: last,
+        has_older: more.older || last.length < messages.length,
+        has_newer: false,
+      },
+    })
+  }, [line.id, messages, more])
+
   const catchUp = useCallback(async () => {
     if (!messages || more.newer) return
     // Un peu avant la fin : deux envois simultanés peuvent s'enregistrer dans le désordre.
@@ -261,11 +361,13 @@ export default function Thread({
       after = page.messages.at(-1)?.seq ?? after
       newer = page.has_newer
     }
+    // Le mien, encore en train de partir : il prendra sa place avec la réponse à son envoi.
+    if (leaving.current > 0) found = found.filter((m) => m.author_id !== me || m.seq <= known)
     if (found.length === 0) return
     if (found.some((m) => m.banner && m.seq > known)) void loadDetail(true)
     if (nearBottom.current && (found.at(-1)?.seq ?? 0) > known) place.current = { kind: 'bottom' }
     setMessages((before) => merge(before ?? [], found))
-  }, [load, loadDetail, messages, more.newer])
+  }, [load, loadDetail, me, messages, more.newer])
 
   async function reread(id: string): Promise<void> {
     if (!messages?.some((m) => m.id === id)) return
@@ -359,29 +461,55 @@ export default function Thread({
     onChanged()
   }
 
-  function send(body: string, files: string[], priority: Priority): Promise<boolean> {
-    return run(async () => {
-      if (editing) {
+  async function send(body: string, files: Attachment[], priority: Priority): Promise<boolean> {
+    if (editing)
+      return run(async () => {
         replace(await editMessage(editing.id, body))
         setEditing(null)
         if (editing.banner) void loadDetail(true)
-        return
-      }
-      const sent = await sendMessage(line.id, {
-        body,
-        reply_to: reply?.id ?? null,
-        attachments: files,
-        priority,
       })
-      setReply(null)
+    // Visible tout de suite, avec une petite horloge ; confirmé ou rendu à la réponse du serveur.
+    const cited = reply
+    const draft = draftOf(me, body, files, priority, cited)
+    leaving.current += 1
+    setReply(null)
+    setDivider(null)
+    if (!more.newer) place.current = { kind: 'bottom' }
+    setSending((before) => [...before, draft])
+    // L'un après l'autre : ils arrivent dans l'ordre où ils sont écrits.
+    const mine = queue.current.then(() =>
+      sendMessage(line.id, {
+        body,
+        reply_to: cited?.id ?? null,
+        attachments: files.map((f) => f.id),
+        priority,
+      }),
+    )
+    queue.current = mine.catch(() => undefined)
+    const gone = () => {
+      leaving.current -= 1
+      setSending((before) => before.filter((m) => m.id !== draft.id))
+    }
+    try {
+      const sent = await mine
+      setDrawnAs((before) => new Map(before).set(sent.id, draft.id))
+      gone()
+      setFailure(null)
       await follow(sent)
-    })
+      return true
+    } catch (error) {
+      gone()
+      if (cited) setReply((since) => since ?? cited)
+      setFailure(why(error))
+      return false
+    }
   }
 
   function toggle(message: Message, reaction: ReactionCode, active: boolean) {
-    void run(async () => {
-      await react(message.id, reaction, active)
-      await reread(message.id)
+    replace({ ...message, reactions: reacted(message.reactions, reaction, me, active) })
+    void run(() => react(message.id, reaction, active)).then((ok) => {
+      if (!ok) replace(message)
+      reread(message.id).catch(() => undefined)
     })
   }
 
@@ -428,11 +556,28 @@ export default function Thread({
   ]
 
   const tickOf = (message: Message): Tick =>
-    message.seq <= ticks.read ? 'read' : message.seq <= ticks.arrived ? 'arrived' : 'sent'
+    message.seq === Infinity
+      ? 'sending'
+      : message.seq <= ticks.read
+        ? 'read'
+        : message.seq <= ticks.arrived
+          ? 'arrived'
+          : 'sent'
+
+  const onReact = useSteady(toggle)
+  const onReply = useSteady(answer)
+  const onMore = useSteady(act)
+  const onJump = useSteady(jump)
+  const onVote = useSteady((message: Message, option: string | null) =>
+    run(async () => replace(await votePoll(message.id, option))),
+  )
+  const onClosePoll = useSteady(
+    (message: Message) => void run(async () => replace(await closePoll(message.id))),
+  )
 
   /** Les messages, chaque jour sous son titre. */
   const timeline = () =>
-    (messages ?? []).map((message, i, all): ReactNode => {
+    [...(messages ?? []), ...(more.newer ? [] : sending)].map((message, i, all): ReactNode => {
       const previous = all[i - 1]
       const newDay = !previous || !sameDay(new Date(previous.at), new Date(message.at))
       const first =
@@ -453,7 +598,7 @@ export default function Thread({
           </li>
         ),
         <MessageItem
-          key={message.id}
+          key={drawnAs.get(message.id) ?? message.id}
           message={message}
           author={people.get(message.author_id)}
           people={people}
@@ -465,12 +610,12 @@ export default function Thread({
           nameOf={nameOf}
           canAct={canWrite}
           highlighted={highlight === message.id}
-          onReact={(reaction, active) => toggle(message, reaction, active)}
-          onReply={() => answer(message)}
-          onMore={() => act(message)}
-          onJump={jump}
-          onVote={(option) => run(async () => replace(await votePoll(message.id, option)))}
-          onClosePoll={() => void run(async () => replace(await closePoll(message.id)))}
+          onReact={onReact}
+          onReply={onReply}
+          onMore={onMore}
+          onJump={onJump}
+          onVote={onVote}
+          onClosePoll={onClosePoll}
         />,
       ]
     })
@@ -659,7 +804,7 @@ export default function Thread({
                 <Waiting />
               </div>
             )}
-            {messages?.length === 0 && (
+            {messages?.length === 0 && sending.length === 0 && (
               <p className="thread-empty">
                 {canWrite
                   ? `Écrivez le premier message de ${posts ? 'ce canal' : 'cette conversation'}.`
@@ -858,8 +1003,9 @@ export default function Thread({
                 testId="message-save"
                 onClick={() => {
                   setActing(null)
+                  replace({ ...acting, saved: !acting.saved })
                   void run(() => saveMessage(acting.id, !acting.saved)).then(
-                    (ok) => ok && replace({ ...acting, saved: !acting.saved }),
+                    (ok) => ok || replace(acting),
                   )
                 }}
               />
@@ -879,9 +1025,9 @@ export default function Thread({
                   testId="message-pin"
                   onClick={() => {
                     setActing(null)
+                    replace({ ...acting, pinned: !acting.pinned })
                     void run(() => pinMessage(acting.id, !acting.pinned)).then((ok) => {
-                      if (!ok) return
-                      replace({ ...acting, pinned: !acting.pinned })
+                      if (!ok) replace(acting)
                       void loadDetail()
                     })
                   }}

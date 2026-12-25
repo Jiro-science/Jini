@@ -11,6 +11,7 @@ import {
   type RevenueView,
 } from '../api'
 import Bars from '../components/Bars'
+import { useKeptState } from '../navigation'
 import { AmountField, Choice, FormFoot, Optional } from '../components/Fields'
 import FileDrop from '../components/FileDrop'
 import Filters from '../components/Filters'
@@ -189,7 +190,7 @@ function Ready({
 }) {
   const [search, setSearch] = useState('')
   const [only, setOnly] = useState<RevenueItem['category'] | 'all'>('all')
-  const [shown, setShown] = useState(PAGE)
+  const [shown, setShown] = useKeptState('shown', PAGE)
   if (view.months.length === 0) return <p>Aucune recette pour l'instant.</p>
   const rows = view.months.flatMap((m) => [
     { period: m.period, type: CATEGORY.sales, amount: Number(m.sales_xaf) },

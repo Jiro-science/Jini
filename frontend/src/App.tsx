@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, ViewTransition } from 'react'
 
 import {
   CHANGE_EVENT,
@@ -16,67 +16,60 @@ import { claimDevice } from './messaging/device'
 import { FULL_PATH, usePanel, WINDOW_PATH } from './messaging/display'
 import { useLive, useReread } from './messaging/live'
 import { useAddress } from './navigation'
+import {
+  Panel,
+  Account,
+  Assets,
+  BootstrapReview,
+  Budgets,
+  Capital,
+  Commitments,
+  Decisions,
+  Departments,
+  Dividends,
+  Directory,
+  Expenses,
+  Files,
+  Home,
+  Guide,
+  Loans,
+  Messaging,
+  MonthlyReportPage,
+  PayrollMassPage,
+  Objectives,
+  MyPayslips,
+  Payroll,
+  Programs,
+  Revenues,
+  SettingsPage,
+  Sheet,
+  SignIn,
+  Signup,
+  NotFound,
+  Statutes,
+  Templates,
+  Vault,
+  FactorResets,
+  Partners,
+  Signatures,
+  ExternalSign,
+  Verify,
+  prepareUsual,
+  readyCode,
+} from './pages'
+import { readPage, watchLinks } from './preload'
 import Waiting from './components/Waiting'
 import { enterAccount } from './session'
 import Reconnect from './components/Reconnect'
 import SessionEnd from './components/SessionEnd'
 
-// Chaque page arrive à part ; celles du menu se préparent dès que la première est affichée.
-const pending: (() => Promise<unknown>)[] = []
-function page<P>(load: () => Promise<{ default: ComponentType<P> }>) {
-  pending.push(load)
-  return lazy(load)
-}
-const Panel = page(() => import('./messaging/Panel'))
-const Account = page(() => import('./pages/Account'))
-const Assets = page(() => import('./pages/Assets'))
-const BootstrapReview = page(() => import('./pages/BootstrapReview'))
-const Budgets = page(() => import('./pages/Budgets'))
-const Capital = page(() => import('./pages/Capital'))
-const Commitments = page(() => import('./pages/Commitments'))
-const Decisions = page(() => import('./pages/Decisions'))
-const Departments = page(() => import('./pages/Departments'))
-const Dividends = page(() => import('./pages/Dividends'))
-const Directory = page(() => import('./pages/Directory'))
-const Expenses = page(() => import('./pages/Expenses'))
-const Files = page(() => import('./pages/Files'))
-const Home = page(() => import('./pages/Home'))
-const Guide = page(() => import('./pages/Guide'))
-const Loans = page(() => import('./pages/Loans'))
-const Messaging = page(() => import('./pages/Messaging'))
-const MonthlyReportPage = page(() => import('./pages/MonthlyReport'))
-const PayrollMassPage = page(() => import('./pages/PayrollMass'))
-const Objectives = page(() => import('./pages/Objectives'))
-const MyPayslips = page(() => import('./pages/MyPayslips'))
-const Payroll = page(() => import('./pages/Payroll'))
-const Programs = page(() => import('./pages/Programs'))
-const Revenues = page(() => import('./pages/Revenues'))
-const SettingsPage = page(() => import('./pages/Settings'))
-const Sheet = page(() => import('./pages/Sheet'))
-const SignIn = page(() => import('./pages/SignIn'))
-const Signup = page(() => import('./pages/Signup'))
-const NotFound = page(() => import('./pages/NotFound'))
-const Statutes = page(() => import('./pages/Statutes'))
-const Templates = page(() => import('./pages/Templates'))
-const Vault = page(() => import('./pages/Vault'))
-const FactorResets = page(() => import('./pages/FactorResets'))
-const Partners = page(() => import('./pages/Partners'))
-const Signatures = page(() => import('./pages/Signatures'))
-const ExternalSign = page(() => import('./pages/ExternalSign'))
-const Verify = page(() => import('./pages/Verify'))
-
 // Une page absente du serveur : Jini a été mis à jour, on repart de la nouvelle version.
 window.addEventListener('vite:preloadError', () => window.location.reload())
-
-function prepare() {
-  const next = pending.shift()
-  if (next) void next().then(prepare, () => undefined)
-}
 
 // Aiguillage minimal sur le chemin (sans dépendance) : Caddy renvoie l'application pour toute
 // route inconnue, la page est choisie ici.
 export default function App() {
-  const { path, search, turn } = useAddress()
+  const { path, search, turn } = useAddress(readPage)
   const { account, todo } = useSession(turn)
   const unreadCount = useUnread(account)
   const panel = usePanel(path)
@@ -116,7 +109,9 @@ export default function App() {
       <Reconnect />
       {account && <SessionEnd />}
       <Suspense fallback={<Pending />}>
-        <Page key={`${path}${search} ${turn}`} path={path} account={account} todo={todo} />
+        <ViewTransition key={`${path}${search} ${turn}`} default="none" enter="page" exit="page">
+          <Page path={path} account={account} todo={todo} />
+        </ViewTransition>
       </Suspense>
     </Shell>
   )
@@ -176,8 +171,12 @@ function useSession(turn: number): {
 
   useEffect(() => {
     // Après la première page, sans la ralentir.
-    const wait = window.setTimeout(prepare, 1500)
-    return () => window.clearTimeout(wait)
+    const wait = window.setTimeout(prepareUsual, 1500)
+    const stop = watchLinks(readyCode)
+    return () => {
+      window.clearTimeout(wait)
+      stop()
+    }
   }, [])
 
   return { account, todo }

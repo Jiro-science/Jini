@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 
 import { formatClock } from './dates'
 import Card from './Card'
@@ -66,8 +66,9 @@ function Files({ files }: { files: Attachment[] }) {
   )
 }
 
-export type Tick = 'sent' | 'arrived' | 'read'
+export type Tick = 'sending' | 'sent' | 'arrived' | 'read'
 const TICKS = {
+  sending: { icon: 'clock', label: 'Envoi' },
   sent: { icon: 'sent', label: 'Envoyé' },
   arrived: { icon: 'seen', label: 'Arrivé' },
   read: { icon: 'seen', label: 'Lu' },
@@ -75,7 +76,7 @@ const TICKS = {
 
 const QUICK = REACTIONS.slice(0, 3)
 
-export default function MessageItem({
+function MessageItem({
   message,
   author,
   people,
@@ -109,12 +110,12 @@ export default function MessageItem({
   nameOf: (id: string) => string
   canAct: boolean
   highlighted: boolean
-  onReact: (reaction: ReactionCode, active: boolean) => void
-  onReply: () => void
-  onMore: () => void
+  onReact: (message: Message, reaction: ReactionCode, active: boolean) => void
+  onReply: (message: Message) => void
+  onMore: (message: Message) => void
   onJump: (id: string) => void
-  onVote: (option: string | null) => Promise<boolean>
-  onClosePoll: () => void
+  onVote: (message: Message, option: string | null) => Promise<boolean>
+  onClosePoll: (message: Message) => void
 }) {
   const reply = message.reply_to
   // Réactions déjà là à l'affichage : seule une nouvelle grossit brièvement.
@@ -122,11 +123,12 @@ export default function MessageItem({
     () => new Set(message.reactions.map((r) => `${r.reaction}-${r.people.length}`)),
   )
   const [wasPinned] = useState(message.pinned)
-  const actionable = !message.deleted || message.author_id !== me
+  // En cours d'envoi : encore rien à en faire.
+  const actionable = tick !== 'sending' && (!message.deleted || message.author_id !== me)
   const chosen = useRef(false)
   const touch = useTouch({
-    onHold: actionable ? onMore : undefined,
-    onSwipe: canAct && !message.deleted ? onReply : undefined,
+    onHold: actionable ? () => onMore(message) : undefined,
+    onSwipe: canAct && actionable && !message.deleted ? () => onReply(message) : undefined,
   })
   const mine = message.author_id === me
   const name = author ? fullName(author) : nameOf(message.author_id)
@@ -155,7 +157,7 @@ export default function MessageItem({
         if (!actionable || (event.target as Element).closest('a, button, img')) return
         if (chosen.current) return
         event.preventDefault()
-        if (matchMedia('(pointer: fine)').matches) onMore()
+        if (matchMedia('(pointer: fine)').matches) onMore(message)
       }}
       {...touch}
     >
@@ -222,8 +224,8 @@ export default function MessageItem({
                 mine={mine}
                 nameOf={nameOf}
                 canAnswer={canAct}
-                onVote={onVote}
-                onClose={onClosePoll}
+                onVote={(option) => onVote(message, option)}
+                onClose={() => onClosePoll(message)}
               />
             )}
             {message.attachments.length > 0 && <Files files={message.attachments} />}
@@ -281,7 +283,7 @@ export default function MessageItem({
                     aria-label={`${known?.label} : ${from.map(nameOf).join(', ')}`}
                     title={from.map(nameOf).join(', ')}
                     disabled={!canAct}
-                    onClick={() => onReact(reaction, !chosen)}
+                    onClick={() => onReact(message, reaction, !chosen)}
                     data-testid={`reaction-${reaction}`}
                   >
                     <span aria-hidden>{known?.sign}</span> {from.length}
@@ -309,7 +311,7 @@ export default function MessageItem({
                     aria-label={label}
                     title={label}
                     aria-pressed={chosen}
-                    onClick={() => onReact(code, !chosen)}
+                    onClick={() => onReact(message, code, !chosen)}
                     data-testid={`quick-${code}`}
                   >
                     <span aria-hidden>{sign}</span>
@@ -320,7 +322,7 @@ export default function MessageItem({
                 type="button"
                 className="icon-button pointer-only"
                 aria-label="Répondre"
-                onClick={onReply}
+                onClick={() => onReply(message)}
                 data-testid="message-answer"
               >
                 <Icon name="reply" />
@@ -331,7 +333,7 @@ export default function MessageItem({
             type="button"
             className="icon-button"
             aria-label="Réagir et autres actions"
-            onClick={onMore}
+            onClick={() => onMore(message)}
             data-testid="message-more"
           >
             <Icon name="more" />
@@ -341,3 +343,6 @@ export default function MessageItem({
     </li>
   )
 }
+
+/** Redessinée seulement si le message, ou ce qui l'entoure, a changé. */
+export default memo(MessageItem)

@@ -339,6 +339,25 @@ export const fetchMessages = (
   return get<MessagePage>(`/conversations/${id}/messages?${query.toString()}`, passive)
 }
 
+// Une conversation déjà vue, ou sur laquelle la souris s'arrête, s'ouvre aussitôt : ses derniers
+// messages sont en mémoire vive (`memory.ts`), et relus à l'ouverture.
+type Opening = { page?: MessagePage; detail?: Detail }
+const openingPath = (id: string) => `${BASE}/conversations/${id}#opening`
+export const knownOpening = (id: string): Opening => (peek(openingPath(id)) ?? {}) as Opening
+export function keepOpening(id: string, found: Opening, asked = memoryAge()): void {
+  keep(openingPath(id), { ...knownOpening(id), ...found }, asked)
+}
+const preparing = new Set<string>()
+export function prepareOpening(id: string): void {
+  if (preparing.has(id) || knownOpening(id).page) return
+  preparing.add(id)
+  const asked = memoryAge()
+  void Promise.all([fetchMessages(id, {}, true), fetchDetail(id, true)])
+    .then(([page, detail]) => keepOpening(id, { page, detail }, asked))
+    .catch(() => undefined)
+    .finally(() => preparing.delete(id))
+}
+
 export const openDirect = (person: string) => send<Ref>('/direct', { person_id: person })
 export const createGroup = (name: string, people: string[]) =>
   send<Ref>('/groups', { name: name.trim() || null, people })
