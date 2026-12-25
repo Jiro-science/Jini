@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from jini.capital.models import CapitalMovement, CapitalMovementEvent, Shareholder
+from jini.db import reading
 
 
 def effective_shares(db: Session, user_id: uuid.UUID) -> int:
@@ -35,6 +36,11 @@ def shares_being_sold(db: Session, shareholder_id: uuid.UUID) -> int:
 
 def effective_shares_of(db: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
     """Actions de plusieurs personnes, en un nombre fixe de requêtes ; 0 sans compte d'associé."""
+    asked = frozenset(user_ids)
+    return dict(reading.once(db, ("shares", asked), lambda: _effective_shares_of(db, asked)))
+
+
+def _effective_shares_of(db: Session, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
     totals = dict.fromkeys(user_ids, 0)
     if not totals:
         return totals

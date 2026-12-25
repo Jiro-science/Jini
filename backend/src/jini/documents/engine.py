@@ -11,6 +11,7 @@ import io
 import re
 import zipfile
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 from docxtpl import DocxTemplate
@@ -145,8 +146,10 @@ def _check_tree(tree: nodes.Template, names: list[str]) -> bool:
     return looped
 
 
-def read_fields(data: bytes) -> tuple[list[Field], bool]:
-    """Champs d'un modèle, dans l'ordre du document, et s'il porte les lignes d'une fiche."""
+@lru_cache(maxsize=32)
+def read_fields(data: bytes) -> tuple[tuple[Field, ...], bool]:
+    """Champs d'un modèle, dans l'ordre du document, et s'il porte les lignes d'une fiche. Gardés en
+    mémoire : le même fichier donne toujours les mêmes champs."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             if sum(e.file_size for e in archive.infolist()) > MAX_UNZIPPED:
@@ -180,7 +183,7 @@ def read_fields(data: bytes) -> tuple[list[Field], bool]:
         raise TemplateRefusedError("Aucun champ trouvé : écrivez par exemple {{ nom_employe }}.")
     if len(names) > MAX_FIELDS:
         raise TemplateRefusedError(f"{MAX_FIELDS} champs au plus.")
-    return [describe(n) for n in names], looped
+    return tuple(describe(n) for n in names), looped
 
 
 def fill(data: bytes, values: dict[str, str], lines: list[tuple[str, str]] | None = None) -> bytes:

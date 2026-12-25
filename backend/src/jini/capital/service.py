@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from jini.audit.journal import Category, Context, record_event
 from jini.capital.models import CapitalMovement, CapitalMovementEvent, Shareholder
 from jini.circuits.service import rules_for
+from jini.db import reading
 from jini.identity.models import CapacityAssignment, FunctionAssignment, User
 from jini.identity.permissions import roles_of_many
 from jini.identity.roles import Capacity, Function
@@ -42,6 +43,10 @@ def objection_period(days: int, after_lift_days: int = 3) -> ObjectionPeriod:
 
 def holders(db: Session, at: datetime) -> Holders:
     """Titulaires actuels des rôles du circuit (initialisation non confirmée exclue, RG-01)."""
+    return reading.once(db, "holders", lambda: _holders(db, at), at)
+
+
+def _holders(db: Session, at: datetime) -> Holders:
     candidates = db.scalars(
         union(
             select(FunctionAssignment.user_id).where(

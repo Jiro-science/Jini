@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jini.circuits.models import CircuitRuleChange
+from jini.db import reading
 from jini.policies import capital, circuits, expenses
 
 DEFAULTS: dict[str, circuits.Rules] = {
@@ -13,6 +14,10 @@ DEFAULTS: dict[str, circuits.Rules] = {
 
 
 def rules_for(db: Session, circuit: str) -> circuits.Rules:
+    return reading.once(db, ("rules", circuit), lambda: _rules_for(db, circuit))
+
+
+def _rules_for(db: Session, circuit: str) -> circuits.Rules:
     base = DEFAULTS[circuit]
     raw = db.scalar(
         select(CircuitRuleChange.config)

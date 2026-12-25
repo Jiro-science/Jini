@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from jini.config import Settings
+from jini.db import reading
 
 _lock = threading.Lock()
 
@@ -113,6 +114,8 @@ def db_session(
     tout oubli (`test_db_session_scope.py`)."""
     engine = engine_for(request.app.state.settings, request.app.state)
     with Session(engine, expire_on_commit=False) as session:
+        if request.method in ("GET", "HEAD"):
+            reading.begin(session)
         try:
             yield session
             session.commit()

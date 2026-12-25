@@ -11,6 +11,7 @@ from jini.capital.circuit import Circuit, events_of, is_effective
 from jini.capital.service import objection_period
 from jini.company_settings.service import tuned
 from jini.config import Settings
+from jini.db import reading
 from jini.policies.capital import ObjectionPeriod
 from jini.policies.dividends import Statutes
 from jini.statutes.models import StatutoryChange, StatutoryChangeEvent
@@ -25,6 +26,10 @@ class InForce:
 
 
 def in_force(db: Session, at: datetime, period: ObjectionPeriod) -> dict[str, InForce]:
+    return dict(reading.once(db, ("statutes", period), lambda: _in_force(db, at, period), at))
+
+
+def _in_force(db: Session, at: datetime, period: ObjectionPeriod) -> dict[str, InForce]:
     rows = db.scalars(select(StatutoryChange)).all()
     events = events_of(db, CIRCUIT, [row.id for row in rows])
     found: dict[str, InForce] = {}
