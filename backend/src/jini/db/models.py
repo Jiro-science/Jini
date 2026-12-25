@@ -42,6 +42,16 @@ from jini.decisions.models import (
 from jini.demo.models import DemoNote
 from jini.dividends.models import DividendDistribution, DividendEvent, DividendLine
 from jini.documents.models import GeneratedDocument, TemplateVersion
+from jini.expense_requests.models import (
+    ExpenseRequest,
+    ExpenseRequestEvent,
+    ExpenseRequestFile,
+    ExpenseRequestInstallment,
+    ExpenseRequestReminder,
+    ExternalPayee,
+    ExternalPayeeEvent,
+    ExternalPayeeMethod,
+)
 from jini.expenses.models import (
     Expense,
     ExpenseCategory,
@@ -190,6 +200,14 @@ __all__ = [
     "ExpenseFile",
     "ExpensePayment",
     "ExpenseReminder",
+    "ExpenseRequest",
+    "ExpenseRequestEvent",
+    "ExpenseRequestFile",
+    "ExpenseRequestInstallment",
+    "ExpenseRequestReminder",
+    "ExternalPayee",
+    "ExternalPayeeEvent",
+    "ExternalPayeeMethod",
     "FactorReset",
     "FactorResetConfirmation",
     "FactorResetExecution",

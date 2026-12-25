@@ -22,6 +22,7 @@ class SettingKind(StrEnum):
     # Texte court (raison sociale, siège, RCCM) ; `maximum` : longueur maximale.
     TEXT = "text"
     COUNT = "count"  # nombre entier (essais, personnes…)
+    PERCENT = "percent"
     # Adresse mail (contact de la notice d'information) ; `maximum` : longueur maximale.
     EMAIL = "email"
 
@@ -40,6 +41,10 @@ CATALOG: tuple[Setting, ...] = (
     Setting("expense_shareholder_detail_xaf", SettingKind.XAF, 0, 10**15),
     Setting("expense_receipt_author_days", SettingKind.DAYS, 1, 60),
     Setting("expense_receipt_validator_days", SettingKind.DAYS, 1, 90),
+    # Demandes de dépense (ADR-0066) ; expiration : 0 = jamais.
+    Setting("expense_request_margin_percent", SettingKind.PERCENT, 0, 50),
+    Setting("expense_request_expiry_days", SettingKind.DAYS, 0, 730),
+    Setting("expense_request_deposit_max_percent", SettingKind.PERCENT, 1, 100),
     Setting("commitment_lead_days", SettingKind.DAYS, 1, 90),
     Setting("report_reminder_days", SettingKind.DAYS, 1, 60),
     Setting("report_escalation_days", SettingKind.DAYS, 2, 90),

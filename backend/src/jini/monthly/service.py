@@ -25,6 +25,7 @@ from jini.expenses.service import (
     circuits_for,
     corrections_of,
     events_of,
+    payments_of,
     threshold,
 )
 from jini.mail import JiniPath, MailSender, NotificationTitle
@@ -63,6 +64,9 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
     rows = list(db.scalars(select(Expense)))
     events = events_of(db, [r.id for r in rows])
     corrections = corrections_of(db, [r.id for r in rows])
+    # Versement d'une demande, annulé avant d'être payé : rien n'est sorti.
+    linked = payments_of(db, [r.id for r in rows if r.request_id])
+    dropped = {expense_id for expense_id, p in linked.items() if p.kind == "cancelled"}
     limit = threshold(settings)
     categories = {c.id: c.name for c in db.scalars(select(ExpenseCategory))}
     departments = {d.id: d.name for d in db.scalars(select(Department))}
@@ -71,18 +75,22 @@ def months(db: Session, at: datetime, settings: object, lag: int) -> dict[date, 
         state = expense_policy.status(
             as_policy(row, events[row.id]), circuits[row.department_id], limit
         )
-        if state is not expense_policy.ExpenseStatus.APPROVED:
+        if state is not expense_policy.ExpenseStatus.APPROVED or row.id in dropped:
             continue
-        approved = max((e.occurred_at for e in events[row.id] if e.kind == "approved"), default=at)
+        # Versement d'une demande : accordé avant même d'être saisi.
+        granted = row.submitted_at if row.request_id else at
+        approved = max(
+            (e.occurred_at for e in events[row.id] if e.kind == "approved"), default=granted
+        )
         month = closing.accounting_month(row.spent_on, local_day(approved), lag)
         counted = [(month, local_day(approved), row.amount_xaf)] + [
             (
-                closing.correction_month(month, local_day(c.decision.occurred_at), lag),
-                local_day(c.decision.occurred_at),
+                closing.correction_month(month, local_day(c.counted_at), lag),
+                local_day(c.counted_at),
                 c.row.difference_xaf,
             )
             for c in corrections[row.id]
-            if c.decision is not None and c.decision.kind == "approved"
+            if c.counted_at is not None
         ]
         for when, decided, amount in counted:
             entry = result.setdefault(when, Month())

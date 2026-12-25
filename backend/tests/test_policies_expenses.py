@@ -9,14 +9,17 @@ from jini.policies.expenses import (
     Circuit,
     Expense,
     ExpenseStatus,
+    PaymentStatus,
     first_validators,
     may_decide,
     may_decide_together,
+    may_settle,
     may_withdraw,
     payment_status,
     second_validators,
     status,
 )
+from jini.policies.expenses import expected as expected_validators
 
 HEAD, FIN, FIN2, PRES, EMP = (uuid.uuid4() for _ in range(5))
 FULL = Circuit(frozenset({HEAD}), frozenset({FIN, FIN2}), frozenset({PRES}))
@@ -137,3 +140,79 @@ def test_a_cancelled_expense_waits_for_nothing() -> None:
     assert status(cancelled, FULL, T) is ExpenseStatus.CANCELLED
     assert not may_decide(HEAD, cancelled, FULL, T).allowed
     assert payment_status(cancelled, FULL, T, None) is None
+
+
+@pytest.mark.parametrize(
+    ("expense", "expected", "waiting"),
+    [
+        # Sous le seuil et dans le budget : le responsable seul.
+        (Expense(EMP, SMALL, (HEAD,)), ExpenseStatus.APPROVED, None),
+        # Sous le seuil, budget dépassé : le responsable, puis le Président.
+        (Expense(EMP, SMALL, over_budget=True), ExpenseStatus.SUBMITTED, {HEAD}),
+        (
+            Expense(EMP, SMALL, (HEAD,), over_budget=True),
+            ExpenseStatus.PARTIALLY_APPROVED,
+            {PRES},
+        ),
+        (Expense(EMP, SMALL, (HEAD, PRES), over_budget=True), ExpenseStatus.APPROVED, None),
+        # Le Président en est l'auteur : la finance, comme au-dessus du seuil.
+        (
+            Expense(PRES, SMALL, (HEAD,), over_budget=True),
+            ExpenseStatus.PARTIALLY_APPROVED,
+            {FIN, FIN2},
+        ),
+        # Au-dessus du seuil : inchangé, une seule seconde validation.
+        (Expense(EMP, BIG, (HEAD,), over_budget=True), ExpenseStatus.PARTIALLY_APPROVED, {PRES}),
+        (Expense(EMP, BIG, (HEAD, PRES), over_budget=True), ExpenseStatus.APPROVED, None),
+    ],
+)
+def test_over_budget_needs_the_president(
+    expense: Expense, expected: ExpenseStatus, waiting: set[uuid.UUID] | None
+) -> None:
+    """RG-61."""
+    assert status(expense, FULL, T) is expected
+    found = expected_validators(expense, FULL, T)
+    assert found == (None if waiting is None else frozenset(waiting))
+
+
+def test_over_budget_is_never_validated_with_others() -> None:
+    assert not may_decide_together(HEAD, Expense(EMP, SMALL, over_budget=True), FULL, T).allowed
+    assert may_decide(HEAD, Expense(EMP, SMALL, over_budget=True), FULL, T).allowed
+
+
+@pytest.mark.parametrize(
+    ("excluded", "circuit", "waiting"),
+    [
+        ({HEAD}, FULL, {FIN, FIN2}),  # le responsable est lié au bénéficiaire : la finance
+        ({HEAD, FIN}, ONE_FIN, {PRES}),  # puis le Président
+        ({HEAD, FIN, PRES}, ONE_FIN, set()),  # personne : blocage, jamais d'accord automatique
+        ({FIN}, FULL, {HEAD}),  # sans effet sur le valideur attendu
+        ({EMP}, FULL, {HEAD}),
+    ],
+)
+def test_conflict_of_interest(
+    excluded: set[uuid.UUID], circuit: Circuit, waiting: set[uuid.UUID]
+) -> None:
+    """RG-62."""
+    expense = Expense(EMP, SMALL, excluded=frozenset(excluded))
+    assert expected_validators(expense, circuit, T) == frozenset(waiting)
+    assert (status(expense, circuit, T) is ExpenseStatus.BLOCKED) is not bool(waiting)
+    for person in excluded:
+        assert not may_decide(person, expense, circuit, T).allowed
+
+
+def test_second_validation_never_goes_to_someone_in_conflict() -> None:
+    expense = Expense(EMP, BIG, (HEAD,), excluded=frozenset({PRES}))
+    assert expected_validators(expense, FULL, T) == frozenset({FIN, FIN2})
+
+
+def test_granted_expense_waits_for_payment_only() -> None:
+    """RG-63 : accord hérité de la demande, jamais payé par quelqu'un que cela concerne."""
+    granted = Expense(EMP, BIG, granted=True, excluded=frozenset({FIN}))
+    assert status(granted, FULL, T) is ExpenseStatus.APPROVED
+    assert payment_status(granted, FULL, T, None) is PaymentStatus.TO_PAY
+    assert not may_decide(HEAD, granted, FULL, T).allowed
+    assert not may_withdraw(EMP, granted, FULL, T).allowed
+    assert may_settle(FIN2, granted, FULL, T, None).allowed
+    assert not may_settle(FIN, granted, FULL, T, None).allowed
+    assert payment_status(granted, ONE_FIN, T, None) is PaymentStatus.BLOCKED

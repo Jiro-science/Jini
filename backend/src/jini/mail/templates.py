@@ -56,6 +56,20 @@ class NotificationTitle(StrEnum):
     EXPENSE_CORRECTION_TO_VALIDATE = "Une correction de dépense attend votre validation"
     # Moyen de remboursement modifié : l'employé et la finance sont prévenus (fraude au RIB).
     PAYOUT_CHANGED = "Un moyen de remboursement a été modifié dans Jini"
+    # Demandes de dépense (ADR-0066) : ni montant, ni bénéficiaire, ni coordonnées.
+    EXPENSE_REQUEST_TO_VALIDATE = "Une demande de dépense attend votre validation"
+    EXPENSE_REQUEST_BLOCKED = "Une demande de dépense est bloquée : personne ne peut la valider"
+    EXPENSE_REQUEST_APPROVED = "Votre demande de dépense est accordée"
+    EXPENSE_REQUEST_REJECTED = "Votre demande de dépense est refusée"
+    EXPENSE_REQUEST_EXPIRING = "Une demande de dépense accordée expire bientôt"
+    EXPENSE_REQUEST_EXPIRED = "Une demande de dépense accordée a expiré"
+    EXPENSE_ADVANCE_TO_PAY = "Une avance de frais est à verser"
+    EXPENSE_ADVANCE_LATE = "Une avance de frais n'est pas encore versée"
+    EXPENSE_ADVANCE_TO_CLOSE = "Une avance de frais est justifiée : solde à vérifier"
+    # Bénéficiaire extérieur (RG-65) : vérifié avant le premier paiement et après tout changement.
+    PAYEE_TO_VERIFY = "Un bénéficiaire extérieur est à vérifier"
+    PAYEE_BLOCKED = "Un bénéficiaire extérieur est bloqué : personne ne peut le vérifier"
+    PAYEE_CHANGED = "Les coordonnées de paiement d'un bénéficiaire ont changé"
     # Engagement récurrent (§6.D) : le référent confirme avant la date limite de résiliation.
     COMMITMENT_STILL_USEFUL = "Un engagement arrive à renouvellement : toujours utile ?"
     # Montant corrigé après coup (RG-15, #213) : ni le montant ni l'engagement dans le mail.

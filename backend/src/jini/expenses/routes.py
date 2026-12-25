@@ -23,12 +23,15 @@ from sqlalchemy import ColumnElement, or_, select, text
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, Context, record_event
+from jini.budgets.service import over_budget
 from jini.capital.amounts import Currency, to_xaf
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.company_settings.service import current as current_settings
 from jini.dates import EntryDate, local_day
 from jini.db.session import db_session
+from jini.expense_requests.service import lock as lock_request
+from jini.expense_requests.service import unverified_payee
 from jini.expenses.models import (
     Expense,
     ExpenseCategory,
@@ -48,6 +51,7 @@ from jini.expenses.service import (
     departments_of,
     events_of,
     heads_of,
+    own_files,
     payments_of,
     threshold,
 )
@@ -167,6 +171,11 @@ class ExpenseOut(BaseModel):
     mine: bool
     submitted_at: datetime
     status: str
+    # Fait dépasser le budget du mois de son pôle : le Président valide aussi (RG-61).
+    over_budget: bool
+    # Versement d'une demande de dépense ; `advance` : avance de frais, justifiée après l'achat.
+    request_id: uuid.UUID | None
+    advance: bool
     files: int
     rejection_reason: str | None
     can_decide: bool
@@ -175,6 +184,7 @@ class ExpenseOut(BaseModel):
     # Paiement (§6.C) : None tant que la dépense n'est pas approuvée.
     payment_status: str | None
     paid_on: date | None
+    means: str | None
     # Annulation par la finance, ou par l'auteur avant la fin de la validation (RG-52).
     cancel_reason: str | None
     can_withdraw: bool
@@ -229,7 +239,7 @@ def _sees(request: Request, db: Session, session: CurrentSession, expense_id: uu
     return db.scalar(query if scope is None else query.where(scope)) is not None
 
 
-def _submit_departments(db: Session, session: CurrentSession, at: datetime) -> list[Department]:
+def submit_departments(db: Session, session: CurrentSession, at: datetime) -> list[Department]:
     role_holders = holders(db, at)
     query = select(Department).where(Department.active.is_(True)).order_by(Department.name)
     if session.user_id not in role_holders.presidents | role_holders.finance:
@@ -289,12 +299,16 @@ def _out(
                 mine=row.author_id == viewer,
                 submitted_at=row.submitted_at,
                 status=policy.status(current, circuit, limit).value,
+                over_budget=row.over_budget,
+                request_id=row.request_id,
+                advance=row.purchase_on is not None,
                 files=files.get(row.id, 0),
                 rejection_reason=rejection,
                 can_decide=policy.may_decide(viewer, current, circuit, limit).allowed,
                 can_group=policy.may_decide_together(viewer, current, circuit, limit).allowed,
                 payment_status=paying.value if paying else None,
                 paid_on=payment.paid_on if payment else None,
+                means=payment.means if payment else None,
                 cancel_reason=payment.reason if payment else withdrawal,
                 can_withdraw=policy.may_withdraw(viewer, current, circuit, limit).allowed,
                 can_settle=policy.may_settle(viewer, current, circuit, limit, settled).allowed,
@@ -346,8 +360,7 @@ def expenses(
             for c in db.scalars(select(ExpenseCategory).order_by(ExpenseCategory.name))
         ],
         departments=[
-            DepartmentChoice(id=d.id, name=d.name)
-            for d in _submit_departments(db, session, instant)
+            DepartmentChoice(id=d.id, name=d.name) for d in submit_departments(db, session, instant)
         ],
         can_manage_categories=Permission.EXPENSES_CATEGORIES_MANAGE
         in _permissions(db, session, instant),
@@ -420,7 +433,7 @@ def create_expense(
     """Saisie d'une dépense (contrôles, écriture, audit), sans valider la transaction : l'achat
     d'un bien l'appelle dans la même transaction que sa fiche (RG-14)."""
     instant = now(request)
-    allowed = {d.id for d in _submit_departments(db, session, instant)}
+    allowed = {d.id for d in submit_departments(db, session, instant)}
     if body.department_id not in allowed:
         raise _refused(403, "department_refused", "Vous ne saisissez que pour votre pôle.")
     if db.get(ExpenseCategory, body.category_id) is None:
@@ -429,23 +442,16 @@ def create_expense(
         raise _refused(422, "expense_in_future", "Une dépense ne peut pas être datée du futur.")
     if body.due_on is not None and body.due_on < body.spent_on:
         raise _refused(422, "expense_due_before", "L'échéance précède la date de la dépense.")
-    file_ids = list(dict.fromkeys(body.file_ids))
-    if file_ids:
-        owned = set(
-            db.scalars(
-                select(StoredFile.id).where(
-                    StoredFile.id.in_(file_ids), StoredFile.uploaded_by == session.user_id
-                )
-            )
-        )
-        if owned != set(file_ids):
-            raise _refused(422, "file_not_found", "Justificatif introuvable.")
+    file_ids = own_files(db, session.user_id, body.file_ids)
+    if file_ids is None:
+        raise _refused(422, "file_not_found", "Justificatif introuvable.")
+    amount_xaf = to_xaf(body.amount, Currency(body.currency))
     row = Expense(
         department_id=body.department_id,
         category_id=body.category_id,
         amount_original=body.amount,
         currency=body.currency,
-        amount_xaf=to_xaf(body.amount, Currency(body.currency)),
+        amount_xaf=amount_xaf,
         spent_on=body.spent_on,
         due_on=body.due_on,
         description=body.description,
@@ -453,6 +459,13 @@ def create_expense(
         paid_by=body.paid_by,
         author_id=session.user_id,
         submitted_at=instant,
+        over_budget=over_budget(
+            db,
+            body.department_id,
+            [(body.spent_on, amount_xaf)],
+            instant,
+            current_settings(request, db),
+        ),
     )
     db.add(row)
     db.flush()
@@ -750,11 +763,28 @@ class PayIn(BaseModel):
     paid_on: EntryDate
     # Référence du virement ou du reçu (jamais un RIB), pour le rapprochement à venir.
     reference: str | None = Field(default=None, max_length=100)
+    means: Literal["transfer", "mobile_money", "card", "cash"] | None = None
 
     @field_validator("reference")
     @classmethod
     def _reference(cls, value: str | None) -> str | None:
         return _clean(value) if value else None
+
+
+def refuse_payment(request: Request, db: Session, row: Expense) -> None:
+    """Ce qui empêche de payer une dépense approuvée, quel que soit le payeur."""
+    # « Pas de paiement sans saisie » (SPEC lot 3, réglable) : un justificatif joint d'abord. Une
+    # avance de frais se justifie après l'achat.
+    if (
+        row.purchase_on is None
+        and current_settings(request, db).payment_requires_receipt
+        and db.scalar(select(ExpenseFile.file_id).where(ExpenseFile.expense_id == row.id)) is None
+    ):
+        raise _refused(409, "expense_receipt_required", "Joignez le justificatif avant de payer.")
+    if unverified_payee(db, row):
+        raise _refused(
+            409, "payee_to_verify", "La finance vérifie d'abord les coordonnées du bénéficiaire."
+        )
 
 
 def _settle(
@@ -766,10 +796,15 @@ def _settle(
     paid_on: date | None,
     reference: str | None,
     reason: str | None,
+    means: str | None = None,
 ) -> ExpenseOut:
     """Marquer payée ou annuler : la finance, jamais l'auteur, une seule fois (policies)."""
     instant = now(request)
     limit = threshold(current_settings(request, db))
+    # Versement d'une demande : le verrou de la demande d'abord, partout dans cet ordre.
+    parent = db.scalar(select(Expense.request_id).where(Expense.id == expense_id))
+    if parent is not None:
+        lock_request(db, parent)
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
         {"key": f"jini.expense.{expense_id}"},
@@ -792,18 +827,14 @@ def _settle(
         )
     if kind == "paid" and paid_on is not None and paid_on > local_day(instant):
         raise _refused(422, "expense_paid_on_future", "Date de paiement dans le futur.")
-    # « Pas de paiement sans saisie » (SPEC lot 3, réglable) : un justificatif joint d'abord.
-    if (
-        kind == "paid"
-        and current_settings(request, db).payment_requires_receipt
-        and db.scalar(select(ExpenseFile.file_id).where(ExpenseFile.expense_id == row.id)) is None
-    ):
-        raise _refused(409, "expense_receipt_required", "Joignez le justificatif avant de payer.")
+    if kind == "paid":
+        refuse_payment(request, db, row)
     entry = ExpensePayment(
         expense_id=row.id,
         kind=kind,
         paid_on=paid_on,
         reference=reference,
+        means=means,
         reason=reason,
         actor_id=session.user_id,
         occurred_at=instant,
@@ -838,7 +869,9 @@ def pay(
     ],
     db: DB,
 ) -> ExpenseOut:
-    return _settle(request, db, session, expense_id, "paid", body.paid_on, body.reference, None)
+    return _settle(
+        request, db, session, expense_id, "paid", body.paid_on, body.reference, None, body.means
+    )
 
 
 @router.post("/expenses/{expense_id}/cancel", response_model=ExpenseOut)

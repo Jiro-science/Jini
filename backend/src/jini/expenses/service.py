@@ -14,6 +14,7 @@ from jini.bootstrap.status import confirmed_runs
 from jini.capital.notify import notify
 from jini.capital.service import holders
 from jini.circuits.service import rules_for
+from jini.dates import local_day
 from jini.expenses.models import (
     Expense,
     ExpenseCorrection,
@@ -23,6 +24,7 @@ from jini.expenses.models import (
     ExpensePayment,
     ExpenseReminder,
 )
+from jini.files.models import StoredFile
 from jini.identity.models import FunctionAssignment, User
 from jini.identity.permissions import roles_of_many
 from jini.identity.roles import Function
@@ -141,11 +143,23 @@ class Correction:
     decision: ExpenseCorrectionDecision | None
 
     @property
+    def decided(self) -> str | None:
+        """Le reste d'une avance rendu est constaté, pas proposé : il compte aussitôt (RG-67)."""
+        if self.row.returned_on is not None:
+            return "approved"
+        return self.decision.kind if self.decision else None
+
+    @property
+    def counted_at(self) -> datetime | None:
+        """Quand la correction s'est mise à compter ; None : refusée ou en attente."""
+        if self.decided != "approved":
+            return None
+        return self.decision.occurred_at if self.decision else self.row.proposed_at
+
+    @property
     def policy(self) -> correction_policy.Correction:
         return correction_policy.Correction(
-            self.row.proposed_by,
-            self.row.difference_xaf,
-            self.decision.kind if self.decision else None,
+            self.row.proposed_by, self.row.difference_xaf, self.decided
         )
 
 
@@ -180,7 +194,27 @@ def as_policy(row: Expense, events: list[ExpenseEvent]) -> policy.Expense:
         approvals=tuple(e.actor_id for e in events if e.kind == "approved"),
         rejected=any(e.kind == "rejected" for e in events),
         cancelled=any(e.kind == "cancelled" for e in events),
+        over_budget=row.over_budget,
+        excluded=frozenset(p for p in (row.beneficiary_id, row.conflict_id) if p is not None),
+        granted=row.request_id is not None,
     )
+
+
+def own_files(
+    db: Session, user_id: uuid.UUID, file_ids: Iterable[uuid.UUID]
+) -> list[uuid.UUID] | None:
+    """Fichiers à joindre, sans doublon ; None si l'un n'est pas à cette personne."""
+    wanted = list(dict.fromkeys(file_ids))
+    if not wanted:
+        return []
+    owned = set(
+        db.scalars(
+            select(StoredFile.id).where(
+                StoredFile.id.in_(wanted), StoredFile.uploaded_by == user_id
+            )
+        )
+    )
+    return wanted if owned == set(wanted) else None
 
 
 def threshold(settings: object) -> Decimal | None:
@@ -199,6 +233,7 @@ def remind_missing_receipts(
 ) -> int:
     """Worker, chaque jour : rappels de justificatif manquant (SPEC §6.C, ADR-0031).
 
+    Les jours se comptent depuis la saisie ; pour une avance de frais, depuis la date de l'achat.
     - après `author_days` jours sans justificatif : rappel à l'auteur ;
     - après `validator_days` jours : l'auteur à nouveau, et le valideur attendu (la finance si la
       dépense est déjà approuvée ; le Président et la finance si elle est bloquée).
@@ -226,8 +261,14 @@ def remind_missing_receipts(
             current = as_policy(row, events[row.id])
             if current.closed:
                 continue
+            waited = (local_day(at) - row.purchase_on).days if row.purchase_on else None
             for stage, days in stages:
-                if row.submitted_at > at - timedelta(days=days) or (row.id, stage) in done:
+                early = (
+                    row.submitted_at > at - timedelta(days=days)
+                    if waited is None
+                    else waited < days
+                )
+                if early or (row.id, stage) in done:
                     continue
                 recipients = {row.author_id}
                 if stage == "validator":

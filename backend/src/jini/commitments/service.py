@@ -16,6 +16,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from jini.audit.journal import Category, record_event
+from jini.budgets.service import over_budget
 from jini.capital.notify import notify
 from jini.commitments.models import (
     Commitment,
@@ -174,7 +175,7 @@ def outdated_expenses(db: Session, items: list[State]) -> dict[uuid.UUID, list[O
                         amount,
                         expected,
                         paid=payment == "paid",
-                        correcting=any(c.decision is None for c in corrections[o.expense_id]),
+                        correcting=any(c.decided is None for c in corrections[o.expense_id]),
                     )
                 )
     return found
@@ -218,6 +219,9 @@ def generate_expenses(
                     paid_by="company",
                     author_id=c.referent_id,
                     submitted_at=at,
+                    over_budget=over_budget(
+                        db, c.department_id, [(min(today, due), amount)], at, settings
+                    ),
                 )
                 db.add(expense)
                 db.flush()

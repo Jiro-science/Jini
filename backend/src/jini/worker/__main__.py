@@ -17,6 +17,7 @@ from jini.commitments.service import ask_still_useful, generate_expenses
 from jini.company_settings.service import tuned_from
 from jini.config import Settings, get_settings
 from jini.dividends.service import CIRCUIT as DIVIDENDS
+from jini.expense_requests.service import follow_up as follow_up_requests
 from jini.expenses.service import remind_missing_receipts
 from jini.integrity.anchoring import anchor, anchor_if_requested, verify_against_anchors
 from jini.integrity.storage import AnchorStore, S3AnchorStore, StorageNotConfiguredError
@@ -139,6 +140,12 @@ def main() -> None:
                     validator_days=tuned().expense_receipt_validator_days,
                     limit=tuned().expense_double_validation_xaf,
                 ),
+                daily(7),
+            ),
+            # Demandes de dépense (ADR-0066) : expiration, avances pas encore versées, à 7 h UTC.
+            Job(
+                "expense_requests",
+                lambda _slot: follow_up_requests(app_engine, sender, datetime.now(UTC), tuned()),
                 daily(7),
             ),
             # Engagements récurrents (§6.D) : dépenses des échéances proches, puis « Toujours

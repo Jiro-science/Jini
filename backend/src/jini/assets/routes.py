@@ -29,7 +29,9 @@ from jini.capital.service import events_of as movement_events
 from jini.company_settings.service import current
 from jini.dates import AcquiredDate, local_day
 from jini.db.session import db_session
-from jini.expenses.models import Expense, ExpenseCategory
+from jini.expense_requests.service import find_visible, state_of
+from jini.expense_requests.service import lock as lock_request
+from jini.expenses.models import Expense, ExpenseCategory, ExpenseFile
 from jini.expenses.routes import ExpenseIn, after_submit, create_expense
 from jini.expenses.service import as_policy, circuits_for, events_of, threshold
 from jini.files.models import StoredFile
@@ -96,6 +98,16 @@ def _actor(db: Session, session: CurrentSession, at: datetime) -> policy.Actor:
 
 def _mode(request: Request, db: Session) -> str:
     return str(current(request, db).asset_managers)
+
+
+def may_declare_for(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    department_id: uuid.UUID,
+    at: datetime,
+) -> bool:
+    return policy.may_declare(_mode(request, db), _actor(db, session, at), department_id).allowed
 
 
 class AssetOut(BaseModel):
@@ -342,6 +354,9 @@ class AssetIn(BaseModel):
     amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     currency: Literal["XAF", "EUR"] = "XAF"
     paid_by: Literal["company", "employee"] = "company"
+    # Achat déjà fait par une demande de dépense clôturée (ADR-0066) : sa dépense, sa valeur et ses
+    # justificatifs, sans rien ressaisir ni compter deux fois.
+    request_id: uuid.UUID | None = None
     # Apport en nature : le mouvement de capital.
     capital_movement_id: uuid.UUID | None = None
 
@@ -349,6 +364,10 @@ class AssetIn(BaseModel):
 
     @model_validator(mode="after")
     def _shape(self) -> "AssetIn":
+        if self.request_id is not None:
+            if self.origin != "purchase" or self.department_id is None:
+                raise ValueError("une demande de dépense désigne un achat, dans son pôle")
+            return self
         if self.origin == "purchase" and (
             self.amount is None or self.expense_category_id is None or self.department_id is None
         ):
@@ -364,6 +383,33 @@ class AssetCreated(BaseModel):
     id: uuid.UUID
     status: str
     expense_id: uuid.UUID | None
+
+
+def _from_request(
+    request: Request,
+    db: Session,
+    session: CurrentSession,
+    request_id: uuid.UUID,
+    department_id: uuid.UUID | None,
+) -> tuple[Expense, Decimal, list[uuid.UUID]]:
+    """Dépense, valeur payée et justificatifs d'une demande clôturée, pour une seule fiche."""
+    # Les justificatifs suivent la fiche : seulement depuis une demande que cette personne voit, et
+    # pour le pôle dont elle vient de recevoir le droit de déclarer.
+    row = find_visible(db, session, request_id, now(request))
+    if row is None or row.department_id != department_id:
+        raise _refused(404, "expense_request_not_found", "Demande introuvable.")
+    lock_request(db, row.id)
+    state = state_of(db, row, now(request), current(request, db))
+    paid = [item for item in state.linked if item.settled == "paid"]
+    if not state.policy.closed or not paid:
+        raise _refused(409, "expense_request_open", "La demande n'est pas clôturée.")
+    expense_ids = [item.row.id for item in paid]
+    if db.scalar(select(Asset.id).where(Asset.expense_id.in_(expense_ids))) is not None:
+        raise _refused(409, "expense_request_linked", "Cet achat a déjà sa fiche.")
+    files = db.scalars(
+        select(ExpenseFile.file_id).where(ExpenseFile.expense_id.in_(expense_ids)).distinct()
+    )
+    return paid[0].row, state.policy.paid_xaf, list(files)
 
 
 @router.post("/assets", response_model=AssetCreated, status_code=201)
@@ -399,7 +445,13 @@ def declare(
         raise _refused(422, "file_not_found", "Justificatif introuvable.")
     expense: Expense | None = None
     value = body.value or Decimal(0)
-    if (
+    bought: Expense | None = None
+    if body.request_id is not None:
+        bought, value, receipts = _from_request(
+            request, db, session, body.request_id, body.department_id
+        )
+        file_ids += [f for f in receipts if f not in file_ids]
+    elif (
         body.origin == "purchase"
         and body.amount
         and body.expense_category_id
@@ -431,6 +483,7 @@ def declare(
         if db.scalar(select(Asset.id).where(Asset.capital_movement_id == movement.id)):
             raise _refused(409, "movement_linked", "Cet apport a déjà sa fiche.")
         value = movement.amount_xaf
+    source = expense or bought
     row = Asset(
         name=body.name,
         category=body.category,
@@ -439,7 +492,7 @@ def declare(
         value_xaf=value,
         acquired_on=body.acquired_on,
         rationale=body.rationale,
-        expense_id=expense.id if expense else None,
+        expense_id=source.id if source else None,
         capital_movement_id=body.capital_movement_id
         if body.origin == "in_kind_contribution"
         else None,
