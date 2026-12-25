@@ -259,36 +259,36 @@ function Devices({
 
   const waiting = advice === 'required' || left
 
-  async function refresh() {
-    try {
-      const refreshed = await refreshPasskeys()
-      // Des accès viennent de s'ouvrir : le menu se relit avec eux.
-      if (account.second_passkey_required && !refreshed.second_passkey_required)
-        return window.location.reload()
-      if ((refreshed.passkey_count ?? 0) > (account.passkey_count ?? 0)) {
-        setAdded(true)
-        setLeft(false)
-        setAdding(false)
-      }
-      onRefreshed(refreshed)
-    } catch {
-      setFailed(true)
-    } finally {
-      setChecking(false)
+  function received(refreshed: AccountData) {
+    // Des accès viennent de s'ouvrir : le menu se relit avec eux.
+    if (account.second_passkey_required && !refreshed.second_passkey_required)
+      return window.location.reload()
+    if ((refreshed.passkey_count ?? 0) > (account.passkey_count ?? 0)) {
+      setAdded(true)
+      setLeft(false)
+      setAdding(false)
     }
+    onRefreshed(refreshed)
+  }
+
+  function refresh() {
+    refreshPasskeys()
+      .then(received)
+      .catch(() => setFailed(true))
+      .finally(() => setChecking(false))
   }
 
   function check() {
     setChecking(true)
     setFailed(false)
-    void refresh()
+    refresh()
   }
 
   // « Continuer » chez Zitadel mène à /account?passkey=added.
   useEffect(() => {
     if (!passkeyJustAdded()) return
     window.history.replaceState(window.history.state, '', window.location.pathname)
-    void refresh()
+    refresh()
     // Une seule fois, à l'arrivée.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
