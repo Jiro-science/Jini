@@ -416,8 +416,9 @@ def _request_tasks(db: Session, me: uuid.UUID, at: datetime, settings: object) -
             continue
         concerned = me in (row.author_id, row.beneficiary_id)
         if me in state.payers:
-            if row.funding == "advance" and current.used_xaf == 0:
-                add("expense_advance_pay", row.id, row.wanted_on)
+            if (due := state.pay_by(today)) is not None:
+                advance = row.funding == "advance"
+                add("expense_advance_pay" if advance else "expense_request_pay", row.id, due)
             elif current.to_return_xaf > 0:
                 add("expense_advance_return", row.id)
             elif current.missing_xaf > 0:

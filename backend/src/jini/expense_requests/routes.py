@@ -326,6 +326,8 @@ class RequestOut(BaseModel):
     # Même achat, payé par un autre pôle.
     shared_with: list[uuid.UUID]
     commitment_id: uuid.UUID | None
+    # Pour la finance : quand verser la suite ; vide si rien ne l'attend.
+    pay_by: date | None
     can_decide: bool
     can_withdraw: bool
     can_add: bool
@@ -560,6 +562,7 @@ def _out(
                 and (concerned or pays)
                 and current.used_xaf
                 < policy.ceiling(current.granted_xaf, settings.expense_request_margin_percent),
+                pay_by=state.pay_by(today) if pays else None,
                 can_pay=is_open
                 and pays
                 and current.to_return_xaf == 0

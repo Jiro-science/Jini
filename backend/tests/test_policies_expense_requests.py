@@ -27,6 +27,7 @@ from jini.policies.expense_requests import (
     may_return,
     may_verify,
     may_withdraw,
+    pay_by,
     payee_status,
     spread,
     status,
@@ -244,6 +245,36 @@ def test_expiry_can_be_turned_off() -> None:
 )
 def test_late_advance(current: Request, days: int, late: bool) -> None:
     assert late_advance(current, TODAY + timedelta(days=days), TODAY) is late
+
+
+@pytest.mark.parametrize(
+    ("current", "plan", "expected"),
+    [
+        # Dès l'accord, que ce soit une avance ou un achat payé par l'entreprise.
+        (advance(), [], TODAY),
+        (request(), [], TODAY),
+        (request(funding=Funding.REFUND), [], None),
+        (request(closed=True), [], None),
+        (request(until=TODAY - timedelta(days=1)), [], None),
+        (request(paid(1000)), [], None),
+        (advance(paid(500), spent=500), [], None),
+        # Achat en plusieurs fois sans échéancier : chaque facture lance le paiement suivant.
+        (request(paid(400)), [], None),
+        # Échéancier : une semaine avant, puis tant que ce n'est pas versé.
+        (request(), [8], None),
+        (request(), [7, 30], TODAY + timedelta(days=7)),
+        (request(), [-3, 30], TODAY - timedelta(days=3)),
+        (request(paid(400)), [-3, 30], None),
+        (request(paid(400)), [-30, 5], TODAY + timedelta(days=5)),
+        (request(Payment(d(400), "cancelled")), [-30, 5], TODAY - timedelta(days=30)),
+        (request(paid(400), paid(400)), [-30, -5], None),
+    ],
+)
+def test_when_the_finance_must_pay(
+    current: Request, plan: list[int], expected: date | None
+) -> None:
+    days = [TODAY + timedelta(days=n) for n in plan]
+    assert pay_by(current, TODAY, days, TODAY) == expected
 
 
 def test_a_new_bank_account_is_verified_again() -> None:

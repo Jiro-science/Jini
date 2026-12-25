@@ -579,6 +579,9 @@ test('the messaging bar signs out', async ({ page, isMobile }) => {
   await page.goto('/messagerie')
   const leave = page.getByTestId('rail-leave')
   await expect(leave).toHaveText('Se déconnecter')
+  // Le nom tient dans la barre étroite, sans le cadre des boutons ordinaires.
+  expect(await leave.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await expect(leave).toHaveCSS('border-top-width', '0px')
   await leave.click()
   await expect(leave).toHaveText('Réessayer')
   await leave.click()

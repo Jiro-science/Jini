@@ -53,6 +53,7 @@ const REQUEST = {
   surplus_of_id: null,
   shared_with: [],
   commitment_id: null,
+  pay_by: null,
   can_decide: false,
   can_withdraw: false,
   can_add: false,
@@ -179,7 +180,10 @@ async function mock(page: Page, states: object[][], payees: object[] = []) {
   return calls
 }
 
-test('an employee asks for an expense and sees what is left of the budget', async ({ page }) => {
+test('an employee asks for an expense and sees what is left of the budget', async ({
+  page,
+  isMobile,
+}) => {
   const calls = await mock(page, [[], [REQUEST]])
   await page.goto('/expenses')
   await page.getByTestId('expense-new').click()
@@ -199,7 +203,10 @@ test('an employee asks for an expense and sees what is left of the budget', asyn
   await choose(form, 'who', 'colleague')
   await form.locator('select[name=beneficiary]').selectOption('u-2')
   await page.getByTestId('request-split').click()
-  await page.getByTestId('request-split-start').click()
+  const deposit = form.locator('input[name=percent-0]')
+  await expect(deposit).toBeVisible()
+  // Au téléphone, le clavier ne s'ouvre pas tout seul.
+  if (!isMobile) await expect(deposit).toBeFocused()
   await nextStep(page)
   await page.getByTestId('request-save').click()
   await expect(form).toBeHidden()
@@ -267,7 +274,7 @@ test('an advance is paid, justified, given back and closed', async ({ page }) =>
     steps: [...PAID.steps, step('justified', '2026-11-15T09:00:00Z')],
   }
   const calls = await mock(page, [
-    [{ ...APPROVED, can_pay: true }],
+    [{ ...APPROVED, can_pay: true, pay_by: '2026-11-20' }],
     [{ ...PAID, can_justify: true }],
     [justified],
     [{ ...justified, to_return_xaf: '0', paid_xaf: '150000', can_return: false, can_close: true }],
@@ -281,6 +288,7 @@ test('an advance is paid, justified, given back and closed', async ({ page }) =>
   await page.getByTestId('request-pay').click()
   // Mobile money d'abord, pour une avance.
   await expect(sheet.locator('input[name=means][value=mobile_money]')).toBeChecked()
+  await expect(sheet.locator('input[name=part_amount]')).toHaveValue('200 000')
   await page.getByTestId('request-part-confirm').click()
   await expect(page.getByTestId('request-payment')).toHaveAttribute('data-status', 'paid')
 
@@ -386,4 +394,14 @@ test('a durable purchase fills its asset record', async ({ page }) => {
   await expect.poll(() => posted.length).toBe(1)
   expect(posted[0]).toMatchObject({ request_id: ID, department_id: 'd-1', origin: 'purchase' })
   expect(posted[0]).not.toHaveProperty('amount')
+})
+
+test('large amounts stay inside their boxes', async ({ page }) => {
+  const large = { granted_xaf: '125000000', paid_xaf: '98500000', left_xaf: '26500000' }
+  await mock(page, [[{ ...APPROVED, ...large, status: 'paying' }]])
+  await page.goto(`/expenses#demande-${ID}`)
+  const boxes = page.getByTestId('request-amounts').locator('dd')
+  await expect(boxes).toHaveCount(3)
+  const beyond = await boxes.evaluateAll((all) => all.map((e) => e.scrollWidth - e.clientWidth))
+  expect(Math.max(...beyond)).toBeLessThanOrEqual(0)
 })

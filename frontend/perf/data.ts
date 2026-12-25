@@ -223,6 +223,7 @@ const REQUESTS = Array.from({ length: 40 }, (_, n) => ({
   surplus_of_id: null,
   shared_with: [],
   commitment_id: null,
+  pay_by: null,
   can_decide: false,
   can_withdraw: false,
   can_add: false,

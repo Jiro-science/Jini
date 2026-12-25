@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import { uploadFile, type ExpenseView } from '../../api'
 import {
@@ -17,6 +17,7 @@ import { AmountField, Choice, DateField, FormFoot, Optional, ShortChoice, Why } 
 import FileDrop from '../FileDrop'
 import Icon from '../Icon'
 import Steps, { Recap } from '../Steps'
+import { focusField } from '../usePhone'
 import PayeeForm from './PayeeForm'
 
 const EUR = 655.957
@@ -141,7 +142,7 @@ export default function RequestForm({
           room !== null && (
             <span data-testid="request-room" data-over={xaf > room || undefined}>
               {xaf > room
-                ? `Dépasse de ${formatXaf(xaf - room)} le budget du pôle : le Président validera aussi.`
+                ? `Budget du mois dépassé de ${formatXaf(xaf - room)}, demandes en attente comprises : le Président validera aussi.`
                 : `Budget restant du pôle : ${formatXaf(room)}. Reste après cette demande : ${formatXaf(room - xaf)}.`}
             </span>
           )
@@ -281,15 +282,13 @@ export default function RequestForm({
         testId="request-files"
       />
       {!recurring && form.share_department === '' && (
-        <Optional label="Payer en plusieurs fois" testId="request-split">
-          <Installments
-            parts={parts}
-            start={form.wanted_on || today}
-            amount={xaf}
-            deposit={choices?.deposit_max_percent ?? 50}
-            onChange={setParts}
-          />
-        </Optional>
+        <Installments
+          parts={parts}
+          start={form.wanted_on || today}
+          amount={xaf}
+          deposit={choices?.deposit_max_percent ?? 50}
+          onChange={setParts}
+        />
       )}
       <Optional label="Lien avec quelqu'un de l'entreprise" testId="request-conflict">
         <p className="discreet">
@@ -518,22 +517,29 @@ function Installments({
   deposit: number
   onChange: (parts: Part[] | null) => void
 }) {
+  const box = useRef<HTMLFieldSetElement>(null)
+  const [asked, setAsked] = useState(false)
+  // Le bouton disparaît : le curseur passe à l'acompte.
+  useEffect(() => {
+    if (asked) focusField(box.current?.querySelector('input'))
+  }, [asked])
   if (!parts) {
     const first = Math.min(40, deposit)
     return (
       <button
         type="button"
         className="add-link button"
-        onClick={() =>
+        onClick={() => {
           onChange([
             { due_on: start, value: String(first) },
             { due_on: shiftDay(start, 30), value: String(100 - first) },
           ])
-        }
-        data-testid="request-split-start"
+          setAsked(true)
+        }}
+        data-testid="request-split"
       >
         <Icon name="plus" />
-        Un acompte, puis le solde
+        Payer en plusieurs fois (facultatif)
       </button>
     )
   }
@@ -541,7 +547,7 @@ function Installments({
   const change = (at: number, next: Partial<Part>) =>
     onChange(parts.map((p, i) => (i === at ? { ...p, ...next } : p)))
   return (
-    <fieldset className="installments" data-testid="request-installments">
+    <fieldset ref={box} className="installments" data-testid="request-installments">
       <legend>En plusieurs fois</legend>
       {parts.map((part, i) => (
         <div key={i} className="installment">
@@ -573,7 +579,14 @@ function Installments({
           : `Total : ${total} %. Il doit faire 100 %.`}
       </p>
       <div className="actions">
-        <button type="button" className="button secondary" onClick={() => onChange(null)}>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => {
+            onChange(null)
+            setAsked(false)
+          }}
+        >
           En une seule fois
         </button>
         {parts.length < 12 && (

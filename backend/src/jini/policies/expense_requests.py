@@ -23,6 +23,8 @@ from jini.policies.expenses import ExpenseStatus
 ZERO = Decimal(0)
 # Rappel au demandeur avant l'expiration.
 EXPIRY_NOTICE_DAYS = 7
+# Un versement prévu s'annonce une semaine avant.
+INSTALLMENT_NOTICE_DAYS = 7
 MAX_INSTALLMENTS = 12
 
 
@@ -272,6 +274,25 @@ def may_extend(
 def until(granted_on: date, expiry_days: int) -> date | None:
     """Dernier jour pour un premier versement ; 0 jour : jamais d'expiration."""
     return granted_on + timedelta(days=expiry_days) if expiry_days else None
+
+
+def pay_by(request: Request, wanted_on: date, plan: Sequence[date], today: date) -> date | None:
+    """Quand la finance doit verser la suite, ou None si rien ne l'attend encore. Sans échéancier :
+    dès l'accord. Un remboursement attend l'achat ; les achats suivants, leur facture."""
+    if (
+        request.funding is Funding.REFUND
+        or status(request, today) not in OPEN
+        or request.used_xaf >= request.granted_xaf
+        or request.justified_xaf is not None
+    ):
+        return None
+    made = len(request.live)
+    if not plan:
+        return wanted_on if made == 0 else None
+    if made >= len(plan):
+        return None
+    due = sorted(plan)[made]
+    return due if due - timedelta(days=INSTALLMENT_NOTICE_DAYS) <= today else None
 
 
 def late_advance(request: Request, wanted_on: date, today: date) -> bool:
