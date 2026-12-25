@@ -19,7 +19,7 @@ down_revision: str | None = "0061"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-APPEND_ONLY = (
+TABLES = (
     "external_payees",
     "external_payee_methods",
     "external_payee_events",
@@ -497,8 +497,19 @@ def upgrade() -> None:
 
     for table, name, condition in CHECKS:
         op.create_check_constraint(op.f(f"ck_{table}_{name}"), table, condition, schema="jini")
-    for table in APPEND_ONLY:
-        op.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE jini.{table} FROM jini_app")
+    # Tables en ajout seul.
+    op.execute(
+        "REVOKE UPDATE, DELETE, TRUNCATE ON TABLE "
+        "jini.external_payees, "
+        "jini.external_payee_methods, "
+        "jini.external_payee_events, "
+        "jini.expense_requests, "
+        "jini.expense_request_installments, "
+        "jini.expense_request_files, "
+        "jini.expense_request_events, "
+        "jini.expense_request_reminders "
+        "FROM jini_app"
+    )
 
 
 def downgrade() -> None:
@@ -507,5 +518,5 @@ def downgrade() -> None:
     # La clé étrangère et l'index partent avec leur colonne.
     for table, column in COLUMNS:
         op.drop_column(table, column, schema="jini")
-    for table in reversed(APPEND_ONLY):
+    for table in reversed(TABLES):
         op.drop_table(table, schema="jini")
