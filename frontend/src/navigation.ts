@@ -141,9 +141,10 @@ export function useAddress(prepare: (path: string) => Promise<unknown>): Address
       const next = here(shown.current.turn + 1)
       shown.current = next
       const show = () => {
-        delete document.documentElement.dataset.going
         // Une autre page demandée entre-temps : elle seule s'affichera.
-        if (shown.current === next) startTransition(() => setAddress(next))
+        if (shown.current !== next) return
+        delete document.documentElement.dataset.going
+        startTransition(() => setAddress(next))
       }
       document.documentElement.dataset.going = ''
       document.documentElement.dataset.moved = ''

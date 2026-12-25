@@ -269,7 +269,16 @@ export default function Thread({
           else if (nearBottom.current && !goal) place.current = { kind: 'bottom' }
           shownFirst.current = null
           setHighlight(id)
-          setMessages(page.messages)
+          // Envoyé pendant cette relecture, partie avant lui : il reste.
+          const last = page.messages.at(-1)?.seq ?? 0
+          setMessages((before) =>
+            page.has_newer
+              ? page.messages
+              : merge(
+                  before?.filter((m) => m.author_id === me && m.seq > last) ?? [],
+                  page.messages,
+                ),
+          )
           setMore({ older: page.has_older, newer: page.has_newer })
           if (!id) setDivider(since)
           setFailure(null)
