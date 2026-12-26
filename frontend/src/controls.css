@@ -120,6 +120,7 @@
 .popover {
   position: fixed;
   inset: auto;
+  width: max-content;
   max-width: calc(100vw - 1rem);
   max-height: min(28rem, calc(100dvh - 1rem));
   margin: 0;
