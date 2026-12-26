@@ -114,7 +114,7 @@ export default function DepartureForm({
               <FormFoot
                 outcome="La personne ne pourra plus se connecter ; ce qu'elle a fait reste."
                 submit="Clore le compte"
-                disabled={rationale.trim().length < 3}
+                missing={rationale.trim().length < 3 && 'Dites pourquoi, en quelques mots.'}
                 testId="departure-close"
               />
             </form>

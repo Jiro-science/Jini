@@ -126,7 +126,12 @@ export default function Commitments() {
         action={
           state.type === 'ready' &&
           state.view.can_manage && (
-            <NewItem label="Nouvel engagement" testId="commitment-new" failure={failure}>
+            <NewItem
+              label="Nouvel engagement"
+              testId="commitment-new"
+              done="L'engagement est bien enregistré."
+              failure={failure}
+            >
               {(closing) => (
                 <CreateForm
                   view={state.view}

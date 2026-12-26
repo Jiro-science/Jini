@@ -50,8 +50,8 @@ GUIDE: tuple[Section, ...] = (
         "Écrire à mes collègues",
         "/messagerie",
         (
-            "Ouvrez « Messagerie », puis le crayon : nouveau message, nouveau canal ou nouvelle "
-            "équipe.",
+            "Ouvrez « Messagerie », puis le crayon : nouveau message ou nouvelle équipe. Un canal "
+            "se crée dans son équipe, avec « Nouveau canal ».",
             "Ajoutez une personne pour lui écrire en privé, ou plusieurs pour créer un groupe.",
             "Écrivez votre message, puis « Envoyer ». Le trombone joint une photo ou un document.",
             "Pour répondre, réagir, corriger ou supprimer, ouvrez les trois points du message. "
@@ -296,7 +296,11 @@ GUIDE: tuple[Section, ...] = (
         summary=("Lisez le document, puis signez du doigt ou à la souris."),
         tips=(
             "Vous n'êtes pas d'accord ? Refusez et dites pourquoi.",
-            ("Quand tout le monde a signé, chacun reçoit le document et sa preuve par mail."),
+            (
+                "À chaque étape, le document montre les signatures déjà posées, avec "
+                "« EN ATTENTE » une fois que vous avez signé. "
+                "Quand tout le monde a signé, chacun reçoit le document et sa preuve par mail."
+            ),
         ),
     ),
     Section(

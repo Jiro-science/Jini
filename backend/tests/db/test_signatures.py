@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from jini.files.models import StoredFile
 from jini.mail import MemorySender
-from jini.signatures import certificate
+from jini.signatures import certificate, service
 from jini.signatures.models import SignatureRequest
 
 from .capital_support import Team, _code
@@ -277,6 +277,148 @@ def test_placed_fields_are_engraved_on_the_document(
     sealed = client.get(links["document_url"]).content
     assert page_count(sealed) == page_count(CONTRACT)
     assert b"Sign" in sealed and len(sealed) > len(CONTRACT)
+
+
+def test_each_step_shows_the_signatures_already_there(
+    team: Team, store: Any, application: Any, app_engine: Engine, monkeypatch: Any
+) -> None:
+    """ADR-0067 : chacun lit le document avec les signatures déjà posées, avant de signer comme
+    après, émetteur et personne extérieure compris ; jamais une personne étrangère."""
+    from jini.signatures.stamp import stamp, watermark
+
+    mails = _sender(application)
+
+    def fields(y: float) -> list[dict[str, Any]]:
+        place = {"page": 1, "x": 0.1, "y": y, "width": 0.3, "height": 0.08}
+        return [{"label": "Signature", "kind": "signature", "place": place}]
+
+    first, second = team.employee, team.president
+    signers = [
+        {"user_id": team.user_id(app_engine, first), "fields": fields(0.4)},
+        {"user_id": team.user_id(app_engine, second), "fields": fields(0.6)},
+        {"email": "ext@example.org", "name": "Ana Externe", "fields": fields(0.8)},
+    ]
+    sent = _send(team, team.finance, signers, sequential=False)
+    assert sent.status_code == 201, sent.text
+    request = sent.json()
+    path = f"/api/signatures/{request['id']}"
+    invitation = next(m for m in mails.sent if "ext@example.org" in m.recipients)
+    found = re.search(r"/signer/([A-Za-z0-9_-]+)", invitation.text)
+    assert found is not None
+    public = TestClient(application, base_url="https://jini.test")
+    outside = f"/api/sign/{found.group(1)}/document"
+
+    def link(sub: str) -> str:
+        client, csrf = team.as_(sub)
+        response = client.post(f"{path}/document", headers=csrf)
+        assert response.status_code == 200, response.text
+        return str(response.json()["url"])
+
+    def read(sub: str) -> bytes:
+        response = team.as_(sub)[0].get(link(sub))
+        assert response.status_code == 200, response.text
+        return bytes(response.content)
+
+    def sign(sub: str) -> Any:
+        client, csrf = team.as_(sub)
+        field = client.get("/api/signatures").json()["to_sign"][0]["my_fields"][0]["id"]
+        body = {
+            "consent": True,
+            "document_sha256": request["document_sha256"],
+            "values": {field: DRAWING},
+        }
+        return client.post(f"{path}/sign", json=body, headers=csrf)
+
+    def expected(count: int) -> bytes:
+        """L'original, les `count` signatures posées, et rien d'autre."""
+        with Session(app_engine) as db:
+            state = service.state_of(db, db.get_one(SignatureRequest, uuid.UUID(request["id"])))
+            marks = service.marks(db, state)
+        assert len(marks) == count
+        return stamp(CONTRACT, marks)
+
+    def same(found: bytes, wanted: bytes) -> bool:
+        """Même document : l'identifiant et la date du fichier changent à chaque écriture."""
+        return found != CONTRACT and abs(len(found) - len(wanted)) < 50
+
+    # Personne n'a signé : l'original, à l'octet près, et la copie n'existe pas.
+    before = link(first)
+    assert before.startswith("/api/signatures/download/")
+    client, _ = team.as_(first)
+    assert client.get(f"{path}/download/{before.rsplit('/', 1)[-1]}").status_code == 404
+    assert client.get(before).content == CONTRACT
+    assert public.get(outside).content == CONTRACT
+
+    # La suivante lit la première signature, sans filigrane, avant de signer.
+    assert sign(first).json()["status"] == "in_progress"
+    one = expected(1)
+    assert same(read(second), one) and same(public.get(outside).content, one)
+    # Qui a signé, et l'émetteur, suivent l'avancement : « EN ATTENTE ».
+    for sub in (first, team.finance):
+        assert same(read(sub), watermark(one, "EN ATTENTE"))
+
+    # Deux signatures : tout le monde voit les deux.
+    assert sign(second).json()["status"] == "in_progress"
+    two = expected(2)
+    assert len(two) > len(one) + 50
+    assert same(public.get(outside).content, two)
+    for sub in (first, second, team.finance):
+        assert same(read(sub), watermark(two, "EN ATTENTE"))
+
+    # Le lien : à sa personne, une seule fois, pour cette demande.
+    mine = link(first)
+    assert mine.startswith(f"{path}/download/")
+    assert team.as_(second)[0].get(mine).status_code == 404
+    assert team.as_(team.founder)[0].get(mine).status_code == 404
+    assert public.get(mine).status_code == 401
+    client, csrf = team.as_(first)
+    assert client.get(mine).status_code == 200
+    assert client.get(mine).status_code == 404
+    other = _send(team, team.finance, [{"user_id": signers[0]["user_id"]}]).json()
+    client, csrf = team.as_(first)
+    foreign = client.post(f"/api/signatures/{other['id']}/document", headers=csrf)
+    stranger = foreign.json()["url"].rsplit("/", 1)[-1]
+    assert client.get(f"{path}/download/{stranger}").status_code == 404
+
+    # Une gravure impossible n'empêche pas de lire ce que l'on signe.
+    def broken(*_: Any) -> bytes:
+        raise ValueError("PDF inattendu")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "engrave", broken)
+        assert public.get(outside).content == CONTRACT
+
+    # La demande annulée : plus de copie en cours, l'original seulement.
+    late = link(first)
+    client, csrf = team.as_(team.finance)
+    cancelled = client.post(f"{path}/cancel", json={"reason": "Erreur de version"}, headers=csrf)
+    assert cancelled.status_code == 200, cancelled.text
+    assert team.as_(first)[0].get(late).status_code == 404
+    assert read(first) == CONTRACT
+
+
+def test_nothing_is_written_for_someone_who_has_not_signed(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    """Une case sans place, à deux : « non coché » ne s'écrit pas au nom de qui n'a pas signé."""
+    _sender(application)
+    box = [{"label": "Accord", "kind": "checkbox", "required": False}]
+    ids = [team.user_id(app_engine, sub) for sub in (team.employee, team.president)]
+    signers = [{"user_id": uid, "fields": box} for uid in ids]
+    request = _send(team, team.finance, signers).json()
+    client, csrf = team.as_(team.employee)
+    field = client.get("/api/signatures").json()["to_sign"][0]["my_fields"][0]["id"]
+    body = {
+        "consent": True,
+        "document_sha256": request["document_sha256"],
+        "values": {field: "oui"},
+    }
+    signed = client.post(f"/api/signatures/{request['id']}/sign", json=body, headers=csrf)
+    assert signed.status_code == 200, signed.text
+    with Session(app_engine) as db:
+        state = service.state_of(db, db.get_one(SignatureRequest, uuid.UUID(request["id"])))
+        lines = service.value_lines(db, state, only_unplaced=True)
+    assert len(lines) == 2 and lines[1].endswith("coché") and "non" not in lines[1]
 
 
 def test_a_word_file_becomes_a_pdf_to_sign(

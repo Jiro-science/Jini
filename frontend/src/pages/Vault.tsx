@@ -112,6 +112,7 @@ export default function Vault() {
             <NewItem
               label="Ajouter un document"
               testId="vault-new"
+              done="Le document est ajouté."
               failure={failure}
               initiallyOpen={ready !== null}
             >
@@ -425,7 +426,7 @@ function AskReading({
         outcome="Chacun confirmera avoir lu, ici même."
         submit="Envoyer la demande"
         busy={busy}
-        disabled={chosen.length === 0}
+        missing={chosen.length === 0 && 'Choisissez au moins une personne.'}
         testId="vault-ask-send"
       />
     </form>

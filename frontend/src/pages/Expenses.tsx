@@ -9,7 +9,6 @@ import {
   fetchExpenseSummary,
   NotSignedInError,
   submitExpense,
-  uploadFile,
   type ExpenseItem,
   type ExpenseSummary,
   type ExpenseView,
@@ -65,6 +64,7 @@ import { monthsOf, type Amount } from '../months'
 import { focusField } from '../components/usePhone'
 import SignedOut from '../components/SignedOut'
 import { show } from '../memory'
+import { uploadAll, uploadFailure } from '../uploads'
 import Waiting from '../components/Waiting'
 
 // Dépenses (SPEC §6.C, circuit §5.3). Saisie plus rapide qu'un message : pôle et date
@@ -231,6 +231,7 @@ function Ready({
           canSubmit && (
             <NewItem
               label="Nouvelle dépense"
+              done="Votre dépense est bien enregistrée. Elle attend maintenant sa validation."
               testId="expense-new"
               failure={failure}
               initiallyOpen={['#nouvelle', '#demander'].includes(window.location.hash)}
@@ -246,7 +247,7 @@ function Ready({
                           const sent = await ask(() => submitRequest(body))
                           if (sent) setTab('requests')
                           return sent
-                        })}
+                        }, 'Votre demande est bien envoyée. La réponse arrivera ici, dans « Demandes ».')}
                       />
                     ) : (
                       <SubmitForm
@@ -745,6 +746,7 @@ function SubmitForm({
   })
   const [form, setForm] = useState(initial)
   const [files, setFiles] = useState<File[]>([])
+  const [unsent, setUnsent] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const set = (key: keyof ReturnType<typeof initial>) => (value: string) =>
     setForm({ ...form, [key]: value })
@@ -753,12 +755,21 @@ function SubmitForm({
   async function submit(event: FormEvent) {
     event.preventDefault()
     setSending(true)
+    setUnsent(null)
     try {
+      // Avant la dépense : un reçu qui ne part pas se dit, au lieu de tout arrêter sans un mot.
+      let file_ids: string[]
+      try {
+        file_ids = await uploadAll(files)
+      } catch (error) {
+        setUnsent(uploadFailure(error))
+        return
+      }
       const ok = await onSubmit({
         ...form,
         amount: form.amount.replace(/\s/g, '').replace(',', '.'),
         due_on: form.due_on || null,
-        file_ids: await Promise.all(files.map(async (f) => (await uploadFile(f)).id)),
+        file_ids,
       })
       if (ok) {
         setForm(initial())
@@ -784,6 +795,11 @@ function SubmitForm({
     <form className="form" onSubmit={submit} data-testid="expense-submit">
       <h2>Dépense déjà payée</h2>
       {view.departments.length === 1 && <p>Pôle {department}</p>}
+      {unsent && (
+        <p role="alert" className="notice" data-testid="expense-unsent">
+          {unsent}
+        </p>
+      )}
       <Steps
         steps={[
           {

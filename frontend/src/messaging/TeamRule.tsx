@@ -142,7 +142,11 @@ export function ChangeRule({
           }
           submit="Enregistrer"
           busy={busy}
-          disabled={same || !ruleReady(rule)}
+          missing={
+            !ruleReady(rule)
+              ? 'Choisissez au moins un pôle.'
+              : same && "Rien n'a changé : choisissez une autre règle, ou annulez."
+          }
           testId="rule-save"
         >
           <button type="button" className="button secondary" onClick={onClose}>
@@ -193,7 +197,7 @@ export function ExcludeForm({
           outcome="La personne sort tout de suite de l'équipe et de ses canaux privés, jusqu'à ce que la direction la réintègre."
           submit="Exclure"
           busy={busy}
-          disabled={reason.trim().length < 3}
+          missing={reason.trim().length < 3 && 'Dites pourquoi, en quelques mots.'}
           testId="exclude-save"
         >
           <button type="button" className="button secondary" onClick={onClose}>

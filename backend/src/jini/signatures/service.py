@@ -47,7 +47,7 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.signatures.seal import SealUnavailableError, seal
-from jini.signatures.stamp import Mark, stamp
+from jini.signatures.stamp import Mark, stamp, watermark
 
 logger = logging.getLogger("jini.signatures")
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -264,7 +264,8 @@ def value_lines(db: Session, state: "State", only_unplaced: bool = False) -> lis
     lines: list[str] = []
     for signer in state.signers:
         group = fields.get(signer.id, [])
-        if not group:
+        # Qui n'a pas encore signé n'a rien écrit : ni champ vide, ni « non coché » à son nom.
+        if not group or state.signer_policy(signer.id).signed_at is None:
             continue
         who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
         lines.append(f"{who} :")
@@ -337,6 +338,39 @@ def certificate_lines(db: Session, state: State, sealed_at: datetime) -> list[st
     return lines
 
 
+def engrave(db: Session, state: State, data: bytes) -> bytes:
+    """Le document avec tout ce que les signataires y ont mis jusqu'ici."""
+    data = stamp(data, marks(db, state))
+    filled = value_lines(db, state, only_unplaced=True)
+    if filled:
+        # Les valeurs sans place sur le document sont gravées sur une page ajoutée.
+        title = f"Informations saisies par les signataires - {state.row.title}"
+        data = certificate.append_page(data, [title, "", *filled])
+    return data
+
+
+def under_way(state: State, at: datetime) -> bool:
+    """Au moins une personne a signé, d'autres pas encore : rien n'est scellé."""
+    return policy.status(state.plan, at) is policy.RequestStatus.IN_PROGRESS and any(
+        state.signer_policy(s.id).signed_at is not None for s in state.signers
+    )
+
+
+def so_far(db: Session, state: State, data: bytes, reader: uuid.UUID | None) -> bytes:
+    """Le document tel qu'il est à cette étape, signatures déjà posées comprises (ADR-0067).
+
+    « EN ATTENTE » en travers, sauf pour la personne qui doit encore signer : elle lit un texte
+    net. Rien n'est gardé ; l'original et son empreinte ne changent pas."""
+    try:
+        copy = engrave(db, state, data)
+        to_sign = reader is not None and state.signer_policy(reader).signed_at is None
+        return copy if to_sign else watermark(copy, "EN ATTENTE")
+    except Exception:
+        # Ne bloque pas la lecture : l'original reste ce que chacun signe.
+        logger.exception("Copie en cours de signature impossible : %s", state.row.id)
+        return data
+
+
 def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
     """Tous ont signé : certificat, scellement, copies. Faux si le scellement est impossible."""
     settings: Settings = request.app.state.settings
@@ -349,15 +383,10 @@ def finalize(request: Request, db: Session, state: State, at: datetime) -> bool:
         logger.error("Document à sceller altéré dans le stockage : %s", row.id)
         return False
     try:
-        data = stamp(data, marks(db, state))
+        data = engrave(db, state, data)
     except Exception:
         logger.exception("Gravure des champs échouée, à reprendre")
         return False
-    filled = value_lines(db, state, only_unplaced=True)
-    if filled:
-        # Les valeurs sans place sur le document sont gravées sur une page ajoutée.
-        title = f"Informations saisies par les signataires - {row.title}"
-        data = certificate.append_page(data, [title, "", *filled])
     proof = certificate.render(certificate_lines(db, state, at))
     try:
         sealed_doc = seal(data, settings, f"Signé dans Jini, code {row.verification_code}")

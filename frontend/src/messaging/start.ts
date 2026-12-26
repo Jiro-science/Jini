@@ -1,12 +1,11 @@
 import type { Overview } from './api'
 
 export type Mode = 'people' | 'channel' | 'team'
-/** Par où commencer : « Créer une équipe », ou « Nouveau canal » d'une équipe. */
-export type Start = { mode: Mode; team?: string }
+/** Par où commencer ; un canal nomme toujours son équipe. */
+export type Start = { mode: 'people' | 'team' } | { mode: 'channel'; team: string }
 
-/** Ce que la personne peut créer. */
-export const creatable = (overview: Overview): Mode[] => [
+/** Ce que la personne peut créer depuis « Nouveau ». Un canal se crée dans son équipe seulement. */
+export const creatable = (overview: Overview): Exclude<Mode, 'channel'>[] => [
   'people',
-  ...(overview.teams.some((t) => t.can_add_channel) ? ['channel' as const] : []),
   ...(overview.can_create_team ? ['team' as const] : []),
 ]

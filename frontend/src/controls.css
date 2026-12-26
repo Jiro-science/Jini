@@ -1278,8 +1278,12 @@ button[popovertarget][aria-expanded='true'] > .icon-chevron {
     gap: 0.3rem;
   }
 
+  /* Cinq étapes sur un petit écran : chacune prend la largeur de son mot, jamais coupé. */
   .sheet .progress li {
-    font-size: 0.74rem;
+    flex: 1 1 auto;
+    font-size: clamp(0.62rem, 3.1vw, 0.74rem);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
   }
 
   .choice.cards.funding > div {

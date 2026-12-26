@@ -216,7 +216,7 @@ export default function Messaging({
   }
 
   /** Une conversation qui vient de naître, ou une équipe avec son canal « Général ». */
-  function openNew(id: string, start: Start | null = null) {
+  function openNew(id: string, start: Pick<Start, 'mode'> | null = null) {
     setCreating(null)
     setCard(null)
     void fetchOverview().then(
@@ -273,7 +273,6 @@ export default function Messaging({
   const allFolded = sections.every((s) => folded.includes(s))
   const NEW = {
     people: { label: 'Nouveau message', help: 'À une personne ou à un groupe', icon: 'messages' },
-    channel: { label: 'Nouveau canal', help: 'Dans une de vos équipes', icon: 'hash' },
     team: { label: 'Nouvelle équipe', help: 'Avec ses membres et ses canaux', icon: 'people' },
   } as const
   const more: MenuEntry[] = [

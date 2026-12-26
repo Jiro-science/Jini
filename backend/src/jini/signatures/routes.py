@@ -745,6 +745,8 @@ def document_link(
     if signer is not None:
         _event(db, request, row, "viewed", at, signer=signer, actor=session.user_id)
     url, expires = _file_link(db, request, row.file_id, session.user_id, at)
+    if service.under_way(service.state_of(db, row), at):
+        url = f"/api/signatures/{row.id}/download/{url.rsplit('/', 1)[-1]}"
     return LinkOut(url=url, expires_at=expires)
 
 
@@ -765,23 +767,14 @@ def result_links(
     return ResultOut(document_url=doc_url, certificate_url=proof_url, expires_at=expires)
 
 
-@router.get("/signatures/download/{token}", response_class=VerifiedFileResponse)
-def download(
-    request: Request,
-    token: str,
-    session: Annotated[CurrentSession, requires(Permission.SIGNATURES_USE)],
-    db: DB,
-) -> VerifiedFileResponse:
-    at = now(request)
+def _take_link(
+    request: Request, db: Session, token: str, user_id: uuid.UUID, at: datetime
+) -> tuple[StoredFile, bytes]:
+    """Le fichier d'un lien, vérifié ; le lien ne sert qu'une fois, et qu'à sa personne."""
     link = db.execute(
         select(FileLink).where(FileLink.token_hash == service.token_hash(token)).with_for_update()
     ).scalar_one_or_none()
-    if (
-        link is None
-        or link.user_id != session.user_id
-        or link.used_at is not None
-        or at >= link.expires_at
-    ):
+    if link is None or link.user_id != user_id or link.used_at is not None or at >= link.expires_at:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored = db.get(StoredFile, link.file_id)
     if (
@@ -800,15 +793,55 @@ def download(
         db,
         category=Category.SECURITY,
         action="file.downloaded",
-        actor_id=session.user_id,
+        actor_id=user_id,
         resource_type="file",
         resource_id=stored.id,
         occurred_at=at,
     )
+    return stored, data
+
+
+@router.get("/signatures/download/{token}", response_class=VerifiedFileResponse)
+def download(
+    request: Request,
+    token: str,
+    session: Annotated[CurrentSession, requires(Permission.SIGNATURES_USE)],
+    db: DB,
+) -> VerifiedFileResponse:
+    stored, data = _take_link(request, db, token, session.user_id, now(request))
     return VerifiedFileResponse(
         content=data,
         media_type="application/pdf",
         headers={"content-disposition": f"inline; filename*=UTF-8''{quote(stored.original_name)}"},
+    )
+
+
+@router.get("/signatures/{request_id}/download/{token}", response_class=VerifiedFileResponse)
+def current_copy(
+    request: Request,
+    request_id: uuid.UUID,
+    token: str,
+    session: Annotated[CurrentSession, requires(Permission.SIGNATURES_USE)],
+    db: DB,
+) -> VerifiedFileResponse:
+    """Tant que tous n'ont pas signé : le document avec les signatures déjà posées, pour l'émetteur
+    et les signataires (ADR-0067). Seul le document scellé fait foi."""
+    at = now(request)
+    row = _participant(db, request_id, session.user_id)
+    state = service.state_of(db, row)
+    signer = next((s for s in state.signers if s.user_id == session.user_id), None)
+    if not service.under_way(state, at):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    stored, data = _take_link(request, db, token, session.user_id, at)
+    if stored.id != row.file_id:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return VerifiedFileResponse(
+        content=service.so_far(db, state, data, signer.id if signer else None),
+        media_type="application/pdf",
+        headers={
+            "content-disposition": "inline; filename*=UTF-8''"
+            + quote(f"{row.title[:100]} (en attente).pdf")
+        },
     )
 
 
@@ -946,6 +979,9 @@ def external_document(request: Request, token: str, db: DB) -> VerifiedFileRespo
     if hashlib.sha256(data).digest() != row.document_sha256:
         raise _refused(409, "file_integrity_error", "Fichier indisponible.")
     _event(db, request, row, "viewed", at, signer=signer)
+    state = service.state_of(db, row)
+    if service.under_way(state, at):
+        data = service.so_far(db, state, data, signer.id)
     return VerifiedFileResponse(
         content=data,
         media_type="application/pdf",

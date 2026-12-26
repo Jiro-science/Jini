@@ -2,6 +2,7 @@
 // 12), API simulée. Les contrôles des fichiers sont vérifiés par test_files.py.
 import { expect, test, type Page } from '@playwright/test'
 
+import { nextStep } from './forms.ts'
 import { ACCOUNT, OVERVIEW, signIn } from './messaging.ts'
 
 const PNG = Buffer.from(
@@ -107,14 +108,34 @@ test('a joined file shows its size, and is replaced or removed', async ({ page }
   await expect(joined).toHaveCount(1)
   const picking = page.waitForEvent('filechooser')
   await joined.getByTestId('file-replace').click()
-  if (test.info().project.name === 'telephone')
-    await page.getByTestId('expense-files-document-button').click()
+  // Tout de suite le choix ; tant que rien n'est pris, l'ancien fichier reste.
+  await expect(joined).toContainText('recu.png')
   await (await picking).setFiles(pdf)
   await expect(joined).toHaveCount(1)
   await expect(joined).toContainText('facture.pdf')
   await joined.getByTestId('file-remove').click()
   await expect(joined).toHaveCount(0)
   await ways(page, 'expense-files', ['camera', 'photos', 'document'])
+})
+
+test('a receipt that does not leave says so, and nothing is lost', async ({ page }) => {
+  await expense(page)
+  await page.route('**/api/files', (route) => route.abort())
+  let submitted = 0
+  await page.route('**/api/expenses', (route) => {
+    if (route.request().method() === 'POST') submitted += 1
+    return route.fallback()
+  })
+  await page.getByTestId('expense-files').setInputFiles(photo)
+  await page.locator('input[name=amount]').fill('4000')
+  await nextStep(page)
+  await page.locator('input[name=description]').fill('Taxi')
+  await page.locator('input[name=rationale]').fill('Rendez-vous')
+  await nextStep(page)
+  await page.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByTestId('expense-unsent')).toBeInViewport()
+  expect(submitted).toBe(0)
+  await expect(page.locator('input[name=description]')).toHaveValue('Taxi')
 })
 
 test('a file dropped in the frame is joined', async ({ page, isMobile }) => {

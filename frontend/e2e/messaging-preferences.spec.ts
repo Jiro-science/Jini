@@ -199,10 +199,16 @@ test('the pencil offers a message, a channel or a team', async ({ page }) => {
     route.fulfill({ json: { ...OVERVIEW, teams: [team] } }),
   )
   await page.goto('/messagerie')
-  for (const mode of ['people', 'channel', 'team']) {
+  for (const mode of ['people', 'team']) {
     await page.getByTestId('open-new').click()
     await page.getByTestId(`open-new-${mode}`).click()
     await expect(page.getByTestId(`new-${mode}`)).toBeChecked()
     await page.getByTestId('dialog-close').click()
   }
+  // Un canal se crée dans son équipe, jamais d'ici.
+  await page.getByTestId('open-new').click()
+  await expect(page.getByTestId('open-new-people')).toBeVisible()
+  await expect(page.getByTestId('open-new-channel')).toHaveCount(0)
+  await page.getByTestId('open-new-people').click()
+  await expect(page.getByTestId('new-channel')).toHaveCount(0)
 })

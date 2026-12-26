@@ -8,6 +8,7 @@ import Avatar from './Avatar'
 import Dialog from './Dialog'
 import Icon, { Subject, type IconName } from './Icon'
 import Popover from './Popover'
+import Toast from './Toast'
 import SearchBox from './SearchBox'
 import { go } from '../navigation'
 import { of } from '../format'
@@ -79,6 +80,7 @@ export default function Shell({
         {children}
       </div>
       {aside}
+      <Toast />
     </div>
   )
 }

@@ -159,7 +159,12 @@ export default function Decisions() {
         lead="Ce qui a été décidé, par qui, et pourquoi."
         action={
           state.type === 'ready' && (
-            <NewItem label="Nouvelle décision" testId="decision-new" failure={failure}>
+            <NewItem
+              label="Nouvelle décision"
+              testId="decision-new"
+              done="La décision est bien enregistrée."
+              failure={failure}
+            >
               {(closing) => (
                 <RecordForm
                   suspended={state.suspended}

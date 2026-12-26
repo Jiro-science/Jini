@@ -259,7 +259,7 @@ function Answer({
         <small>
           Pas de donnée personnelle inutile dans le motif : il est conservé dans le journal d'audit.
         </small>
-        <button type="submit" className="button" disabled={busy || reason.trim().length < 3}>
+        <button type="submit" className="button" disabled={busy}>
           Contester
         </button>
       </form>

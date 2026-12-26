@@ -114,7 +114,12 @@ export default function Objectives() {
         action={
           state.type === 'ready' &&
           state.view.can_create && (
-            <NewItem label="Nouvel objectif" testId="objective-new" failure={failure}>
+            <NewItem
+              label="Nouvel objectif"
+              testId="objective-new"
+              done="L'objectif est créé."
+              failure={failure}
+            >
               {(closing) => (
                 <CreateForm
                   view={state.view}

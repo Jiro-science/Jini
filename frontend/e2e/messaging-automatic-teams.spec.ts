@@ -73,7 +73,8 @@ test('the direction creates a team that follows a rule', async ({ page }) => {
   // Jamais la règle la plus large d'avance.
   await expect(page.getByTestId('team-rule').locator('input[value="employees"]')).toBeChecked()
   await page.getByTestId('team-rule').getByLabel('Un ou plusieurs pôles').check()
-  await expect(page.getByTestId('new-conversation-send')).toBeDisabled()
+  await page.getByTestId('new-conversation-send').click()
+  await expect(page.getByTestId('form-missing')).toBeVisible()
   await page.getByTestId('team-departments').getByLabel('Opérations').check()
   await page.getByTestId('new-conversation-send').click()
   await expect
@@ -136,12 +137,35 @@ async function settings(page: Page, team: object) {
   return sent
 }
 
+test('a team without a name says so; adding someone does not open the keyboard', async ({
+  page,
+}) => {
+  const sent = await open(page, DIRECTION)
+  await newTeam(page)
+  await page.getByTestId('new-conversation-send').click()
+  const missing = page.getByTestId('form-missing')
+  await expect(missing).toContainText("Nom de l'équipe")
+  await expect(missing).toBeInViewport({ ratio: 1 })
+  expect(sent).toEqual([])
+  if (process.env.JINI_SCREENSHOTS)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/equipe-sans-nom-${test.info().project.name}.png`,
+    })
+  await page.locator('input[name="conversation-name"]').fill('Terrain')
+  await expect(missing).toHaveCount(0)
+  const person = page.getByTestId('new-conversation').getByTestId('person-add').first()
+  await person.click()
+  const writing = await page.evaluate(() => document.activeElement?.tagName)
+  if (test.info().project.name !== 'ordinateur') expect(writing).not.toBe('INPUT')
+})
+
 test('the settings change the mode and say what happens', async ({ page }) => {
   const sent = await settings(page, AUTOMATIC)
   await expect(page.getByTestId('team-rule-now')).toContainText('Tous les employés')
   await expect(page.getByTestId('member-remove')).toHaveCount(0)
   await page.getByTestId('rule-change').click()
-  await expect(page.getByTestId('rule-save')).toBeDisabled()
+  await page.getByTestId('rule-save').click()
+  await expect(page.getByTestId('form-missing')).toBeVisible()
   await page.getByTestId('team-mode').getByText("Les personnes que j'ajoute").click()
   await expect(page.getByTestId('rule-form')).toContainText('Les membres actuels restent.')
   await page.getByTestId('rule-save').click()
@@ -154,7 +178,8 @@ test('the direction excludes with a reason, then readmits', async ({ page }) => 
   // Personne ne s'exclut soi-même : un seul bouton pour deux membres.
   await expect(page.getByTestId('member-exclude')).toHaveCount(1)
   await page.getByTestId('member-exclude').click()
-  await expect(page.getByTestId('exclude-save')).toBeDisabled()
+  await page.getByTestId('exclude-save').click()
+  await expect(page.getByTestId('form-missing')).toBeVisible()
   await page.getByTestId('exclude-form').getByRole('textbox').fill('Conflit grave')
   await page.getByTestId('exclude-save').click()
   await expect

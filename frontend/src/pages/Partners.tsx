@@ -116,7 +116,12 @@ export default function Partners() {
         action={
           state.type === 'ready' &&
           state.list.can_create && (
-            <NewItem label="Nouveau partenaire" testId="partner-new" failure={failure}>
+            <NewItem
+              label="Nouveau partenaire"
+              testId="partner-new"
+              done="Le partenaire est ajouté."
+              failure={failure}
+            >
               {(closing) => (
                 <CreateForm
                   list={state.list}

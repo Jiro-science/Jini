@@ -83,7 +83,12 @@ export default function Departments({ canManage }: { canManage: boolean }) {
         action={
           state.type === 'ready' &&
           canManage && (
-            <NewItem label="Nouveau pôle" testId="department-new" failure={failure}>
+            <NewItem
+              label="Nouveau pôle"
+              testId="department-new"
+              done="Le pôle est créé."
+              failure={failure}
+            >
               {(closing) => (
                 <CreateForm
                   onCreate={closing((name: string, why: string) =>
@@ -220,7 +225,10 @@ function DepartmentRow({
               />
             </label>
             <Why value={why} onChange={setWhy} />
-            <FormFoot submit="Renommer" disabled={name.trim() === department.name}>
+            <FormFoot
+              submit="Renommer"
+              missing={name.trim() === department.name && "Changez d'abord le nom."}
+            >
               <button
                 type="button"
                 className="button secondary"
