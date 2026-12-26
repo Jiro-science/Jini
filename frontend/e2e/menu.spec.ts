@@ -156,6 +156,37 @@ test('one’s photo or name opens the personal menu', async ({ page }) => {
   await expect(page.getByTestId('me-sign-out')).toBeHidden()
 })
 
+test('a small panel always opens inside the screen', async ({ page }) => {
+  await signIn(page, [...EMPLOYEE, 'payslips.read_own'], 'Awa', true)
+  await page.route('**/api/expenses', (route) =>
+    json(route, 200, {
+      expenses: [],
+      categories: [{ id: 'c-1', name: 'Transport', archived: false }],
+      departments: [{ id: 'd-1', name: 'Opérations' }],
+      can_manage_categories: false,
+    }),
+  )
+  await page.goto('/expenses')
+  await expect(page.getByTestId('expense-new')).toBeVisible()
+  const buttons = page.locator('button[popovertarget]').filter({ visible: true })
+  for (const button of await buttons.all()) {
+    await button.click()
+    const panel = page.locator('.popover:popover-open')
+    await expect(panel).toBeVisible()
+    // Sans attendre : le panneau est déjà à sa place quand son contenu apparaît.
+    const out = await panel.evaluate((e) => {
+      const { left, right, top, bottom } = e.getBoundingClientRect()
+      const { clientWidth } = document.documentElement
+      return left < 0 || right > clientWidth || top < 0 || bottom > innerHeight
+    })
+    expect(out, (await button.getAttribute('data-testid')) ?? '').toBe(false)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+  }
+  await page.getByTestId('me').click()
+  await expect(page.getByTestId('me-sign-out')).toBeInViewport({ ratio: 1 })
+})
+
 test('without motion when the person asks for none', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await signIn(page, EMPLOYEE)
