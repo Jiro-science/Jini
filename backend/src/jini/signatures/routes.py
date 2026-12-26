@@ -69,7 +69,7 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.signatures.seal import readable
-from jini.signatures.stamp import Mark, page_count, stamp, watermark
+from jini.signatures.stamp import Mark, page_count, stamp
 
 router = APIRouter(tags=["signatures"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -745,17 +745,9 @@ def document_link(
     if signer is not None:
         _event(db, request, row, "viewed", at, signer=signer, actor=session.user_id)
     url, expires = _file_link(db, request, row.file_id, session.user_id, at)
-    if signer is not None and _signed_and_waiting(service.state_of(db, row), signer, at):
+    if service.under_way(service.state_of(db, row), at):
         url = f"/api/signatures/{row.id}/download/{url.rsplit('/', 1)[-1]}"
     return LinkOut(url=url, expires_at=expires)
-
-
-def _signed_and_waiting(state: service.State, signer: SignatureSigner, at: datetime) -> bool:
-    """La personne a signé, d'autres pas encore : le document scellé n'existe pas."""
-    return (
-        policy.status(state.plan, at) is policy.RequestStatus.IN_PROGRESS
-        and state.signer_policy(signer.id).signed_at is not None
-    )
 
 
 @router.post("/signatures/{request_id}/result", response_model=ResultOut)
@@ -825,28 +817,26 @@ def download(
 
 
 @router.get("/signatures/{request_id}/download/{token}", response_class=VerifiedFileResponse)
-def waiting_copy(
+def current_copy(
     request: Request,
     request_id: uuid.UUID,
     token: str,
     session: Annotated[CurrentSession, requires(Permission.SIGNATURES_USE)],
     db: DB,
 ) -> VerifiedFileResponse:
-    """Après sa signature, en attendant les autres : le document avec ce que la personne y a mis,
-    et rien de ce qu'ont saisi les autres. « EN ATTENTE » en travers : seul le document scellé
-    fait foi. Rien n'est gardé."""
+    """Tant que tous n'ont pas signé : le document avec les signatures déjà posées, pour l'émetteur
+    et les signataires (ADR-0067). Seul le document scellé fait foi."""
     at = now(request)
     row = _participant(db, request_id, session.user_id)
     state = service.state_of(db, row)
     signer = next((s for s in state.signers if s.user_id == session.user_id), None)
-    if signer is None or not _signed_and_waiting(state, signer, at):
+    if not service.under_way(state, at):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored, data = _take_link(request, db, token, session.user_id, at)
     if stored.id != row.file_id:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    copy = watermark(stamp(data, service.marks(db, state, only=signer.id)), "EN ATTENTE")
     return VerifiedFileResponse(
-        content=copy,
+        content=service.so_far(db, state, data, signer.id if signer else None),
         media_type="application/pdf",
         headers={
             "content-disposition": "inline; filename*=UTF-8''"
@@ -989,6 +979,9 @@ def external_document(request: Request, token: str, db: DB) -> VerifiedFileRespo
     if hashlib.sha256(data).digest() != row.document_sha256:
         raise _refused(409, "file_integrity_error", "Fichier indisponible.")
     _event(db, request, row, "viewed", at, signer=signer)
+    state = service.state_of(db, row)
+    if service.under_way(state, at):
+        data = service.so_far(db, state, data, signer.id)
     return VerifiedFileResponse(
         content=data,
         media_type="application/pdf",

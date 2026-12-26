@@ -183,6 +183,7 @@ test('signed while others have not: the sheet says so and opens my own copy', as
   await page.getByTestId('signature').locator('.record').click()
   await expect(page.getByTestId('signature-waiting')).toContainText('Rose Fictive')
   await expect(page.getByTestId('signature-waiting')).not.toContainText('Eli Fictif')
+  await expect(page.getByRole('button', { name: 'Voir les signatures déjà posées' })).toBeVisible()
   await noOverflow(page)
 })
 

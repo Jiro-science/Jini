@@ -297,7 +297,8 @@ GUIDE: tuple[Section, ...] = (
         tips=(
             "Vous n'êtes pas d'accord ? Refusez et dites pourquoi.",
             (
-                "Votre signature se voit tout de suite sur votre copie, marquée « EN ATTENTE ». "
+                "À chaque étape, le document montre les signatures déjà posées, avec "
+                "« EN ATTENTE » une fois que vous avez signé. "
                 "Quand tout le monde a signé, chacun reçoit le document et sa preuve par mail."
             ),
         ),

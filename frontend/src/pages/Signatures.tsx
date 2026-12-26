@@ -350,6 +350,8 @@ function Sheet({
   onClose: () => void
 }) {
   const [mode, setMode] = useState<'decline' | 'cancel' | null>(null)
+  // Le document s'ouvre avec les signatures déjà posées (ADR-0067).
+  const begun = item.status === 'in_progress' && item.signers.some((s) => s.status === 'signed')
   // Signé par la personne, pas encore par tous : le document final n'existe pas.
   const waiting = item.my_status === 'signed' && item.status === 'in_progress'
   const missing = item.signers.filter((s) => s.status !== 'signed').map((s) => s.name)
@@ -400,7 +402,7 @@ function Sheet({
                 className="button secondary"
                 onClick={() => open(item.id, 'document')}
               >
-                {waiting ? 'Voir le document avec ma signature' : 'Lire le document'}
+                {begun ? 'Voir les signatures déjà posées' : 'Lire le document'}
               </button>
             )}
             {item.can_sign && (
@@ -419,8 +421,8 @@ function Sheet({
     >
       {waiting && (
         <p className="notice info" data-testid="signature-waiting">
-          Votre signature est bien enregistrée. Le document final, avec toutes les signatures,
-          arrivera quand {missing.join(' et ')} {missing.length > 1 ? 'auront' : 'aura'} signé.
+          Votre signature est sur le document. Il sera complet quand {missing.join(' et ')}{' '}
+          {missing.length > 1 ? 'auront' : 'aura'} signé.
         </p>
       )}
       <h3>Signataires</h3>
