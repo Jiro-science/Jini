@@ -153,7 +153,7 @@ export default function SendTo({
               outcome={chosen ? `Pour ${chosen.name}.` : 'Choisissez une conversation.'}
               submit="Envoyer"
               busy={busy}
-              disabled={!chosen}
+              missing={!chosen && 'Choisissez une conversation.'}
               testId="send-to-send"
             />
           </>

@@ -1,18 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { say } from '../toast'
 import Dialog from './Dialog'
 import Icon from './Icon'
 import Popover from './Popover'
 
 type Closing = <A extends unknown[]>(
   action: (...args: A) => Promise<boolean>,
+  /** À la place de `done`, quand la fenêtre sert à deux choses. */
+  done?: string,
 ) => (...args: A) => Promise<boolean>
 type Form = (closing: Closing) => ReactNode
 
 /**
  * « Nouvelle dépense », « Nouvel objectif »… : un bouton en haut de la page, le formulaire dans
- * une fenêtre. `children` reçoit `closing`, qui entoure l'envoi : réussi, la fenêtre se ferme ;
- * refusé, elle reste ouverte avec la saisie et le message.
+ * une fenêtre. `children` reçoit `closing`, qui entoure l'envoi : réussi, la fenêtre se ferme et
+ * `done` le dit ; refusé, elle reste ouverte avec la saisie et le message.
  */
 export default function NewItem({
   label,
@@ -20,10 +23,12 @@ export default function NewItem({
   failure,
   initiallyOpen = false,
   secondary = false,
+  done,
   children,
 }: {
   label: string
   testId: string
+  done?: string
   failure?: string | null
   initiallyOpen?: boolean
   secondary?: boolean
@@ -47,7 +52,7 @@ export default function NewItem({
         {label}
       </button>
       {open && (
-        <FormWindow label={label} failure={failure} onClose={() => setOpen(false)}>
+        <FormWindow label={label} failure={failure} done={done} onClose={() => setOpen(false)}>
           {children}
         </FormWindow>
       )}
@@ -108,22 +113,27 @@ export function MoreActions({
 function FormWindow({
   label,
   failure,
+  done = "C'est bien enregistré.",
   onClose,
   children,
 }: {
   label: string
   failure?: string | null
+  done?: string
   onClose: () => void
   children: Form
 }) {
   // Une fenêtre rouverte ne montre pas l'erreur d'un essai précédent.
   const [tried, setTried] = useState(false)
   const closing: Closing =
-    (action) =>
+    (action, instead) =>
     async (...args) => {
       setTried(true)
       const ok = await action(...args)
-      if (ok) onClose()
+      if (ok) {
+        onClose()
+        say(instead ?? done)
+      }
       return ok
     }
   return (

@@ -260,6 +260,7 @@ def test_structured_access_log_without_url_parameters(logs: io.StringIO) -> None
         "/api/files/download/{t}",
         "/api/vault/download/{t}",
         "/api/signatures/download/{t}",
+        "/api/signatures/00000000-0000-0000-0000-000000000000/download/{t}",
     ],
 )
 def test_tokens_in_the_path_never_reach_the_access_log(logs: io.StringIO, path: str) -> None:

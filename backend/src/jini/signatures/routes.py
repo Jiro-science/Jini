@@ -69,7 +69,7 @@ from jini.signatures.models import (
     SignatureSigner,
 )
 from jini.signatures.seal import readable
-from jini.signatures.stamp import Mark, page_count, stamp
+from jini.signatures.stamp import Mark, page_count, stamp, watermark
 
 router = APIRouter(tags=["signatures"])
 DB = Annotated[Session, Depends(db_session, scope="function")]
@@ -745,7 +745,17 @@ def document_link(
     if signer is not None:
         _event(db, request, row, "viewed", at, signer=signer, actor=session.user_id)
     url, expires = _file_link(db, request, row.file_id, session.user_id, at)
+    if signer is not None and _signed_and_waiting(service.state_of(db, row), signer, at):
+        url = f"/api/signatures/{row.id}/download/{url.rsplit('/', 1)[-1]}"
     return LinkOut(url=url, expires_at=expires)
+
+
+def _signed_and_waiting(state: service.State, signer: SignatureSigner, at: datetime) -> bool:
+    """La personne a signé, d'autres pas encore : le document scellé n'existe pas."""
+    return (
+        policy.status(state.plan, at) is policy.RequestStatus.IN_PROGRESS
+        and state.signer_policy(signer.id).signed_at is not None
+    )
 
 
 @router.post("/signatures/{request_id}/result", response_model=ResultOut)
@@ -765,23 +775,14 @@ def result_links(
     return ResultOut(document_url=doc_url, certificate_url=proof_url, expires_at=expires)
 
 
-@router.get("/signatures/download/{token}", response_class=VerifiedFileResponse)
-def download(
-    request: Request,
-    token: str,
-    session: Annotated[CurrentSession, requires(Permission.SIGNATURES_USE)],
-    db: DB,
-) -> VerifiedFileResponse:
-    at = now(request)
+def _take_link(
+    request: Request, db: Session, token: str, user_id: uuid.UUID, at: datetime
+) -> tuple[StoredFile, bytes]:
+    """Le fichier d'un lien, vérifié ; le lien ne sert qu'une fois, et qu'à sa personne."""
     link = db.execute(
         select(FileLink).where(FileLink.token_hash == service.token_hash(token)).with_for_update()
     ).scalar_one_or_none()
-    if (
-        link is None
-        or link.user_id != session.user_id
-        or link.used_at is not None
-        or at >= link.expires_at
-    ):
+    if link is None or link.user_id != user_id or link.used_at is not None or at >= link.expires_at:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     stored = db.get(StoredFile, link.file_id)
     if (
@@ -800,15 +801,57 @@ def download(
         db,
         category=Category.SECURITY,
         action="file.downloaded",
-        actor_id=session.user_id,
+        actor_id=user_id,
         resource_type="file",
         resource_id=stored.id,
         occurred_at=at,
     )
+    return stored, data
+
+
+@router.get("/signatures/download/{token}", response_class=VerifiedFileResponse)
+def download(
+    request: Request,
+    token: str,
+    session: Annotated[CurrentSession, requires(Permission.SIGNATURES_USE)],
+    db: DB,
+) -> VerifiedFileResponse:
+    stored, data = _take_link(request, db, token, session.user_id, now(request))
     return VerifiedFileResponse(
         content=data,
         media_type="application/pdf",
         headers={"content-disposition": f"inline; filename*=UTF-8''{quote(stored.original_name)}"},
+    )
+
+
+@router.get("/signatures/{request_id}/download/{token}", response_class=VerifiedFileResponse)
+def waiting_copy(
+    request: Request,
+    request_id: uuid.UUID,
+    token: str,
+    session: Annotated[CurrentSession, requires(Permission.SIGNATURES_USE)],
+    db: DB,
+) -> VerifiedFileResponse:
+    """Après sa signature, en attendant les autres : le document avec ce que la personne y a mis,
+    et rien de ce qu'ont saisi les autres. « EN ATTENTE » en travers : seul le document scellé
+    fait foi. Rien n'est gardé."""
+    at = now(request)
+    row = _participant(db, request_id, session.user_id)
+    state = service.state_of(db, row)
+    signer = next((s for s in state.signers if s.user_id == session.user_id), None)
+    if signer is None or not _signed_and_waiting(state, signer, at):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    stored, data = _take_link(request, db, token, session.user_id, at)
+    if stored.id != row.file_id:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    copy = watermark(stamp(data, service.marks(db, state, only=signer.id)), "EN ATTENTE")
+    return VerifiedFileResponse(
+        content=copy,
+        media_type="application/pdf",
+        headers={
+            "content-disposition": "inline; filename*=UTF-8''"
+            + quote(f"{row.title[:100]} (en attente).pdf")
+        },
     )
 
 

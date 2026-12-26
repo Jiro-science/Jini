@@ -506,7 +506,7 @@ main:has(dialog:modal [role='alert']) > [role='alert'] {
     padding-bottom: 0.8rem;
   }
 
-  .dialog[data-keyboard] .form-foot > p {
+  .dialog[data-keyboard] .form-foot > p:not(.form-missing) {
     display: none;
   }
 

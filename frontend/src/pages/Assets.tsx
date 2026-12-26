@@ -5,7 +5,6 @@ import {
   declareAsset,
   fetchAssets,
   NotSignedInError,
-  uploadFile,
   type AssetItem,
   type AssetView,
 } from '../api'
@@ -25,6 +24,7 @@ import FilteredList from '../components/FilteredList'
 import FileDrop from '../components/FileDrop'
 import Help from '../components/Help'
 import NewItem from '../components/NewItem'
+import { uploadAll, uploadFailure } from '../uploads'
 import { Facts } from '../components/Totals'
 import { formatDay, formatXaf, isoToday } from '../format'
 import { COMPANY_START } from '../months'
@@ -115,6 +115,7 @@ export default function Assets() {
             <NewItem
               label="Nouveau bien"
               testId="asset-new"
+              done="Le bien est ajouté au patrimoine."
               failure={failure}
               initiallyOpen={bought !== null}
             >
@@ -270,7 +271,7 @@ function DeclareForm({
   const [form, setForm] = useState(initial)
   const [files, setFiles] = useState<File[]>([])
   const [sending, setSending] = useState(false)
-  const [refused, setRefused] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const set = (key: keyof ReturnType<typeof initial>) => (value: string) =>
     setForm({ ...form, [key]: value })
 
@@ -301,9 +302,9 @@ function DeclareForm({
     if (form.origin === 'donation') body.value = form.value.replace(/\s/g, '')
     if (form.origin === 'in_kind_contribution') body.capital_movement_id = form.capital_movement_id
     try {
-      body.file_ids = await Promise.all(files.map(async (f) => (await uploadFile(f)).id))
-    } catch {
-      setRefused(true)
+      body.file_ids = await uploadAll(files)
+    } catch (error) {
+      setRefused(uploadFailure(error))
       return
     }
     await onSubmit(body)
@@ -380,11 +381,11 @@ function DeclareForm({
         multiple
         onFiles={(chosen) => {
           setFiles(chosen)
-          setRefused(false)
+          setRefused(null)
         }}
         testId="asset-files"
       />
-      {refused && <p role="alert">Fichier refusé : PDF, photo, Word ou Excel, 20 Mo au plus.</p>}
+      {refused && <p role="alert">{refused}</p>}
       <label>
         Nom
         <input

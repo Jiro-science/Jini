@@ -30,6 +30,10 @@ Les phrases du bas des maquettes 03 à 05 sont des exemples : n'afficher que des
 7. **Sur téléphone**, un long formulaire passe **en étapes** (barre de progression, « Retour » / « Continuer », boutons en bas à portée du pouce), comme la dépense : 1. justificatif et montant, 2. détails, 3. vérifier et envoyer. Un formulaire court reste sur un écran. Clavier adapté (`inputmode="decimal"` pour un montant).
 8. **Dates** : pastilles « Aujourd'hui, 23 déc. », « Hier », « Autre date… » quand la date est presque toujours récente (dépense, recette) ; sinon un champ date au même style. Format français affiché.
 9. **Une fine bande en haut de chaque fenêtre** (ajout du porteur, 23/12/2026) : 3 px, vert, jaune puis bleu fondus l'un dans l'autre, avec une très légère lueur ; voir `INTERFACE.md`, règle 15. Les maquettes ci-dessus ont été refaites avec cette bande.
+10. **Dire ce qui manque** (porteur, 26/12/2026) : jamais de bouton grisé muet. Le bouton reste actif ; s'il manque quelque chose, « Il manque : Nom de l'équipe. » s'affiche à côté (`useMissing`, et `missing` de `FormFoot` pour ce que les champs ne disent pas eux-mêmes). Sur téléphone, un champ refusé dans une étape repliée y ramène.
+11. **Dire que c'est fait** (porteur, 26/12/2026) : la fenêtre se ferme, puis un message (« Votre dépense est bien enregistrée. ») reste cinq secondes, ou jusqu'à ce qu'on le ferme (`say` dans `toast.ts`, `done` de `NewItem`).
+12. **Un fichier** est lu dès qu'il est choisi (`FileDrop`), et un envoi qui échoue se dit (`uploads.ts`) : rien ne s'arrête en silence. « Remplacer » ouvre tout de suite le choix ; l'ancien fichier reste si on annule.
+13. **Le clavier du téléphone** ne s'ouvre que si l'on touche un champ (`focusField`, jamais `focus()`).
 
 ## Exigences
 

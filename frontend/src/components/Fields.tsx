@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { equivalent, formatDay, groupDigits, isoToday, shiftDay } from '../format'
 import { matches } from '../matches'
 import Icon from './Icon'
+import { useMissing } from './useMissing'
 import { focusField } from './usePhone'
 
 // Standard des formulaires (docs/agents/FORMULAIRES.md) : le champ principal en grand, les choix
@@ -358,39 +359,73 @@ export function Optional({
   )
 }
 
-/** Le bas d'un formulaire : ce qui va se passer, puis le bouton qui dit ce qu'il fait. */
+/** Le bas d'un formulaire : ce qui va se passer, puis le bouton qui dit ce qu'il fait. Un bouton
+ * grisé n'explique rien : avec `missing`, il reste actif et dit ce qui manque. */
 export function FormFoot({
   outcome,
   submit,
   busy = false,
-  disabled = false,
+  missing,
   testId,
   children,
 }: {
   outcome?: ReactNode
   submit: string
   busy?: boolean
-  disabled?: boolean
+  /** Ce qu'il faut encore faire et que les champs ne disent pas eux-mêmes ; vide : tout y est. */
+  missing?: string | false | null
   testId?: string
   /** Autres boutons, à gauche du principal. */
   children?: ReactNode
 }) {
+  const foot = useRef<HTMLDivElement>(null)
+  const [refused, setRefused] = useMissing(foot)
+  // Le manque comblé (une personne choisie, un nom changé), la phrase n'a plus lieu d'être.
+  const [told, setTold] = useState(missing)
+  if (told !== missing) {
+    setTold(missing)
+    setRefused(null)
+  }
   return (
-    <div className="form-foot">
-      {outcome && (
-        <p>
-          <Icon name="info" />
-          <span>{outcome}</span>
-        </p>
+    <div ref={foot} className="form-foot">
+      {refused ? (
+        <MissingNotice text={refused} />
+      ) : (
+        outcome && (
+          <p>
+            <Icon name="info" />
+            <span>{outcome}</span>
+          </p>
+        )
       )}
       <div>
         {children}
-        <button type="submit" className="button" disabled={busy || disabled} data-testid={testId}>
+        <button
+          type="submit"
+          className="button"
+          disabled={busy}
+          onClick={(event) => {
+            // Un champ vide passe d'abord : le navigateur y mène.
+            if (!missing || !event.currentTarget.form?.checkValidity()) return
+            event.preventDefault()
+            setRefused(missing)
+          }}
+          data-testid={testId}
+        >
           <Icon name="check" />
           {busy ? 'Un instant…' : submit}
         </button>
       </div>
     </div>
+  )
+}
+
+export function MissingNotice({ text }: { text: string }) {
+  return (
+    <p className="form-missing" role="status" data-testid="form-missing">
+      <Icon name="alert" />
+      <span>{text}</span>
+    </p>
   )
 }
 

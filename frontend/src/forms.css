@@ -463,6 +463,15 @@
   height: 1.2rem;
 }
 
+.form-foot .form-missing {
+  color: var(--ko);
+  font-weight: 600;
+}
+
+.form-foot .form-missing .icon {
+  flex: none;
+}
+
 .form-foot > div {
   display: flex;
   gap: 0.6rem;
@@ -739,4 +748,72 @@
 .form fieldset.check-list label.check:has(:checked) {
   border-color: var(--primaire);
   background: var(--primaire-doux);
+}
+
+/* « C'est bien enregistré. » : au-dessus de tout, puis s'efface. */
+.toast-place {
+  position: fixed;
+  right: 0;
+  bottom: 1.5rem;
+  left: 0;
+  z-index: 110;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  max-width: 30rem;
+  padding: 0.55rem 0.55rem 0.55rem 1rem;
+  border: 1px solid var(--primaire);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--texte);
+  box-shadow: 0 16px 40px rgb(22 38 59 / 22%);
+  animation: rise var(--doux) var(--courbe);
+  pointer-events: auto;
+}
+
+.toast p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.toast .icon {
+  flex: none;
+}
+
+.toast > .icon {
+  color: var(--primaire);
+}
+
+.toast button:not(.button, .nav-link) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  min-width: 0;
+  height: 2.75rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--discret);
+}
+
+/* Au-dessus de la barre du bas. */
+@media (max-width: 767px) {
+  .toast-place {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Le navigateur mène au champ à remplir : son nom reste sous le haut de la fenêtre. */
+.form :is(input, select, textarea) {
+  scroll-margin-block: 4rem 2rem;
 }

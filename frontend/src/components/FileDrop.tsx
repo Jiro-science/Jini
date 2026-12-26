@@ -27,6 +27,17 @@ function split(accept: string) {
   }
 }
 
+// Plus lourd que ce que le serveur accepte : inutile de le lire, il sera refusé.
+const READABLE = 25_000_000
+
+/** Le fichier, gardé en mémoire dès qu'il est choisi. Un téléphone peut retirer l'accès à une photo
+ * avant l'envoi : rien ne partirait, sans un mot. */
+async function held(file: File): Promise<File> {
+  if (file.size > READABLE) return file
+  const { name, type, lastModified } = file
+  return new File([await file.arrayBuffer()], name, { type, lastModified })
+}
+
 /**
  * Joindre un fichier, de la même façon partout dans Jini. Au téléphone : appareil photo, photos,
  * document, selon ce que l'écran accepte. À l'ordinateur : un bouton, ou un fichier glissé dans le
@@ -60,8 +71,9 @@ export default function FileDrop({
   testId: string
 }) {
   const phone = usePhone()
-  // « Remplacer », au téléphone : les mêmes boutons, pour ce fichier-là.
-  const [replacing, setReplacing] = useState<number | null>(null)
+  // « Ajouter un autre fichier », au téléphone : les mêmes boutons, une nouvelle fois.
+  const [adding, setAdding] = useState(false)
+  const [unreadable, setUnreadable] = useState(false)
   const [over, setOver] = useState(false)
   const target = useRef<number | null>(null)
   const any = useRef<HTMLInputElement>(null)
@@ -75,14 +87,21 @@ export default function FileDrop({
     ...(papers ? (['document'] as const) : []),
   ]
   const kept = files ?? []
-  const choosing = kept.length === 0 || (phone && replacing !== null)
+  const choosing = kept.length === 0 || (phone && adding)
 
-  function receive(chosen: File[]) {
+  async function receive(chosen: File[]) {
     const at = target.current
     target.current = null
-    setReplacing(null)
     if (chosen.length === 0 || busy) return
-    const added = multiple ? chosen : chosen.slice(0, 1)
+    setAdding(false)
+    setUnreadable(false)
+    let added: File[]
+    try {
+      added = await Promise.all((multiple ? chosen : chosen.slice(0, 1)).map(held))
+    } catch {
+      setUnreadable(true)
+      return
+    }
     if (!files) onFiles(added)
     else if (at !== null) onFiles(kept.toSpliced(at, 1, ...added))
     else onFiles(multiple ? [...kept, ...added] : added)
@@ -91,7 +110,14 @@ export default function FileDrop({
   const pick = (input: typeof any) => input.current?.click()
   function replace(at: number) {
     target.current = at
-    if (phone) setReplacing(at)
+    if (!phone) return pick(any)
+    // Tout de suite là où l'on choisit ; l'ancien fichier reste tant qu'aucun autre n'est pris.
+    const photo = kept[at]?.type.startsWith('image/')
+    pick(images && (photo || !papers) ? photos : documents)
+  }
+  function more() {
+    target.current = null
+    if (phone) setAdding(true)
     else pick(any)
   }
 
@@ -108,7 +134,7 @@ export default function FileDrop({
         const chosen = [...(event.target.files ?? [])]
         // Le même fichier, choisi de nouveau, doit compter.
         event.target.value = ''
-        receive(chosen)
+        void receive(chosen)
       }}
       data-testid={id}
     />
@@ -126,7 +152,9 @@ export default function FileDrop({
     onDrop: (event: DragEvent) => {
       event.preventDefault()
       setOver(false)
-      receive([...event.dataTransfer.files])
+      // Un « Remplacer » abandonné ne compte plus.
+      target.current = null
+      void receive([...event.dataTransfer.files])
     },
   }
 
@@ -143,6 +171,11 @@ export default function FileDrop({
         <strong>{busy ? 'Envoi en cours…' : choosing ? label : 'Fichier joint'}</strong>
         <small>{choosing ? hint : joined}</small>
       </p>
+      {unreadable && (
+        <p role="alert" className="notice" data-testid="file-unreadable">
+          Ce fichier n'a pas pu être lu. Choisissez-le de nouveau.
+        </p>
+      )}
       {choosing && phone && (
         <div className="file-ways">
           {ways.map((way) => (
@@ -161,16 +194,9 @@ export default function FileDrop({
           ))}
         </div>
       )}
-      {choosing && phone && replacing !== null && (
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            target.current = null
-            setReplacing(null)
-          }}
-        >
-          Garder ce fichier
+      {choosing && phone && adding && (
+        <button type="button" className="link-button" onClick={() => setAdding(false)}>
+          Annuler
         </button>
       )}
       {choosing && !phone && (
@@ -200,12 +226,7 @@ export default function FileDrop({
         </ul>
       )}
       {!choosing && multiple && (
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => replace(kept.length)}
-          data-testid={`${testId}-more`}
-        >
+        <button type="button" className="link-button" onClick={more} data-testid={`${testId}-more`}>
           Ajouter un autre fichier
         </button>
       )}

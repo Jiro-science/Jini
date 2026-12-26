@@ -90,7 +90,6 @@ test('a reviewer contests with a reason', async ({ page }) => {
 
   await page.goto('/initialisation')
   const contest = page.getByTestId('bootstrap-contest')
-  await expect(contest.getByRole('button')).toBeDisabled()
   await contest.locator('textarea[name=reason]').fill('La date de nomination est fausse')
   await contest.getByRole('button').click()
 

@@ -1,6 +1,8 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { MissingNotice } from './Fields'
 import Icon from './Icon'
+import { useMissing } from './useMissing'
 import { usePhone } from './usePhone'
 
 /**
@@ -22,9 +24,18 @@ export default function Steps({
   const box = useRef<HTMLDivElement>(null)
   const all = [...steps, review]
   const last = all.length - 1
+  const [missing, setMissing] = useMissing(box)
+  // Un champ refusé sur une étape repliée : le navigateur n'envoie rien et ne montre rien. On y
+  // revient, puis le champ dit ce qui ne va pas.
+  const refused = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    refused.current?.reportValidity()
+    refused.current = null
+  }, [at])
 
   function go(next: number) {
     setAt(next)
+    setMissing(null)
     box.current?.closest('dialog')?.scrollTo({ top: 0 })
   }
   function advance() {
@@ -50,6 +61,13 @@ export default function Steps({
     <div
       ref={box}
       className="stepped"
+      onInvalidCapture={(event) => {
+        const field = event.target as HTMLInputElement
+        const step = Number(field.closest<HTMLElement>('[data-step]')?.dataset.step)
+        if (step >= at || refused.current) return
+        refused.current = field
+        go(step)
+      }}
       onKeyDown={(event) => {
         // « Entrée » avance, au lieu d'envoyer un formulaire que l'on n'a pas fini.
         if (event.key !== 'Enter' || at === last) return
@@ -78,6 +96,7 @@ export default function Steps({
         foot(<Back onBack={() => go(at - 1)} />)
       ) : (
         <div className="form-foot">
+          {missing && <MissingNotice text={missing} />}
           <div>
             {at > 0 && <Back onBack={() => go(at - 1)} />}
             <button type="button" className="button" onClick={advance} data-testid="step-next">

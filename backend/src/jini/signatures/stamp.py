@@ -179,7 +179,7 @@ def watermark(pdf: bytes, text: str) -> bytes:
     for index in range(page_count(pdf)):
         page = writer.find_page_for_modification(index)[0].get_object()
         width, height, matrix = _geometry(page)
-        size = min(width, height) * 1.15 / max(1.0, len(text) * _WIDTH_RATIO)
+        size = min(width, height) * 1.0 / max(1.0, len(text) * _WIDTH_RATIO)
         half = len(text) * _WIDTH_RATIO * size / 2
         turn = 0.7071
         x, y = width / 2 - half * turn, height / 2 - half * turn

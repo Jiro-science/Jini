@@ -116,7 +116,12 @@ export default function Revenues() {
         action={
           state.type === 'ready' &&
           state.canRecord && (
-            <NewItem label="Nouvelle recette" testId="revenue-new" failure={failure}>
+            <NewItem
+              label="Nouvelle recette"
+              testId="revenue-new"
+              done="La recette est bien enregistrée."
+              failure={failure}
+            >
               {(closing) => (
                 <RecordForm
                   revenues={state.view.revenues}

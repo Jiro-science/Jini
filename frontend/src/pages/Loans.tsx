@@ -98,7 +98,12 @@ export default function Loans() {
         action={
           state.type === 'ready' &&
           state.view.can_manage && (
-            <NewItem label="Nouveau prêt" testId="loan-new" failure={failure}>
+            <NewItem
+              label="Nouveau prêt"
+              testId="loan-new"
+              done="Le prêt est bien enregistré."
+              failure={failure}
+            >
               {(closing) => (
                 <LoanForm
                   view={state.view}

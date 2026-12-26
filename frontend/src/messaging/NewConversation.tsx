@@ -58,11 +58,10 @@ export default function NewConversation({
   onClose: () => void
   onOpened: (id: string, mode: Mode) => void
 }) {
-  const teams = overview.teams.filter((t) => t.can_add_channel)
+  const team = start.mode === 'channel' ? start.team : ''
   const [mode, setMode] = useState<Mode>(start.mode)
   const [chosen, setChosen] = useState<string[]>([])
   const [name, setName] = useState('')
-  const [team, setTeam] = useState(start.team ?? teams[0]?.id ?? '')
   const [secret, setSecret] = useState(false)
   const [color, setColor] = useState<TeamColor>('green')
   const [logo, setLogo] = useState<File | null>(null)
@@ -71,7 +70,8 @@ export default function NewConversation({
   const [busy, setBusy] = useState(false)
 
   const group = mode === 'people' && chosen.length > 1
-  const members = teams.find((t) => t.id === team)?.members ?? []
+  const inside = overview.teams.find((t) => t.id === team)
+  const members = inside?.members ?? []
   const others = overview.people.filter((p) => p.id !== overview.me && p.member)
   const covered = coveredBy(mode === 'team' ? rule : null, overview)
   const candidates = others.filter((p) =>
@@ -116,7 +116,8 @@ export default function NewConversation({
     }
   }
 
-  const { title, help } = MODES[mode]
+  const { title } = MODES[mode]
+  const help = inside ? `Dans l'équipe « ${inside.name} »` : MODES[mode].help
   const offered = creatable(overview)
   const plural = chosen.length > 1 ? 's' : ''
   const outcome = {
@@ -134,6 +135,12 @@ export default function NewConversation({
         ? `Vous en serez propriétaire, avec ${chosen.length} membre${plural}.`
         : 'Vous en serez propriétaire.',
   }[mode]
+  const missing =
+    mode === 'people'
+      ? outcome
+      : name.trim() === ''
+        ? `Il manque : ${mode === 'team' ? "Nom de l'équipe" : 'Nom du canal'}.`
+        : 'Choisissez au moins un pôle.'
   const action = {
     people: only ? `Écrire à ${only.given_name}` : group ? 'Créer le groupe' : 'Écrire',
     channel: 'Créer le canal',
@@ -145,7 +152,7 @@ export default function NewConversation({
       <form className="form new-conversation" onSubmit={(event) => void submit(event)}>
         <h2>{title}</h2>
         <p>{help}</p>
-        {offered.length > 1 && (
+        {mode !== 'channel' && offered.length > 1 && (
           <div className="segmented wide" role="radiogroup" aria-label="Que créer ?">
             {offered.map((id) => (
               <label key={id}>
@@ -180,19 +187,6 @@ export default function NewConversation({
                 data-first
               />
             </label>
-            {teams.length > 1 && (
-              <Choice
-                legend="Équipe"
-                name="channel-team"
-                options={teams.map((t) => ({ value: t.id, label: t.name }))}
-                value={team}
-                onChange={(next) => {
-                  setTeam(next)
-                  setChosen([])
-                }}
-                testId="channel-team"
-              />
-            )}
             <Choice
               legend="Qui peut le lire"
               name="channel-access"
@@ -247,7 +241,7 @@ export default function NewConversation({
         )}
         {(mode !== 'channel' || secret) && !(mode === 'team' && candidates.length === 0) && (
           <PeopleField
-            key={`${mode}:${team}`}
+            key={mode}
             label={
               mode === 'people'
                 ? 'À'
@@ -286,7 +280,7 @@ export default function NewConversation({
           outcome={outcome}
           submit={action}
           busy={busy}
-          disabled={!ready}
+          missing={!ready && missing}
           testId="new-conversation-send"
         />
       </form>

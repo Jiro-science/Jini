@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
-import { uploadFile, type ExpenseView } from '../../api'
+import type { ExpenseView } from '../../api'
 import {
   fetchPayees,
   fetchRequestChoices,
@@ -17,6 +17,7 @@ import { AmountField, Choice, DateField, FormFoot, Optional, ShortChoice, Why } 
 import FileDrop from '../FileDrop'
 import Icon from '../Icon'
 import Steps, { Recap } from '../Steps'
+import { uploadAll, uploadFailure } from '../../uploads'
 import { focusField } from '../usePhone'
 import PayeeForm from './PayeeForm'
 
@@ -61,7 +62,7 @@ export default function RequestForm({
   const [parts, setParts] = useState<Part[] | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
-  const [unsent, setUnsent] = useState(false)
+  const [unsent, setUnsent] = useState<string | null>(null)
   const [choices, setChoices] = useState<RequestChoices | null>(null)
   const [payees, setPayees] = useState<Payee[]>([])
   const [adding, setAdding] = useState(false)
@@ -92,9 +93,9 @@ export default function RequestForm({
   async function submit(event: FormEvent) {
     event.preventDefault()
     setBusy(true)
-    setUnsent(false)
+    setUnsent(null)
     try {
-      const file_ids = await Promise.all(files.map(async (f) => (await uploadFile(f)).id))
+      const file_ids = await uploadAll(files)
       await onSubmit({
         department_id: form.department_id,
         category_id: form.category_id,
@@ -122,8 +123,8 @@ export default function RequestForm({
             : null,
         file_ids,
       })
-    } catch {
-      setUnsent(true)
+    } catch (error) {
+      setUnsent(uploadFailure(error))
     } finally {
       setBusy(false)
     }
@@ -397,7 +398,7 @@ export default function RequestForm({
         <h2>Demander une dépense</h2>
         {unsent && (
           <p role="alert" className="notice">
-            Devis refusé : PDF, photo, Word ou Excel, 20 Mo au plus.
+            {unsent}
           </p>
         )}
         <Steps

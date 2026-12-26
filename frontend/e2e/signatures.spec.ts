@@ -154,6 +154,38 @@ test('an employee signs after an explicit consent', async ({ page }) => {
     })
 })
 
+test('signed while others have not: the sheet says so and opens my own copy', async ({ page }) => {
+  await page.route('**/api/me', (route) =>
+    json(route, 200, {
+      name: 'Eli Fictif',
+      roles: ['employee'],
+      permissions: ['signatures.use'],
+      functions: [],
+      capacities: [],
+      passkey: false,
+      department: null,
+      job_title: null,
+    }),
+  )
+  const waiting = {
+    ...REQUEST,
+    my_status: 'signed',
+    can_sign: false,
+    signers: [
+      { name: 'Eli Fictif', external: false, status: 'signed', signed_at: '2026-11-18T11:00:00Z' },
+      { name: 'Rose Fictive', external: false, status: 'to_sign', signed_at: null },
+    ],
+  }
+  await page.route('**/api/signatures', (route) =>
+    json(route, 200, { sent: [], to_sign: [waiting], can_send: false }),
+  )
+  await page.goto('/signatures')
+  await page.getByTestId('signature').locator('.record').click()
+  await expect(page.getByTestId('signature-waiting')).toContainText('Rose Fictive')
+  await expect(page.getByTestId('signature-waiting')).not.toContainText('Eli Fictif')
+  await noOverflow(page)
+})
+
 test('an external signer gets a code and signs from the personal link', async ({ page }) => {
   const token = 'T'.repeat(43)
   const calls: { url: string; body: unknown }[] = []

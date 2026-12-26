@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from jini.files.models import StoredFile
 from jini.mail import MemorySender
-from jini.signatures import certificate
+from jini.signatures import certificate, service
 from jini.signatures.models import SignatureRequest
 
 from .capital_support import Team, _code
@@ -277,6 +277,88 @@ def test_placed_fields_are_engraved_on_the_document(
     sealed = client.get(links["document_url"]).content
     assert page_count(sealed) == page_count(CONTRACT)
     assert b"Sign" in sealed and len(sealed) > len(CONTRACT)
+
+
+def test_a_signer_sees_only_their_own_signature_while_others_have_not_signed(
+    team: Team, store: Any, application: Any, app_engine: Engine
+) -> None:
+    """Après sa signature : une copie « EN ATTENTE » avec ce que la personne a mis, jamais ce
+    qu'ont saisi les autres ; à sa personne seule, une seule fois."""
+    from jini.signatures.stamp import stamp, watermark
+
+    _sender(application)
+
+    def fields(y: float) -> list[dict[str, Any]]:
+        place = {"page": 1, "x": 0.1, "y": y, "width": 0.3, "height": 0.08}
+        return [{"label": "Signature", "kind": "signature", "place": place}]
+
+    first, second = team.employee, team.president
+    signers = [
+        {"user_id": team.user_id(app_engine, first), "fields": fields(0.6)},
+        {"user_id": team.user_id(app_engine, second), "fields": fields(0.8)},
+    ]
+    sent = _send(team, team.finance, signers, sequential=False)
+    assert sent.status_code == 201, sent.text
+    request = sent.json()
+    path = f"/api/signatures/{request['id']}"
+
+    def link(sub: str) -> str:
+        client, csrf = team.as_(sub)
+        response = client.post(f"{path}/document", headers=csrf)
+        assert response.status_code == 200, response.text
+        return str(response.json()["url"])
+
+    # Avant de signer : l'original, à l'octet près, et la copie n'existe pas.
+    client, csrf = team.as_(first)
+    before = link(first)
+    assert before.startswith("/api/signatures/download/")
+    token = before.rsplit("/", 1)[-1]
+    assert client.get(f"{path}/download/{token}").status_code == 404
+    assert client.get(before).content == CONTRACT
+
+    listed = client.get("/api/signatures").json()["to_sign"][0]
+    body = {
+        "consent": True,
+        "document_sha256": request["document_sha256"],
+        "values": {listed["my_fields"][0]["id"]: DRAWING},
+    }
+    signed = client.post(f"{path}/sign", json=body, headers=csrf)
+    assert signed.status_code == 200 and signed.json()["status"] == "in_progress", signed.text
+
+    # Les autres : l'original seulement, et le lien du signataire ne leur ouvre rien.
+    mine = link(first)
+    assert mine.startswith(f"{path}/download/")
+    for other in (second, team.finance):
+        assert link(other).startswith("/api/signatures/download/")
+        assert team.as_(other)[0].get(mine).status_code == 404
+    assert TestClient(application, base_url="https://jini.test").get(mine).status_code == 401
+
+    with Session(app_engine) as db:
+        state = service.state_of(db, db.get_one(SignatureRequest, uuid.UUID(request["id"])))
+        own = next(s for s in state.signers if str(s.user_id) == signers[0]["user_id"])
+        marks = service.marks(db, state, only=own.id)
+        assert len(marks) == 1  # la place de l'autre signataire reste vide
+        expected = watermark(stamp(CONTRACT, marks), "EN ATTENTE")
+    client, csrf = team.as_(first)
+    copy = client.get(mine)
+    assert copy.status_code == 200 and copy.headers["content-type"] == "application/pdf"
+    assert copy.content != CONTRACT and abs(len(copy.content) - len(expected)) < 50
+    assert client.get(mine).status_code == 404  # une seule fois
+
+    # Un lien d'une autre demande n'ouvre pas celle-ci.
+    other_request = _send(team, team.finance, [{"user_id": signers[0]["user_id"]}]).json()
+    client, csrf = team.as_(first)
+    foreign = client.post(f"/api/signatures/{other_request['id']}/document", headers=csrf)
+    stranger = foreign.json()["url"].rsplit("/", 1)[-1]
+    assert client.get(f"{path}/download/{stranger}").status_code == 404
+
+    # Tous ont signé : plus de copie en attente, le document scellé la remplace.
+    late = link(first)
+    client, csrf = team.as_(second)
+    field = client.get("/api/signatures").json()["to_sign"][0]["my_fields"][0]["id"]
+    done = client.post(f"{path}/sign", json={**body, "values": {field: DRAWING}}, headers=csrf)
+    assert done.status_code == 200 and done.json()["status"] == "completed", done.text
+    assert team.as_(first)[0].get(late).status_code == 404
 
 
 def test_a_word_file_becomes_a_pdf_to_sign(

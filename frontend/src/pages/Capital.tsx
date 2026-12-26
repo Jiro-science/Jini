@@ -30,6 +30,7 @@ import { Movements, Reports } from '../components/CapitalRegister'
 import RegisterExport from '../components/RegisterExport'
 import { AmountField, Choice, DateField, FormFoot, Optional, Why } from '../components/Fields'
 import NewItem, { MoreActions } from '../components/NewItem'
+import { uploadAll, uploadFailure } from '../uploads'
 import Help from '../components/Help'
 import KeyFigure from '../components/KeyFigure'
 import PageHeader from '../components/PageHeader'
@@ -299,7 +300,12 @@ export default function Capital({ part = 'dashboard' }: { part?: 'dashboard' | '
                     </Suspense>
                   )}
                 </NewItem>
-                <NewItem label="Nouveau mouvement" testId="movement-new" failure={failure}>
+                <NewItem
+                  label="Nouveau mouvement"
+                  testId="movement-new"
+                  done="Le mouvement est enregistré. Il attend maintenant sa validation."
+                  failure={failure}
+                >
                   {(closing) => (
                     <ProposeForm
                       view={view}
@@ -337,6 +343,7 @@ function ProposeForm({
   onSubmit: (movement: Record<string, unknown>) => Promise<boolean>
 }) {
   const { positions } = view
+  const [unsent, setUnsent] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [people, setPeople] = useState<CapitalPerson[]>([])
   const [decisions, setDecisions] = useState<DecisionItem[]>([])
@@ -418,14 +425,24 @@ function ProposeForm({
     // RG-07, RG-08 : le serveur copie le prix de la levée applicable à l'associé.
     if (form.type === 'subscription' && form.funding_round_id)
       body.funding_round_id = form.funding_round_id
-    if (files.length > 0)
-      body.file_ids = await Promise.all(files.map(async (f) => (await uploadFile(f)).id))
+    setUnsent(null)
+    try {
+      if (files.length > 0) body.file_ids = await uploadAll(files)
+    } catch (error) {
+      setUnsent(uploadFailure(error))
+      return
+    }
     if (await onSubmit(body)) setForm({ ...form, shares: '', amount_original: '', rationale: '' })
   }
 
   return (
     <form className="form" onSubmit={submit} data-testid="movement-propose">
       <h2>Nouveau mouvement</h2>
+      {unsent && (
+        <p role="alert" className="notice">
+          {unsent}
+        </p>
+      )}
       <Choice
         legend="Type"
         name="type"

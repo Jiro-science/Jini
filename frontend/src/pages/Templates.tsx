@@ -100,7 +100,12 @@ export default function Templates() {
         lead="Choisissez un modèle, remplissez-le, le PDF est prêt."
         action={
           state.type === 'ready' && (
-            <NewItem label="Ajouter un modèle" testId="template-new" failure={failure}>
+            <NewItem
+              label="Ajouter un modèle"
+              testId="template-new"
+              done="Le modèle est ajouté."
+              failure={failure}
+            >
               {(closing) => (
                 <VersionForm
                   onSubmit={closing((file: File, name: string, why: string) =>
