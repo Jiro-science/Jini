@@ -146,7 +146,7 @@ export default function AssetSheet({
                 </label>
                 <Buttons
                   testId="asset-state-submit"
-                  disabled={state === a.state}
+                  missing={state === a.state && 'Choisissez un autre état.'}
                   onBack={() => setEditing(null)}
                 />
               </form>
@@ -186,15 +186,15 @@ export default function AssetSheet({
 
 function Buttons({
   testId,
-  disabled,
+  missing,
   onBack,
 }: {
   testId: string
-  disabled?: boolean
+  missing?: string | false
   onBack: () => void
 }) {
   return (
-    <FormFoot submit="Enregistrer" testId={testId} disabled={disabled}>
+    <FormFoot submit="Enregistrer" testId={testId} missing={missing}>
       <button type="button" className="button secondary" onClick={onBack}>
         Revenir
       </button>

@@ -158,7 +158,7 @@ export function BannerForm({
           }
           submit="Publier"
           busy={busy}
-          disabled={!text.trim()}
+          missing={!text.trim() && 'Écrivez le texte du bandeau.'}
           testId="banner-publish"
         />
       </form>

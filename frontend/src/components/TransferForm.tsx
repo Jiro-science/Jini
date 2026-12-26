@@ -189,7 +189,7 @@ export default function TransferForm({
         outcome="Elle suivra son circuit de validation, puis l'acte sera à signer."
         submit="Inscrire la cession"
         busy={busy}
-        disabled={count > max && seller !== ''}
+        missing={count > max && seller !== '' && "Le cédant n'a pas autant d'actions."}
         testId="transfer-submit"
       />
     </form>

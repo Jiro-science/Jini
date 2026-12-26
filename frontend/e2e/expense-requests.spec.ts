@@ -305,6 +305,31 @@ test('an advance is paid, justified, given back and closed', async ({ page }) =>
   await expect(page.getByTestId('requests-count')).toHaveText('1')
   await page.getByTestId('requests-waiting').getByRole('button').click()
   const sheet = page.getByTestId('request-sheet')
+  // Aucun mot coupé ni débordant dans l'avancement, même sur le plus petit écran.
+  const size = page.viewportSize()
+  if (size && size.width < 720) {
+    for (const width of [320, 360, size.width]) {
+      await page.setViewportSize({ width, height: size.height })
+      const wrong = await page.getByTestId('request-track').evaluate((track) => {
+        const steps = [...track.querySelectorAll('li')]
+        const range = document.createRange()
+        const edge = track.closest('.sheet')?.getBoundingClientRect().right ?? innerWidth
+        return steps.filter((step) => {
+          range.selectNodeContents(step)
+          const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+          const text = range.getBoundingClientRect()
+          return (
+            lines > 1 || text.right > edge || text.right > step.getBoundingClientRect().right + 1
+          )
+        }).length
+      })
+      expect(wrong, `à ${width} px`).toBe(0)
+    }
+  }
+  if (process.env.JINI_SCREENSHOTS)
+    await sheet.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/avancement-${test.info().project.name}.png`,
+    })
 
   await page.getByTestId('request-pay').click()
   // Mobile money d'abord, pour une avance.

@@ -220,13 +220,16 @@ def mark(place: policy.Place, kind: str, value: str, caption: str = "") -> Mark:
     return Mark(place, kind, value, caption)
 
 
-def marks(db: Session, state: "State") -> list[Mark]:
-    """Ce qui se grave sur le document, à la place choisie par l'émetteur."""
+def marks(db: Session, state: "State", only: uuid.UUID | None = None) -> list[Mark]:
+    """Ce qui se grave sur le document, à la place choisie par l'émetteur. `only` : ce que ce
+    seul signataire a saisi."""
     fields = fields_of(db, [s.id for s in state.signers])
     values = _values(db, fields)
     names = _names(db, {s.user_id for s in state.signers if s.user_id})
     result: list[Mark] = []
     for signer in state.signers:
+        if only is not None and signer.id != only:
+            continue
         who = names.get(signer.user_id, signer.name) if signer.user_id else signer.name
         signed_at = state.signer_policy(signer.id).signed_at
         when = f"{signed_at:%d/%m/%Y à %H:%M} UTC" if signed_at else ""

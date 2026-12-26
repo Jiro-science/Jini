@@ -85,7 +85,7 @@ export default function AddPeople({
           outcome={`Un nouveau groupe de ${chosen.length + 2} personnes ; votre conversation à deux ne change pas.`}
           submit="Créer le groupe"
           busy={busy}
-          disabled={chosen.length === 0}
+          missing={chosen.length === 0 && 'Choisissez au moins une personne.'}
           testId="add-people-send"
         />
       </form>

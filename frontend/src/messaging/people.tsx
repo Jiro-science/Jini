@@ -5,6 +5,7 @@ import { fullName, initials } from './names'
 import { OpenCard } from './profile'
 import Avatar from '../components/Avatar'
 import Icon from '../components/Icon'
+import { focusField } from '../components/usePhone'
 import { functionLabel } from '../labels'
 import { matches } from '../search'
 import { of } from '../format'
@@ -96,11 +97,11 @@ export function PeopleField({
   function add(person: Contact) {
     onChange([...chosen, person.id])
     setQuery('')
-    field.current?.focus()
+    focusField(field.current)
   }
   function remove(id: string) {
     onChange(chosen.filter((c) => c !== id))
-    field.current?.focus()
+    focusField(field.current)
   }
 
   return (

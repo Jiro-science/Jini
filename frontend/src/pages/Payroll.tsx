@@ -515,16 +515,16 @@ function text(data: FormData, name: string): string {
 function Buttons({
   label,
   outcome,
-  disabled,
+  missing,
   onCancel,
 }: {
   label: string
   outcome?: string
-  disabled?: boolean
+  missing?: string | false
   onCancel: () => void
 }) {
   return (
-    <FormFoot submit={label} outcome={outcome} disabled={disabled}>
+    <FormFoot submit={label} outcome={outcome} missing={missing}>
       <button type="button" className="button secondary" onClick={onCancel}>
         Revenir
       </button>
@@ -697,7 +697,7 @@ function DepositForm({
       <Buttons
         label="Envoyer la fiche"
         outcome="La personne sera prévenue par mail."
-        disabled={!file}
+        missing={!file && 'Joignez la fiche de paie.'}
         onCancel={onCancel}
       />
     </form>

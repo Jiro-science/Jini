@@ -103,7 +103,12 @@ export default function FromVault({
               {failure}
             </p>
           )}
-          <FormFoot submit="Envoyer" busy={busy} disabled={!chosen} testId="vault-send" />
+          <FormFoot
+            submit="Envoyer"
+            busy={busy}
+            missing={!chosen && 'Choisissez un document.'}
+            testId="vault-send"
+          />
         </form>
       </div>
     </Dialog>

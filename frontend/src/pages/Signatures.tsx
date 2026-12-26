@@ -23,6 +23,7 @@ import { SIGNATURE_LABELS } from '../labels'
 import PageHeader from '../components/PageHeader'
 import SignedOut from '../components/SignedOut'
 import { show } from '../memory'
+import { say } from '../toast'
 import Waiting from '../components/Waiting'
 
 // Signature électronique (SPEC §6.H) : à signer, envoyées, et l'envoi d'un PDF à signer.
@@ -221,7 +222,10 @@ export default function Signatures() {
                     values,
                   }),
                 )
-                if (ok) setSigning(false)
+                if (ok) {
+                  setSigning(false)
+                  say('Votre signature est bien enregistrée.')
+                }
                 return ok
               }}
               onClose={() => {
@@ -245,7 +249,10 @@ export default function Signatures() {
                 const ok = await run(() =>
                   sendSignatureRequest(partner ? { ...body, partner_id: partner } : body),
                 )
-                if (ok) setSending(false)
+                if (ok) {
+                  setSending(false)
+                  say('Le document est envoyé. Chaque signataire est prévenu.')
+                }
                 return ok
               }}
               onClose={() => setSending(false)}
@@ -343,6 +350,9 @@ function Sheet({
   onClose: () => void
 }) {
   const [mode, setMode] = useState<'decline' | 'cancel' | null>(null)
+  // Signé par la personne, pas encore par tous : le document final n'existe pas.
+  const waiting = item.my_status === 'signed' && item.status === 'in_progress'
+  const missing = item.signers.filter((s) => s.status !== 'signed').map((s) => s.name)
   return (
     <RecordSheet
       testId="signature-sheet"
@@ -390,7 +400,7 @@ function Sheet({
                 className="button secondary"
                 onClick={() => open(item.id, 'document')}
               >
-                Lire le document
+                {waiting ? 'Voir le document avec ma signature' : 'Lire le document'}
               </button>
             )}
             {item.can_sign && (
@@ -407,6 +417,12 @@ function Sheet({
         )
       }
     >
+      {waiting && (
+        <p className="notice info" data-testid="signature-waiting">
+          Votre signature est bien enregistrée. Le document final, avec toutes les signatures,
+          arrivera quand {missing.join(' et ')} {missing.length > 1 ? 'auront' : 'aura'} signé.
+        </p>
+      )}
       <h3>Signataires</h3>
       <ul className="steps">
         {item.signers.map((s, index) => (

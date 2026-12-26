@@ -98,6 +98,67 @@ test('an employee submits an expense with a photo of the receipt', async ({ page
     paid_by: 'employee',
     file_ids: ['f-1'],
   })
+  // La fenêtre se ferme, et un message le dit, au-dessus de la barre du bas.
+  await expect(form).toBeHidden()
+  const toast = page.getByTestId('toast')
+  await expect(toast).toBeInViewport({ ratio: 1 })
+  if (process.env.JINI_SCREENSHOTS) {
+    await page.waitForTimeout(400)
+    await page.screenshot({
+      path: `${process.env.JINI_SCREENSHOTS}/confirmation-${test.info().project.name}.png`,
+    })
+  }
+  const bar = page.locator('.bottom-bar').filter({ visible: true })
+  if ((await bar.count()) > 0) {
+    const [low, high] = [await bar.boundingBox(), await toast.boundingBox()]
+    expect((high?.y ?? 0) + (high?.height ?? 0)).toBeLessThanOrEqual(low?.y ?? 0)
+  }
+  await toast.getByRole('button').click()
+  await expect(toast).toHaveCount(0)
+})
+
+test('the confirmation leaves by itself', async ({ page }) => {
+  await mock(page)
+  await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
+  await page.getByTestId('start-paid').click()
+  await page.locator('input[name=amount]').fill('25 000')
+  await nextStep(page)
+  await page.locator('input[name=description]').fill('Taxi')
+  await page.locator('input[name=rationale]').fill('Rendez-vous')
+  await nextStep(page)
+  await page.getByTestId('expense-submit').getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByTestId('toast')).toBeVisible()
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 8_000 })
+})
+
+test('what is missing is said next to the button', async ({ page }) => {
+  const calls = await mock(page)
+  await page.goto('/expenses')
+  await page.getByTestId('expense-new').click()
+  await page.getByTestId('start-paid').click()
+  const form = page.getByTestId('expense-submit')
+  await expect(form.locator('input[name=amount]')).toBeVisible()
+  const phone = (page.viewportSize()?.width ?? 1280) < 720
+  if (phone) await page.getByTestId('step-next').click()
+  else await form.getByRole('button', { name: 'Enregistrer' }).click()
+  const missing = page.getByTestId('form-missing')
+  await expect(missing).toContainText(phone ? 'Montant' : 'Montant payé, Description, Pourquoi')
+  await expect(missing).toBeInViewport({ ratio: 1 })
+  await form.locator('input[name=amount]').fill('25 000')
+  await expect(missing).toHaveCount(0)
+  // Un champ d'une étape repliée devenu faux : on y revient, au lieu de ne rien faire.
+  await nextStep(page)
+  await form.locator('input[name=description]').fill('Taxi')
+  await form.locator('input[name=rationale]').fill('Rendez-vous')
+  await nextStep(page)
+  await form.locator('input[name=amount]').evaluate((input: HTMLInputElement) => {
+    input.value = ''
+  })
+  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(form.locator('input[name=amount]')).toBeVisible()
+  await expect(missing).toContainText('Montant')
+  expect(calls).toHaveLength(0)
 })
 
 test('with expenses already there, the form opens on demand', async ({ page }) => {

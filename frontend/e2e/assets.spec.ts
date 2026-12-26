@@ -75,7 +75,8 @@ test('finance records a purchase and puts an asset out of service', async ({ pag
   await page.getByTestId('asset').getByRole('button').click()
   await page.getByTestId('asset-state').click()
   // Même état : rien à enregistrer.
-  await expect(page.getByTestId('asset-state-submit')).toBeDisabled()
+  await page.getByTestId('asset-state-submit').click()
+  await expect(page.getByTestId('form-missing')).toBeVisible()
   await choose(page, 'state', 'out_of_service')
   await page.locator('input[name=reason]').fill('Écran cassé')
   await page.getByTestId('asset-state-submit').click()
